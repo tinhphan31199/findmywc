@@ -1,0 +1,68 @@
+import uuid
+from datetime import datetime
+from fastapi import APIRouter, Depends, HTTPException, Request, Query
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+from app.core.database import get_db
+from app.core.security import get_current_user
+from app.core.rate_limit import limiter
+from app.models.review import Review
+from app.models.toilet import Toilet
+from app.schemas.review import ReviewCreate
+
+router = APIRouter(tags=["reviews"])
+
+
+def recalc_toilet_rating(db: Session, toilet_id: uuid.UUID) -> None:
+    agg = db.execute(
+        select(func.avg(Review.rating), func.count(Review.id), func.avg(Review.cleanliness))
+        .where(Review.toilet_id == toilet_id)
+    ).first()
+    avg_rating, count, avg_clean = agg
+    t = db.get(Toilet, toilet_id)
+    t.rating = round(float(avg_rating), 2) if avg_rating is not None else None
+    t.review_count = int(count or 0)
+    t.cleanliness_score = round(float(avg_clean), 2) if avg_clean is not None else None
+    if (t.verification_status == "UNVERIFIED" and t.review_count >= 3
+            and (t.rating or 0) >= 3.0):
+        t.verification_status = "COMMUNITY_VERIFIED"
+        t.last_verified_at = datetime.utcnow()
+
+
+def _toilet_or_404(db: Session, toilet_id: str) -> Toilet:
+    try:
+        tid = uuid.UUID(str(toilet_id))
+    except (ValueError, AttributeError):
+        raise HTTPException(404, "not found")
+    t = db.get(Toilet, tid)
+    if not t:
+        raise HTTPException(404, "not found")
+    return t
+
+
+@router.post("/toilets/{toilet_id}/reviews", status_code=201)
+@limiter.limit("10/minute")
+def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
+                  user_id: str = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    t = _toilet_or_404(db, toilet_id)
+    r = Review(toilet_id=t.id, user_id=user_id, rating=payload.rating,
+               cleanliness=payload.cleanliness, comment=payload.comment,
+               visited_at=payload.visited_at)
+    db.add(r)
+    db.flush()
+    recalc_toilet_rating(db, t.id)
+    db.commit()
+    return {"id": str(r.id), "rating": float(t.rating) if t.rating is not None else None,
+            "review_count": t.review_count, "verification_status": t.verification_status}
+
+
+@router.get("/toilets/{toilet_id}/reviews")
+def list_reviews(toilet_id: str, limit: int = Query(20, ge=1, le=100),
+                 db: Session = Depends(get_db)):
+    t = _toilet_or_404(db, toilet_id)
+    rows = db.execute(select(Review).where(Review.toilet_id == t.id)
+                      .order_by(Review.created_at.desc()).limit(limit)).scalars().all()
+    return {"items": [{"id": str(r.id), "rating": r.rating, "cleanliness": r.cleanliness,
+                       "comment": r.comment, "created_at": r.created_at.isoformat() if r.created_at else None}
+                      for r in rows], "total": len(rows)}
