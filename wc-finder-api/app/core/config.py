@@ -6,6 +6,12 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6380/0"
     JWT_SECRET: str = "change-me"
     JWT_ALG: str = "HS256"
+    GOOGLE_CLIENT_IDS: str = ""
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = 587
+    SMTP_USER: str | None = None
+    SMTP_PASS: str | None = None
+    SMTP_FROM: str | None = None
     S3_ENDPOINT: str | None = None
     S3_BUCKET: str = "wc-finder"
     S3_ACCESS_KEY: str | None = None

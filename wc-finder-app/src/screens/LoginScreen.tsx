@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Image,
@@ -9,39 +9,64 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import * as WebBrowser from "expo-web-browser";
+import * as Google from "expo-auth-session/providers/google";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
-import { ensureToken } from "../services/session";
-import { useSession } from "../stores/session";
+import {
+  GOOGLE_ANDROID_CLIENT_ID,
+  GOOGLE_IOS_CLIENT_ID,
+  GOOGLE_WEB_CLIENT_ID,
+  authErrorMessage,
+  login,
+  loginWithGoogle,
+} from "../services/auth";
 import { colors, spacing } from "../theme";
+
+WebBrowser.maybeCompleteAuthSession();
 
 type Props = NativeStackScreenProps<RootStackParamList, "Login">;
 
 export function LoginScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const signIn = useSession((s) => s.signIn);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"login" | "google" | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const submit = async () => {
+  // Google hook throws when no client ID is set, so the button lives in
+  // a child component rendered only after Client IDs are configured.
+  const googleConfigured = Boolean(
+    GOOGLE_WEB_CLIENT_ID && (GOOGLE_IOS_CLIENT_ID || GOOGLE_ANDROID_CLIENT_ID),
+  );
+
+  const needFields = () => {
     if (!email.trim() || !password) {
       Alert.alert("Thiếu thông tin", "Vui lòng nhập email và mật khẩu.");
-      return;
+      return false;
     }
-    setBusy(true);
+    return true;
+  };
+
+  const submitLogin = async () => {
+    if (!needFields()) return;
+    setError(null);
+    setBusy("login");
     try {
-      // Backend hiện dùng device token ẩn danh; giữ email làm hồ sơ hiển thị.
-      await ensureToken().catch(() => null);
-      const name = email
-        .split("@")[0]
-        .replace(/[._-]+/g, " ")
-        .replace(/\b\w/g, (c) => c.toUpperCase());
-      signIn(name || "Khách", email.trim());
+      await login(email, password);
       navigation.replace("Main");
+    } catch (e) {
+      setError(authErrorMessage(e));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
+  };
+
+  const googleUnconfigured = () => {
+    Alert.alert(
+      "Chưa cấu hình Google",
+      "Thêm Client ID vào .env rồi restart Metro.",
+    );
   };
 
   return (
@@ -74,40 +99,133 @@ export function LoginScreen({ navigation }: Props) {
         />
       </View>
 
-      <TouchableOpacity
-        onPress={() => Alert.alert("Quên mật khẩu", "Tính năng sắp ra mắt.")}
-      >
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      <TouchableOpacity onPress={() => navigation.navigate("Forgot")}>
         <Text style={styles.forgot}>Quên mật khẩu?</Text>
       </TouchableOpacity>
 
       <TouchableOpacity
-        onPress={submit}
+        onPress={submitLogin}
         activeOpacity={0.85}
         style={styles.button}
-        disabled={busy}
+        disabled={busy !== null}
       >
         <Text style={styles.buttonText}>
-          {busy ? "Đang đăng nhập..." : "Đăng nhập"}
+          {busy === "login" ? "Đang đăng nhập..." : "Đăng nhập"}
         </Text>
       </TouchableOpacity>
 
       <Text style={styles.divider}>────────  hoặc  ────────</Text>
 
-      <TouchableOpacity
-        onPress={submit}
-        activeOpacity={0.85}
-        style={styles.google}
-        disabled={busy}
-      >
-        <Text style={styles.googleText}>Tiếp tục với Google</Text>
-      </TouchableOpacity>
+      {googleConfigured ? (
+        <GoogleSignInButton
+          disabled={busy !== null}
+          onBusyChange={(b) => setBusy(b ? "google" : null)}
+          onError={setError}
+          onSuccess={() => navigation.replace("Main")}
+        />
+      ) : (
+        <>
+          <TouchableOpacity
+            onPress={googleUnconfigured}
+            activeOpacity={0.85}
+            style={[styles.google, styles.googleOff]}
+            disabled={busy !== null}
+          >
+            <Text style={styles.googleText}>Tiếp tục với Google</Text>
+          </TouchableOpacity>
+          <Text style={styles.hint}>
+            Nút Google sẽ bật sau khi cấu hình Client ID trong .env
+          </Text>
+        </>
+      )}
 
-      <TouchableOpacity onPress={submit}>
+      <TouchableOpacity
+        onPress={() => navigation.navigate("Register")}
+        disabled={busy !== null}
+      >
         <Text style={styles.signup}>
           Chưa có tài khoản? <Text style={styles.signupHot}>Đăng ký</Text>
         </Text>
       </TouchableOpacity>
     </View>
+  );
+}
+
+// Separate component so the Google hook (which throws without a client ID)
+// is only ever mounted when Client IDs are configured.
+function GoogleSignInButton({
+  disabled,
+  onBusyChange,
+  onError,
+  onSuccess,
+}: {
+  disabled: boolean;
+  onBusyChange: (busy: boolean) => void;
+  onError: (msg: string) => void;
+  onSuccess: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  // Native redirect scheme. Google iOS OAuth requires the REVERSED client ID
+  // here (and in app.json scheme + a rebuild); "wcfinder" is the dormant default.
+  const googleScheme =
+    process.env.EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME ?? "wcfinder";
+  const [gRequest, gResponse, gPrompt] = Google.useIdTokenAuthRequest(
+    {
+      iosClientId: GOOGLE_IOS_CLIENT_ID || undefined,
+      androidClientId: GOOGLE_ANDROID_CLIENT_ID || undefined,
+      webClientId: GOOGLE_WEB_CLIENT_ID || undefined,
+    },
+    { native: googleScheme },
+  );
+
+  const fail = (msg: string) => {
+    setBusy(false);
+    onBusyChange(false);
+    onError(msg);
+  };
+
+  useEffect(() => {
+    if (!gResponse) return;
+    if (gResponse.type !== "success") {
+      if (gResponse.type === "error") fail("Đăng nhập Google thất bại.");
+      else {
+        setBusy(false);
+        onBusyChange(false);
+      }
+      return;
+    }
+    const idToken = gResponse.params.id_token;
+    if (!idToken || typeof idToken !== "string") {
+      fail("Không nhận được Google ID token.");
+      return;
+    }
+    loginWithGoogle(idToken)
+      .then(onSuccess)
+      .catch((e) => fail(authErrorMessage(e, "Đăng nhập Google thất bại.")));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gResponse]);
+
+  return (
+    <TouchableOpacity
+      onPress={() => {
+        onError("");
+        setBusy(true);
+        onBusyChange(true);
+        gPrompt().catch(() => {
+          setBusy(false);
+          onBusyChange(false);
+        });
+      }}
+      activeOpacity={0.85}
+      style={styles.google}
+      disabled={disabled || busy || !gRequest}
+    >
+      <Text style={styles.googleText}>
+        {busy ? "Đang mở Google..." : "Tiếp tục với Google"}
+      </Text>
+    </TouchableOpacity>
   );
 }
 
@@ -135,6 +253,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.ink,
   },
+  error: { color: colors.danger, fontSize: 12, textAlign: "center" },
   forgot: { color: colors.primary, fontSize: 11 },
   button: {
     backgroundColor: colors.primary,
@@ -156,7 +275,9 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
   },
+  googleOff: { opacity: 0.6 },
   googleText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
+  hint: { color: colors.muted, fontSize: 10, textAlign: "center" },
   signup: { color: colors.muted, fontSize: 11 },
   signupHot: { color: colors.primary, fontWeight: "700" },
 });

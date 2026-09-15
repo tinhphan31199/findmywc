@@ -2,6 +2,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import type { TabKey } from "../components/BottomNav";
 
+
 const ONBOARDED_KEY = "wc_onboarded";
 const SESSION_KEY = "wc_session";
 
@@ -56,6 +57,8 @@ export const useSession = create<SessionState>((set) => ({
   },
   signOut: () => {
     AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+    // Drop the JWT too, otherwise authed calls keep using the old token.
+    AsyncStorage.removeItem("wc_token").catch(() => {});
     set({ signedIn: false, activeTab: "home" });
   },
   setTab: (activeTab) => set({ activeTab }),

@@ -20,7 +20,10 @@
     },
     "android": {
       "package": "com.wcfinder.app",
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1E3A8A"
@@ -40,7 +43,8 @@
           "locationAlwaysAndWhenInUsePermission": "WC Finder can vi tri cua ban de tim WC gan nhat."
         }
       ],
-      "expo-image-picker"
+      "expo-image-picker",
+      "expo-web-browser"
     ]
   }
 }
