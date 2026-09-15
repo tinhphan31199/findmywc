@@ -38,7 +38,7 @@ def upgrade() -> None:
         sa.Column("verification_status", sa.String(30), nullable=False, server_default="UNVERIFIED"),
         sa.Column("status", sa.String(30), nullable=False, server_default="ACTIVE"),
     )
-    op.execute("CREATE INDEX idx_toilets_location ON toilets USING GIST(location);")
+    op.execute("CREATE INDEX IF NOT EXISTS idx_toilets_location ON toilets USING GIST(location);")
 
 
 def downgrade() -> None:
