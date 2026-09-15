@@ -15,6 +15,14 @@ services:
   redis:
     image: redis:7
     ports: ["6380:6379"]
+  minio:
+    image: quay.io/minio/minio:latest
+    command: server /data --console-address :9001
+    ports: ["9000:9000", "9001:9001"]
+    environment:
+      MINIO_ROOT_USER: minio
+      MINIO_ROOT_PASSWORD: minio12345
+    volumes: [miniodata:/data]
   api:
     build: .
     ports: ["8000:8000"]
@@ -22,6 +30,11 @@ services:
       DATABASE_URL: postgresql+psycopg2://wc:wc@db:5432/wcfinder
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: change-me
+      S3_ENDPOINT: http://minio:9000
+      S3_PUBLIC_URL: http://localhost:9000
+      S3_BUCKET: wc-finder
+      S3_ACCESS_KEY: minio
+      S3_SECRET_KEY: minio12345
     depends_on:
       db:
         condition: service_healthy
@@ -30,3 +43,4 @@ services:
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
 volumes:
   pgdata:
+  miniodata:

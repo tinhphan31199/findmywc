@@ -1,5 +1,5 @@
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -26,7 +26,7 @@ def recalc_toilet_rating(db: Session, toilet_id: uuid.UUID) -> None:
     if (t.verification_status == "UNVERIFIED" and t.review_count >= 3
             and (t.rating or 0) >= 3.0):
         t.verification_status = "COMMUNITY_VERIFIED"
-        t.last_verified_at = datetime.utcnow()
+        t.last_verified_at = datetime.now(timezone.utc)
 
 
 def _toilet_or_404(db: Session, toilet_id: str) -> Toilet:

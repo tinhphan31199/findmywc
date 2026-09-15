@@ -6,6 +6,11 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.repositories.toilet_repository import search_nearby
+from app.services.search_service import (
+    apply_open_filter,
+    is_open_now,
+    rank_items,
+)
 from app.core.cache import cache_key, cache_get, cache_set, invalidate_nearby_cache
 from app.schemas.toilet import ToiletCreate
 from app.core.rate_limit import limiter
@@ -20,14 +25,22 @@ def nearby(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180
            gender: str | None = None, open_now: bool | None = None,
            sort: str = Query("distance"),
            db: Session = Depends(get_db)):
-    # P0 only supports distance sort; other values fall back to distance.
-    _ = sort  # accepted but ignored (distance fallback)
-    filters = f"r={radius}:l={limit}:f={free_only}:w={wheelchair}:g={gender}:o={open_now}:s=distance"
+    # P0 supported distance only; Phase 3 adds smart (weighted) and rating.
+    # Other values fall back to distance.
+    if sort not in ("distance", "smart", "rating"):
+        sort = "distance"
+    filters = f"r={radius}:l={limit}:f={free_only}:w={wheelchair}:g={gender}:o={open_now}:s={sort}"
     key = cache_key(lat, lng, filters)
     hit = cache_get(key)
     if hit is not None:
         return hit
-    items = search_nearby(db, lat, lng, radius, limit, free_only, wheelchair, gender, open_now)
+    # Over-fetch when filtering by open state: the SQL pre-filter is
+    # is_open_24h-based, so widen the pool then tighten in Python with the
+    # hours-aware resolved open_now.
+    fetch_limit = limit if open_now is None else min(100, limit * 5)
+    items = search_nearby(db, lat, lng, radius, fetch_limit, free_only, wheelchair, gender, open_now)
+    items = apply_open_filter(items, open_now)[:limit]
+    items = rank_items(items, radius, sort)
     resp = {"items": items, "total": len(items)}
     cache_set(key, resp, ttl=60)
     return resp
@@ -58,6 +71,17 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
     ).mappings().first()
     lat = row["latitude"] if row else None
     lng = row["longitude"] if row else None
+    open_state = is_open_now(t.is_open_24h, t.opening_hours)
+    if open_state is None:
+        open_state = t.is_open_24h
+    from app.models.photo import ToiletPhoto
+    from sqlalchemy import select
+    try:
+        photos = db.execute(select(ToiletPhoto.url).where(
+            ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE")
+            .order_by(ToiletPhoto.created_at.desc())).scalars().all()
+    except Exception:
+        photos = []
     return {
         "id": str(t.id),
         "name": t.name,
@@ -66,7 +90,7 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
         "rating": float(t.rating) if t.rating is not None else None,
         "review_count": t.review_count,
         "is_free": t.is_free,
-        "open_now": t.is_open_24h,
+        "open_now": open_state,
         "opening_hours": t.opening_hours,
         "features": {
             "wheelchair": t.wheelchair,
@@ -78,7 +102,7 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
             "status": t.verification_status,
             "last_verified_at": t.last_verified_at.isoformat() if getattr(t, "last_verified_at", None) else None,
         },
-        "photos": [],
+        "photos": list(photos),
     }
 
 

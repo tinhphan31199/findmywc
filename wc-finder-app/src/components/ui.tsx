@@ -1,0 +1,62 @@
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { colors, radius, spacing } from "../theme";
+
+export function PillButton({
+  title,
+  onPress,
+  variant = "primary",
+}: {
+  title: string;
+  onPress: () => void;
+  variant?: "primary" | "ghost";
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={[
+        styles.base,
+        variant === "primary" ? styles.primary : styles.ghost,
+      ]}
+    >
+      <Text
+        style={variant === "primary" ? styles.primaryText : styles.ghostText}
+      >
+        {title}
+      </Text>
+    </TouchableOpacity>
+  );
+}
+
+const styles = StyleSheet.create({
+  // Shape rule: buttons are full-pill, one line labels.
+  base: {
+    borderRadius: 999,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xl,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primary: { backgroundColor: colors.accentDark },
+  primaryText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
+  ghost: {
+    backgroundColor: "transparent",
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  ghostText: { color: colors.ink, fontWeight: "600", fontSize: 16 },
+});
+
+export function Card({ children }: { children: React.ReactNode }) {
+  return <View style={cardStyles.card}>{children}</View>;
+}
+
+const cardStyles = StyleSheet.create({
+  card: {
+    backgroundColor: colors.surface,
+    borderRadius: radius.card,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+});

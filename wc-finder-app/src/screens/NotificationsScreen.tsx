@@ -1,0 +1,92 @@
+import {
+  FlatList,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { NOTICES } from "../data/mock";
+import type { RootStackParamList } from "../navigation/types";
+import { colors, spacing } from "../theme";
+
+type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+export function NotificationsScreen() {
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<Nav>();
+
+  return (
+    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+      <View style={styles.header}>
+        <View style={styles.side} />
+        <Text style={styles.title}>Thông báo</Text>
+        <TouchableOpacity
+          onPress={() => navigation.navigate("Settings")}
+          hitSlop={12}
+        >
+          <Text style={styles.gear}>⚙</Text>
+        </TouchableOpacity>
+      </View>
+
+      <FlatList
+        data={NOTICES}
+        keyExtractor={(n) => n.id}
+        contentContainerStyle={styles.list}
+        renderItem={({ item }) => (
+          <View style={styles.row}>
+            <View
+              style={[
+                styles.icon,
+                item.unread ? styles.iconUnread : styles.iconRead,
+              ]}
+            >
+              <Text style={styles.iconGlyph}>
+                {item.kind === "pin" ? "📍" : "🔔"}
+              </Text>
+            </View>
+            <View style={styles.msg}>
+              <Text style={[styles.msgTitle, !item.unread && styles.msgSeen]}>
+                {item.title}
+              </Text>
+              <Text style={styles.msgBody}>{item.body}</Text>
+              <Text style={styles.msgTime}>{item.time}</Text>
+            </View>
+          </View>
+        )}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.surface },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+  },
+  side: { width: 28 },
+  title: { flex: 1, fontSize: 18, fontWeight: "800", color: colors.ink },
+  gear: { fontSize: 18 },
+  list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
+  row: { flexDirection: "row", gap: spacing.md },
+  icon: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  iconUnread: { backgroundColor: colors.chip },
+  iconRead: { backgroundColor: colors.canvas },
+  iconGlyph: { fontSize: 20 },
+  msg: { flex: 1, gap: 2 },
+  msgTitle: { fontSize: 12, fontWeight: "800", color: colors.ink },
+  msgSeen: { fontWeight: "600" },
+  msgBody: { fontSize: 10, color: colors.muted },
+  msgTime: { fontSize: 9, color: colors.primary },
+});

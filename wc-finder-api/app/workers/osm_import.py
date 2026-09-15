@@ -4,18 +4,28 @@ import httpx
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
 DEDUP_RADIUS_M = 30
+# Overpass QL bbox order: south,west,north,east = lat_min,lon_min,lat_max,lon_max.
+# Default covers Ho Chi Minh City metro: lat 10.3-11.2, lon 106.3-107.1.
+DEFAULT_BBOX = "10.3,106.3,11.2,107.1"
 
 log = logging.getLogger("osm_import")
 
 
 def map_tags(tags: dict) -> dict:
+    if tags.get("male") == "yes" and tags.get("female") == "yes":
+        gender = "unisex"
+    elif tags.get("female") == "yes":
+        gender = "female"
+    elif tags.get("male") == "yes":
+        gender = "male"
+    else:
+        gender = tags.get("gender")
     return {
         "is_free": tags.get("fee") == "no" if "fee" in tags else None,
         "wheelchair": tags.get("wheelchair") == "yes" if "wheelchair" in tags else None,
         "opening_hours": tags.get("opening_hours"),
         "name": tags.get("name"),
-        "gender": tags.get("female") == "yes" and tags.get("male") == "yes" and "unisex"
-        or (tags.get("female") == "yes" and "female" or (tags.get("male") == "yes" and "male" or tags.get("gender"))),
+        "gender": gender,
     }
 
 
@@ -106,6 +116,7 @@ def run(bbox: str) -> dict:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bbox", default="106.3,10.3,107.1,11.2")
+    ap.add_argument("--bbox", default=DEFAULT_BBOX,
+                    help="Overpass bbox as south,west,north,east (lat_min,lon_min,lat_max,lon_max)")
     args = ap.parse_args()
     print(run(args.bbox))

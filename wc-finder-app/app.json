@@ -1,0 +1,32 @@
+{
+  "expo": {
+    "name": "WC Finder",
+    "slug": "wc-finder",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "wcfinder",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "com.wcfinder.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "WC Finder can vi tri cua ban de tim WC gan nhat."
+      }
+    },
+    "android": {
+      "package": "com.wcfinder.app",
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+    },
+    "plugins": [
+      "@maplibre/maplibre-react-native",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "WC Finder can vi tri cua ban de tim WC gan nhat."
+        }
+      ],
+      "expo-image-picker"
+    ]
+  }
+}

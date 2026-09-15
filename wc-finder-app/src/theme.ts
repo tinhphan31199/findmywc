@@ -1,0 +1,41 @@
+// WC Finder pen palette. Primary blue #2878F6, ink #17233C, muted #7D8AA5,
+// canvas #F5F8FC. Buttons are full-pill, cards radius 12-16, inputs 12.
+export const colors = {
+  // Brand (also aliased to legacy accent keys used across the app).
+  primary: "#2878f6",
+  primaryDark: "#1e63ce",
+  accent: "#2878f6",
+  accentDark: "#2878f6",
+  accentSoft: "#eaf2ff",
+  chip: "#eaf2ff",
+  // Neutrals.
+  ink: "#17233c",
+  body: "#3d4b63",
+  muted: "#7d8aa5",
+  line: "#e6ecf4",
+  surface: "#ffffff",
+  canvas: "#f5f8fc",
+  // Highlights.
+  star: "#ffb838",
+  ok: "#25b879",
+  // Semantic map/status colors (spec section 17). Real state only, one per marker.
+  open: "#25b879",
+  unknown: "#7d8aa5",
+  closed: "#f06464",
+  reported: "#ffb838",
+  danger: "#f06464",
+};
+
+export const radius = {
+  card: 16,
+  sheet: 20,
+  input: 12,
+};
+
+export const spacing = {
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+};

@@ -1,0 +1,26 @@
+import { create } from "zustand";
+import type { NearbyFilters, NearbyToilet } from "../types";
+
+interface MapState {
+  // Map center drives the nearby query (spec section 22: debounce, query by center).
+  center: { latitude: number; longitude: number } | null;
+  userLocation: { latitude: number; longitude: number } | null;
+  selected: NearbyToilet | null;
+  filters: NearbyFilters;
+  setCenter: (c: { latitude: number; longitude: number }) => void;
+  setUserLocation: (c: { latitude: number; longitude: number } | null) => void;
+  select: (t: NearbyToilet | null) => void;
+  setFilters: (f: Partial<NearbyFilters>) => void;
+}
+
+export const useMapStore = create<MapState>((set) => ({
+  center: null,
+  userLocation: null,
+  selected: null,
+  filters: { radius: 2000, sort: "smart" },
+  setCenter: (center) => set({ center }),
+  setUserLocation: (userLocation) => set({ userLocation }),
+  select: (selected) => set({ selected }),
+  setFilters: (patch) =>
+    set((s) => ({ filters: { ...s.filters, ...patch } })),
+}));

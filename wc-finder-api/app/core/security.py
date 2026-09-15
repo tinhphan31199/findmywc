@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from jose import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPBearer
@@ -8,7 +8,7 @@ bearer = HTTPBearer(auto_error=False)
 
 def create_token(user_id: str) -> str:
     s = get_settings()
-    return jwt.encode({"sub": user_id, "exp": datetime.utcnow() + timedelta(days=30)},
+    return jwt.encode({"sub": user_id, "exp": datetime.now(timezone.utc) + timedelta(days=30)},
                       s.JWT_SECRET, algorithm=s.JWT_ALG)
 
 def get_current_user(token=Depends(bearer)):
