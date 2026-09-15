@@ -7,6 +7,7 @@ class ToiletCreate(BaseModel):
     longitude: float = Field(ge=-180, le=180)
     address: str | None = None
     type: str | None = None
+    gender: str | None = None
     is_free: bool | None = None
     features: dict | None = None
 

@@ -20,3 +20,18 @@ def cache_set(key: str, value: dict, ttl: int = 60):
         client().setex(key, ttl, json.dumps(value, default=str))
     except Exception:
         pass
+
+def invalidate_nearby_cache() -> int:
+    """Delete matching nearby:* keys best-effort, fail-open. Returns deleted count."""
+    try:
+        c = client()
+        n = 0
+        for key in c.scan_iter("nearby:*"):
+            try:
+                c.delete(key)
+                n += 1
+            except Exception:
+                continue
+        return n
+    except Exception:
+        return 0

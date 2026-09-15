@@ -7,6 +7,11 @@ services:
       POSTGRES_DB: wcfinder
     ports: ["5433:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wc -d wcfinder"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
   redis:
     image: redis:7
     ports: ["6380:6379"]
@@ -17,7 +22,11 @@ services:
       DATABASE_URL: postgresql+psycopg2://wc:wc@db:5432/wcfinder
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: change-me
-    depends_on: [db, redis]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
     command: uvicorn app.main:app --host 0.0.0.0 --port 8000
 volumes:
   pgdata:
