@@ -27,6 +27,13 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 // Free demo tiles, no API key needed for dev.
 const STYLE_URL = "https://demotiles.maplibre.org/style.json";
 
+// TEMP-DIAG: isolate native Fabric crash (Map vs BottomSheet).
+const SHOW_SHEETS = false;
+// TEMP-DIAG2: isolate MapView vs annotations.
+const SHOW_PINS = true;
+// TEMP-DIAG3: "you" dot only (no toilet pins).
+const SHOW_TOILET_PINS = false;
+
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
@@ -84,7 +91,7 @@ export function HomeScreen() {
             zoomLevel: 15,
           }}
         />
-        {userLocation && (
+        {SHOW_PINS && userLocation && (
           <MapLibreGL.PointAnnotation
             id="you"
             coordinate={[userLocation.longitude, userLocation.latitude]}
@@ -92,7 +99,9 @@ export function HomeScreen() {
             <View style={styles.you} />
           </MapLibreGL.PointAnnotation>
         )}
-        {toilets.map((t) => (
+        {SHOW_PINS &&
+          SHOW_TOILET_PINS &&
+          toilets.map((t) => (
           <MapLibreGL.PointAnnotation
             key={t.id}
             id={t.id}
@@ -162,6 +171,7 @@ export function HomeScreen() {
         <Text style={styles.fabText}>◎</Text>
       </TouchableOpacity>
 
+      {SHOW_SHEETS && (
       <BottomSheet ref={listRef} index={0} snapPoints={listSnaps}>
         <View style={styles.sheetHead}>
           <Text style={styles.sheetTitle}>
@@ -203,8 +213,11 @@ export function HomeScreen() {
           />
         )}
       </BottomSheet>
+      )}
 
-      <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
+      {SHOW_SHEETS && (
+        <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
+      )}
     </View>
   );
 }
