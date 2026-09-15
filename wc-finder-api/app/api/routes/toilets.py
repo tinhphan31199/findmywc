@@ -1,6 +1,7 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, HTTPException
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.core.security import get_current_user
 from app.repositories.toilet_repository import search_nearby
 
 router = APIRouter(prefix="/toilets", tags=["toilets"])
@@ -26,3 +27,23 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
         from fastapi import HTTPException
         raise HTTPException(404, "not found")
     return {"id": str(t.id), "name": t.name, "photos": []}
+
+@router.post("", status_code=201)
+def create_toilet(payload: dict, user_id: str = Depends(get_current_user),
+                  db: Session = Depends(get_db)):
+    from sqlalchemy import func
+    from fastapi.responses import JSONResponse
+    from app.models.toilet import Toilet
+    lat = payload.get("latitude")
+    lng = payload.get("longitude")
+    existing = search_nearby(db, lat, lng, 30, 5)
+    if existing:
+        return JSONResponse(status_code=409,
+                            content={"detail": "possible duplicate", "suggestions": existing})
+    t = Toilet(name=payload.get("name"), address=payload.get("address"),
+               verification_status="UNVERIFIED", source="COMMUNITY",
+               location=func.ST_GeogFromText(f"POINT({lng} {lat})"))
+    db.add(t)
+    db.commit()
+    db.refresh(t)
+    return {"id": str(t.id), "verification_status": t.verification_status}
