@@ -13,6 +13,9 @@
       "bundleIdentifier": "com.wcfinder.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "WC Finder can vi tri cua ban de tim WC gan nhat."
+      },
+      "config": {
+        "googleMapsApiKey": "AIzaSyBy85QvjvkfHP6paxLtnntwbU2MfQzpSO8"
       }
     },
     "android": {
@@ -21,10 +24,16 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1E3A8A"
+      },
+      "config": {
+        "google": {
+          "maps": {
+            "apiKey": "AIzaSyBy85QvjvkfHP6paxLtnntwbU2MfQzpSO8"
+          }
+        }
       }
     },
     "plugins": [
-      "@maplibre/maplibre-react-native",
       [
         "expo-location",
         {

@@ -11,7 +11,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import MapLibreGL from "@maplibre/maplibre-react-native";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
@@ -28,9 +28,6 @@ import {
 } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
-
-// Free demo tiles, no API key needed for dev.
-const STYLE_URL = "https://demotiles.maplibre.org/style.json";
 
 export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
@@ -118,16 +115,22 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       {/* Pen Map area h255 */}
       <View style={styles.mapArea}>
         {hasCoords ? (
-          <MapLibreGL.MapView style={styles.map} mapStyle={STYLE_URL}>
-            <MapLibreGL.Camera
-              defaultSettings={{ centerCoordinate: [dLng!, dLat!], zoomLevel: 15 }}
-            />
-            <MapLibreGL.PointAnnotation id="dest" coordinate={[dLng!, dLat!]}>
+          <MapView
+            style={styles.map}
+            provider={PROVIDER_GOOGLE}
+            initialRegion={{
+              latitude: dLat!,
+              longitude: dLng!,
+              latitudeDelta: 0.012,
+              longitudeDelta: 0.012,
+            }}
+          >
+            <Marker coordinate={{ latitude: dLat!, longitude: dLng! }}>
               <View style={styles.pin}>
                 <View style={styles.pinInner} />
               </View>
-            </MapLibreGL.PointAnnotation>
-          </MapLibreGL.MapView>
+            </Marker>
+          </MapView>
         ) : (
           <View style={styles.mapFallback} />
         )}

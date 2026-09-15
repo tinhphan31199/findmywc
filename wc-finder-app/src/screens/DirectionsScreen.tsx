@@ -7,7 +7,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import MapLibreGL from "@maplibre/maplibre-react-native";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import type { RootStackParamList } from "../navigation/types";
@@ -16,8 +16,6 @@ import { colors, spacing } from "../theme";
 import { formatDistance, formatWalking } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
-
-const STYLE_URL = "https://demotiles.maplibre.org/style.json";
 
 export function DirectionsScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
@@ -52,16 +50,22 @@ export function DirectionsScreen({ navigation, route }: Props) {
         {detail.isLoading ? (
           <ActivityIndicator color={colors.primary} style={styles.center} />
         ) : hasCoords ? (
-          <MapLibreGL.MapView style={styles.map} mapStyle={STYLE_URL}>
-            <MapLibreGL.Camera
-              defaultSettings={{ centerCoordinate: [lng!, lat!], zoomLevel: 15 }}
-            />
-            <MapLibreGL.PointAnnotation id="dest" coordinate={[lng!, lat!]}>
+          <MapView
+            style={styles.map}
+            provider={PROVIDER_GOOGLE}
+            initialRegion={{
+              latitude: lat!,
+              longitude: lng!,
+              latitudeDelta: 0.012,
+              longitudeDelta: 0.012,
+            }}
+          >
+            <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
               <View style={styles.pin}>
                 <View style={styles.pinInner} />
               </View>
-            </MapLibreGL.PointAnnotation>
-          </MapLibreGL.MapView>
+            </Marker>
+          </MapView>
         ) : (
           <Text style={styles.error}>Không có tọa độ địa điểm.</Text>
         )}

@@ -74,9 +74,6 @@ export function SplashScreen({ navigation }: Props) {
             <ActivityIndicator color="#ffffff" />
           )}
         </TouchableOpacity>
-        <TouchableOpacity onPress={goLogin} activeOpacity={0.7} disabled={!loaded}>
-          <Text style={styles.loginLink}>Đăng nhập</Text>
-        </TouchableOpacity>
       </View>
     </ImageBackground>
   );
@@ -96,7 +93,7 @@ const styles = StyleSheet.create({
     height: 58,
   },
   name: {
-    fontSize: 28,
+    fontSize: 46,
     fontWeight: "700",
     color: "#ffffff",
     textAlign: "center",
@@ -105,9 +102,8 @@ const styles = StyleSheet.create({
     textShadowRadius: 4,
   },
   tagline: {
-    fontSize: 13,
+    fontSize: 24,
     fontWeight: "400",
-    lineHeight: 18,
     color: "#ffffff",
     textAlign: "center",
     opacity: 0.95,
@@ -124,18 +120,9 @@ const styles = StyleSheet.create({
   button: {
     backgroundColor: colors.primary,
     borderRadius: 999,
-    height: 42,
+    height: 52,
     justifyContent: "center",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
-  loginLink: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "600",
-    textAlign: "center",
-    textShadowColor: "rgba(0, 0, 0, 0.25)",
-    textShadowOffset: { width: 0, height: 1 },
-    textShadowRadius: 4,
-  },
+  buttonText: { color: "#ffffff", fontWeight: "400", fontSize: 24 },
 });

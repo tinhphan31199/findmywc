@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import MapLibreGL from "@maplibre/maplibre-react-native";
+import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -24,8 +24,8 @@ import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-// Free demo tiles, no API key needed for dev.
-const STYLE_URL = "https://demotiles.maplibre.org/style.json";
+// ~zoom 15 Google Maps.
+const DELTA = 0.012;
 
 // Pen Home: map + search controls + bottom sheet list + toilet pins.
 const SHOW_SHEETS = true;
@@ -49,18 +49,20 @@ export function HomeScreen() {
 
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
-  const cameraRef = useRef<MapLibreGL.CameraRef>(null);
+  const mapRef = useRef<MapView>(null);
   const listSnaps = useMemo(() => ["25%", "55%"], []);
   const toilets: NearbyToilet[] = data?.items ?? [];
 
   const recenter = () => {
     const target = userLocation ?? center;
     if (!target) return;
-    cameraRef.current?.setCamera({
-      centerCoordinate: [target.longitude, target.latitude],
-      zoomLevel: 15,
-      animationDuration: 500,
-    });
+    mapRef.current?.animateCamera(
+      {
+        center: { latitude: target.latitude, longitude: target.longitude },
+        zoom: 15,
+      },
+      { duration: 500 },
+    );
   };
 
   if (!center) {
@@ -74,46 +76,47 @@ export function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <MapLibreGL.MapView
+      <MapView
+        ref={mapRef}
         style={styles.map}
-        mapStyle={STYLE_URL}
-        onRegionDidChange={(f) => {
-          const [lng, lat] = f.geometry.coordinates as [number, number];
-          setCenter({ latitude: lat, longitude: lng });
+        provider={PROVIDER_GOOGLE}
+        initialRegion={{
+          latitude: center.latitude,
+          longitude: center.longitude,
+          latitudeDelta: DELTA,
+          longitudeDelta: DELTA,
         }}
+        onRegionChangeComplete={(r) =>
+          setCenter({ latitude: r.latitude, longitude: r.longitude })
+        }
       >
-        <MapLibreGL.Camera
-          ref={cameraRef}
-          defaultSettings={{
-            centerCoordinate: [center.longitude, center.latitude],
-            zoomLevel: 15,
-          }}
-        />
         {SHOW_PINS && userLocation && (
-          <MapLibreGL.PointAnnotation
-            id="you"
-            coordinate={[userLocation.longitude, userLocation.latitude]}
+          <Marker
+            coordinate={{
+              latitude: userLocation.latitude,
+              longitude: userLocation.longitude,
+            }}
+            anchor={{ x: 0.5, y: 0.5 }}
           >
             <View style={styles.you} />
-          </MapLibreGL.PointAnnotation>
+          </Marker>
         )}
         {SHOW_PINS &&
           SHOW_TOILET_PINS &&
           toilets.map((t) => (
-          <MapLibreGL.PointAnnotation
+          <Marker
             key={t.id}
-            id={t.id}
-            coordinate={[t.longitude, t.latitude]}
-            onSelected={() => {
+            coordinate={{ latitude: t.latitude, longitude: t.longitude }}
+            onPress={() => {
               select(t);
               listRef.current?.snapToIndex(1);
             }}
-            onDeselected={() => select(null)}
+            onDeselect={() => select(null)}
           >
             <ToiletMarker toilet={t} selected={selected?.id === t.id} />
-          </MapLibreGL.PointAnnotation>
+          </Marker>
         ))}
-      </MapLibreGL.MapView>
+      </MapView>
 
       <View style={[styles.topbar, { paddingTop: insets.top + 14 }]}>
         <TouchableOpacity
