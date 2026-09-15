@@ -27,12 +27,10 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 // Free demo tiles, no API key needed for dev.
 const STYLE_URL = "https://demotiles.maplibre.org/style.json";
 
-// TEMP-DIAG: isolate native Fabric crash (Map vs BottomSheet).
-const SHOW_SHEETS = false;
-// TEMP-DIAG2: isolate MapView vs annotations.
+// Pen Home: map + search controls + bottom sheet list + toilet pins.
+const SHOW_SHEETS = true;
 const SHOW_PINS = true;
-// TEMP-DIAG3: "you" dot only (no toilet pins).
-const SHOW_TOILET_PINS = false;
+const SHOW_TOILET_PINS = true;
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -117,13 +115,13 @@ export function HomeScreen() {
         ))}
       </MapLibreGL.MapView>
 
-      <View style={[styles.topbar, { paddingTop: insets.top + spacing.sm }]}>
+      <View style={[styles.topbar, { paddingTop: insets.top + 14 }]}>
         <TouchableOpacity
           activeOpacity={0.85}
           style={styles.search}
           onPress={() => navigation.navigate("Search")}
         >
-          <Text style={styles.searchGlyph}>🔍</Text>
+          <Text style={styles.searchGlyph}>⌕</Text>
           <Text style={styles.searchText}>Tìm kiếm nhà vệ sinh gần bạn</Text>
         </TouchableOpacity>
         <View style={styles.chips}>
@@ -263,34 +261,34 @@ const styles = StyleSheet.create({
   topbar: {
     position: "absolute",
     top: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
+    left: 14,
+    right: 14,
+    gap: 10,
   },
   search: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.surface,
+    backgroundColor: colors.canvas,
     borderRadius: 12,
-    paddingVertical: spacing.md,
+    height: 40,
     paddingHorizontal: spacing.md,
     gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.line,
   },
-  searchGlyph: { fontSize: 14 },
+  searchGlyph: { fontSize: 16, color: colors.muted },
   searchText: { color: colors.muted, fontSize: 12 },
-  chips: { flexDirection: "row", gap: spacing.sm },
+  chips: { flexDirection: "row", gap: 7 },
   chip: {
     backgroundColor: colors.surface,
     borderRadius: 999,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.line,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    shadowColor: "#16345a",
+    shadowOpacity: 0.09,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
+  chipOn: { backgroundColor: colors.primary },
   chipText: { fontSize: 10, color: colors.ink },
   chipTextOn: { color: "#ffffff", fontWeight: "700" },
   filterBtn: {
@@ -298,8 +296,11 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: spacing.md,
     justifyContent: "center",
-    borderWidth: 1,
-    borderColor: colors.line,
+    shadowColor: "#16345a",
+    shadowOpacity: 0.09,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   filterBtnText: { fontWeight: "700", color: colors.ink, fontSize: 10 },
   locationBanner: {

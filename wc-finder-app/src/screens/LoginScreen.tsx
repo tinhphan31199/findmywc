@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   Alert,
+  Image,
   StyleSheet,
   Text,
   TextInput,
@@ -44,10 +45,12 @@ export function LoginScreen({ navigation }: Props) {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.xl }]}>
-      <View style={styles.logo}>
-        <Text style={styles.logoGlyph}>📍</Text>
-      </View>
+    <View style={[styles.root, { paddingTop: insets.top + 62 }]}>
+      <Image
+        source={require("../../assets/logo.png")}
+        style={styles.logo}
+        resizeMode="contain"
+      />
       <Text style={styles.title}>Chào mừng trở lại</Text>
       <Text style={styles.desc}>Đăng nhập để tiếp tục sử dụng WC Finder</Text>
 
@@ -114,48 +117,46 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     paddingHorizontal: spacing.xl,
     alignItems: "center",
+    gap: 18,
   },
+  // App logo art (rounded corners baked in), pen size 56.
   logo: {
-    width: 64,
-    height: 64,
-    borderRadius: 18,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.md,
+    width: 56,
+    height: 56,
   },
-  logoGlyph: { fontSize: 30 },
-  title: { fontSize: 22, fontWeight: "800", color: colors.ink },
-  desc: { fontSize: 12, color: colors.muted, marginBottom: spacing.lg },
-  form: { alignSelf: "stretch", gap: spacing.sm, marginBottom: spacing.sm },
+  title: { fontSize: 22, fontWeight: "700", color: colors.ink },
+  desc: { fontSize: 12, color: colors.muted },
+  form: { alignSelf: "stretch", gap: 12 },
   input: {
     backgroundColor: colors.canvas,
     borderRadius: 12,
     paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    height: 44,
     fontSize: 12,
     color: colors.ink,
   },
-  forgot: { color: colors.primary, fontSize: 11, marginVertical: spacing.sm },
+  forgot: { color: colors.primary, fontSize: 11 },
   button: {
     backgroundColor: colors.primary,
     borderRadius: 999,
-    paddingVertical: spacing.md,
+    height: 42,
+    justifyContent: "center",
     alignSelf: "stretch",
     alignItems: "center",
   },
   buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
-  divider: { color: colors.muted, fontSize: 11, marginVertical: spacing.lg },
+  divider: { color: colors.muted, fontSize: 11 },
   google: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: colors.primary,
     borderRadius: 999,
-    paddingVertical: spacing.md,
+    height: 42,
+    justifyContent: "center",
     alignSelf: "stretch",
     alignItems: "center",
   },
   googleText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
-  signup: { color: colors.muted, fontSize: 11, marginTop: spacing.lg },
+  signup: { color: colors.muted, fontSize: 11 },
   signupHot: { color: colors.primary, fontWeight: "700" },
 });

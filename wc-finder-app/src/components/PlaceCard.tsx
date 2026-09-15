@@ -3,8 +3,8 @@ import { colors, spacing } from "../theme";
 import type { NearbyToilet } from "../types";
 import { formatDistance } from "../utils/format";
 
-// Matches pen "Place card": photo thumb, name 13/700, address 10 muted,
-// ★ rating amber + distance blue.
+// Matches pen "Place card": photo 76x66 r8, name 13/700 ink,
+// address 10 muted, metadata row space_between (rating amber / distance blue).
 export function PlaceCard({
   toilet,
   onPress,
@@ -40,14 +40,17 @@ export function PlaceCard({
         <Text style={styles.name} numberOfLines={1}>
           {toilet.name ?? "Nhà vệ sinh công cộng"}
         </Text>
-        <Text style={styles.meta} numberOfLines={1}>
-          {toilet.rating != null ? (
-            <Text style={styles.rating}>★ {toilet.rating.toFixed(1)} </Text>
-          ) : null}
-          <Text style={styles.distance}>
+        <Text style={styles.sub} numberOfLines={1}>
+          {toilet.is_free ? "Miễn phí · " : ""}WC công cộng gần bạn
+        </Text>
+        <View style={styles.meta}>
+          <Text style={styles.rating} numberOfLines={1}>
+            {toilet.rating != null ? `★ ${toilet.rating.toFixed(1)}` : "★ --"}
+          </Text>
+          <Text style={styles.distance} numberOfLines={1}>
             {formatDistance(toilet.distance_meters)}
           </Text>
-        </Text>
+        </View>
       </View>
     </TouchableOpacity>
   );
@@ -58,14 +61,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: colors.surface,
     borderRadius: 12,
-    padding: spacing.sm,
-    gap: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.line,
+    padding: 10,
+    gap: 10,
+    shadowColor: "#16345a",
+    shadowOpacity: 0.09,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
   photo: {
-    width: 64,
-    height: 64,
+    width: 76,
+    height: 66,
     borderRadius: 8,
     backgroundColor: colors.chip,
     alignItems: "center",
@@ -75,9 +81,10 @@ const styles = StyleSheet.create({
   heart: { position: "absolute", top: 2, right: 4 },
   heartText: { fontSize: 14, color: colors.muted },
   heartOn: { color: colors.danger },
-  info: { flex: 1, justifyContent: "center", gap: 2 },
+  info: { flex: 1, justifyContent: "center", gap: 5 },
   name: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  meta: { fontSize: 10, color: colors.muted },
-  rating: { color: colors.star },
-  distance: { color: colors.primary },
+  sub: { fontSize: 10, color: colors.muted },
+  meta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  rating: { color: colors.star, fontSize: 10 },
+  distance: { color: colors.primary, fontSize: 10 },
 });

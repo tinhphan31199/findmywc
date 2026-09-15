@@ -44,7 +44,7 @@ export function NotificationsScreen() {
               ]}
             >
               <Text style={styles.iconGlyph}>
-                {item.kind === "pin" ? "📍" : "🔔"}
+                {item.kind === "pin" ? "◎" : "○"}
               </Text>
             </View>
             <View style={styles.msg}>
@@ -66,26 +66,26 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
+    height: 48,
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
   },
-  side: { width: 28 },
-  title: { flex: 1, fontSize: 18, fontWeight: "800", color: colors.ink },
-  gear: { fontSize: 18 },
-  list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
-  row: { flexDirection: "row", gap: spacing.md },
+  side: { width: 18 },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  gear: { fontSize: 18, width: 18, textAlign: "center" },
+  list: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: spacing.xl },
+  row: { flexDirection: "row", gap: 10, paddingVertical: 12 },
   icon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
   },
   iconUnread: { backgroundColor: colors.chip },
   iconRead: { backgroundColor: colors.canvas },
-  iconGlyph: { fontSize: 20 },
-  msg: { flex: 1, gap: 2 },
-  msgTitle: { fontSize: 12, fontWeight: "800", color: colors.ink },
+  iconGlyph: { fontSize: 16, color: colors.primary },
+  msg: { flex: 1, gap: 4 },
+  msgTitle: { fontSize: 12, fontWeight: "700", color: colors.ink },
   msgSeen: { fontWeight: "600" },
   msgBody: { fontSize: 10, color: colors.muted },
   msgTime: { fontSize: 9, color: colors.primary },

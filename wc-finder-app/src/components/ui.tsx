@@ -32,13 +32,13 @@ const styles = StyleSheet.create({
   // Shape rule: buttons are full-pill, one line labels.
   base: {
     borderRadius: 999,
-    paddingVertical: spacing.md,
+    height: 42,
     paddingHorizontal: spacing.xl,
     alignItems: "center",
     justifyContent: "center",
   },
   primary: { backgroundColor: colors.accentDark },
-  primaryText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
+  primaryText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
   ghost: {
     backgroundColor: "transparent",
     borderWidth: 1,

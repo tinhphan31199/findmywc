@@ -39,7 +39,7 @@ export function FavoritesScreen() {
           onPress={() => navigation.navigate("Search")}
           hitSlop={12}
         >
-          <Text style={styles.searchGlyph}>🔍</Text>
+          <Text style={styles.searchGlyph}>⌕</Text>
         </TouchableOpacity>
       </View>
 
@@ -84,38 +84,38 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
+    height: 48,
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
   },
-  back: { width: 28 },
-  title: { flex: 1, fontSize: 18, fontWeight: "800", color: colors.ink },
-  searchGlyph: { fontSize: 18 },
-  list: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xl },
+  back: { width: 18 },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  searchGlyph: { fontSize: 18, width: 18, textAlign: "center", color: colors.ink },
+  list: { paddingHorizontal: 14, gap: 10, paddingBottom: spacing.xl },
   empty: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    gap: spacing.sm,
+    paddingHorizontal: 34,
+    gap: 14,
   },
   illustration: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 120,
+    height: 120,
+    borderRadius: 60,
     backgroundColor: colors.chip,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: spacing.sm,
   },
-  illustrationGlyph: { fontSize: 40, color: colors.primary },
-  emptyTitle: { fontSize: 18, fontWeight: "800", color: colors.ink },
+  illustrationGlyph: { fontSize: 56, color: colors.primary },
+  emptyTitle: { fontSize: 18, fontWeight: "700", color: colors.ink },
   emptyDesc: { fontSize: 12, color: colors.muted, textAlign: "center" },
   button: {
     backgroundColor: colors.primary,
     borderRadius: 999,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl,
-    marginTop: spacing.sm,
+    height: 42,
+    justifyContent: "center",
+    alignItems: "center",
+    alignSelf: "stretch",
   },
   buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
 });

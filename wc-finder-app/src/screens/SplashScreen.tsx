@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import {
   ActivityIndicator,
+  Image,
+  ImageBackground,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -10,7 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
-import { colors, spacing } from "../theme";
+import { colors } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
 
@@ -20,6 +22,7 @@ export function SplashScreen({ navigation }: Props) {
   const hasOnboarded = useSession((s) => s.hasOnboarded);
   const signedIn = useSession((s) => s.signedIn);
   const load = useSession((s) => s.load);
+  const completeOnboarding = useSession((s) => s.completeOnboarding);
 
   useEffect(() => {
     load();
@@ -31,16 +34,34 @@ export function SplashScreen({ navigation }: Props) {
     else navigation.replace("Main");
   };
 
+  const goLogin = () => {
+    completeOnboarding();
+    navigation.replace("Login");
+  };
+
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
-      <View style={styles.brand}>
-        <View style={styles.logo}>
-          <Text style={styles.logoGlyph}>📍</Text>
-        </View>
+    <ImageBackground
+      source={require("../../assets/splash-bg.png")}
+      style={styles.bg}
+      resizeMode="cover"
+    >
+      {/* Cụm thông tin nửa trên: logo + tên + slogan, căn giữa, chữ trắng */}
+      <View style={[styles.top, { paddingTop: insets.top + 72 }]}>
+        <Image
+          source={require("../../assets/logo.png")}
+          style={styles.logo}
+          resizeMode="contain"
+        />
         <Text style={styles.name}>WC Finder</Text>
         <Text style={styles.tagline}>
-          Tìm nhà vệ sinh công cộng nhanh chóng và tiện lợi
+          Tìm nhà vệ sinh gần bạn nhanh chóng,{"\n"}tiện lợi
         </Text>
+      </View>
+
+      {/* Cụm nút góc dưới: Bắt đầu pill + Đăng nhập text */}
+      <View
+        style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 40) }]}
+      >
         <TouchableOpacity
           onPress={start}
           activeOpacity={0.85}
@@ -53,44 +74,68 @@ export function SplashScreen({ navigation }: Props) {
             <ActivityIndicator color="#ffffff" />
           )}
         </TouchableOpacity>
+        <TouchableOpacity onPress={goLogin} activeOpacity={0.7} disabled={!loaded}>
+          <Text style={styles.loginLink}>Đăng nhập</Text>
+        </TouchableOpacity>
       </View>
-    </View>
+    </ImageBackground>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
-  brand: {
+  bg: { flex: 1 },
+  top: {
     flex: 1,
     alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.xl,
-    gap: spacing.sm,
+    width: 240,
+    alignSelf: "center",
+    gap: 12,
   },
   logo: {
-    width: 72,
-    height: 72,
-    borderRadius: 18,
-    backgroundColor: colors.primary,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: spacing.sm,
+    width: 58,
+    height: 58,
   },
-  logoGlyph: { fontSize: 34 },
-  name: { fontSize: 28, fontWeight: "800", color: colors.ink },
-  tagline: {
-    fontSize: 12,
-    color: colors.muted,
+  name: {
+    fontSize: 28,
+    fontWeight: "700",
+    color: "#ffffff",
     textAlign: "center",
-    marginBottom: spacing.lg,
+    textShadowColor: "rgba(0, 0, 0, 0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  tagline: {
+    fontSize: 13,
+    fontWeight: "400",
+    lineHeight: 18,
+    color: "#ffffff",
+    textAlign: "center",
+    opacity: 0.95,
+    textShadowColor: "rgba(0, 0, 0, 0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  bottom: {
+    width: 240,
+    alignSelf: "center",
+    alignItems: "stretch",
+    gap: 12,
   },
   button: {
     backgroundColor: colors.primary,
     borderRadius: 999,
-    paddingVertical: spacing.md,
-    paddingHorizontal: spacing.xl * 2,
-    minWidth: 200,
+    height: 42,
+    justifyContent: "center",
     alignItems: "center",
   },
   buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  loginLink: {
+    color: "#ffffff",
+    fontSize: 12,
+    fontWeight: "600",
+    textAlign: "center",
+    textShadowColor: "rgba(0, 0, 0, 0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
 });

@@ -15,7 +15,6 @@ export function ProfileScreen() {
   const name = useSession((s) => s.name);
   const email = useSession((s) => s.email);
   const signOut = useSession((s) => s.signOut);
-  const setTab = useSession((s) => s.setTab);
   const favCount = useFavorites((s) => s.items.length);
 
   const soon = (label: string) =>
@@ -48,12 +47,15 @@ export function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      <View style={styles.identity}>
+      {/* Pen Profile content: avatar / identity / stats / menu-items, pad18 gap18. */}
+      <View style={styles.content}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
         </View>
-        <Text style={styles.name}>{name}</Text>
-        <Text style={styles.email}>{email}</Text>
+        <View style={styles.who}>
+          <Text style={styles.name}>{name}</Text>
+          <Text style={styles.email}>{email}</Text>
+        </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
             <Text style={styles.statValue}>12</Text>
@@ -68,20 +70,15 @@ export function ProfileScreen() {
             <Text style={styles.statLabel}>Yêu thích</Text>
           </View>
         </View>
-      </View>
-
-      <View style={styles.menu}>
-        <MenuItem label="Lịch sử hoạt động" onPress={() => soon("Lịch sử hoạt động")} />
-        <MenuItem
-          label="Địa điểm đã đóng góp"
-          onPress={() => navigation.navigate("Search")}
-        />
-        <MenuItem
-          label="Yêu thích của tôi"
-          onPress={() => setTab("favorites")}
-        />
-        <MenuItem label="Trợ giúp & hỗ trợ" onPress={() => soon("Trợ giúp & hỗ trợ")} />
-        <MenuItem label="Đăng xuất" danger onPress={logout} />
+        <View style={styles.menu}>
+          <MenuItem label="Lịch sử hoạt động" onPress={() => soon("Lịch sử hoạt động")} />
+          <MenuItem
+            label="Địa điểm đã đóng góp"
+            onPress={() => navigation.navigate("Search")}
+          />
+          <MenuItem label="Trợ giúp & hỗ trợ" onPress={() => soon("Trợ giúp & hỗ trợ")} />
+          <MenuItem label="Đăng xuất" danger onPress={logout} />
+        </View>
       </View>
     </View>
   );
@@ -111,38 +108,42 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
+    height: 48,
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.md,
   },
-  side: { width: 28 },
-  title: { flex: 1, fontSize: 18, fontWeight: "800", color: colors.ink },
-  gear: { fontSize: 18 },
-  identity: { alignItems: "center", gap: 4, marginBottom: spacing.lg },
+  side: { width: 18 },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  gear: { fontSize: 18, width: 18, textAlign: "center" },
+  // Pen: content pad18 gap18; avatar centered; stats packed left; items h39 no divider.
+  content: {
+    paddingHorizontal: 18,
+    paddingTop: 18,
+    gap: 18,
+    alignItems: "center",
+  },
   avatar: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
+    width: 76,
+    height: 76,
+    borderRadius: 38,
     backgroundColor: colors.chip,
     alignItems: "center",
     justifyContent: "center",
-    marginBottom: spacing.xs,
   },
   avatarText: { fontSize: 28, fontWeight: "800", color: colors.primary },
-  name: { fontSize: 18, fontWeight: "800", color: colors.ink },
+  who: { gap: 4, alignItems: "center" },
+  name: { fontSize: 18, fontWeight: "700", color: colors.ink },
   email: { fontSize: 11, color: colors.muted },
-  stats: { flexDirection: "row", marginTop: spacing.sm, gap: spacing.xl },
-  stat: { alignItems: "center" },
-  statValue: { fontSize: 18, fontWeight: "800", color: colors.primary },
+  stats: { flexDirection: "row", alignSelf: "stretch" },
+  stat: { alignItems: "center", gap: 4 },
+  statValue: { fontSize: 18, fontWeight: "700", color: colors.primary },
   statLabel: { fontSize: 10, color: colors.muted },
-  menu: { paddingHorizontal: spacing.lg, gap: 2 },
+  menu: { gap: 18, alignSelf: "stretch" },
   item: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: spacing.md,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
+    paddingVertical: 12,
   },
   itemLabel: { flex: 1, fontSize: 12, color: colors.ink },
   itemDanger: { color: colors.danger },
-  chev: { fontSize: 18, color: colors.muted },
+  chev: { fontSize: 14, color: colors.muted, width: 14, textAlign: "center" },
 });

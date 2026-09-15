@@ -45,7 +45,7 @@ export function SearchScreen() {
       </View>
 
       <View style={styles.search}>
-        <Text style={styles.searchGlyph}>🔍</Text>
+        <Text style={styles.searchGlyph}>⌕</Text>
         <TextInput
           style={styles.input}
           placeholder="Tìm kiếm nhà vệ sinh gần bạn"
@@ -93,29 +93,30 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row",
     alignItems: "center",
+    height: 48,
     paddingHorizontal: spacing.lg,
-    marginBottom: spacing.sm,
   },
-  back: { fontSize: 28, color: colors.ink, width: 28 },
-  title: { flex: 1, fontSize: 18, fontWeight: "800", color: colors.ink },
+  back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center" },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
   search: {
     flexDirection: "row",
     alignItems: "center",
     backgroundColor: colors.canvas,
     borderRadius: 12,
-    marginHorizontal: spacing.lg,
-    paddingHorizontal: spacing.md,
-    gap: spacing.sm,
+    height: 40,
+    marginHorizontal: 14,
+    paddingHorizontal: 12,
+    gap: 8,
   },
-  searchGlyph: { fontSize: 14 },
+  searchGlyph: { fontSize: 16, color: colors.muted },
   input: { flex: 1, fontSize: 12, color: colors.ink, paddingVertical: spacing.md },
   count: {
     fontSize: 11,
     color: colors.muted,
-    marginHorizontal: spacing.lg,
+    marginHorizontal: 14,
     marginVertical: spacing.sm,
   },
-  list: { paddingHorizontal: spacing.lg, gap: spacing.sm, paddingBottom: spacing.xl },
+  list: { paddingHorizontal: 14, gap: 10, paddingBottom: spacing.xl },
   center: { marginTop: spacing.xl, alignItems: "center" },
   error: { color: colors.danger },
   retry: { color: colors.primary, fontWeight: "700", marginTop: spacing.sm },

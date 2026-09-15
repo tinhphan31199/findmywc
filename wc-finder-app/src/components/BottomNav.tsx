@@ -4,11 +4,13 @@ import { colors } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
 
+// Pen bottom nav: 17px stroke outline icons, 9pt Inter labels,
+// active #2878F6 bold / inactive #7D8AA5. Monochrome text glyphs only.
 const TABS: { key: TabKey; label: string; glyph: string }[] = [
   { key: "home", label: "Trang chủ", glyph: "⌂" },
   { key: "favorites", label: "Yêu thích", glyph: "♥" },
-  { key: "notifications", label: "Thông báo", glyph: "🔔" },
-  { key: "profile", label: "Cá nhân", glyph: "👤" },
+  { key: "notifications", label: "Thông báo", glyph: "◎" },
+  { key: "profile", label: "Cá nhân", glyph: "○" },
 ];
 
 export function BottomNav({
@@ -20,7 +22,7 @@ export function BottomNav({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 10) }]}>
+    <View style={[styles.bar, { height: 58 + insets.bottom, paddingBottom: insets.bottom }]}>
       {TABS.map((t) => {
         const on = t.key === active;
         return (
@@ -45,10 +47,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    paddingTop: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  item: { flex: 1, alignItems: "center", gap: 2 },
-  glyph: { fontSize: 20, color: colors.muted },
+  // Pen: 4 items × 60 wide centered as a group, icon 17 + gap 3 + label 9.
+  item: { width: 60, alignItems: "center", justifyContent: "center", gap: 3 },
+  glyph: { fontSize: 17, color: colors.muted },
   glyphOn: { color: colors.primary },
   label: { fontSize: 9, color: colors.muted },
   labelOn: { color: colors.primary, fontWeight: "700" },

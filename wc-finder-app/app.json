@@ -4,6 +4,7 @@
     "slug": "wc-finder",
     "version": "0.1.0",
     "orientation": "portrait",
+    "icon": "./assets/icon.png",
     "scheme": "wcfinder",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -16,7 +17,11 @@
     },
     "android": {
       "package": "com.wcfinder.app",
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"]
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION"],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#1E3A8A"
+      }
     },
     "plugins": [
       "@maplibre/maplibre-react-native",
