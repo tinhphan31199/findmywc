@@ -14,8 +14,9 @@ def nearby(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180
     return {"items": items, "total": len(items)}
 
 @router.get("/duplicates")
-def duplicates(lat: float, lng: float, db: Session = Depends(get_db)):
-    return {"items": search_nearby(db, lat, lng, 30, 5), "total": 0}
+def duplicates(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180), db: Session = Depends(get_db)):
+    items = search_nearby(db, lat, lng, 30, 5)
+    return {"items": items, "total": len(items)}
 
 @router.get("/{toilet_id}")
 def detail(toilet_id: str, db: Session = Depends(get_db)):
