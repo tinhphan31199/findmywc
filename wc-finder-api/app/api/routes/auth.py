@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 import httpx
 import secrets
 import uuid
-from app.core.config import get_settings
 from app.core.database import get_db
+from app.core.google import GoogleConfigError, google_client_ids
 from app.core.mailer import MailNotConfigured, send_reset_code
 from app.core.passwords import hash_password, verify_password
 from app.core.security import create_token
@@ -119,7 +119,10 @@ def google(request: Request, body: GoogleBody, db: Session = Depends(get_db)):
         raise HTTPException(502, "google verification failed")
     if resp.status_code != 200 or "sub" not in claims:
         raise HTTPException(401, f"invalid google token: {claims.get('error_description', 'unknown')}")
-    allowed = [c.strip() for c in get_settings().GOOGLE_CLIENT_IDS.split(",") if c.strip()]
+    try:
+        allowed = google_client_ids()
+    except GoogleConfigError as e:
+        raise HTTPException(500, str(e))
     if allowed and claims.get("aud") not in allowed:
         raise HTTPException(401, "google token audience mismatch")
     email = (claims.get("email") or "").lower().strip()

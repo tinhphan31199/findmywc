@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   Image,
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -167,10 +168,14 @@ function GoogleSignInButton({
   onSuccess: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  // Native redirect scheme. Google iOS OAuth requires the REVERSED client ID
-  // here (and in app.json scheme + a rebuild); "wcfinder" is the dormant default.
+  // Native redirect scheme. Google iOS OAuth only redirects to the REVERSED
+  // client ID scheme (registered in app.json ios.scheme); Android keeps
+  // the "wcfinder" scheme. Override with EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME.
   const googleScheme =
-    process.env.EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME ?? "wcfinder";
+    process.env.EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME ??
+    (Platform.OS === "ios" && GOOGLE_IOS_CLIENT_ID
+      ? `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.split(".")[0]}`
+      : "wcfinder");
   const [gRequest, gResponse, gPrompt] = Google.useIdTokenAuthRequest(
     {
       iosClientId: GOOGLE_IOS_CLIENT_ID || undefined,

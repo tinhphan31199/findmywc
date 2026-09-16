@@ -35,6 +35,9 @@ services:
       S3_BUCKET: wc-finder
       S3_ACCESS_KEY: minio
       S3_SECRET_KEY: minio12345
+      GOOGLE_CLIENT_SECRET_FILE: /code/secrets/client_secret_web.json,/code/secrets/client_secret_android.json,/code/secrets/client_ios.plist
+    volumes:
+      - ./secrets:/code/secrets:ro
     depends_on:
       db:
         condition: service_healthy

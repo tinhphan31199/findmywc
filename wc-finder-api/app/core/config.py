@@ -7,6 +7,7 @@ class Settings(BaseSettings):
     JWT_SECRET: str = "change-me"
     JWT_ALG: str = "HS256"
     GOOGLE_CLIENT_IDS: str = ""
+    GOOGLE_CLIENT_SECRET_FILE: str | None = None
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
     SMTP_USER: str | None = None
