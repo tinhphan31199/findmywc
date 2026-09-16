@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -24,6 +24,7 @@ import { useRoute } from "../hooks/useRoute";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
+import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, spacing } from "../theme";
 import { formatDistance, formatWalking } from "../utils/format";
@@ -45,7 +46,16 @@ export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const locationState = useLocation();
-  const { data, isLoading, isError, refetch } = useNearbyToilets();
+  const {
+    items: toilets,
+    total,
+    isLoading,
+    isError,
+    refetch,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useNearbyToilets();
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
   const selected = useMapStore((s) => s.selected);
@@ -53,6 +63,8 @@ export function HomeScreen() {
   const setCenter = useMapStore((s) => s.setCenter);
   const filters = useMapStore((s) => s.filters);
   const setFilters = useMapStore((s) => s.setFilters);
+  const resetFilters = useMapStore((s) => s.resetFilters);
+  const defaultRadius = useSettings((s) => s.defaultRadius);
   const toggleFav = useFavorites((s) => s.toggle);
   const hasFav = useFavorites((s) => s.has);
 
@@ -60,7 +72,6 @@ export function HomeScreen() {
   const filterRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
   const listSnaps = useMemo(() => ["25%", "55%"], []);
-  const toilets: NearbyToilet[] = data?.items ?? [];
   const area = useMapStore((s) => s.area);
   const areaKey = area ? `${area.latitude},${area.longitude}` : null;
   const focus = useMapStore((s) => s.focus);
@@ -85,8 +96,15 @@ export function HomeScreen() {
 
   // Route về là ôm cả đường đi vào khung hình (trừ hao topbar + sheet).
   // Guard selected: tránh fit theo data cũ của marker đã bỏ chọn.
+  // Chỉ fit 1 lần mỗi lượt chọn: GPS trôi sẽ refetch route (key theo
+  // origin) nhưng không giật camera liên tục.
+  const fittedId = useRef<string | null>(null);
   useEffect(() => {
-    if (!selected) return;
+    if (!selected) {
+      fittedId.current = null;
+      return;
+    }
+    if (fittedId.current === selected.id) return;
     const coords = route.data?.coords;
     if (!coords || coords.length < 2) return;
     const last = coords[coords.length - 1];
@@ -94,12 +112,7 @@ export function HomeScreen() {
       Math.abs(last.latitude - selected.latitude) < 0.0002 &&
       Math.abs(last.longitude - selected.longitude) < 0.0002;
     if (!same) return;
-    console.log(
-      "[map] route ok, points:",
-      coords.length,
-      "fallback:",
-      route.data?.fallback ?? true,
-    );
+    fittedId.current = selected.id;
     mapRef.current?.fitToCoordinates(coords, {
       edgePadding: { top: 150, right: 50, bottom: 340, left: 50 },
       animated: true,
@@ -162,6 +175,25 @@ export function HomeScreen() {
     );
   };
 
+  // initialRegion của MapView chỉ ăn 1 lần lúc mount, trong khi GPS tươi
+  // thường về sau -> tự bay camera tới GPS lần đầu có, không bắt user
+  // bấm recenter tay.
+  const firstFix = useRef(false);
+  useEffect(() => {
+    if (!userLocation || firstFix.current) return;
+    firstFix.current = true;
+    mapRef.current?.animateCamera(
+      {
+        center: {
+          latitude: userLocation.latitude,
+          longitude: userLocation.longitude,
+        },
+        zoom: 15,
+      },
+      { duration: 800 },
+    );
+  }, [userLocation]);
+
   // WC tìm bằng AI theo địa chỉ -> focus đúng điểm đó trên bản đồ.
   // setCenter lái nearby query, focusOn lái camera (effect focusSeq).
   // Truyền id (nếu có) để highlight đúng pin nearby khi trùng (~30m).
@@ -174,6 +206,14 @@ export function HomeScreen() {
       .getState()
       .log("search", `Tìm theo địa chỉ "${pick.name ?? "vị trí đã chọn"}"`);
   };
+
+  // Bấm marker: vào thẳng màn chi tiết toilet.
+  const handleMarkerPress = useCallback(
+    (t: NearbyToilet) => {
+      navigation.navigate("Detail", { id: t.id });
+    },
+    [navigation],
+  );
 
   const zoomBy = async (delta: number) => {
     try {
@@ -234,35 +274,21 @@ export function HomeScreen() {
         }}
       >
         {SHOW_PINS && userLocation && (
-          <Marker
-            coordinate={{
-              latitude: userLocation.latitude,
-              longitude: userLocation.longitude,
-            }}
-            anchor={{ x: 0.5, y: 0.5 }}
-          >
-            <View style={styles.you} />
-          </Marker>
+          <UserDot
+            latitude={userLocation.latitude}
+            longitude={userLocation.longitude}
+          />
         )}
         {SHOW_PINS &&
           SHOW_TOILET_PINS &&
           toilets.map((t) => (
-            <Marker
+            <ToiletPin
               key={t.id}
-              coordinate={{ latitude: t.latitude, longitude: t.longitude }}
-              onPress={() => {
-                console.log("[map] marker tap:", t.id);
-                select(t);
-                listRef.current?.snapToIndex(1);
-              }}
-              onDeselect={() => select(null)}
-            >
-              <ToiletMarker
-                toilet={t}
-                selected={selected?.id === t.id}
-                focused={focusMatch?.id === t.id}
-              />
-            </Marker>
+              toilet={t}
+              selected={selected?.id === t.id}
+              focused={focusMatch?.id === t.id}
+              onSelect={handleMarkerPress}
+            />
           ))}
         {/* Pin focus riêng khi WC được focus không có trong list nearby:
             icon to + xanh biển, nổi trên cùng. */}
@@ -344,10 +370,10 @@ export function HomeScreen() {
           )}
           <Chip
             label="Gần nhất"
-            on={filters.sort === "smart"}
+            on={filters.sort === "distance"}
             onPress={() =>
               setFilters({
-                sort: filters.sort === "smart" ? "distance" : "smart",
+                sort: filters.sort === "distance" ? "smart" : "distance",
               })
             }
           />
@@ -365,6 +391,22 @@ export function HomeScreen() {
               setFilters({ open_now: filters.open_now ? undefined : true })
             }
           />
+          {(filters.free_only ||
+            filters.open_now ||
+            filters.wheelchair ||
+            filters.gender ||
+            filters.sort !== "smart" ||
+            filters.radius !== defaultRadius ||
+            area) && (
+            <TouchableOpacity
+              style={styles.clearChip}
+              onPress={() => resetFilters(defaultRadius)}
+              activeOpacity={0.8}
+              accessibilityLabel="Xóa bộ lọc"
+            >
+              <Text style={styles.clearChipText}>✕ Xóa lọc</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.filterBtn}
             onPress={() => filterRef.current?.snapToIndex(0)}
@@ -379,6 +421,7 @@ export function HomeScreen() {
           style={[
             styles.locationBanner,
             {
+              top: insets.top + 150,
               left: spacing.lg + insets.left,
               right: spacing.lg + insets.right,
             },
@@ -468,7 +511,7 @@ export function HomeScreen() {
           )}
           <View style={styles.sheetHead}>
             <Text style={styles.sheetTitle}>
-              WC gần nhất{data ? ` (${data.total})` : ""}
+              WC gần nhất ({total})
             </Text>
             {isLoading && <ActivityIndicator color={colors.primary} />}
           </View>
@@ -483,6 +526,19 @@ export function HomeScreen() {
             <BottomSheetFlatList
               data={toilets}
               keyExtractor={(t) => t.id}
+              showsVerticalScrollIndicator={false}
+              onEndReached={() => {
+                if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+              }}
+              onEndReachedThreshold={0.4}
+              ListFooterComponent={
+                isFetchingNextPage ? (
+                  <ActivityIndicator
+                    color={colors.primary}
+                    style={styles.nextPage}
+                  />
+                ) : null
+              }
               contentContainerStyle={[
                 styles.listPad,
                 {
@@ -546,6 +602,50 @@ function Chip({
   );
 }
 
+// Chấm GPS: memo + tracksViewChanges={false} để đứng yên tuyệt đối,
+// không nhấp nháy khi state khác (select marker, mở sheet...) re-render.
+const UserDot = memo(function UserDot({
+  latitude,
+  longitude,
+}: {
+  latitude: number;
+  longitude: number;
+}) {
+  return (
+    <Marker
+      coordinate={{ latitude, longitude }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      tracksViewChanges={false}
+    >
+      <View style={styles.you} />
+    </Marker>
+  );
+});
+
+// Pin toilet: memo theo (toilet, selected, focused) nên bấm marker này
+// chỉ vẽ lại đúng pin đó, các pin còn lại + chấm GPS giữ nguyên.
+const ToiletPin = memo(function ToiletPin({
+  toilet: t,
+  selected,
+  focused,
+  onSelect,
+}: {
+  toilet: NearbyToilet;
+  selected: boolean;
+  focused: boolean;
+  onSelect: (t: NearbyToilet) => void;
+}) {
+  return (
+    <Marker
+      coordinate={{ latitude: t.latitude, longitude: t.longitude }}
+      onPress={() => onSelect(t)}
+      onDeselect={() => useMapStore.getState().select(null)}
+    >
+      <ToiletMarker toilet={t} selected={selected} focused={focused} />
+    </Marker>
+  );
+});
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   loading: {
@@ -581,17 +681,17 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  focusPinText: { color: "#ffffff", fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 14 },
+  focusPinText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 20 },
   focusLabel: {
     marginTop: 4,
     backgroundColor: "#ffffff",
-    borderWidth: 1.5,
+    borderWidth: 2,
     borderColor: colors.seaBlue,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  focusLabelText: { fontSize: 11, fontWeight: "700", fontFamily: fonts.bold, color: colors.seaBlue },
+  focusLabelText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 11, lineHeight: 16, fontWeight: "700", fontFamily: fonts.bold, color: colors.seaBlue },
   topbar: {
     position: "absolute",
     top: 0,
@@ -609,7 +709,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minWidth: 0,
   },
-  searchGlyph: { fontSize: 16, color: colors.muted, flexShrink: 0 },
+  searchGlyph: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 16, lineHeight: 20, color: colors.muted, flexShrink: 0 },
   searchText: {fontFamily: fonts.regular, includeFontPadding: false, textAlignVertical: "center", 
     color: colors.muted,
     fontSize: 12,
@@ -646,9 +746,18 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   filterBtnText: {includeFontPadding: false, textAlignVertical: "center",  fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 10 },
+  clearChip: {
+    backgroundColor: colors.surface,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    paddingVertical: 7,
+    paddingHorizontal: 12,
+    flexShrink: 0,
+  },
+  clearChipText: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 10, color: colors.danger, fontWeight: "700", fontFamily: fonts.bold },
   locationBanner: {
     position: "absolute",
-    top: 150,
     left: spacing.lg,
     right: spacing.lg,
     backgroundColor: "#fefce8",
@@ -657,7 +766,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#fde68a",
   },
-  bannerText: { color: colors.body, fontSize: 13, textAlign: "center" },
+  bannerText: {includeFontPadding: false, color: colors.body, fontSize: 13, lineHeight: 18, textAlign: "center" },
   // Cụm nút phải: nhập địa chỉ (⌖) + GPS (◎), safe-area right bọc ngoài.
   gpsCol: {
     position: "absolute",
@@ -676,7 +785,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  fabText: { fontSize: 22, color: colors.ink },
+  fabText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 22, lineHeight: 26, color: colors.ink },
   zoomCol: {
     position: "absolute",
     right: spacing.lg,
@@ -685,7 +794,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    overflow: "hidden",
+    // Không overflow hidden ở đây: Android cắt bóng elevation, iOS thì
+    // không có shadow* sẽ phẳng lì. Bo góc từng nút con thay vì clip cha.
+    shadowColor: "#16345a",
+    shadowOpacity: 0.09,
+    shadowRadius: 15,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
   zoomBtn: {
@@ -694,9 +808,14 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  zoomTop: { borderBottomWidth: 1, borderBottomColor: colors.line },
-  zoomBottom: {},
-  zoomText: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 20, fontWeight: "700", color: colors.ink },
+  zoomTop: {
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+    borderTopLeftRadius: 14,
+    borderTopRightRadius: 14,
+  },
+  zoomBottom: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
+  zoomText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 20, lineHeight: 24, fontWeight: "700", color: colors.ink },
   sheetHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -721,7 +840,7 @@ const styles = StyleSheet.create({
     fontWeight: "600", fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
-  routeClose: { fontSize: 14, color: colors.primaryDark, fontWeight: "700" },
+  routeClose: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 14, lineHeight: 18, color: colors.primaryDark, fontWeight: "700" },
   sheetTitle: { fontSize: 17, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   listPad: {
     paddingBottom: spacing.xl,
@@ -737,4 +856,5 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: "700", fontFamily: fonts.bold,
   },
+  nextPage: { paddingVertical: spacing.md },
 });

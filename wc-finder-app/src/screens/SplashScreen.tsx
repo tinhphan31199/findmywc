@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 20 },
+  buttonText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 20, lineHeight: 26 },
   loginLink: {
     color: "#ffffff",
     fontSize: 20,

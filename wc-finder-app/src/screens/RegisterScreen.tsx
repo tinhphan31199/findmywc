@@ -142,6 +142,8 @@ const styles = StyleSheet.create({
   desc: { fontSize: 12, color: colors.muted, textAlign: "center", flexShrink: 1 },
   form: { alignSelf: "stretch", gap: 12, minWidth: 0 },
   input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     backgroundColor: colors.canvas,
     borderRadius: 12,
     paddingHorizontal: spacing.lg,
@@ -158,7 +160,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
+  buttonText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   signin: { color: colors.muted, fontSize: 11 },
   signinHot: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },
 });

@@ -60,9 +60,35 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
 @router.get("/toilets/{toilet_id}/reviews")
 def list_reviews(toilet_id: str, limit: int = Query(20, ge=1, le=100),
                  db: Session = Depends(get_db)):
+    from app.models.user import User
     t = _toilet_or_404(db, toilet_id)
     rows = db.execute(select(Review).where(Review.toilet_id == t.id)
                       .order_by(Review.created_at.desc()).limit(limit)).scalars().all()
+    # Ghép tên/avatar từ bảng users. user_id ẩn danh (device id) -> None.
+    names: dict[str, dict] = {}
+    uids = []
+    for r in rows:
+        try:
+            uids.append(uuid.UUID(str(r.user_id)))
+        except (ValueError, AttributeError):
+            continue
+    if uids:
+        for u in db.execute(select(User).where(User.id.in_(uids))).scalars().all():
+            names[str(u.id)] = {"id": str(u.id), "name": u.name, "email": u.email}
+    # Ảnh đính kèm từng review.
+    from app.models.photo import ToiletPhoto
+    photos_by_review: dict[str, list] = {}
+    rids = [r.id for r in rows]
+    if rids:
+        for p in db.execute(select(ToiletPhoto).where(
+                ToiletPhoto.toilet_id == t.id,
+                ToiletPhoto.review_id.in_(rids),
+                ToiletPhoto.status == "ACTIVE")
+                .order_by(ToiletPhoto.created_at.desc())).scalars().all():
+            photos_by_review.setdefault(str(p.review_id), []).append(
+                {"id": str(p.id), "url": p.url})
     return {"items": [{"id": str(r.id), "rating": r.rating, "cleanliness": r.cleanliness,
-                       "comment": r.comment, "created_at": r.created_at.isoformat() if r.created_at else None}
+                       "comment": r.comment, "created_at": r.created_at.isoformat() if r.created_at else None,
+                       "user": names.get(str(r.user_id)),
+                       "photos": photos_by_review.get(str(r.id), [])}
                       for r in rows], "total": len(rows)}

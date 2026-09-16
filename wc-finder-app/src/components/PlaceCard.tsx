@@ -42,6 +42,11 @@ export function PlaceCard({
         <Text style={styles.name} numberOfLines={1}>
           {toilet.name ?? "Nhà vệ sinh công cộng"}
         </Text>
+        {toilet.address ? (
+          <Text style={styles.address} numberOfLines={1}>
+            {toilet.address}
+          </Text>
+        ) : null}
         <Text style={styles.sub} numberOfLines={1}>
           {toilet.is_free ? "Miễn phí · " : ""}{icon.label}
         </Text>
@@ -86,6 +91,7 @@ const styles = StyleSheet.create({
   heartOn: { color: colors.danger },
   info: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: "center", gap: 5 },
   name: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
+  address: {fontFamily: fonts.regular,  fontSize: 10, color: colors.muted, flexShrink: 1 },
   sub: {fontFamily: fonts.regular,  fontSize: 10, color: colors.muted, flexShrink: 1 },
   meta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
   rating: {fontFamily: fonts.regular,  color: colors.star, fontSize: 10, flexShrink: 1, minWidth: 0 },

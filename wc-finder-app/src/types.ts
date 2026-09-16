@@ -11,6 +11,7 @@ export interface NearbyToilet {
   id: string;
   name: string | null;
   toilet_type?: string | null;
+  address?: string | null;
   latitude: number;
   longitude: number;
   distance_meters: number;
@@ -43,6 +44,8 @@ export interface ToiletDetail {
   name: string | null;
   toilet_type?: string | null;
   address: string | null;
+  content: string | null;
+  gender: string | null;
   location: { latitude: number | null; longitude: number | null };
   rating: number | null;
   review_count: number;
@@ -132,6 +135,8 @@ export interface ReviewItem {
   cleanliness: number | null;
   comment: string | null;
   created_at: string | null;
+  user: { id: string; name: string | null; email: string | null } | null;
+  photos: { id: string; url: string }[];
 }
 
 export type ReportType =

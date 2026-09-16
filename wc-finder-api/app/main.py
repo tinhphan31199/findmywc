@@ -6,6 +6,7 @@ from fastapi import FastAPI, Request
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.responses import JSONResponse
+from fastapi.middleware.cors import CORSMiddleware
 from app.api.routes.health import router as health_router
 from app.api.routes.toilets import router as toilets_router
 from app.api.routes.ai_scan import router as ai_scan_router
@@ -30,6 +31,13 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="WC Finder API", lifespan=lifespan)
 app.state.limiter = limiter
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 app.add_exception_handler(RateLimitExceeded, lambda req, exc: JSONResponse(status_code=429, content={"detail": "rate limit exceeded"}))
 app.add_middleware(SlowAPIMiddleware)
 

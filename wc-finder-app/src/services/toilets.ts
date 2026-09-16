@@ -20,13 +20,20 @@ function query(params: Record<string, string | number | boolean | undefined>) {
 }
 
 export const toiletApi = {
-  nearby(lat: number, lng: number, f: NearbyFilters): Promise<NearbyResponse> {
+  nearby(
+    lat: number,
+    lng: number,
+    f: NearbyFilters,
+    limit = 20,
+    offset = 0,
+  ): Promise<NearbyResponse> {
     return api.get<NearbyResponse>(
       `/toilets/nearby?${query({
         lat,
         lng,
         radius: f.radius,
-        limit: 50,
+        limit,
+        offset,
         free_only: f.free_only,
         wheelchair: f.wheelchair,
         gender: f.gender,
@@ -44,6 +51,15 @@ export const toiletApi = {
   duplicates(lat: number, lng: number) {
     return api.get<NearbyResponse>(
       `/toilets/duplicates?${query({ lat, lng })}`,
+    );
+  },
+
+  /** Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content (có rồi BE trả cached). */
+  describe(id: string) {
+    return api.post<{ id: string; content: string; cached: boolean }>(
+      `/toilets/${id}/describe`,
+      {},
+      true,
     );
   },
 
@@ -114,6 +130,7 @@ export const toiletApi = {
     toiletId: string,
     localUri: string,
     contentType: string,
+    reviewId?: string | null,
   ): Promise<void> {
     // Upload qua BE (proxy S3): app chỉ cần gọi được API, không cần
     // gọi thẳng MinIO. BE trả về {id, url} sau khi lưu record.
@@ -124,6 +141,7 @@ export const toiletApi = {
       type: contentType,
       name: `photo.${contentType.split("/")[1]}`,
     } as unknown as Blob);
+    if (reviewId) form.append("review_id", reviewId);
     const res = await fetch(`${API_BASE}/toilets/${toiletId}/photos/upload`, {
       method: "POST",
       headers: token ? { Authorization: `Bearer ${token}` } : {},

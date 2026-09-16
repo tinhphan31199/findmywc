@@ -33,11 +33,14 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const hasCoords = lat != null && lng != null;
   const mapRef = useRef<MapView>(null);
 
-  // Đường đi từ GPS tới WC này (OSRM, fallback đường thẳng).
+  // Đường đi tới WC này (OSRM, fallback đường thẳng).
+  // Điểm đi: GPS nếu có, không thì tâm bản đồ (giống màn Home).
   const userLocation = useMapStore((s) => s.userLocation);
+  const center = useMapStore((s) => s.center);
+  const origin = userLocation ?? center;
   const dest =
     lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
-  const trip = useRoute(userLocation, dest);
+  const trip = useRoute(origin, dest);
 
   useEffect(() => {
     const coords = trip.data?.coords;
@@ -123,6 +126,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                   longitude: userLocation.longitude,
                 }}
                 anchor={{ x: 0.5, y: 0.5 }}
+                tracksViewChanges={false}
               >
                 <View style={styles.you} />
               </Marker>
@@ -146,11 +150,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
             {detail.data?.name ?? "Nhà vệ sinh công cộng"}
           </Text>
           <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
-            {trip.data && !trip.data.fallback
-              ? `${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`
-              : detail.data
+            {!origin
+              ? "Bật GPS để xem đường đi"
+              : trip.isLoading || !trip.data
                 ? "Đang tính lộ trình..."
-                : "Đang tính lộ trình..."}
+                : !trip.data.fallback
+                  ? `${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}${!userLocation ? " (từ tâm bản đồ)" : ""}`
+                  : `Ngoại tuyến · đường chim bay${!userLocation ? " (từ tâm bản đồ)" : ""}`}
           </Text>
         </View>
         <TouchableOpacity
@@ -221,5 +227,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   startDisabled: { opacity: 0.5 },
-  startText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 11 },
+  startText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 11, lineHeight: 16 },
 });

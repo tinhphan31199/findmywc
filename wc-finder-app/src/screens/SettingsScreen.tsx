@@ -387,6 +387,8 @@ const styles = StyleSheet.create({
   },
   fieldLabel: { fontSize: 12, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
   input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,

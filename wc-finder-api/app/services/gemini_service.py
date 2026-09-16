@@ -31,6 +31,12 @@ QUAN TRỌNG:
 Nếu không tìm thấy, trả về {{"toilets": []}}.
 Tối đa {limit} kết quả."""
 
+DESCRIBE_TEMPLATE = """Mô tả ngắn (2-4 câu, tiếng Việt) về nhà vệ sinh tại: {place}.
+Yêu cầu:
+- Nêu rõ địa điểm này là gì, nằm ở đâu (địa chỉ/khu vực {location}), có gì đáng chú ý cho người cần dùng WC (miễn phí/có phí nếu biết, giờ mở cửa, tiện ích).
+- Chỉ trả về đoạn mô tả thuần, không markdown, không tiêu đề, không giải thích thêm.
+- Nếu không có thông tin gì, trả về đúng chuỗi: KHONG_TIM_THAY"""
+
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 
 # Model dự phòng mặc định khi model chính hết quota / lỗi.
@@ -254,6 +260,7 @@ def persist_scanned_toilets(db, items: list[dict]) -> dict:
             name=(it.get("name") or "WC (AI)")[:255],
             address=it.get("address"),
             opening_hours=it.get("opening_hours"),
+            content=it.get("description"),
             source="AI",
             verification_status="UNVERIFIED",
             status="ACTIVE",
@@ -280,6 +287,93 @@ def persist_scanned_toilets(db, items: list[dict]) -> dict:
         log.warning("persist_scanned_toilets: lưu DB thất bại (%s)", e)
         return {"saved": 0, "skipped": len(items)}
     return {"saved": saved, "skipped": skipped}
+
+
+def _generate_text(prompt: str, *, use_search: bool = True) -> tuple[str, str]:
+    """Gọi Gemini với xoay vòng model, trả về (text, used_model).
+
+    Raises RuntimeError khi thiếu key / lỗi tất cả model.
+    """
+    settings = get_settings()
+    api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
+
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as e:
+        raise RuntimeError(f"Chưa cài google-genai: {e}")
+
+    client = genai.Client(api_key=api_key)
+    tools = [{"google_search": {}}] if use_search else []
+    config = types.GenerateContentConfig(
+        tools=tools,
+        temperature=0.2,
+    ) if tools else types.GenerateContentConfig(temperature=0.2)
+    candidates = _get_candidate_models(
+        settings.GEMINI_MODEL,
+        getattr(settings, "GEMINI_FALLBACK_MODELS", "") or os.getenv("GEMINI_FALLBACK_MODELS", ""),
+    )
+
+    errors: list[str] = []
+    response = None
+    used_model = candidates[0] if candidates else settings.GEMINI_MODEL
+    for i, model in enumerate(candidates):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=config,
+            )
+            used_model = model
+            if i > 0:
+                log.warning("Gemini fallback OK với model %s (sau %d lỗi)", model, i)
+            break
+        except Exception as e:
+            errors.append(f"{model}: {e}")
+            is_last = i == len(candidates) - 1
+            if not is_last:
+                log.warning("Gemini model %s lỗi (%s), thử model tiếp theo %s",
+                            model, e, candidates[i + 1])
+                continue
+            log.exception("Gemini failed sau khi thử %d model", len(candidates))
+            raise RuntimeError(
+                f"Lỗi khi truy vấn Gemini (đã thử {len(candidates)} model): "
+                + " | ".join(errors)
+            )
+    return (getattr(response, "text", "") or ""), used_model
+
+
+NOT_FOUND_MARKER = "KHONG_TIM_THAY"
+
+
+def describe_toilet(name: str | None, address: str | None,
+                    latitude: float | None, longitude: float | None,
+                    extra: str | None = None) -> str | None:
+    """Tạo mô tả Tổng quan cho 1 toilet theo tên + tọa độ.
+
+    Trả về đoạn mô tả (đã strip) hoặc None khi Gemini không có thông tin.
+    Raises RuntimeError khi thiếu key / Gemini lỗi.
+    """
+    bits = [b for b in [name, address] if b]
+    place = ", ".join(bits) if bits else "nhà vệ sinh công cộng"
+    if latitude is not None and longitude is not None:
+        place += f" (tọa độ {latitude},{longitude})"
+    location = address or (
+        f"tọa độ {latitude},{longitude}" if latitude is not None and longitude is not None else "Việt Nam")
+    prompt = DESCRIBE_TEMPLATE.format(place=place, location=location)
+    if extra:
+        prompt += f"\nThông tin thêm đã biết: {extra}"
+    text, _ = _generate_text(prompt)
+    # Bóc fence nếu có, bỏ lời dẫn thừa.
+    t = (text or "").strip()
+    m = _FENCE_RE.search(t)
+    if m:
+        t = m.group(1).strip()
+    if not t or NOT_FOUND_MARKER in t.upper().replace(" ", "_"):
+        return None
+    return t
 
 
 def scan_toilets(location: str, latitude: float | None = None,

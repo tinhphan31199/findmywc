@@ -19,6 +19,7 @@ import { toiletApi } from "../services/toilets";
 import { colors, fonts, spacing } from "../theme";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
+import { useSettings } from "../stores/settings";
 import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
@@ -31,6 +32,8 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     const snapPoints = useMemo(() => ["85%"], []);
     const filters = useMapStore((s) => s.filters);
     const setFilters = useMapStore((s) => s.setFilters);
+    const resetFilters = useMapStore((s) => s.resetFilters);
+    const defaultRadius = useSettings((s) => s.defaultRadius);
     const area = useMapStore((s) => s.area);
     const setArea = useMapStore((s) => s.setArea);
     const setCenter = useMapStore((s) => s.setCenter);
@@ -183,6 +186,16 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       setScanItems([]);
       setScannedFor(null);
       setScanError(null);
+    };
+
+    // Xóa toàn bộ bộ lọc: store về mặc định + dọn state chọn trong sheet.
+    const clearAll = () => {
+      resetFilters(defaultRadius);
+      clearArea();
+      setSearch("");
+      setDebounced("");
+      setResults([]);
+      setPicking(null);
     };
 
     const locationLabel = () => {
@@ -452,6 +465,9 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                 <Text style={styles.applyText}>Áp dụng</Text>
               )}
             </TouchableOpacity>
+            <TouchableOpacity onPress={clearAll} style={styles.clearAll} activeOpacity={0.8}>
+              <Text style={styles.clearAllText}>✕ Xóa bộ lọc</Text>
+            </TouchableOpacity>
           </BottomSheetScrollView>
         )}
       </BottomSheet>
@@ -483,9 +499,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   disabled: { opacity: 0.5 },
-  selectText: { color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, flex: 1, minWidth: 0, flexShrink: 1 },
-  placeholder: { color: colors.muted, flex: 1, minWidth: 0, flexShrink: 1 },
-  chev: { fontSize: 18, color: colors.muted, flexShrink: 0 },
+  selectText: {includeFontPadding: false, textAlignVertical: "center", color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, fontSize: 14, lineHeight: 20, flex: 1, minWidth: 0, flexShrink: 1 },
+  placeholder: {includeFontPadding: false, textAlignVertical: "center", color: colors.muted, fontSize: 14, lineHeight: 20, flex: 1, minWidth: 0, flexShrink: 1 },
+  chev: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 18, lineHeight: 22, color: colors.muted, flexShrink: 0 },
   clear: { color: colors.danger, marginTop: spacing.xs },
   scan: {
     marginTop: spacing.md,
@@ -494,7 +510,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
   },
-  scanText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15 },
+  scanText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
   hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   scanBox: { marginTop: spacing.sm, gap: spacing.sm },
   scanTitle: { fontSize: 14, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
@@ -507,14 +523,16 @@ const styles = StyleSheet.create({
     gap: 2,
     minWidth: 0,
   },
-  scanName: { fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 14, flexShrink: 1 },
-  scanLine: { color: colors.body, fontSize: 13, flexShrink: 1 },
+  scanName: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 14, lineHeight: 20, flexShrink: 1 },
+  scanLine: {includeFontPadding: false, textAlignVertical: "center", color: colors.body, fontSize: 13, lineHeight: 18, flexShrink: 1 },
   scanItemNoCoords: { opacity: 0.7 },
-  scanGo: { color: colors.primary, fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, marginTop: 4 },
+  scanGo: {includeFontPadding: false, textAlignVertical: "center", color: colors.primary, fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.bold, marginTop: 4 },
   scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
   pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md, minWidth: 0 },
   back: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15 },
   input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
@@ -524,7 +542,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line },
-  rowText: { fontSize: 15, color: colors.ink },
+  rowText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 15, lineHeight: 22, color: colors.ink },
   chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
   chip: {
     borderWidth: 1,
@@ -534,7 +552,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   chipOn: { backgroundColor: colors.accentDark, borderColor: colors.accentDark },
-  chipText: { color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold },
+  chipText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, fontSize: 14, lineHeight: 20 },
   chipTextOn: { color: "#ffffff" },
   switchRow: {
     flexDirection: "row",
@@ -551,5 +569,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
   },
-  applyText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 16 },
+  applyText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 16, lineHeight: 22 },
+  clearAll: {
+    marginTop: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.danger,
+    borderRadius: 999,
+    paddingVertical: spacing.md,
+    alignItems: "center",
+  },
+  clearAllText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.danger, fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
 });

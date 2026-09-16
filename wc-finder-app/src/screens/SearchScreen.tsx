@@ -24,16 +24,15 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const [q, setQ] = useState("");
-  const { data, isLoading, isError, refetch } = useNearbyToilets();
+  const { items: all, isLoading, isError, refetch } = useNearbyToilets();
   const toggleFav = useFavorites((s) => s.toggle);
   const hasFav = useFavorites((s) => s.has);
 
   const items = useMemo(() => {
-    const all = data?.items ?? [];
     const needle = q.trim().toLowerCase();
     if (!needle) return all;
     return all.filter((t) => (t.name ?? "").toLowerCase().includes(needle));
-  }, [data, q]);
+  }, [all, q]);
 
   return (
     <View
@@ -75,7 +74,9 @@ export function SearchScreen() {
       </View>
 
       <Text style={styles.count}>
-        {data ? `${items.length} địa điểm gần bạn` : "Đang tìm..."}
+        {isLoading && all.length === 0
+          ? "Đang tìm..."
+          : `${items.length} địa điểm gần bạn`}
       </Text>
 
       {isLoading ? (
@@ -117,7 +118,7 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center" },
+  back: {includeFontPadding: false, textAlignVertical: "center", fontSize: 22, lineHeight: 26, color: colors.ink, width: 18, textAlign: "center" },
   title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   search: {
     flexDirection: "row",
@@ -129,8 +130,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
-  searchGlyph: { fontSize: 16, color: colors.muted, flexShrink: 0 },
-  input: { flex: 1, minWidth: 0, fontSize: 12, color: colors.ink, paddingVertical: spacing.md },
+  searchGlyph: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 16, lineHeight: 20, color: colors.muted, flexShrink: 0 },
+  input: {includeFontPadding: false, textAlignVertical: "center", flex: 1, minWidth: 0, fontSize: 12, color: colors.ink, paddingVertical: spacing.md },
   count: {
     fontSize: 11,
     color: colors.muted,

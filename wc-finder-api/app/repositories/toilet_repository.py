@@ -3,7 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 NEARBY_SQL = text("""
-SELECT id, name, toilet_type,
+SELECT id, name, toilet_type, address,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
   ST_Distance(location, ST_GeogFromText(:pt)) AS distance_meters,
   is_free, rating, review_count, verification_status,
@@ -15,15 +15,16 @@ WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
   AND (:gender IS NULL OR gender = :gender)
   AND (:open_now IS NULL OR is_open_24h = :open_now
        OR (:open_now = true AND opening_hours IS NOT NULL))
-ORDER BY distance_meters ASC LIMIT :limit
+ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
 """)
 
 def search_nearby(db: Session, lat: float, lng: float, radius_m: int, limit: int,
-                  free_only=None, wheelchair=None, gender=None, open_now=None):
+                  free_only=None, wheelchair=None, gender=None, open_now=None,
+                  offset: int = 0):
     rows = db.execute(NEARBY_SQL, {"pt": f"POINT({lng} {lat})", "radius": radius_m,
                                    "limit": limit, "free_only": free_only,
                                    "wheelchair": wheelchair, "gender": gender,
-                                   "open_now": open_now}).mappings().all()
+                                   "open_now": open_now, "offset": offset}).mappings().all()
     from app.services.search_service import to_walking_minutes, is_open_now
     out = []
     for r in rows:
@@ -36,6 +37,7 @@ def search_nearby(db: Session, lat: float, lng: float, radius_m: int, limit: int
             "id": d["id"],
             "name": d.get("name"),
             "toilet_type": d.get("toilet_type"),
+            "address": d.get("address"),
             "latitude": d.get("latitude"),
             "longitude": d.get("longitude"),
             "distance_meters": d.get("distance_meters"),
@@ -48,3 +50,22 @@ def search_nearby(db: Session, lat: float, lng: float, radius_m: int, limit: int
             "last_verified_at": lv.isoformat() if lv is not None and hasattr(lv, "isoformat") else lv,
         })
     return out
+
+
+COUNT_NEARBY_SQL = text("""
+SELECT COUNT(*) AS total
+FROM toilets
+WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
+  AND (:free_only IS NULL OR is_free = :free_only)
+  AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
+  AND (:gender IS NULL OR gender = :gender)
+  AND (:open_now IS NULL OR is_open_24h = :open_now
+       OR (:open_now = true AND opening_hours IS NOT NULL))
+""")
+
+def count_nearby(db: Session, lat: float, lng: float, radius_m: int,
+                 free_only=None, wheelchair=None, gender=None, open_now=None) -> int:
+    row = db.execute(COUNT_NEARBY_SQL, {"pt": f"POINT({lng} {lat})", "radius": radius_m,
+                                        "free_only": free_only, "wheelchair": wheelchair,
+                                        "gender": gender, "open_now": open_now}).mappings().first()
+    return int(row["total"]) if row else 0

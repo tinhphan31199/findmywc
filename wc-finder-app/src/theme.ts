@@ -46,6 +46,17 @@ export const radius = {
   input: 12,
 };
 
+// QUY ƯỚC BORDER CROSS-PLATFORM (iOS/Android):
+// - Chỉ dùng borderWidth nguyên (1/2/3). Width lẻ như 1.5 rasterize khác
+//   nhau giữa hai nền tảng.
+// - Text nằm trong khung viền/nút pill luôn kèm:
+//   includeFontPadding: false + textAlignVertical: "center" (+ lineHeight cho
+//   text một dòng), vì Android mặc định chèn font padding trên/dưới khiến
+//   khung cao hơn và chữ lệch so với iOS.
+// - Khung bo góc + shadow: KHÔNG dùng overflow: "hidden" ở cha (cắt bóng
+//   elevation trên Android); bo góc từng view con ở các cạnh ngoài thay vì
+//   clip cha.
+
 export const spacing = {
   xs: 4,
   sm: 8,

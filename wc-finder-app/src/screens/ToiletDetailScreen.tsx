@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -24,11 +24,7 @@ import { toiletApi } from "../services/toilets";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { colors, fonts, spacing } from "../theme";
-import {
-  openLabel,
-  timeAgo,
-  verificationLabel,
-} from "../utils/format";
+import { openLabel, timeAgo, verificationLabel } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
@@ -39,6 +35,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const [navigateUrl, setNavigateUrl] = useState<string | null>(null);
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
+  // Ảnh đính kèm khi gửi đánh giá (tối đa 3, chụp hoặc từ thư viện).
+  const [reviewPhotos, setReviewPhotos] = useState<
+    { uri: string; mimeType: string }[]
+  >([]);
   const qc = useQueryClient();
   const hasFav = useFavorites((s) => s.has(id));
   const toggleFav = useFavorites((s) => s.toggle);
@@ -56,53 +56,78 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     queryFn: () => toiletApi.listReviews(id),
     enabled: detail.isSuccess,
   });
-  const upload = useMutation({
-    mutationFn: async (source: "camera" | "library") => {
-      const pick = async () => {
-        if (source === "camera") {
-          const perm = await ImagePicker.requestCameraPermissionsAsync();
-          if (!perm.granted) {
-            Alert.alert(
-              "Cần quyền camera",
-              "Cho phép WC Finder dùng camera để chụp ảnh.",
-            );
-            return null;
-          }
-          const shot = await ImagePicker.launchCameraAsync({
-            mediaTypes: ImagePicker.MediaTypeOptions.Images,
-            quality: 0.8,
-            allowsEditing: false,
-          });
-          if (shot.canceled || !shot.assets[0]) return null;
-          return shot.assets[0];
-        }
-        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (!perm.granted) {
-          Alert.alert(
-            "Cần quyền thư viện",
-            "Cho phép WC Finder truy cập ảnh để thêm ảnh.",
-          );
-          return null;
-        }
-        const picked = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ImagePicker.MediaTypeOptions.Images,
-          quality: 0.8,
-          allowsEditing: false,
-        });
-        if (picked.canceled || !picked.assets[0]) return null;
-        return picked.assets[0];
-      };
-      const asset = await pick();
-      if (!asset) return null;
-      const contentType = asset.mimeType ?? "image/jpeg";
-      // Máy chủ chỉ nhận JPG/PNG/WEBP (ảnh iPhone HEIC sẽ bị 422).
-      if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+  // Tự tạo Tổng quan bằng Gemini khi toilet chưa có content: gọi 1 lần
+  // khi detail về, xong thì vá vào cache để render data mới.
+  const describeStarted = useRef(false);
+  const describe = useMutation({
+    mutationFn: () => toiletApi.describe(id),
+    onSuccess: (res) => {
+      qc.setQueryData(["toilet", id], (old: typeof detail.data) =>
+        old ? { ...old, content: res.content } : old,
+      );
+    },
+  });
+  useEffect(() => {
+    if (detail.data && !detail.data.content && !describeStarted.current) {
+      describeStarted.current = true;
+      describe.mutate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [detail.data]);
+  // Mở camera / thư viện của thiết bị, trả về asset ảnh (null nếu hủy).
+  const pickImageAsset = async (source: "camera" | "library") => {
+    if (source === "camera") {
+      const perm = await ImagePicker.requestCameraPermissionsAsync();
+      if (!perm.granted) {
         Alert.alert(
-          "Định dạng chưa hỗ trợ",
-          "Ảnh này là HEIC, máy chủ chỉ nhận JPG/PNG/WEBP. Hãy chụp ảnh mới hoặc chọn ảnh khác.",
+          "Cần quyền camera",
+          "Cho phép WC Finder dùng camera để chụp ảnh.",
         );
         return null;
       }
+      const shot = await ImagePicker.launchCameraAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        quality: 0.8,
+        allowsEditing: false,
+      });
+      if (shot.canceled || !shot.assets[0]) return null;
+      return shot.assets[0];
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert(
+        "Cần quyền thư viện",
+        "Cho phép WC Finder truy cập ảnh để thêm ảnh.",
+      );
+      return null;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      quality: 0.8,
+      allowsEditing: false,
+    });
+    if (picked.canceled || !picked.assets[0]) return null;
+    return picked.assets[0];
+  };
+
+  // Máy chủ chỉ nhận JPG/PNG/WEBP (ảnh iPhone HEIC sẽ bị 422).
+  const checkImageType = (contentType: string) => {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+      Alert.alert(
+        "Định dạng chưa hỗ trợ",
+        "Ảnh này là HEIC, máy chủ chỉ nhận JPG/PNG/WEBP. Hãy chụp ảnh mới hoặc chọn ảnh khác.",
+      );
+      return false;
+    }
+    return true;
+  };
+
+  const upload = useMutation({
+    mutationFn: async (source: "camera" | "library") => {
+      const asset = await pickImageAsset(source);
+      if (!asset) return null;
+      const contentType = asset.mimeType ?? "image/jpeg";
+      if (!checkImageType(contentType)) return null;
       await ensureToken();
       await toiletApi.uploadPhoto(id, asset.uri, contentType);
       return true;
@@ -159,18 +184,42 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     ]);
   };
 
+  const attachReviewPhoto = async (source: "camera" | "library") => {
+    if (reviewPhotos.length >= 3) {
+      Alert.alert("Tối đa 3 ảnh", "Mỗi đánh giá đính kèm tối đa 3 ảnh.");
+      return;
+    }
+    const asset = await pickImageAsset(source);
+    if (!asset) return;
+    const contentType = asset.mimeType ?? "image/jpeg";
+    if (!checkImageType(contentType)) return;
+    setReviewPhotos((p) => [...p, { uri: asset.uri, mimeType: contentType }]);
+  };
+
   const submitReview = useMutation({
     mutationFn: async () => {
       await ensureToken();
-      return toiletApi.addReview(id, {
+      const res = await toiletApi.addReview(id, {
         rating: stars,
         comment: comment.trim() || undefined,
       });
+      // Gửi đánh giá xong thì tải ảnh đính kèm lên, gắn vào review này.
+      let failedPhotos = 0;
+      for (const ph of reviewPhotos) {
+        try {
+          await toiletApi.uploadPhoto(id, ph.uri, ph.mimeType, res.id);
+        } catch {
+          failedPhotos += 1;
+        }
+      }
+      return { res, failedPhotos, photoCount: reviewPhotos.length };
     },
-    onSuccess: () => {
+    onSuccess: ({ failedPhotos, photoCount }) => {
       setComment("");
+      setReviewPhotos([]);
       qc.invalidateQueries({ queryKey: ["reviews", id] });
       qc.invalidateQueries({ queryKey: ["toilet", id] });
+      qc.invalidateQueries({ queryKey: ["photos", id] });
       useHistory
         .getState()
         .log(
@@ -179,7 +228,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           comment.trim() || null,
           id,
         );
-      Alert.alert("Cảm ơn!", "Đánh giá của bạn đã được ghi nhận.");
+      if (photoCount > 0 && failedPhotos > 0) {
+        Alert.alert(
+          "Đã gửi đánh giá",
+          `Đánh giá đã lưu, nhưng ${failedPhotos}/${photoCount} ảnh tải lên thất bại.`,
+        );
+      } else {
+        Alert.alert("Cảm ơn!", "Đánh giá của bạn đã được ghi nhận.");
+      }
     },
     onError: (e) => {
       if (e instanceof ApiError && (e.status === 422 || e.status === 400)) {
@@ -248,7 +304,18 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     ["Xe lăn", t.features.wheelchair],
     ["Chỗ thay tã", t.features.baby_changing],
     ["Vòi xịt", t.features.bidet],
+    ["Vòi sen", t.features.shower],
   ];
+  const priceLabel =
+    t.is_free === true ? "Miễn phí" : t.is_free === false ? "Có phí" : "Chưa rõ";
+  const genderLabel =
+    t.gender === "male"
+      ? "Nam"
+      : t.gender === "female"
+        ? "Nữ"
+        : t.gender === "unisex"
+          ? "Unisex"
+          : "Chưa rõ";
 
   const dLat = t.location.latitude;
   const dLng = t.location.longitude;
@@ -342,15 +409,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-      {/* Pen bottom-sheet: handle + name 18/700 + address 11 muted */}
-      <View style={styles.handle} />
-      <Text style={styles.name}>
-        {placeIcon.emoji} {t.name ?? "Nhà vệ sinh công cộng"}
-      </Text>
-      <Text style={styles.typeLabel}>{placeIcon.label}</Text>
-      <Text style={styles.address}>
-        {t.address ?? "Công viên 23 Tháng 9, Quận 1"}
-      </Text>
+        {/* Pen bottom-sheet: handle + name 18/700 + address 11 muted */}
+        <View style={styles.handle} />
+        <Text style={styles.name}>
+          {placeIcon.emoji} {t.name ?? "Nhà vệ sinh công cộng"}
+        </Text>
+        <Text style={styles.typeLabel}>{placeIcon.label}</Text>
+        <Text style={styles.address}>
+          {t.address ?? "Công viên 23 Tháng 9, Quận 1"}
+        </Text>
       <View style={styles.ratingRow}>
         <Text style={styles.rating}>
           {t.rating != null
@@ -362,130 +429,244 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </Text>
       </View>
 
-      {/* Pen photos strip h100 r12 */}
-      {(photos.data?.items ?? []).length > 0 ? (
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.photoStrip}
-        >
-          {(photos.data?.items ?? []).map((p) => (
-            <Image
-              key={p.id}
-              source={{ uri: p.url }}
-              style={styles.photoThumb}
-            />
-          ))}
-        </ScrollView>
-      ) : (
-        <View style={styles.photoPlaceholder}>
-          <Text style={styles.photoPlaceholderText}>Chưa có ảnh</Text>
-        </View>
-      )}
-      <TouchableOpacity
-        onPress={pickPhotoSource}
-        style={styles.addPhoto}
-      >
-        <Text style={styles.addPhotoText}>
-          {upload.isPending ? "Đang tải..." : "+ Thêm ảnh"}
-        </Text>
-      </TouchableOpacity>
-
-      {/* Pen amenities row: ✓ muted 10pt */}
-      <View style={styles.feats}>
-        {feats.map(
-          ([label, v]) =>
-            v && (
-              <Text key={label} style={styles.amenity}>
-                ✓ {label}
-              </Text>
-            ),
+      {/* Tổng quan: render cột content, đặt ngay dưới tên/địa chỉ. */}
+      <View style={styles.overview}>
+        <Text style={styles.overviewTitle}>Tổng quan</Text>
+        {t.content ? (
+          <Text style={styles.overviewText}>{t.content}</Text>
+        ) : describe.isPending ? (
+          <View style={styles.overviewLoading}>
+            <ActivityIndicator size="small" color={colors.primary} />
+            <Text style={styles.overviewText}>Đang kiểm tra thông tin...</Text>
+          </View>
+        ) : describe.isError ? (
+          <View style={styles.overviewError}>
+            <Text style={styles.overviewText}>Không tìm thấy thông tin</Text>
+            <TouchableOpacity onPress={() => describe.mutate()} hitSlop={8}>
+              <Text style={styles.overviewRetry}>Thử lại</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <Text style={styles.overviewText}>
+            {`${priceLabel} · ${genderLabel} · ${placeIcon.label}`}
+          </Text>
         )}
       </View>
-      <Card>
-        <Text style={styles.line}>
-          {t.is_free ? "Miễn phí" : "Có phí"} ·{" "}
-          {verificationLabel(t.verification.status)}
-          {t.verification.last_verified_at
-            ? ` · ${timeAgo(t.verification.last_verified_at)}`
-            : ""}
-        </Text>
-        {t.opening_hours ? (
-          <Text style={styles.line}>Giờ mở cửa: {t.opening_hours}</Text>
-        ) : null}
-      </Card>
 
-      <PillButton
-        title="Chỉ đường"
-        onPress={() => navigation.navigate("Directions", { id })}
-      />
-      {navigateUrl && (
-        <TouchableOpacity onPress={() => Linking.openURL(navigateUrl)}>
-          <Text style={styles.externalLink}>Mở bằng Google Maps ↗</Text>
-        </TouchableOpacity>
-      )}
-
-      {/* Reviews */}
-      <Text style={styles.sectionTitle}>
-        Đánh giá{reviews.data ? ` (${reviews.data.total})` : ""}
-      </Text>
-      <Card>
-        <Text style={styles.formLabel}>Chấm điểm của bạn</Text>
-        <View style={styles.starRow}>
-          {[1, 2, 3, 4, 5].map((s) => (
-            <TouchableOpacity
-              key={s}
-              onPress={() => setStars(s)}
-              hitSlop={10}
-              accessibilityLabel={`Chấm ${s} sao`}
-            >
-              <Text style={[styles.star, s <= stars && styles.starOn]}>
-                ★
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-        <TextInput
-          style={styles.commentInput}
-          placeholder="Chia sẻ trải nghiệm: sạch sẽ? có vòi xịt? mất phí?"
-          placeholderTextColor={colors.muted}
-          multiline
-          value={comment}
-          onChangeText={setComment}
-          maxLength={2000}
-        />
-        <TouchableOpacity
-          style={[
-            styles.submitBtn,
-            submitReview.isPending && styles.submitBtnDisabled,
-          ]}
-          onPress={() => !submitReview.isPending && submitReview.mutate()}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.submitText}>
-            {submitReview.isPending ? "Đang gửi..." : `Gửi đánh giá ${stars}★`}
+        {/* Pen photos strip h100 r12 */}
+        {(photos.data?.items ?? []).length > 0 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.photoStrip}
+          >
+            {(photos.data?.items ?? []).map((p) => (
+              <Image
+                key={p.id}
+                source={{ uri: p.url }}
+                style={styles.photoThumb}
+              />
+            ))}
+          </ScrollView>
+        ) : (
+          <View style={styles.photoPlaceholder}>
+            <Text style={styles.photoPlaceholderText}>Chưa có ảnh</Text>
+          </View>
+        )}
+        <TouchableOpacity onPress={pickPhotoSource} style={styles.addPhoto}>
+          <Text style={styles.addPhotoText}>
+            {upload.isPending ? "Đang tải..." : "+ Thêm ảnh"}
           </Text>
         </TouchableOpacity>
-      </Card>
-      {reviews.isLoading ? (
-        <ActivityIndicator size="small" color={colors.primary} />
-      ) : reviews.isError ? (
-        <TouchableOpacity onPress={() => reviews.refetch()}>
-          <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
-        </TouchableOpacity>
-      ) : (reviews.data?.items ?? []).length === 0 ? (
-        <Text style={styles.emptyReviews}>Chưa có đánh giá nào.</Text>
-      ) : (
-        (reviews.data?.items ?? []).map((r) => (
-          <Card key={r.id}>
-            <Text style={styles.reviewRating}>
-              {"★".repeat(Math.max(1, Math.min(5, r.rating)))} ·{" "}
-              {r.created_at ? timeAgo(r.created_at) : "mới đây"}
+
+        {/* Pen amenities row: ✓ muted 10pt */}
+        <View style={styles.feats}>
+          {feats.map(
+            ([label, v]) =>
+              v && (
+                <Text key={label} style={styles.amenity}>
+                  ✓ {label}
+                </Text>
+              ),
+          )}
+        </View>
+        {/* Thông tin chi tiết: giá / giới tính / loại / giờ mở cửa. */}
+        <Text style={styles.sectionTitle}>Thông tin</Text>
+        <Card>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>Giá</Text>
+            <Text style={styles.infoVal}>{priceLabel}</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>Giới tính</Text>
+            <Text style={styles.infoVal}>{genderLabel}</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>Loại</Text>
+            <Text style={styles.infoVal} numberOfLines={1}>
+              {placeIcon.label}
             </Text>
-            {r.comment ? <Text style={styles.line}>{r.comment}</Text> : null}
-          </Card>
-        ))
-      )}
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>Giờ mở cửa</Text>
+            <Text style={styles.infoVal} numberOfLines={1}>
+              {t.opening_hours ?? "Chưa rõ"}
+            </Text>
+          </View>
+          <View style={[styles.infoRow, styles.infoRowLast]}>
+            <Text style={styles.infoKey}>Xác minh</Text>
+            <Text style={styles.infoVal} numberOfLines={1}>
+              {verificationLabel(t.verification.status)}
+              {t.verification.last_verified_at
+                ? ` · ${timeAgo(t.verification.last_verified_at)}`
+                : ""}
+            </Text>
+          </View>
+        </Card>
+
+        <PillButton
+          title="Chỉ đường"
+          onPress={() => navigation.navigate("Directions", { id })}
+        />
+        {navigateUrl && (
+          <TouchableOpacity onPress={() => Linking.openURL(navigateUrl)}>
+            <Text style={styles.externalLink}>Mở bằng Google Maps ↗</Text>
+          </TouchableOpacity>
+        )}
+
+        {/* Reviews */}
+        <Text style={styles.sectionTitle}>
+          Đánh giá{reviews.data ? ` (${reviews.data.total})` : ""}
+        </Text>
+        <Card>
+          <Text style={styles.formLabel}>Chấm điểm của bạn</Text>
+          <View style={styles.starRow}>
+            {[1, 2, 3, 4, 5].map((s) => (
+              <TouchableOpacity
+                key={s}
+                onPress={() => setStars(s)}
+                hitSlop={10}
+                accessibilityLabel={`Chấm ${s} sao`}
+              >
+                <Text style={[styles.star, s <= stars && styles.starOn]}>
+                  ★
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TextInput
+            style={styles.commentInput}
+            placeholder="Chia sẻ trải nghiệm: sạch sẽ? có vòi xịt? mất phí?"
+            placeholderTextColor={colors.muted}
+            multiline
+            value={comment}
+            onChangeText={setComment}
+            maxLength={2000}
+          />
+          {/* Ảnh đính kèm theo đánh giá (tối đa 3). */}
+          {reviewPhotos.length > 0 ? (
+            <View style={styles.attachRow}>
+              {reviewPhotos.map((ph, i) => (
+                <View key={`${ph.uri}-${i}`} style={styles.attachWrap}>
+                  <Image source={{ uri: ph.uri }} style={styles.attachThumb} />
+                  <TouchableOpacity
+                    onPress={() =>
+                      setReviewPhotos((p) => p.filter((_, j) => j !== i))
+                    }
+                    hitSlop={8}
+                    style={styles.attachX}
+                  >
+                    <Text style={styles.attachXText}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          ) : null}
+          <View style={styles.attachBtns}>
+            <TouchableOpacity
+              onPress={() => attachReviewPhoto("camera")}
+              activeOpacity={0.8}
+              style={styles.attachBtn}
+            >
+              <Text style={styles.attachBtnText}>📷 Chụp ảnh</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => attachReviewPhoto("library")}
+              activeOpacity={0.8}
+              style={[styles.attachBtn, styles.attachBtnGhost]}
+            >
+              <Text style={styles.attachBtnGhostText}>🖼 Thư viện</Text>
+            </TouchableOpacity>
+          </View>
+          <TouchableOpacity
+            style={[
+              styles.submitBtn,
+              submitReview.isPending && styles.submitBtnDisabled,
+            ]}
+            onPress={() => !submitReview.isPending && submitReview.mutate()}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.submitText}>
+              {submitReview.isPending
+                ? "Đang gửi..."
+                : `Gửi đánh giá ${stars}★`}
+            </Text>
+          </TouchableOpacity>
+        </Card>
+        {reviews.isLoading ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : reviews.isError ? (
+          <TouchableOpacity onPress={() => reviews.refetch()}>
+            <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
+          </TouchableOpacity>
+        ) : (reviews.data?.items ?? []).length === 0 ? (
+          <Text style={styles.emptyReviews}>Chưa có đánh giá nào.</Text>
+        ) : (
+          (reviews.data?.items ?? []).map((r) => {
+            const displayName =
+              r.user?.name || r.user?.email?.split("@")[0] || "Khách";
+            return (
+              <Card key={r.id}>
+                <View style={styles.reviewHead}>
+                  <View style={styles.reviewAvatar}>
+                    <Text style={styles.reviewAvatarText}>
+                      {displayName.charAt(0).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={styles.reviewWho}>
+                    <Text style={styles.reviewName} numberOfLines={1}>
+                      {displayName}
+                    </Text>
+                    <Text style={styles.reviewDate}>
+                      {r.created_at ? timeAgo(r.created_at) : "mới đây"}
+                    </Text>
+                  </View>
+                  <Text style={styles.reviewStars}>
+                    {"★".repeat(Math.max(1, Math.min(5, r.rating)))}
+                  </Text>
+                </View>
+                {r.comment ? (
+                  <Text style={styles.line}>{r.comment}</Text>
+                ) : null}
+                {(r.photos ?? []).length > 0 ? (
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.reviewPhotoStrip}
+                  >
+                    {(r.photos ?? []).map((p) => (
+                      <Image
+                        key={p.id}
+                        source={{ uri: p.url }}
+                        style={styles.reviewPhotoThumb}
+                      />
+                    ))}
+                  </ScrollView>
+                ) : null}
+              </Card>
+            );
+          })
+        )}
       </ScrollView>
     </View>
   );
@@ -540,13 +721,29 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.surface,
   },
-  retry: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, marginTop: spacing.sm },
-  sectionTitle: { fontSize: 15, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
-  formLabel: { fontSize: 13, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
+  retry: {
+    color: colors.primary,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    marginTop: spacing.sm,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  formLabel: {
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
   starRow: { flexDirection: "row", gap: 6, marginVertical: spacing.sm },
   star: { fontSize: 34, color: colors.line },
   starOn: { color: colors.star },
   commentInput: {
+    includeFontPadding: false,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
@@ -566,9 +763,92 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   submitBtnDisabled: { opacity: 0.6 },
-  submitText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
+  submitText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  attachRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  attachWrap: { position: "relative" },
+  attachThumb: { width: 72, height: 72, borderRadius: 12 },
+  attachX: {
+    position: "absolute",
+    top: -8,
+    right: -8,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: colors.ink,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  attachXText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
+  attachBtns: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  attachBtn: {
+    flex: 1,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    height: 40,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  attachBtnText: {
+    color: colors.primary,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 12,
+  },
+  attachBtnGhost: { backgroundColor: colors.canvas },
+  attachBtnGhostText: {
+    color: colors.ink,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    fontSize: 12,
+  },
   emptyReviews: { fontSize: 12, color: colors.muted },
   reviewRating: { fontSize: 12, color: colors.star, marginBottom: 4 },
+  reviewHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginBottom: spacing.xs,
+  },
+  reviewAvatar: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.chip,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  reviewAvatarText: {
+    fontSize: 15,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.primary,
+  },
+  reviewWho: { flex: 1, minWidth: 0, gap: 1 },
+  reviewName: {
+    fontSize: 13,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  reviewDate: { fontSize: 11, color: colors.muted, fontFamily: fonts.regular },
+  reviewStars: { fontSize: 12, color: colors.star, flexShrink: 0 },
+  reviewPhotoStrip: { gap: spacing.sm, marginTop: spacing.sm },
+  reviewPhotoThumb: { width: 120, height: 80, borderRadius: 10 },
   header: { flexDirection: "row", alignItems: "center" },
   back: { fontSize: 22, color: colors.ink },
   headerSpacer: { flex: 1 },
@@ -582,10 +862,28 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
     alignSelf: "flex-start",
   },
-  name: { fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1, minWidth: 0 },
-  typeLabel: { fontSize: 12, color: colors.primary, fontWeight: "600", fontFamily: fonts.semiBold },
+  name: {
+    fontSize: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  typeLabel: {
+    fontSize: 12,
+    color: colors.primary,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+  },
   address: { fontSize: 11, color: colors.muted, flexShrink: 1, minWidth: 0 },
-  ratingRow: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 },
+  ratingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    flexWrap: "wrap",
+    minWidth: 0,
+  },
   rating: { fontSize: 11, color: colors.star },
   status: { fontSize: 11 },
   photoPlaceholder: {
@@ -599,10 +897,39 @@ const styles = StyleSheet.create({
   open: { color: colors.ok },
   unknown: { color: colors.muted },
   line: { fontSize: 15, color: colors.ink, marginBottom: spacing.xs },
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: 6,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  infoRowLast: { borderBottomWidth: 0 },
+  infoKey: { width: 90, flexShrink: 0, fontSize: 12, color: colors.muted, fontFamily: fonts.regular },
+  infoVal: { flex: 1, fontSize: 13, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
+  overview: {
+    backgroundColor: colors.canvas,
+    borderRadius: 12,
+    padding: spacing.md,
+    gap: 4,
+  },
+  overviewTitle: { fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
+  overviewText: { fontSize: 12, color: colors.body, fontFamily: fonts.regular, lineHeight: 18 },
+  overviewLoading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  overviewError: { gap: 4 },
+  overviewRetry: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.primary },
   // Pen Amenities frame has no gap: items sit edge to edge.
-  feats: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 6, minWidth: 0 },
+  feats: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 12,
+    rowGap: 6,
+    minWidth: 0,
+  },
   amenity: { color: colors.muted, fontSize: 10, flexShrink: 1 },
-  externalLink: {fontFamily: fonts.regular, 
+  externalLink: {
+    fontFamily: fonts.regular,
     color: colors.primary,
     fontSize: 12,
     textAlign: "center",
@@ -614,7 +941,11 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     alignItems: "center",
   },
-  addPhotoText: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },
+  addPhotoText: {
+    color: colors.primary,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   photoStrip: { gap: spacing.sm },
   photoThumb: { width: 160, height: 100, borderRadius: 12 },
 });

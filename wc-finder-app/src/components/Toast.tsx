@@ -31,8 +31,11 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   text: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     color: "#FFFFFF",
     fontSize: 13,
+    lineHeight: 18,
     fontWeight: "600",
     fontFamily: fonts.semiBold,
     textAlign: "center",

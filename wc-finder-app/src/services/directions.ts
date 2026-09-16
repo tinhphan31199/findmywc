@@ -24,13 +24,17 @@ export async function fetchRoute(
     durationSeconds: 0,
     fallback: true,
   };
+  // OSRM không có timeout sẽ treo spinner/polyline mãi khi mạng chậm:
+  // quá 8s thì bỏ, vẽ đường thẳng để map phản hồi ngay.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const url =
       `https://router.project-osrm.org/route/v1/foot/` +
       `${origin.longitude},${origin.latitude};` +
       `${dest.longitude},${dest.latitude}` +
       `?overview=full&geometries=geojson`;
-    const res = await fetch(url);
+    const res = await fetch(url, { signal: ctrl.signal });
     if (!res.ok) return straight;
     const json = await res.json();
     const r = json?.routes?.[0];
@@ -46,7 +50,9 @@ export async function fetchRoute(
       fallback: false,
     };
   } catch {
-    // Mất mạng / OSRM chặn -> vẽ đường thẳng để map vẫn có phản hồi.
+    // Mất mạng / timeout / OSRM chặn -> vẽ đường thẳng để map vẫn có phản hồi.
     return straight;
+  } finally {
+    clearTimeout(timer);
   }
 }

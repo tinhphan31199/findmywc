@@ -469,6 +469,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
@@ -490,7 +492,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   chipOn: { backgroundColor: colors.chip, borderColor: colors.primary },
-  chipText: { fontSize: 12, color: colors.body, fontFamily: fonts.medium },
+  chipText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 12, lineHeight: 16, color: colors.body, fontFamily: fonts.medium },
   chipTextOn: {
     color: colors.primary,
     fontWeight: "700",
@@ -506,10 +508,14 @@ const styles = StyleSheet.create({
   },
   saveBtnDisabled: { opacity: 0.6 },
   saveText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
     color: "#fff",
     fontWeight: "700",
     fontFamily: fonts.bold,
     fontSize: 14,
+    lineHeight: 20,
   },
   locBox: {
     flexDirection: "row",

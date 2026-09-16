@@ -5,7 +5,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.repositories.toilet_repository import search_nearby
+from app.repositories.toilet_repository import search_nearby, count_nearby
 from app.services.search_service import (
     apply_open_filter,
     is_open_now,
@@ -21,6 +21,7 @@ router = APIRouter(prefix="/toilets", tags=["toilets"])
 @router.get("/nearby")
 def nearby(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
            radius: int = Query(2000, ge=100, le=10000), limit: int = Query(20, ge=1, le=100),
+           offset: int = Query(0, ge=0),
            free_only: bool | None = None, wheelchair: bool | None = None,
            gender: str | None = None, open_now: bool | None = None,
            sort: str = Query("distance"),
@@ -29,19 +30,26 @@ def nearby(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180
     # Other values fall back to distance.
     if sort not in ("distance", "smart", "rating"):
         sort = "distance"
-    filters = f"r={radius}:l={limit}:f={free_only}:w={wheelchair}:g={gender}:o={open_now}:s={sort}"
+    filters = f"r={radius}:l={limit}:o={offset}:f={free_only}:w={wheelchair}:g={gender}:o={open_now}:s={sort}"
     key = cache_key(lat, lng, filters)
     hit = cache_get(key)
     if hit is not None:
         return hit
     # Over-fetch when filtering by open state: the SQL pre-filter is
     # is_open_24h-based, so widen the pool then tighten in Python with the
-    # hours-aware resolved open_now.
-    fetch_limit = limit if open_now is None else min(100, limit * 5)
-    items = search_nearby(db, lat, lng, radius, fetch_limit, free_only, wheelchair, gender, open_now)
-    items = apply_open_filter(items, open_now)[:limit]
+    # hours-aware resolved open_now. Pool luôn lấy từ đầu rồi cắt theo
+    # offset để không hụt trang khi filter Python loại bớt dòng.
+    if open_now is None:
+        items = search_nearby(db, lat, lng, radius, limit, free_only, wheelchair, gender, open_now,
+                              offset=offset)
+        items = apply_open_filter(items, open_now)[:limit]
+    else:
+        pool = search_nearby(db, lat, lng, radius, min(100, (offset + limit) * 5),
+                             free_only, wheelchair, gender, open_now)
+        items = apply_open_filter(pool, open_now)[offset:offset + limit]
     items = rank_items(items, radius, sort)
-    resp = {"items": items, "total": len(items)}
+    total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now)
+    resp = {"items": items, "total": total}
     cache_set(key, resp, ttl=60)
     return resp
 
@@ -87,6 +95,8 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
         "name": t.name,
         "toilet_type": t.toilet_type,
         "address": t.address,
+        "content": t.content,
+        "gender": t.gender,
         "location": {"latitude": lat, "longitude": lng},
         "rating": float(t.rating) if t.rating is not None else None,
         "review_count": t.review_count,
@@ -105,6 +115,52 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
         },
         "photos": list(photos),
     }
+
+
+@router.post("/{toilet_id}/describe")
+@limiter.limit("10/minute")
+def describe(request: Request, toilet_id: str,
+             user_id: str = Depends(get_current_user),
+             db: Session = Depends(get_db)):
+    """Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content.
+
+    Có content rồi thì trả luôn (cached). Chưa có -> gọi Gemini theo
+    tên + tọa độ, lưu vào cột content rồi trả về. Gemini không có thông
+    tin -> 404 để FE báo "không tìm thấy thông tin".
+    """
+    from app.models.toilet import Toilet
+    try:
+        tid = uuid.UUID(str(toilet_id))
+    except (ValueError, AttributeError):
+        raise HTTPException(404, "not found")
+    t = db.get(Toilet, tid)
+    if not t:
+        raise HTTPException(404, "not found")
+    if t.content:
+        return {"id": str(t.id), "content": t.content, "cached": True}
+    row = db.execute(
+        text("SELECT ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude "
+             "FROM toilets WHERE id = :id"),
+        {"id": str(tid)},
+    ).mappings().first()
+    lat = row["latitude"] if row else None
+    lng = row["longitude"] if row else None
+    from app.services import gemini_service
+    try:
+        content = gemini_service.describe_toilet(
+            t.name, t.address, lat, lng,
+            extra=f"loại {t.toilet_type}" if t.toilet_type else None,
+        )
+    except RuntimeError as e:
+        msg = str(e)
+        status = 503 if "GEMINI_API_KEY" in msg or "google-genai" in msg else 502
+        raise HTTPException(status, msg)
+    if not content:
+        raise HTTPException(404, "no info")
+    t.content = content
+    db.add(t)
+    db.commit()
+    return {"id": str(t.id), "content": content, "cached": False}
 
 
 def _do_create(payload: ToiletCreate, user_id: str, db: Session):

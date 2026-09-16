@@ -264,6 +264,8 @@ const styles = StyleSheet.create({
   desc: { fontSize: 12, color: colors.muted, textAlign: "center", flexShrink: 1 },
   form: { alignSelf: "stretch", gap: 12, minWidth: 0 },
   input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     backgroundColor: colors.canvas,
     borderRadius: 12,
     paddingHorizontal: spacing.lg,
@@ -281,7 +283,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
+  buttonText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   divider: { color: colors.muted, fontSize: 11 },
   google: {
     backgroundColor: colors.surface,
@@ -294,7 +296,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   googleOff: { opacity: 0.6 },
-  googleText: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
+  googleText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
   hint: { color: colors.muted, fontSize: 10, textAlign: "center" },
   signup: { color: colors.muted, fontSize: 11 },
   signupHot: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },

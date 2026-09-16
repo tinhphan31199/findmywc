@@ -20,6 +20,7 @@ interface MapState {
   setUserLocation: (c: { latitude: number; longitude: number } | null) => void;
   select: (t: NearbyToilet | null) => void;
   setFilters: (f: Partial<NearbyFilters>) => void;
+  resetFilters: (defaultRadius?: number) => void;
   setArea: (a: AreaSelection | null) => void;
   focusOn: (c: {
     latitude: number;
@@ -43,6 +44,9 @@ export const useMapStore = create<MapState>((set) => ({
   select: (selected) => set({ selected }),
   setFilters: (patch) =>
     set((s) => ({ filters: { ...s.filters, ...patch } })),
+  // Xóa toàn bộ lọc về mặc định + gỡ khu vực đang chọn.
+  resetFilters: (defaultRadius = 2000) =>
+    set({ filters: { radius: defaultRadius, sort: "smart" }, area: null }),
   setArea: (area) => set({ area }),
   focusOn: (focus) => set((s) => ({ focus, focusSeq: s.focusSeq + 1 })),
   clearFocus: () => set({ focus: null }),

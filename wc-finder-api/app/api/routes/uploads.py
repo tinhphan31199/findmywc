@@ -1,5 +1,5 @@
 import uuid
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import get_settings
@@ -140,6 +140,7 @@ def _sniff_ext(data: bytes) -> str | None:
 @limiter.limit("10/minute")
 async def upload_photo(request: Request, toilet_id: str,
                        file: UploadFile = File(...),
+                       review_id: str | None = Form(default=None),
                        user_id: str = Depends(get_current_user),
                        db: Session = Depends(get_db)):
     """Upload ảnh qua BE: app gửi multipart, BE đẩy lên S3 rồi lưu record.
@@ -180,7 +181,18 @@ async def upload_photo(request: Request, toilet_id: str,
         raise HTTPException(502, "storage upload failed")
     base = _public_base(request) or s.S3_ENDPOINT
     file_url = f"{base}/{s.S3_BUCKET}/{key}"
-    p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=file_url)
+    # Gắn ảnh vào review (nếu có): phải thuộc đúng toilet này.
+    rid = None
+    if review_id:
+        from app.models.review import Review
+        try:
+            rid = uuid.UUID(str(review_id))
+        except (ValueError, AttributeError):
+            raise HTTPException(404, "review not found")
+        rev = db.get(Review, rid)
+        if not rev or rev.toilet_id != tid:
+            raise HTTPException(404, "review not found")
+    p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=file_url, review_id=rid)
     db.add(p)
     db.commit()
     return {"id": str(p.id), "url": file_url}
