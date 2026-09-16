@@ -123,6 +123,7 @@ def _do_create(payload: ToiletCreate, user_id: str, db: Session):
         bidet=feats.get("bidet"),
         shower=feats.get("shower"),
         verification_status="UNVERIFIED", source="COMMUNITY",
+        created_by=user_id,
         location=func.ST_GeogFromText(f"POINT({payload.longitude} {payload.latitude})"),
     )
     db.add(t)

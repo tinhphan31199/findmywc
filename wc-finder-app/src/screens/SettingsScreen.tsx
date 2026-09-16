@@ -5,24 +5,137 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useQueryClient } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
-import { colors, spacing } from "../theme";
+import {
+  authErrorMessage,
+  requestPasswordReset,
+  resetPassword,
+} from "../services/auth";
+import { userApi } from "../services/user";
+import { useSession } from "../stores/session";
+import { useSettings, type DistanceUnit } from "../stores/settings";
+import { colors, fonts, spacing } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
+const RADII = [500, 1000, 2000, 5000];
+const UNITS: { value: DistanceUnit; label: string }[] = [
+  { value: "auto", label: "Tự động" },
+  { value: "m", label: "Mét" },
+  { value: "km", label: "Kilômét" },
+];
+
+const TERMS = `1. WC Finder giúp bạn tìm nhà vệ sinh công cộng gần nhất dựa trên vị trí GPS và dữ liệu cộng đồng đóng góp.\n\n2. Thông tin địa điểm do cộng đồng cung cấp, có thể chưa chính xác tuyệt đối. Hãy kiểm tra thực tế và báo lỗi khi phát hiện sai lệch.\n\n3. Không sử dụng app khi đang lái xe. Nhà phát triển không chịu trách nhiệm với thiệt hại phát sinh từ việc dùng thông tin trong app.`;
+
+const PRIVACY = `1. Vị trí GPS chỉ dùng để tìm WC quanh bạn, không lưu lịch sử di chuyển lên máy chủ.\n\n2. Khi đăng nhập, đánh giá / check-in / ảnh của bạn gắn với tài khoản để đồng bộ giữa các thiết bị.\n\n3. Yêu thích và lịch sử hoạt động lưu trên máy của bạn, tách riêng theo từng tài khoản. Bạn có thể xóa lịch sử bất cứ lúc nào.\n\n4. Chúng tôi không bán dữ liệu cá nhân cho bên thứ ba.`;
+
+// Màn Cài đặt: mọi mục đều có hiệu lực thật (lưu local hoặc gọi API).
 export function SettingsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const [push, setPush] = useState(true);
-  const [suggest, setSuggest] = useState(false);
-  const [dark, setDark] = useState(false);
+  const qc = useQueryClient();
+  const [open, setOpen] = useState<string | null>(null);
 
-  const soon = (label: string) =>
-    Alert.alert(label, "Tính năng sắp ra mắt.");
+  const name = useSession((s) => s.name);
+  const email = useSession((s) => s.email);
+  const signedIn = useSession((s) => s.signedIn);
+  const setName = useSession((s) => s.setName);
+
+  const push = useSettings((s) => s.push);
+  const suggest = useSettings((s) => s.suggest);
+  const setPush = useSettings((s) => s.setPush);
+  const setSuggest = useSettings((s) => s.setSuggest);
+  const distanceUnit = useSettings((s) => s.distanceUnit);
+  const setDistanceUnit = useSettings((s) => s.setDistanceUnit);
+  const defaultRadius = useSettings((s) => s.defaultRadius);
+  const setDefaultRadius = useSettings((s) => s.setDefaultRadius);
+
+  const [draftName, setDraftName] = useState(name);
+  const [codeSent, setCodeSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [newPass, setNewPass] = useState("");
+  const [passBusy, setPassBusy] = useState(false);
+
+  const toggle = (key: string) => setOpen(open === key ? null : key);
+
+  const saveName = async () => {
+    const v = draftName.trim();
+    if (!v) {
+      Alert.alert("Tên chưa hợp lệ", "Vui lòng nhập tên hiển thị.");
+      return;
+    }
+    // Lưu tên lên server theo token (cần login); khách chỉ lưu trên máy.
+    if (signedIn) {
+      try {
+        await userApi.updateName(v);
+      } catch (e) {
+        Alert.alert("Lỗi", authErrorMessage(e));
+        return;
+      }
+    }
+    setName(v);
+    Alert.alert("Đã lưu", "Tên hiển thị của bạn đã được cập nhật.");
+  };
+
+  const sendCode = async () => {
+    if (!signedIn) {
+      Alert.alert("Cần đăng nhập", "Đăng nhập để đổi mật khẩu tài khoản.");
+      return;
+    }
+    setPassBusy(true);
+    try {
+      await requestPasswordReset(email);
+      setCodeSent(true);
+      Alert.alert("Đã gửi mã", `Mã xác nhận đã gửi tới ${email} (hiệu lực 10 phút).`);
+    } catch (e) {
+      Alert.alert("Lỗi", authErrorMessage(e));
+    } finally {
+      setPassBusy(false);
+    }
+  };
+
+  const submitNewPass = async () => {
+    if (code.trim().length !== 6 || newPass.length < 6) {
+      Alert.alert(
+        "Chưa hợp lệ",
+        "Nhập mã 6 số trong email và mật khẩu mới từ 6 ký tự.",
+      );
+      return;
+    }
+    setPassBusy(true);
+    try {
+      await resetPassword(email, code, newPass);
+      setCode("");
+      setNewPass("");
+      setCodeSent(false);
+      setOpen(null);
+      Alert.alert("Xong", "Mật khẩu của bạn đã được đổi.");
+    } catch (e) {
+      Alert.alert("Lỗi", authErrorMessage(e, "Mã xác nhận chưa đúng hoặc đã hết hạn."));
+    } finally {
+      setPassBusy(false);
+    }
+  };
+
+  const clearCache = () => {
+    Alert.alert("Xóa bộ nhớ đệm", "Tải lại toàn bộ dữ liệu từ máy chủ?", [
+      { text: "Hủy", style: "cancel" },
+      {
+        text: "Xóa",
+        style: "destructive",
+        onPress: () => {
+          qc.clear();
+          Alert.alert("Đã xóa", "Dữ liệu sẽ được tải mới khi bạn mở lại các màn hình.");
+        },
+      },
+    ]);
+  };
 
   return (
     <View
@@ -44,18 +157,100 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.back} />
       </View>
 
-      {/* Pen Settings list: pad16 gap18; groups gap4; rows h38 no divider. */}
       <ScrollView
         contentContainerStyle={[
           styles.list,
           { paddingBottom: spacing.xl + insets.bottom },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
       >
         <View style={styles.groupBox}>
           <Text style={styles.group}>Tài khoản</Text>
-          <Row label="Thông tin cá nhân" onPress={() => soon("Thông tin cá nhân")} />
-          <Row label="Đổi mật khẩu" onPress={() => soon("Đổi mật khẩu")} />
+
+          <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row}>
+            <Text style={styles.rowLabel}>Thông tin cá nhân</Text>
+            <Text style={styles.rowValue} numberOfLines={1}>{name}</Text>
+            <Text style={styles.chev}>›</Text>
+          </TouchableOpacity>
+          {open === "profile" ? (
+            <View style={styles.panel}>
+              <Text style={styles.fieldLabel}>Tên hiển thị</Text>
+              <TextInput
+                style={styles.input}
+                value={draftName}
+                onChangeText={setDraftName}
+                maxLength={60}
+                placeholder="Tên của bạn"
+                placeholderTextColor={colors.muted}
+              />
+              <Text style={styles.fieldLabel}>Email (gắn với tài khoản)</Text>
+              <Text style={styles.email}>{email}</Text>
+              <TouchableOpacity onPress={saveName} activeOpacity={0.85} style={styles.primaryBtn}>
+                <Text style={styles.primaryText}>Lưu tên</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
+
+          <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row}>
+            <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
+            <Text style={styles.chev}>›</Text>
+          </TouchableOpacity>
+          {open === "password" ? (
+            <View style={styles.panel}>
+              {!codeSent ? (
+                <>
+                  <Text style={styles.hint}>
+                    {signedIn
+                      ? `Mã xác nhận sẽ gửi tới ${email}.`
+                      : "Đăng nhập để đổi mật khẩu tài khoản."}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={sendCode}
+                    disabled={passBusy}
+                    activeOpacity={0.85}
+                    style={[styles.primaryBtn, passBusy && styles.btnDisabled]}
+                  >
+                    <Text style={styles.primaryText}>
+                      {passBusy ? "Đang gửi..." : "Gửi mã xác nhận"}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <Text style={styles.fieldLabel}>Mã 6 số trong email</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={code}
+                    onChangeText={setCode}
+                    keyboardType="number-pad"
+                    maxLength={6}
+                    placeholder="123456"
+                    placeholderTextColor={colors.muted}
+                  />
+                  <Text style={styles.fieldLabel}>Mật khẩu mới (từ 6 ký tự)</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={newPass}
+                    onChangeText={setNewPass}
+                    secureTextEntry
+                    placeholder="••••••"
+                    placeholderTextColor={colors.muted}
+                  />
+                  <TouchableOpacity
+                    onPress={submitNewPass}
+                    disabled={passBusy}
+                    activeOpacity={0.85}
+                    style={[styles.primaryBtn, passBusy && styles.btnDisabled]}
+                  >
+                    <Text style={styles.primaryText}>
+                      {passBusy ? "Đang đổi..." : "Đổi mật khẩu"}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          ) : null}
         </View>
 
         <View style={styles.groupBox}>
@@ -66,28 +261,69 @@ export function SettingsScreen({ navigation }: Props) {
 
         <View style={styles.groupBox}>
           <Text style={styles.group}>Ứng dụng</Text>
-          <Row label="Ngôn ngữ" onPress={() => soon("Ngôn ngữ")} />
-          <ToggleRow label="Chế độ tối" value={dark} onChange={setDark} />
-          <Row label="Đơn vị khoảng cách" onPress={() => soon("Đơn vị khoảng cách")} />
+          <Text style={styles.subLabel}>Đơn vị khoảng cách</Text>
+          <View style={styles.chips}>
+            {UNITS.map((u) => (
+              <TouchableOpacity
+                key={u.value}
+                onPress={() => setDistanceUnit(u.value)}
+                activeOpacity={0.8}
+                style={[styles.chip, distanceUnit === u.value && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, distanceUnit === u.value && styles.chipTextOn]}>
+                  {u.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <Text style={styles.subLabel}>Bán kính tìm kiếm mặc định</Text>
+          <View style={styles.chips}>
+            {RADII.map((r) => (
+              <TouchableOpacity
+                key={r}
+                onPress={() => setDefaultRadius(r)}
+                activeOpacity={0.8}
+                style={[styles.chip, defaultRadius === r && styles.chipOn]}
+              >
+                <Text style={[styles.chipText, defaultRadius === r && styles.chipTextOn]}>
+                  {r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TouchableOpacity onPress={clearCache} activeOpacity={0.7} style={styles.row}>
+            <Text style={styles.rowLabel}>Xóa bộ nhớ đệm</Text>
+            <Text style={styles.chev}>›</Text>
+          </TouchableOpacity>
         </View>
 
         <View style={styles.groupBox}>
           <Text style={styles.group}>Khác</Text>
-          <Row label="Điều khoản sử dụng" onPress={() => soon("Điều khoản sử dụng")} />
-          <Row label="Chính sách bảo mật" onPress={() => soon("Chính sách bảo mật")} />
-          <Row label="Phiên bản 1.0.0" onPress={() => soon("Phiên bản 1.0.0")} />
+          <TouchableOpacity onPress={() => toggle("terms")} activeOpacity={0.7} style={styles.row}>
+            <Text style={styles.rowLabel}>Điều khoản sử dụng</Text>
+            <Text style={styles.chev}>›</Text>
+          </TouchableOpacity>
+          {open === "terms" ? (
+            <View style={styles.panel}>
+              <Text style={styles.longText}>{TERMS}</Text>
+            </View>
+          ) : null}
+          <TouchableOpacity onPress={() => toggle("privacy")} activeOpacity={0.7} style={styles.row}>
+            <Text style={styles.rowLabel}>Chính sách bảo mật</Text>
+            <Text style={styles.chev}>›</Text>
+          </TouchableOpacity>
+          {open === "privacy" ? (
+            <View style={styles.panel}>
+              <Text style={styles.longText}>{PRIVACY}</Text>
+            </View>
+          ) : null}
+          <View style={styles.row}>
+            <Text style={styles.rowLabel}>Phiên bản</Text>
+            <Text style={styles.rowValue}>0.1.0</Text>
+          </View>
         </View>
       </ScrollView>
     </View>
-  );
-}
-
-function Row({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.chev}>›</Text>
-    </TouchableOpacity>
   );
 }
 
@@ -103,7 +339,6 @@ function ToggleRow({
   return (
     <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
-      {/* Pen toggle 34x20; native Switch scaled down to match. */}
       <Switch
         value={value}
         onValueChange={onChange}
@@ -123,23 +358,69 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center" },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   list: { padding: 16, gap: 18, paddingBottom: spacing.xl, flexGrow: 1, minWidth: 0 },
   groupBox: { gap: 4, minWidth: 0 },
   group: {
     fontSize: 10,
-    fontWeight: "700",
+    fontWeight: "700", fontFamily: fonts.bold,
     color: colors.primary,
     flexShrink: 1,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    height: 38,
+    minHeight: 38,
     minWidth: 0,
     gap: 8,
   },
   rowLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 12, color: colors.ink },
+  rowValue: { fontSize: 12, color: colors.muted, maxWidth: 140, fontFamily: fonts.regular },
   toggle: { transform: [{ scaleX: 0.67 }, { scaleY: 0.67 }] },
   chev: { fontSize: 14, color: colors.muted, width: 14, textAlign: "center" },
+  panel: {
+    backgroundColor: colors.canvas,
+    borderRadius: 12,
+    padding: spacing.md,
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  fieldLabel: { fontSize: 12, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
+  input: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    height: 44,
+    fontSize: 13,
+    color: colors.ink,
+    fontFamily: fonts.regular,
+  },
+  email: { fontSize: 13, color: colors.muted, fontFamily: fonts.regular },
+  hint: { fontSize: 12, color: colors.muted, fontFamily: fonts.regular },
+  primaryBtn: {
+    backgroundColor: colors.primary,
+    borderRadius: 999,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnDisabled: { opacity: 0.6 },
+  primaryText: { color: "#fff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
+  subLabel: { fontSize: 12, color: colors.ink, fontFamily: fonts.medium, marginTop: spacing.sm },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    height: 36,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  chipOn: { backgroundColor: colors.chip, borderColor: colors.primary },
+  chipText: { fontSize: 12, color: colors.body, fontFamily: fonts.medium },
+  chipTextOn: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },
+  longText: { fontSize: 12, color: colors.body, fontFamily: fonts.regular, lineHeight: 18 },
 });

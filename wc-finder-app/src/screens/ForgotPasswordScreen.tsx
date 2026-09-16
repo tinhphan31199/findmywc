@@ -17,7 +17,7 @@ import {
   requestPasswordReset,
   resetPassword,
 } from "../services/auth";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Forgot">;
 
@@ -208,7 +208,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
   },
-  title: { fontSize: 22, fontWeight: "700", color: colors.ink },
+  title: { fontSize: 22, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
   desc: { fontSize: 12, color: colors.muted, textAlign: "center" },
   form: { alignSelf: "stretch", gap: 12, minWidth: 0 },
   input: {
@@ -222,7 +222,7 @@ const styles = StyleSheet.create({
   code: {
     textAlign: "center",
     fontSize: 18,
-    fontWeight: "700",
+    fontWeight: "700", fontFamily: fonts.bold,
     letterSpacing: 6,
   },
   error: { color: colors.danger, fontSize: 12, textAlign: "center" },
@@ -234,8 +234,8 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
-  resend: { color: colors.primary, fontSize: 11, fontWeight: "700" },
-  resendOff: { color: colors.muted, fontWeight: "400" },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
+  resend: { color: colors.primary, fontSize: 11, fontWeight: "700", fontFamily: fonts.bold },
+  resendOff: { color: colors.muted, fontWeight: "400", fontFamily: fonts.regular },
   back: { color: colors.muted, fontSize: 11 },
 });

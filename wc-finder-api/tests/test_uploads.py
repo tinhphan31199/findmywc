@@ -8,7 +8,10 @@ def test_presign_requires_auth():
 
 def test_presign_501_without_storage(monkeypatch):
     from app.core import config
-    monkeypatch.setattr(config.get_settings(), "S3_ENDPOINT", None)
+    import app.api.routes.uploads as uploads
+    st = config.Settings()
+    st.S3_ENDPOINT = None
+    monkeypatch.setattr(uploads, "get_settings", lambda: st)
     from app.core.security import create_token
     tok = create_token("u1")
     r = client.post("/api/v1/uploads/presign", json={"content_type": "image/jpeg"},

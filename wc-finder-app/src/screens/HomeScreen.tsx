@@ -23,8 +23,9 @@ import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
+import { useHistory } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 import { formatDistance, formatWalking } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -169,6 +170,9 @@ export function HomeScreen() {
     setCenter(coords);
     focusOn({ ...coords, id: pick.id ?? undefined, name: pick.name ?? null });
     setAddrOpen(false);
+    useHistory
+      .getState()
+      .log("search", `Tìm theo địa chỉ "${pick.name ?? "vị trí đã chọn"}"`);
   };
 
   const zoomBy = async (delta: number) => {
@@ -577,7 +581,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  focusPinText: { color: "#ffffff", fontWeight: "800", fontSize: 14 },
+  focusPinText: { color: "#ffffff", fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 14 },
   focusLabel: {
     marginTop: 4,
     backgroundColor: "#ffffff",
@@ -587,7 +591,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  focusLabelText: { fontSize: 11, fontWeight: "700", color: colors.seaBlue },
+  focusLabelText: { fontSize: 11, fontWeight: "700", fontFamily: fonts.bold, color: colors.seaBlue },
   topbar: {
     position: "absolute",
     top: 0,
@@ -606,7 +610,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   searchGlyph: { fontSize: 16, color: colors.muted, flexShrink: 0 },
-  searchText: {
+  searchText: {fontFamily: fonts.regular, includeFontPadding: false, textAlignVertical: "center", 
     color: colors.muted,
     fontSize: 12,
     flex: 1,
@@ -627,8 +631,8 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   chipOn: { backgroundColor: colors.primary },
-  chipText: { fontSize: 10, color: colors.ink },
-  chipTextOn: { color: "#ffffff", fontWeight: "700" },
+  chipText: {fontFamily: fonts.regular, includeFontPadding: false, textAlignVertical: "center",  fontSize: 10, color: colors.ink },
+  chipTextOn: {includeFontPadding: false, textAlignVertical: "center",  color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold },
   filterBtn: {
     backgroundColor: colors.surface,
     borderRadius: 999,
@@ -641,7 +645,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
-  filterBtnText: { fontWeight: "700", color: colors.ink, fontSize: 10 },
+  filterBtnText: {includeFontPadding: false, textAlignVertical: "center",  fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 10 },
   locationBanner: {
     position: "absolute",
     top: 150,
@@ -692,7 +696,7 @@ const styles = StyleSheet.create({
   },
   zoomTop: { borderBottomWidth: 1, borderBottomColor: colors.line },
   zoomBottom: {},
-  zoomText: { fontSize: 20, fontWeight: "700", color: colors.ink },
+  zoomText: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 20, fontWeight: "700", color: colors.ink },
   sheetHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -711,14 +715,14 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: spacing.md,
   },
-  routeText: {
+  routeText: {includeFontPadding: false, textAlignVertical: "center", 
     flex: 1,
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: "600", fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
   routeClose: { fontSize: 14, color: colors.primaryDark, fontWeight: "700" },
-  sheetTitle: { fontSize: 17, fontWeight: "800", color: colors.ink },
+  sheetTitle: { fontSize: 17, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   listPad: {
     paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
@@ -731,6 +735,6 @@ const styles = StyleSheet.create({
   retryText: {
     marginTop: spacing.sm,
     color: colors.primary,
-    fontWeight: "700",
+    fontWeight: "700", fontFamily: fonts.bold,
   },
 });

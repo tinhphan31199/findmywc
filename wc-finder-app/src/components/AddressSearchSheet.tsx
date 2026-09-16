@@ -13,7 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 import type { AiScannedToilet } from "../types";
 
 export interface AddressPick {
@@ -220,7 +220,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   head: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 17, fontWeight: "800", color: colors.ink },
+  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 17, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   close: { fontSize: 16, color: colors.muted, width: 24, textAlign: "center", flexShrink: 0 },
   input: {
     borderWidth: 1,
@@ -240,9 +240,9 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   findOff: { opacity: 0.7 },
-  findText: { color: "#ffffff", fontWeight: "700", fontSize: 14 },
+  findText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14 },
   error: { color: colors.danger, fontSize: 12 },
-  count: { color: colors.muted, fontSize: 12, fontWeight: "600" },
+  count: { color: colors.muted, fontSize: 12, fontWeight: "600", fontFamily: fonts.semiBold },
   list: { minHeight: 40 },
   listTall: { minHeight: 320 },
   listPad: { gap: spacing.md, paddingBottom: spacing.sm },
@@ -257,9 +257,9 @@ const styles = StyleSheet.create({
     minHeight: 148,
   },
   itemNoCoords: { opacity: 0.7 },
-  name: { fontWeight: "800", color: colors.ink, fontSize: 15, flexShrink: 1 },
+  name: { fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, flexShrink: 1 },
   line: { color: colors.body, fontSize: 13, flexShrink: 1, lineHeight: 18 },
   coords: { color: colors.muted, fontSize: 11, marginTop: 2, flexShrink: 1 },
-  go: { color: colors.primary, fontSize: 13, fontWeight: "700", marginTop: 6 },
+  go: { color: colors.primary, fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, marginTop: 6 },
   noCoords: { color: colors.muted, fontSize: 12, marginTop: 6 },
 });

@@ -1,5 +1,5 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, radius, spacing } from "../theme";
+import { colors, fonts, radius, spacing } from "../theme";
 
 export function PillButton({
   title,
@@ -38,13 +38,13 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   primary: { backgroundColor: colors.accentDark },
-  primaryText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  primaryText: {includeFontPadding: false, textAlignVertical: "center",  color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
   ghost: {
     backgroundColor: "transparent",
     borderWidth: 1,
     borderColor: colors.line,
   },
-  ghostText: { color: colors.ink, fontWeight: "600", fontSize: 16 },
+  ghostText: {includeFontPadding: false, textAlignVertical: "center",  color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, fontSize: 16 },
 });
 
 export function Card({ children }: { children: React.ReactNode }) {

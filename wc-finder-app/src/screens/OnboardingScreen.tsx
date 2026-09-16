@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
@@ -80,7 +80,7 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: "700",
+    fontWeight: "700", fontFamily: fonts.bold,
     color: colors.ink,
     textAlign: "center",
     lineHeight: 36,
@@ -104,6 +104,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
   skip: { color: colors.primary, fontSize: 12, textAlign: "center" },
 });

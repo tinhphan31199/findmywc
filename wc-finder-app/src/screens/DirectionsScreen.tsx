@@ -15,7 +15,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 import { formatDistance, formatWalking } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center", flexShrink: 0 },
-  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   mapWrap: { flex: 1, minWidth: 0, backgroundColor: colors.canvas },
   map: { flex: 1 },
   center: { flex: 1 },
@@ -211,8 +211,8 @@ const styles = StyleSheet.create({
     borderTopColor: colors.line,
   },
   trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 3 },
-  dest: { fontSize: 12, fontWeight: "700", color: colors.ink, flexShrink: 1 },
-  details: { fontSize: 10, color: colors.muted, flexShrink: 1 },
+  dest: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
+  details: {fontFamily: fonts.regular,  fontSize: 10, color: colors.muted, flexShrink: 1 },
   start: {
     flexShrink: 0,
     backgroundColor: colors.primary,
@@ -221,5 +221,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   startDisabled: { opacity: 0.5 },
-  startText: { color: "#ffffff", fontWeight: "700", fontSize: 11 },
+  startText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 11 },
 });

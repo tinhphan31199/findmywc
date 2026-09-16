@@ -1,5 +1,5 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 import type { NearbyToilet } from "../types";
 import { formatDistance } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
@@ -33,7 +33,7 @@ export function PlaceCard({
             style={styles.heart}
           >
             <Text style={[styles.heartText, isFavorite && styles.heartOn]}>
-              {isFavorite ? "♥" : "♡"}
+              {isFavorite ? "♥︎" : "♡︎"}
             </Text>
           </TouchableOpacity>
         )}
@@ -80,14 +80,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  photoText: { color: colors.primary, fontWeight: "800", fontSize: 26 },
+  photoText: { color: colors.primary, fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 26 },
   heart: { position: "absolute", top: 2, right: 4 },
   heartText: { fontSize: 14, color: colors.muted },
   heartOn: { color: colors.danger },
   info: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: "center", gap: 5 },
-  name: { fontSize: 13, fontWeight: "700", color: colors.ink, flexShrink: 1 },
-  sub: { fontSize: 10, color: colors.muted, flexShrink: 1 },
+  name: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
+  sub: {fontFamily: fonts.regular,  fontSize: 10, color: colors.muted, flexShrink: 1 },
   meta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
-  rating: { color: colors.star, fontSize: 10, flexShrink: 1, minWidth: 0 },
-  distance: { color: colors.primary, fontSize: 10, flexShrink: 0 },
+  rating: {fontFamily: fonts.regular,  color: colors.star, fontSize: 10, flexShrink: 1, minWidth: 0 },
+  distance: {fontFamily: fonts.regular,  color: colors.primary, fontSize: 10, flexShrink: 0 },
 });

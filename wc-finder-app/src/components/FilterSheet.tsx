@@ -16,8 +16,9 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 import { useMapStore } from "../stores/mapStore";
+import { useHistory } from "../stores/history";
 import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
@@ -160,6 +161,12 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
           longitude: lng,
         });
         setCenter({ latitude: lat, longitude: lng });
+        useHistory
+          .getState()
+          .log(
+            "filter",
+            `Lọc theo khu vực ${ward ? `${ward.name}, ${province!.name}` : province!.name}`,
+          );
         onClose();
       } catch {
         setError("Không tải được tọa độ khu vực. Thử lại.");
@@ -461,8 +468,8 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingBottom: spacing.xl * 2,
   },
-  title: { fontSize: 20, fontWeight: "800", color: colors.ink },
-  group: { marginTop: spacing.md, fontSize: 14, fontWeight: "700", color: colors.body },
+  title: { fontSize: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  group: { marginTop: spacing.md, fontSize: 14, fontWeight: "700", fontFamily: fonts.bold, color: colors.body },
   select: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -476,7 +483,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   disabled: { opacity: 0.5 },
-  selectText: { color: colors.ink, fontWeight: "600", flex: 1, minWidth: 0, flexShrink: 1 },
+  selectText: { color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, flex: 1, minWidth: 0, flexShrink: 1 },
   placeholder: { color: colors.muted, flex: 1, minWidth: 0, flexShrink: 1 },
   chev: { fontSize: 18, color: colors.muted, flexShrink: 0 },
   clear: { color: colors.danger, marginTop: spacing.xs },
@@ -487,10 +494,10 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
   },
-  scanText: { color: "#ffffff", fontWeight: "700", fontSize: 15 },
+  scanText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15 },
   hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   scanBox: { marginTop: spacing.sm, gap: spacing.sm },
-  scanTitle: { fontSize: 14, fontWeight: "800", color: colors.ink },
+  scanTitle: { fontSize: 14, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   scanEmpty: { color: colors.body, fontSize: 13 },
   scanItem: {
     borderWidth: 1,
@@ -500,13 +507,13 @@ const styles = StyleSheet.create({
     gap: 2,
     minWidth: 0,
   },
-  scanName: { fontWeight: "700", color: colors.ink, fontSize: 14, flexShrink: 1 },
+  scanName: { fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 14, flexShrink: 1 },
   scanLine: { color: colors.body, fontSize: 13, flexShrink: 1 },
   scanItemNoCoords: { opacity: 0.7 },
-  scanGo: { color: colors.primary, fontSize: 13, fontWeight: "700", marginTop: 4 },
+  scanGo: { color: colors.primary, fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, marginTop: 4 },
   scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
   pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md, minWidth: 0 },
-  back: { color: colors.primary, fontWeight: "700", fontSize: 15 },
+  back: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15 },
   input: {
     borderWidth: 1,
     borderColor: colors.line,
@@ -527,7 +534,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   chipOn: { backgroundColor: colors.accentDark, borderColor: colors.accentDark },
-  chipText: { color: colors.ink, fontWeight: "600" },
+  chipText: { color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold },
   chipTextOn: { color: "#ffffff" },
   switchRow: {
     flexDirection: "row",
@@ -544,5 +551,5 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
   },
-  applyText: { color: "#ffffff", fontWeight: "700", fontSize: 16 },
+  applyText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 16 },
 });

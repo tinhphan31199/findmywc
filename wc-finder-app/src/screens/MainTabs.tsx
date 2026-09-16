@@ -1,9 +1,11 @@
-import { StyleSheet, View } from "react-native";
+import { useState } from "react";
+import { Modal, StyleSheet, View } from "react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { BottomNav } from "../components/BottomNav";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
 import { colors } from "../theme";
+import { CheckinScreen } from "./CheckinScreen";
 import { FavoritesScreen } from "./FavoritesScreen";
 import { HomeScreen } from "./HomeScreen";
 import { NotificationsScreen } from "./NotificationsScreen";
@@ -15,6 +17,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Main">;
 export function MainTabs(_props: Props) {
   const activeTab = useSession((s) => s.activeTab);
   const setTab = useSession((s) => s.setTab);
+  const [checkinOpen, setCheckinOpen] = useState(false);
 
   return (
     <View style={styles.root}>
@@ -24,7 +27,15 @@ export function MainTabs(_props: Props) {
         {activeTab === "notifications" && <NotificationsScreen />}
         {activeTab === "profile" && <ProfileScreen />}
       </View>
-      <BottomNav active={activeTab} onChange={setTab} />
+      <BottomNav active={activeTab} onChange={setTab} onCheckin={() => setCheckinOpen(true)} />
+      <Modal
+        visible={checkinOpen}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setCheckinOpen(false)}
+      >
+        <CheckinScreen onClose={() => setCheckinOpen(false)} />
+      </Modal>
     </View>
   );
 }

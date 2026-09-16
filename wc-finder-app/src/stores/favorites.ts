@@ -1,27 +1,46 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import type { NearbyToilet } from "../types";
+import { useHistory } from "./history";
+import { useToast } from "./toast";
 
-const FAV_KEY = "wc_favorites";
+// Kho yêu thích tách theo tài khoản: mỗi login thấy đúng list của mình,
+// khách (chưa login) dùng kho guest riêng.
+const keyFor = (accountId: string | null) =>
+  `wc_favorites_${accountId ?? "guest"}`;
 
 interface FavoritesState {
   items: NearbyToilet[];
+  accountId: string | null;
   loaded: boolean;
   load: () => Promise<void>;
+  switchAccount: (accountId: string | null) => Promise<void>;
   toggle: (toilet: NearbyToilet) => void;
   has: (id: string) => boolean;
 }
 
 export const useFavorites = create<FavoritesState>((set, get) => ({
   items: [],
+  accountId: null,
   loaded: false,
   load: async () => {
     if (get().loaded) return;
+    await get().switchAccount(get().accountId);
+  },
+  switchAccount: async (accountId) => {
     try {
-      const raw = await AsyncStorage.getItem(FAV_KEY);
-      set({ items: raw ? JSON.parse(raw) : [], loaded: true });
+      let raw = await AsyncStorage.getItem(keyFor(accountId));
+      if (!raw && accountId === null) {
+        // Nhận dữ liệu guest cũ (key chung trước đây) sang kho guest mới.
+        raw = await AsyncStorage.getItem("wc_favorites");
+        if (raw) {
+          await AsyncStorage.setItem(keyFor(null), raw).catch(() => {});
+          await AsyncStorage.removeItem("wc_favorites").catch(() => {});
+        }
+      }
+      set({ items: raw ? JSON.parse(raw) : [], accountId, loaded: true });
     } catch {
-      set({ loaded: true });
+      set({ items: [], accountId, loaded: true });
     }
   },
   toggle: (toilet) => {
@@ -30,7 +49,17 @@ export const useFavorites = create<FavoritesState>((set, get) => ({
       ? get().items.filter((t) => t.id !== toilet.id)
       : [...get().items, toilet];
     set({ items });
-    AsyncStorage.setItem(FAV_KEY, JSON.stringify(items)).catch(() => {});
+    AsyncStorage.setItem(keyFor(get().accountId), JSON.stringify(items)).catch(
+      () => {},
+    );
+    // Bấm tim -> toast nhỏ giữa màn hình + ghi lịch sử.
+    const title = toilet.name ?? "Nhà vệ sinh công cộng";
+    useToast
+      .getState()
+      .show(exists ? `Đã bỏ yêu thích ${title}` : `Đã yêu thích ${title}`);
+    useHistory
+      .getState()
+      .log(exists ? "unfavorite" : "favorite", title, null, toilet.id);
   },
   has: (id) => get().items.some((t) => t.id === id),
 }));

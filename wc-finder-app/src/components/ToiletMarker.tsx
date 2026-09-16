@@ -1,6 +1,6 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { colors } from "../theme";
+import { colors, fonts } from "../theme";
 import { formatDistance } from "../utils/format";
 import { statusColor } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
@@ -63,7 +63,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  icon: { color: "#ffffff", fontWeight: "800", fontSize: 16 },
+  icon: { color: "#ffffff", fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 16 },
   iconFocused: { fontSize: 19 },
   badge: {
     marginTop: 2,
@@ -73,5 +73,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 1,
   },
-  badgeText: { fontSize: 10, fontWeight: "700" },
+  badgeText: { fontSize: 10, fontWeight: "700", fontFamily: fonts.bold },
 });

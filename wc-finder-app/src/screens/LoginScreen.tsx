@@ -23,7 +23,7 @@ import {
   login,
   loginWithGoogle,
 } from "../services/auth";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
   },
-  title: { fontSize: 22, fontWeight: "700", color: colors.ink, textAlign: "center", flexShrink: 1 },
+  title: { fontSize: 22, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center", flexShrink: 1 },
   desc: { fontSize: 12, color: colors.muted, textAlign: "center", flexShrink: 1 },
   form: { alignSelf: "stretch", gap: 12, minWidth: 0 },
   input: {
@@ -281,7 +281,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
   divider: { color: colors.muted, fontSize: 11 },
   google: {
     backgroundColor: colors.surface,
@@ -294,8 +294,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   googleOff: { opacity: 0.6 },
-  googleText: { color: colors.primary, fontWeight: "700", fontSize: 13 },
+  googleText: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
   hint: { color: colors.muted, fontSize: 10, textAlign: "center" },
   signup: { color: colors.muted, fontSize: 11 },
-  signupHot: { color: colors.primary, fontWeight: "700" },
+  signupHot: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },
 });

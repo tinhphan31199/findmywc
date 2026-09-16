@@ -10,7 +10,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { NOTICES } from "../data/mock";
 import type { RootStackParamList } from "../navigation/types";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -83,7 +83,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   side: { width: 18 },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   gear: { fontSize: 18, width: 18, textAlign: "center" },
   list: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: spacing.xl },
   row: { flexDirection: "row", gap: 10, paddingVertical: 12, minWidth: 0 },
@@ -99,8 +99,8 @@ const styles = StyleSheet.create({
   iconRead: { backgroundColor: colors.canvas },
   iconGlyph: { fontSize: 16, color: colors.primary },
   msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
-  msgTitle: { fontSize: 12, fontWeight: "700", color: colors.ink },
-  msgSeen: { fontWeight: "600" },
+  msgTitle: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
+  msgSeen: { fontWeight: "600", fontFamily: fonts.semiBold },
   msgBody: { fontSize: 10, color: colors.muted },
   msgTime: { fontSize: 9, color: colors.primary },
 });

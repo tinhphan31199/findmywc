@@ -26,7 +26,9 @@ export const GOOGLE_WEB_CLIENT_ID =
 async function persist(res: AuthResponse): Promise<AuthUser> {
   await setToken(res.access_token);
   const name = res.user.name || res.user.email.split("@")[0];
-  useSession.getState().signIn(name, res.user.email);
+  // signIn đồng thời chuyển kho yêu thích / lịch sử sang tài khoản này,
+  // mọi API có auth sau đó đều dùng JWT của tài khoản.
+  useSession.getState().signIn(name, res.user.email, res.user.id);
   return res.user;
 }
 

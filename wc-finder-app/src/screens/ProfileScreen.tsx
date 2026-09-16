@@ -1,11 +1,20 @@
-import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { useQuery } from "@tanstack/react-query";
 import type { RootStackParamList } from "../navigation/types";
+import { userApi } from "../services/user";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -16,9 +25,13 @@ export function ProfileScreen() {
   const email = useSession((s) => s.email);
   const signOut = useSession((s) => s.signOut);
   const favCount = useFavorites((s) => s.items.length);
-
-  const soon = (label: string) =>
-    Alert.alert(label, "Tính năng sắp ra mắt.");
+  const userId = useSession((s) => s.userId);
+  // Số liệu thật từ API theo đúng tài khoản đang login.
+  const stats = useQuery({
+    queryKey: ["me-stats", userId],
+    queryFn: () => userApi.stats(),
+    staleTime: 60_000,
+  });
 
   const logout = () => {
     Alert.alert("Đăng xuất", "Bạn có chắc muốn đăng xuất?", [
@@ -67,19 +80,25 @@ export function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.avatar}>
-          <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
+          <Text style={styles.avatarText}>
+            {(name || email || "?").charAt(0).toUpperCase()}
+          </Text>
         </View>
         <View style={styles.who}>
-          <Text style={styles.name}>{name}</Text>
-          <Text style={styles.email}>{email}</Text>
+          <Text style={styles.name}>{name || "Khách"}</Text>
+          {email ? <Text style={styles.email}>{email}</Text> : null}
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>12</Text>
+            <Text style={styles.statValue}>
+              {stats.isPending ? "–" : String(stats.data?.reviews ?? 0)}
+            </Text>
             <Text style={styles.statLabel}>Đánh giá</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>8</Text>
+            <Text style={styles.statValue}>
+              {stats.isPending ? "–" : String(stats.data?.contributions ?? 0)}
+            </Text>
             <Text style={styles.statLabel}>Đóng góp</Text>
           </View>
           <View style={styles.stat}>
@@ -88,12 +107,18 @@ export function ProfileScreen() {
           </View>
         </View>
         <View style={styles.menu}>
-          <MenuItem label="Lịch sử hoạt động" onPress={() => soon("Lịch sử hoạt động")} />
+          <MenuItem
+            label="Lịch sử hoạt động"
+            onPress={() => navigation.navigate("History")}
+          />
           <MenuItem
             label="Địa điểm đã đóng góp"
             onPress={() => navigation.navigate("Search")}
           />
-          <MenuItem label="Trợ giúp & hỗ trợ" onPress={() => soon("Trợ giúp & hỗ trợ")} />
+          <MenuItem
+            label="Trợ giúp & hỗ trợ"
+            onPress={() => navigation.navigate("Help")}
+          />
           <MenuItem label="Đăng xuất" danger onPress={logout} />
         </View>
       </ScrollView>
@@ -129,7 +154,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   side: { width: 18 },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  title: {
+    flex: 1,
+    fontSize: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    textAlign: "center",
+  },
   gear: { fontSize: 18, width: 18, textAlign: "center" },
   // Pen: content pad18 gap18; avatar centered; stats packed left; items h39 no divider.
   scroll: { flex: 1, minWidth: 0 },
@@ -149,13 +181,40 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  avatarText: { fontSize: 28, fontWeight: "800", color: colors.primary },
+  avatarText: {
+    fontSize: 28,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.primary,
+  },
   who: { gap: 4, alignItems: "center", minWidth: 0, alignSelf: "stretch" },
-  name: { fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center", flexShrink: 1 },
-  email: { fontSize: 11, color: colors.muted, textAlign: "center", flexShrink: 1 },
-  stats: { flexDirection: "row", alignSelf: "stretch", justifyContent: "space-around", minWidth: 0 },
+  name: {
+    fontSize: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    textAlign: "center",
+    flexShrink: 1,
+  },
+  email: {
+    fontSize: 11,
+    color: colors.muted,
+    textAlign: "center",
+    flexShrink: 1,
+  },
+  stats: {
+    flexDirection: "row",
+    alignSelf: "stretch",
+    justifyContent: "space-around",
+    minWidth: 0,
+  },
   stat: { alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
-  statValue: { fontSize: 18, fontWeight: "700", color: colors.primary },
+  statValue: {
+    fontSize: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primary,
+  },
   statLabel: { fontSize: 10, color: colors.muted },
   menu: { gap: 18, alignSelf: "stretch" },
   item: {
@@ -165,7 +224,13 @@ const styles = StyleSheet.create({
     minWidth: 0,
     gap: 8,
   },
-  itemLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 12, color: colors.ink },
+  itemLabel: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+    fontSize: 12,
+    color: colors.ink,
+  },
   itemDanger: { color: colors.danger },
   chev: { fontSize: 14, color: colors.muted, width: 14, textAlign: "center" },
 });

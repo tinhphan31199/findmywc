@@ -12,6 +12,16 @@ export type LocationState =
 
 const HCMC = { latitude: 10.7769, longitude: 106.7009 };
 
+// getCurrentPositionAsync không có timeout và có thể treo vĩnh viễn
+// (emulator chưa set location / GPS yếu) -> race 10s rồi fallback HCMC
+// để map luôn hiện, không kẹt màn hình loading.
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
+  return Promise.race([
+    p,
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 export function useLocation() {
   const [state, setState] = useState<LocationState>("LOADING");
   const setUserLocation = useMapStore((s) => s.setUserLocation);
@@ -32,9 +42,24 @@ export function useLocation() {
           setState("DENIED");
           return;
         }
-        const pos = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
+        // Vị trí cache trước cho nhanh, rồi mới lấy GPS tươi (10s timeout).
+        const cached = await withTimeout(
+          Location.getLastKnownPositionAsync(),
+          3000,
+        ).catch(() => null);
+        const fresh = await withTimeout(
+          Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          }),
+          10000,
+        ).catch(() => null);
+        const pos = fresh ?? cached;
+        if (!pos) {
+          // GPS treo/không có: vẫn cho vào map ở HCMC để dùng được.
+          setCenter(HCMC);
+          setState("ERROR");
+          return;
+        }
         const coords = {
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,

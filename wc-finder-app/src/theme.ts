@@ -1,5 +1,17 @@
 // WC Finder pen palette. Primary blue #2878F6, ink #17233C, muted #7D8AA5,
 // canvas #F5F8FC. Buttons are full-pill, cards radius 12-16, inputs 12.
+//
+// Fonts: Inter is bundled via @expo-google-fonts/inter and loaded in App.tsx.
+// Dùng fontFamily Inter cho cả iOS lẫn Android để hai nền tảng render
+// giống nhau — Android Roboto không phân biệt 500/600/800 nên chữ bị lệch
+// nếu chỉ dùng fontWeight.
+export const fonts = {
+  regular: "Inter_400Regular",
+  medium: "Inter_500Medium",
+  semiBold: "Inter_600SemiBold",
+  bold: "Inter_700Bold",
+  extraBold: "Inter_800ExtraBold",
+} as const;
 export const colors = {
   // Brand (also aliased to legacy accent keys used across the app).
   primary: "#2878f6",

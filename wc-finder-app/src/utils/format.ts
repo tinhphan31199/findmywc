@@ -1,7 +1,11 @@
 import { colors } from "../theme";
+import { useSettings } from "../stores/settings";
 import type { VerificationStatus } from "../types";
 
 export function formatDistance(meters: number): string {
+  const unit = useSettings.getState().distanceUnit;
+  if (unit === "m") return `${Math.round(meters)}m`;
+  if (unit === "km") return `${(meters / 1000).toFixed(1)}km`;
   if (meters < 1000) return `${Math.round(meters)}m`;
   return `${(meters / 1000).toFixed(1)}km`;
 }

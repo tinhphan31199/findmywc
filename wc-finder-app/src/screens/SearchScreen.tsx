@@ -15,7 +15,8 @@ import { PlaceCard } from "../components/PlaceCard";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
-import { colors, spacing } from "../theme";
+import { useHistory } from "../stores/history";
+import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -63,6 +64,13 @@ export function SearchScreen() {
           value={q}
           onChangeText={setQ}
           autoFocus
+          returnKeyType="search"
+          onSubmitEditing={() => {
+            const keyword = q.trim();
+            if (keyword) {
+              useHistory.getState().log("search", `Tìm kiếm "${keyword}"`);
+            }
+          }}
         />
       </View>
 
@@ -110,7 +118,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center" },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -132,5 +140,5 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 14, gap: 10, paddingBottom: spacing.xl },
   center: { marginTop: spacing.xl, alignItems: "center" },
   error: { color: colors.danger },
-  retry: { color: colors.primary, fontWeight: "700", marginTop: spacing.sm },
+  retry: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, marginTop: spacing.sm },
 });

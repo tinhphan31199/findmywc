@@ -44,9 +44,11 @@ async function request<T>(
 }
 
 export const api = {
-  get: <T>(path: string) => request<T>(path),
+  get: <T>(path: string, auth = false) => request<T>(path, {}, auth),
   post: <T>(path: string, payload: unknown, auth = false) =>
     request<T>(path, { method: "POST", body: JSON.stringify(payload) }, auth),
+  patch: <T>(path: string, payload: unknown, auth = false) =>
+    request<T>(path, { method: "PATCH", body: JSON.stringify(payload) }, auth),
 };
 
 export function healthCheck(): Promise<{ status: string }> {

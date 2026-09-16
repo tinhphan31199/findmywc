@@ -9,4 +9,6 @@ export type RootStackParamList = {
   Detail: { id: string };
   Directions: { id: string };
   Settings: undefined;
+  History: undefined;
+  Help: undefined;
 };

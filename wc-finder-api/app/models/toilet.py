@@ -27,6 +27,7 @@ class Toilet(Base):
     review_count: Mapped[int] = mapped_column(Integer, default=0)
     verification_status: Mapped[str] = mapped_column(String(30), default="UNVERIFIED")
     status: Mapped[str] = mapped_column(String(30), default="ACTIVE")
+    created_by: Mapped[str] = mapped_column(String(255), nullable=True)
     created_at: Mapped[DateTime] = mapped_column(DateTime, nullable=True)
     updated_at: Mapped[DateTime] = mapped_column(DateTime, nullable=True)
     last_verified_at: Mapped[DateTime] = mapped_column(DateTime, nullable=True)

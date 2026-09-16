@@ -1,7 +1,10 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { Toast } from "../components/Toast";
 import { DirectionsScreen } from "../screens/DirectionsScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
+import { HelpScreen } from "../screens/HelpScreen";
+import { HistoryScreen } from "../screens/HistoryScreen";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { MainTabs } from "../screens/MainTabs";
@@ -43,7 +46,19 @@ export function Navigation() {
           component={SettingsScreen}
           options={{ title: "Cài đặt" }}
         />
+        <Stack.Screen
+          name="History"
+          component={HistoryScreen}
+          options={{ title: "Lịch sử hoạt động" }}
+        />
+        <Stack.Screen
+          name="Help"
+          component={HelpScreen}
+          options={{ title: "Trợ giúp & hỗ trợ" }}
+        />
       </Stack.Navigator>
+      {/* Toast yêu thích hiện trên mọi màn hình. */}
+      <Toast />
     </NavigationContainer>
   );
 }

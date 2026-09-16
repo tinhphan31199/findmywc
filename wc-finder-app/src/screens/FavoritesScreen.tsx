@@ -13,7 +13,7 @@ import { PlaceCard } from "../components/PlaceCard";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
-import { colors, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -56,7 +56,7 @@ export function FavoritesScreen() {
       {items.length === 0 ? (
         <View style={styles.empty}>
           <View style={styles.illustration}>
-            <Text style={styles.illustrationGlyph}>♡</Text>
+            <Text style={styles.illustrationGlyph}>♡︎</Text>
           </View>
           <Text style={styles.emptyTitle}>Chưa có địa điểm yêu thích</Text>
           <Text style={styles.emptyDesc}>
@@ -101,7 +101,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   back: { width: 18 },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   searchGlyph: { fontSize: 18, width: 18, textAlign: "center", color: colors.ink },
   list: { paddingHorizontal: 14, gap: 10, paddingBottom: spacing.xl },
   empty: {
@@ -122,7 +122,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   illustrationGlyph: { fontSize: 56, color: colors.primary },
-  emptyTitle: { fontSize: 18, fontWeight: "700", color: colors.ink },
+  emptyTitle: { fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
   emptyDesc: { fontSize: 12, color: colors.muted, textAlign: "center" },
   button: {
     backgroundColor: colors.primary,
@@ -132,5 +132,5 @@ const styles = StyleSheet.create({
     alignItems: "center",
     alignSelf: "stretch",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 13 },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
 });

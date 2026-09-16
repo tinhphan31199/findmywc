@@ -1,6 +1,11 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
+import { getToken } from "../services/api";
+import { userApi } from "../services/user";
 import type { TabKey } from "../components/BottomNav";
+import { useFavorites } from "./favorites";
+import { useHistory } from "./history";
+import { useSettings } from "./settings";
 
 
 const ONBOARDED_KEY = "wc_onboarded";
@@ -10,12 +15,14 @@ interface SessionState {
   loaded: boolean;
   hasOnboarded: boolean;
   signedIn: boolean;
+  userId: string | null;
   name: string;
   email: string;
   activeTab: TabKey;
   load: () => Promise<void>;
   completeOnboarding: () => void;
-  signIn: (name: string, email: string) => void;
+  signIn: (name: string, email: string, userId?: string | null) => void;
+  setName: (name: string) => void;
   signOut: () => void;
   setTab: (tab: TabKey) => void;
 }
@@ -24,8 +31,10 @@ export const useSession = create<SessionState>((set) => ({
   loaded: false,
   hasOnboarded: false,
   signedIn: false,
-  name: "Nguyễn Minh Anh",
-  email: "minhanh@email.com",
+  userId: null,
+  // Không có thông tin trong token thì để trống, không dùng tên/email giả.
+  name: "",
+  email: "",
   activeTab: "home",
   load: async () => {
     try {
@@ -34,13 +43,47 @@ export const useSession = create<SessionState>((set) => ({
         AsyncStorage.getItem(SESSION_KEY),
       ]);
       const session = s ? JSON.parse(s) : null;
+      const userId: string | null = session?.userId ?? null;
       set({
         loaded: true,
         hasOnboarded: o === "1",
         signedIn: !!session,
-        name: session?.name ?? "Nguyễn Minh Anh",
-        email: session?.email ?? "minhanh@email.com",
+        userId,
+        name: session?.name ?? "",
+        email: session?.email ?? "",
       });
+      // Kho local (yêu thích / lịch sử) theo đúng tài khoản đã login,
+      // đồng thời nạp cài đặt đã lưu (đơn vị, bán kính...).
+      useFavorites.getState().switchAccount(userId);
+      useHistory.getState().switchAccount(userId);
+      useSettings.getState().load();
+      // Tên + email chuẩn lấy từ API theo token (fail-soft khi offline).
+      const token = await getToken();
+      if (token) {
+        try {
+          const me = await userApi.me();
+          if (me.email) {
+            const profile = {
+              name: me.name ?? "",
+              email: me.email,
+              userId: me.id,
+            };
+            set(profile);
+            AsyncStorage.setItem(SESSION_KEY, JSON.stringify(profile)).catch(
+              () => {},
+            );
+            useFavorites.getState().switchAccount(me.id);
+            useHistory.getState().switchAccount(me.id);
+          } else {
+            // Token ẩn danh: không có tên/email -> để trống.
+            set({ name: "", email: "" });
+          }
+        } catch {
+          // Offline: giữ tên/email đã lưu local.
+        }
+      } else if (!session) {
+        set({ name: "", email: "", userId: null });
+      }
     } catch {
       set({ loaded: true });
     }
@@ -49,17 +92,32 @@ export const useSession = create<SessionState>((set) => ({
     AsyncStorage.setItem(ONBOARDED_KEY, "1").catch(() => {});
     set({ hasOnboarded: true });
   },
-  signIn: (name, email) => {
-    AsyncStorage.setItem(SESSION_KEY, JSON.stringify({ name, email })).catch(
-      () => {},
-    );
-    set({ signedIn: true, name, email });
+  signIn: (name, email, userId = null) => {
+    AsyncStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ name, email, userId }),
+    ).catch(() => {});
+    set({ signedIn: true, name, email, userId });
+    // Đổi tài khoản -> đổi sang kho yêu thích / lịch sử của tài khoản đó.
+    useFavorites.getState().switchAccount(userId);
+    useHistory.getState().switchAccount(userId);
+  },
+  setName: (name) => {
+    const { email, userId } = useSession.getState();
+    AsyncStorage.setItem(
+      SESSION_KEY,
+      JSON.stringify({ name, email, userId }),
+    ).catch(() => {});
+    useSession.setState({ name });
   },
   signOut: () => {
     AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
     // Drop the JWT too, otherwise authed calls keep using the old token.
     AsyncStorage.removeItem("wc_token").catch(() => {});
-    set({ signedIn: false, activeTab: "home" });
+    set({ signedIn: false, userId: null, activeTab: "home" });
+    // Về chế độ khách: kho local của guest, API sau đó dùng device token mới.
+    useFavorites.getState().switchAccount(null);
+    useHistory.getState().switchAccount(null);
   },
   setTab: (activeTab) => set({ activeTab }),
 }));

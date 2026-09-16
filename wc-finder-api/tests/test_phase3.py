@@ -77,6 +77,10 @@ def test_osm_gender_mapping_explicit():
     assert map_tags({})["gender"] is None
 
 
-def test_ensure_bucket_skips_without_storage():
-    from app.api.routes.uploads import ensure_bucket
-    assert ensure_bucket() is False
+def test_ensure_bucket_skips_without_storage(monkeypatch):
+    from app.core import config
+    import app.api.routes.uploads as uploads
+    st = config.Settings()
+    st.S3_ENDPOINT = None
+    monkeypatch.setattr(uploads, "get_settings", lambda: st)
+    assert uploads.ensure_bucket() is False

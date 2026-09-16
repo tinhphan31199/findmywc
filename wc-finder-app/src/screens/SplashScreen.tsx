@@ -13,7 +13,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { healthCheck } from "../services/api";
 import { useSession } from "../stores/session";
-import { colors } from "../theme";
+import { colors, fonts } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
 
@@ -134,7 +134,7 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: 46,
-    fontWeight: "700",
+    fontWeight: "700", fontFamily: fonts.bold,
     color: "#ffffff",
     textAlign: "center",
     textShadowColor: "rgba(0, 0, 0, 0.25)",
@@ -143,7 +143,7 @@ const styles = StyleSheet.create({
   },
   tagline: {
     fontSize: 24,
-    fontWeight: "400",
+    fontWeight: "400", fontFamily: fonts.regular,
     color: "#ffffff",
     textAlign: "center",
     opacity: 0.95,
@@ -164,11 +164,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontSize: 20 },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 20 },
   loginLink: {
     color: "#ffffff",
     fontSize: 20,
-    fontWeight: "600",
+    fontWeight: "600", fontFamily: fonts.semiBold,
     textAlign: "center",
     textShadowColor: "rgba(0, 0, 0, 0.25)",
     textShadowOffset: { width: 0, height: 1 },

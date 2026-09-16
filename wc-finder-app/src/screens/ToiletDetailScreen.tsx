@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -21,7 +22,8 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { useFavorites } from "../stores/favorites";
-import { colors, spacing } from "../theme";
+import { useHistory } from "../stores/history";
+import { colors, fonts, spacing } from "../theme";
 import {
   openLabel,
   timeAgo,
@@ -35,6 +37,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { id } = route.params;
   const [navigateUrl, setNavigateUrl] = useState<string | null>(null);
+  const [stars, setStars] = useState(5);
+  const [comment, setComment] = useState("");
   const qc = useQueryClient();
   const hasFav = useFavorites((s) => s.has(id));
   const toggleFav = useFavorites((s) => s.toggle);
@@ -154,6 +158,40 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       { text: "Hủy", style: "cancel" },
     ]);
   };
+
+  const submitReview = useMutation({
+    mutationFn: async () => {
+      await ensureToken();
+      return toiletApi.addReview(id, {
+        rating: stars,
+        comment: comment.trim() || undefined,
+      });
+    },
+    onSuccess: () => {
+      setComment("");
+      qc.invalidateQueries({ queryKey: ["reviews", id] });
+      qc.invalidateQueries({ queryKey: ["toilet", id] });
+      useHistory
+        .getState()
+        .log(
+          "review",
+          `Đánh giá ${stars}★ ${t.name ?? "Nhà vệ sinh công cộng"}`,
+          comment.trim() || null,
+          id,
+        );
+      Alert.alert("Cảm ơn!", "Đánh giá của bạn đã được ghi nhận.");
+    },
+    onError: (e) => {
+      if (e instanceof ApiError && (e.status === 422 || e.status === 400)) {
+        Alert.alert(
+          "Đánh giá chưa hợp lệ",
+          "Hãy chọn số sao (1–5) và viết nội dung dưới 2000 ký tự.",
+        );
+      } else {
+        Alert.alert("Lỗi", "Không gửi được đánh giá. Thử lại sau.");
+      }
+    },
+  });
 
   useEffect(() => {
     const lat = detail.data?.location.latitude;
@@ -285,7 +323,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             style={styles.mapBtn}
           >
             <Text style={[styles.heart, hasFav && styles.heartOn]}>
-              {hasFav ? "♥" : "♡"}
+              {hasFav ? "♥︎" : "♡︎"}
             </Text>
           </TouchableOpacity>
         </View>
@@ -391,6 +429,44 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       <Text style={styles.sectionTitle}>
         Đánh giá{reviews.data ? ` (${reviews.data.total})` : ""}
       </Text>
+      <Card>
+        <Text style={styles.formLabel}>Chấm điểm của bạn</Text>
+        <View style={styles.starRow}>
+          {[1, 2, 3, 4, 5].map((s) => (
+            <TouchableOpacity
+              key={s}
+              onPress={() => setStars(s)}
+              hitSlop={10}
+              accessibilityLabel={`Chấm ${s} sao`}
+            >
+              <Text style={[styles.star, s <= stars && styles.starOn]}>
+                ★
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+        <TextInput
+          style={styles.commentInput}
+          placeholder="Chia sẻ trải nghiệm: sạch sẽ? có vòi xịt? mất phí?"
+          placeholderTextColor={colors.muted}
+          multiline
+          value={comment}
+          onChangeText={setComment}
+          maxLength={2000}
+        />
+        <TouchableOpacity
+          style={[
+            styles.submitBtn,
+            submitReview.isPending && styles.submitBtnDisabled,
+          ]}
+          onPress={() => !submitReview.isPending && submitReview.mutate()}
+          activeOpacity={0.8}
+        >
+          <Text style={styles.submitText}>
+            {submitReview.isPending ? "Đang gửi..." : `Gửi đánh giá ${stars}★`}
+          </Text>
+        </TouchableOpacity>
+      </Card>
       {reviews.isLoading ? (
         <ActivityIndicator size="small" color={colors.primary} />
       ) : reviews.isError ? (
@@ -464,8 +540,33 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     backgroundColor: colors.surface,
   },
-  retry: { color: colors.primary, fontWeight: "700", marginTop: spacing.sm },
-  sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  retry: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, marginTop: spacing.sm },
+  sectionTitle: { fontSize: 15, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
+  formLabel: { fontSize: 13, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
+  starRow: { flexDirection: "row", gap: 6, marginVertical: spacing.sm },
+  star: { fontSize: 34, color: colors.line },
+  starOn: { color: colors.star },
+  commentInput: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    padding: spacing.md,
+    fontSize: 13,
+    fontFamily: fonts.regular,
+    color: colors.ink,
+    minHeight: 76,
+    textAlignVertical: "top",
+    marginBottom: spacing.sm,
+  },
+  submitBtn: {
+    backgroundColor: colors.accentDark,
+    borderRadius: 999,
+    height: 42,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  submitBtnDisabled: { opacity: 0.6 },
+  submitText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13 },
   emptyReviews: { fontSize: 12, color: colors.muted },
   reviewRating: { fontSize: 12, color: colors.star, marginBottom: 4 },
   header: { flexDirection: "row", alignItems: "center" },
@@ -481,8 +582,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
     alignSelf: "flex-start",
   },
-  name: { fontSize: 18, fontWeight: "700", color: colors.ink, flexShrink: 1, minWidth: 0 },
-  typeLabel: { fontSize: 12, color: colors.primary, fontWeight: "600" },
+  name: { fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1, minWidth: 0 },
+  typeLabel: { fontSize: 12, color: colors.primary, fontWeight: "600", fontFamily: fonts.semiBold },
   address: { fontSize: 11, color: colors.muted, flexShrink: 1, minWidth: 0 },
   ratingRow: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 },
   rating: { fontSize: 11, color: colors.star },
@@ -501,7 +602,7 @@ const styles = StyleSheet.create({
   // Pen Amenities frame has no gap: items sit edge to edge.
   feats: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 6, minWidth: 0 },
   amenity: { color: colors.muted, fontSize: 10, flexShrink: 1 },
-  externalLink: {
+  externalLink: {fontFamily: fonts.regular, 
     color: colors.primary,
     fontSize: 12,
     textAlign: "center",
@@ -513,7 +614,7 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     alignItems: "center",
   },
-  addPhotoText: { color: colors.primary, fontWeight: "700" },
+  addPhotoText: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },
   photoStrip: { gap: spacing.sm },
   photoThumb: { width: 160, height: 100, borderRadius: 12 },
 });
