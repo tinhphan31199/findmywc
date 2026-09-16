@@ -10,11 +10,14 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
+import { authErrorMessage, register } from "../services/auth";
 import {
-  authErrorMessage,
-  isValidEmail,
-  register,
-} from "../services/auth";
+  EMAIL_MAX,
+  PASSWORD_MAX,
+  validateEmail,
+  validatePassword,
+  validatePasswordConfirm,
+} from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
@@ -29,16 +32,15 @@ export function RegisterScreen({ navigation }: Props) {
 
   const submit = async () => {
     const mail = email.trim();
-    if (!isValidEmail(mail)) {
-      setError("Email chưa đúng định dạng.");
+    const mailError = validateEmail(mail);
+    if (mailError) {
+      setError(mailError);
       return;
     }
-    if (password.length < 6) {
-      setError("Mật khẩu phải từ 6 ký tự trở lên.");
-      return;
-    }
-    if (password !== confirm) {
-      setError("Mật khẩu nhập lại chưa khớp.");
+    const passError =
+      validatePassword(password) ?? validatePasswordConfirm(password, confirm);
+    if (passError) {
+      setError(passError);
       return;
     }
     setError(null);
@@ -82,6 +84,8 @@ export function RegisterScreen({ navigation }: Props) {
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={EMAIL_MAX}
         />
         <TextInput
           style={styles.input}
@@ -90,6 +94,7 @@ export function RegisterScreen({ navigation }: Props) {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
+          maxLength={PASSWORD_MAX}
         />
         <TextInput
           style={styles.input}
@@ -98,6 +103,7 @@ export function RegisterScreen({ navigation }: Props) {
           value={confirm}
           onChangeText={setConfirm}
           secureTextEntry
+          maxLength={PASSWORD_MAX}
         />
       </View>
 

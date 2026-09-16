@@ -16,6 +16,7 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
+import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
@@ -170,10 +171,10 @@ export function CheckinScreen({ onClose }: Props) {
       }
       await ensureToken();
       const created = await toiletApi.create({
-        name: name.trim() || undefined,
+        name: sanitizeText(name, 120) || undefined,
         latitude: coords.latitude,
         longitude: coords.longitude,
-        address: address.trim() || undefined,
+        address: sanitizeText(address, 255) || undefined,
         type: type.value,
         is_free: isFree ?? undefined,
         features,

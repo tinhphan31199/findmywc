@@ -16,6 +16,7 @@ import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import type { NearbyToilet } from "../types";
+import { SEARCH_MAX, sanitizeText } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -38,7 +39,7 @@ export function SearchScreen() {
   );
 
   const items = useMemo(() => {
-    const needle = debouncedQ.trim().toLowerCase();
+    const needle = sanitizeText(debouncedQ, SEARCH_MAX).toLowerCase();
     if (!needle) return all;
     return all.filter((t) => (t.name ?? "").toLowerCase().includes(needle));
   }, [all, debouncedQ]);
@@ -73,8 +74,9 @@ export function SearchScreen() {
           onChangeText={setQ}
           autoFocus
           returnKeyType="search"
+          maxLength={SEARCH_MAX}
           onSubmitEditing={() => {
-            const keyword = q.trim();
+            const keyword = sanitizeText(q, SEARCH_MAX);
             if (keyword) {
               useHistory.getState().log("search", `Tìm kiếm "${keyword}"`);
             }

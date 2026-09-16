@@ -13,6 +13,7 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
+import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 import type { AiScannedToilet } from "../types";
 
@@ -56,9 +57,11 @@ export function AddressSearchSheet({
   const [searched, setSearched] = useState(false);
 
   const search = async () => {
-    const q = address.trim();
-    if (!q) {
-      setError("Vui lòng nhập địa chỉ.");
+    const q = address.trim().slice(0, ADDRESS_SEARCH_MAX);
+    if (q.length < 2) {
+      setError(
+        q ? "Địa chỉ quá ngắn, nhập chi tiết hơn." : "Vui lòng nhập địa chỉ.",
+      );
       return;
     }
     if (loading) return;
@@ -117,6 +120,7 @@ export function AddressSearchSheet({
               value={address}
               onChangeText={setAddress}
               returnKeyType="search"
+              maxLength={ADDRESS_SEARCH_MAX}
               onSubmitEditing={search}
               autoFocus
             />

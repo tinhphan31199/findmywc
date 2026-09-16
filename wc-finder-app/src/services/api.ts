@@ -47,7 +47,23 @@ export const ASSET_BASE = resolveAssetBase();
 const TOKEN_KEY = "wc_token";
 const REFRESH_KEY = "wc_refresh_token";
 
+// "Ghi nhớ đăng nhập": persist = SecureStore (sống qua restart),
+// memory = chỉ giữ trong RAM (tắt app là mất, lần sau phải đăng nhập lại).
+let persistTokens = true;
+let memToken: string | null = null;
+let memRefresh: string | null = null;
+
+export function setTokenPersistence(persist: boolean): void {
+  persistTokens = persist;
+  if (!persist) {
+    // Xoá dư lượng phiên cũ để restart không "sống lại" session cũ.
+    SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+    SecureStore.deleteItemAsync(REFRESH_KEY).catch(() => {});
+  }
+}
+
 export async function getToken(): Promise<string | null> {
+  if (memToken) return memToken;
   try {
     return await SecureStore.getItemAsync(TOKEN_KEY);
   } catch {
@@ -56,10 +72,12 @@ export async function getToken(): Promise<string | null> {
 }
 
 export async function setToken(token: string): Promise<void> {
-  await SecureStore.setItemAsync(TOKEN_KEY, token);
+  memToken = token;
+  if (persistTokens) await SecureStore.setItemAsync(TOKEN_KEY, token);
 }
 
 export async function getRefreshToken(): Promise<string | null> {
+  if (memRefresh) return memRefresh;
   try {
     return await SecureStore.getItemAsync(REFRESH_KEY);
   } catch {
@@ -68,10 +86,14 @@ export async function getRefreshToken(): Promise<string | null> {
 }
 
 export async function setRefreshToken(token: string): Promise<void> {
-  await SecureStore.setItemAsync(REFRESH_KEY, token);
+  memRefresh = token;
+  if (persistTokens) await SecureStore.setItemAsync(REFRESH_KEY, token);
 }
 
 export async function clearTokens(): Promise<void> {
+  memToken = null;
+  memRefresh = null;
+  persistTokens = true;
   try {
     await Promise.all([
       SecureStore.deleteItemAsync(TOKEN_KEY),

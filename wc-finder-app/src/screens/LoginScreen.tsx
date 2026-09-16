@@ -23,6 +23,11 @@ import {
   login,
   loginWithGoogle,
 } from "../services/auth";
+import {
+  EMAIL_MAX,
+  PASSWORD_MAX,
+  validateEmail,
+} from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 
 WebBrowser.maybeCompleteAuthSession();
@@ -33,6 +38,7 @@ export function LoginScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<"login" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,8 +49,13 @@ export function LoginScreen({ navigation }: Props) {
   );
 
   const needFields = () => {
-    if (!email.trim() || !password) {
-      Alert.alert("Thiếu thông tin", "Vui lòng nhập email và mật khẩu.");
+    const mailError = validateEmail(email);
+    if (mailError) {
+      Alert.alert("Email chưa hợp lệ", mailError);
+      return false;
+    }
+    if (!password) {
+      Alert.alert("Thiếu thông tin", "Vui lòng nhập mật khẩu.");
       return false;
     }
     return true;
@@ -55,7 +66,7 @@ export function LoginScreen({ navigation }: Props) {
     setError(null);
     setBusy("login");
     try {
-      await login(email, password);
+      await login(email, password, remember);
       navigation.replace("Main");
     } catch (e) {
       setError(authErrorMessage(e));
@@ -102,6 +113,8 @@ export function LoginScreen({ navigation }: Props) {
           onChangeText={setEmail}
           keyboardType="email-address"
           autoCapitalize="none"
+          autoCorrect={false}
+          maxLength={EMAIL_MAX}
         />
         <TextInput
           style={styles.input}
@@ -110,14 +123,30 @@ export function LoginScreen({ navigation }: Props) {
           value={password}
           onChangeText={setPassword}
           secureTextEntry
+          maxLength={PASSWORD_MAX}
         />
       </View>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
-      <TouchableOpacity onPress={() => navigation.navigate("Forgot")}>
-        <Text style={styles.forgot}>Quên mật khẩu?</Text>
-      </TouchableOpacity>
+      <View style={styles.row}>
+        <TouchableOpacity
+          onPress={() => setRemember((r) => !r)}
+          activeOpacity={0.7}
+          style={styles.remember}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: remember }}
+          accessibilityLabel="Ghi nhớ đăng nhập"
+        >
+          <View style={[styles.box, remember && styles.boxOn]}>
+            {remember ? <Text style={styles.tick}>✓</Text> : null}
+          </View>
+          <Text style={styles.rememberText}>Ghi nhớ đăng nhập</Text>
+        </TouchableOpacity>
+        <TouchableOpacity onPress={() => navigation.navigate("Forgot")}>
+          <Text style={styles.forgot}>Quên mật khẩu?</Text>
+        </TouchableOpacity>
+      </View>
 
       <TouchableOpacity
         onPress={submitLogin}
@@ -135,6 +164,7 @@ export function LoginScreen({ navigation }: Props) {
       {googleConfigured ? (
         <GoogleSignInButton
           disabled={busy !== null}
+          remember={remember}
           onBusyChange={(b) => setBusy(b ? "google" : null)}
           onError={setError}
           onSuccess={() => navigation.replace("Main")}
@@ -171,11 +201,13 @@ export function LoginScreen({ navigation }: Props) {
 // is only ever mounted when Client IDs are configured.
 function GoogleSignInButton({
   disabled,
+  remember,
   onBusyChange,
   onError,
   onSuccess,
 }: {
   disabled: boolean;
+  remember: boolean;
   onBusyChange: (busy: boolean) => void;
   onError: (msg: string) => void;
   onSuccess: () => void;
@@ -219,7 +251,7 @@ function GoogleSignInButton({
       fail("Không nhận được Google ID token.");
       return;
     }
-    loginWithGoogle(idToken)
+    loginWithGoogle(idToken, remember)
       .then(onSuccess)
       .catch((e) => fail(authErrorMessage(e, "Đăng nhập Google thất bại.")));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -274,6 +306,33 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   error: { color: colors.danger, fontSize: 12, textAlign: "center" },
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    alignSelf: "stretch",
+  },
+  remember: { flexDirection: "row", alignItems: "center", gap: 8 },
+  box: {
+    width: 20,
+    height: 20,
+    borderRadius: 6,
+    borderWidth: 1.5,
+    borderColor: colors.muted,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "transparent",
+  },
+  boxOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  tick: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: "#ffffff",
+    fontSize: 13,
+    fontWeight: "700",
+    lineHeight: 16,
+  },
+  rememberText: { color: colors.body, fontSize: 11 },
   forgot: { color: colors.primary, fontSize: 11 },
   button: {
     backgroundColor: colors.primary,

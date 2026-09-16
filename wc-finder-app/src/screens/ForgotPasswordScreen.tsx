@@ -13,10 +13,18 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import {
   authErrorMessage,
-  isValidEmail,
   requestPasswordReset,
   resetPassword,
 } from "../services/auth";
+import {
+  EMAIL_MAX,
+  PASSWORD_MAX,
+  sanitizeDigits,
+  validateEmail,
+  validateOtp,
+  validatePassword,
+  validatePasswordConfirm,
+} from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Forgot">;
@@ -42,8 +50,9 @@ export function ForgotPasswordScreen({ navigation }: Props) {
 
   const sendCode = async () => {
     const mail = email.trim();
-    if (!isValidEmail(mail)) {
-      setError("Email chưa đúng định dạng.");
+    const mailError = validateEmail(mail);
+    if (mailError) {
+      setError(mailError);
       return;
     }
     setError(null);
@@ -60,16 +69,15 @@ export function ForgotPasswordScreen({ navigation }: Props) {
   };
 
   const submitReset = async () => {
-    if (code.trim().length !== 6) {
-      setError("Mã xác nhận gồm 6 số.");
+    const otpError = validateOtp(code);
+    if (otpError) {
+      setError(otpError);
       return;
     }
-    if (password.length < 6) {
-      setError("Mật khẩu phải từ 6 ký tự trở lên.");
-      return;
-    }
-    if (password !== confirm) {
-      setError("Mật khẩu nhập lại chưa khớp.");
+    const passError =
+      validatePassword(password) ?? validatePasswordConfirm(password, confirm);
+    if (passError) {
+      setError(passError);
       return;
     }
     setError(null);
@@ -122,6 +130,8 @@ export function ForgotPasswordScreen({ navigation }: Props) {
             onChangeText={setEmail}
             keyboardType="email-address"
             autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={EMAIL_MAX}
           />
         </View>
       ) : (
@@ -131,7 +141,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
             placeholder="Mã 6 số"
             placeholderTextColor={colors.muted}
             value={code}
-            onChangeText={(v) => setCode(v.replace(/[^0-9]/g, "").slice(0, 6))}
+            onChangeText={(v) => setCode(sanitizeDigits(v))}
             keyboardType="number-pad"
             maxLength={6}
           />
@@ -142,6 +152,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
             value={password}
             onChangeText={setPassword}
             secureTextEntry
+            maxLength={PASSWORD_MAX}
           />
           <TextInput
             style={styles.input}
@@ -150,6 +161,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
             value={confirm}
             onChangeText={setConfirm}
             secureTextEntry
+            maxLength={PASSWORD_MAX}
           />
         </View>
       )}

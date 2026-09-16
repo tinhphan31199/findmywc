@@ -19,6 +19,15 @@ import {
   resetPassword,
 } from "../services/auth";
 import { userApi } from "../services/user";
+import {
+  DISPLAY_NAME_MAX,
+  PASSWORD_MAX,
+  sanitizeDigits,
+  sanitizeText,
+  validateDisplayName,
+  validateOtp,
+  validatePassword,
+} from "../utils/validation";
 import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
 import { colors, fonts, spacing } from "../theme";
@@ -65,9 +74,10 @@ export function SettingsScreen({ navigation }: Props) {
   const toggle = (key: string) => setOpen(open === key ? null : key);
 
   const saveName = async () => {
-    const v = draftName.trim();
-    if (!v) {
-      Alert.alert("Tên chưa hợp lệ", "Vui lòng nhập tên hiển thị.");
+    const v = sanitizeText(draftName, DISPLAY_NAME_MAX);
+    const nameError = validateDisplayName(v);
+    if (nameError) {
+      Alert.alert("Tên chưa hợp lệ", nameError);
       return;
     }
     // Lưu tên lên server theo token (cần login); khách chỉ lưu trên máy.
@@ -101,10 +111,12 @@ export function SettingsScreen({ navigation }: Props) {
   };
 
   const submitNewPass = async () => {
-    if (code.trim().length !== 6 || newPass.length < 6) {
+    const otpError = validateOtp(code);
+    const passError = validatePassword(newPass);
+    if (otpError || passError) {
       Alert.alert(
         "Chưa hợp lệ",
-        "Nhập mã 6 số trong email và mật khẩu mới từ 6 ký tự.",
+        otpError ?? passError ?? "Thông tin chưa hợp lệ.",
       );
       return;
     }
@@ -180,7 +192,7 @@ export function SettingsScreen({ navigation }: Props) {
                 style={styles.input}
                 value={draftName}
                 onChangeText={setDraftName}
-                maxLength={60}
+                maxLength={DISPLAY_NAME_MAX}
                 placeholder="Tên của bạn"
                 placeholderTextColor={colors.muted}
               />
@@ -222,7 +234,7 @@ export function SettingsScreen({ navigation }: Props) {
                   <TextInput
                     style={styles.input}
                     value={code}
-                    onChangeText={setCode}
+                    onChangeText={(v) => setCode(sanitizeDigits(v))}
                     keyboardType="number-pad"
                     maxLength={6}
                     placeholder="123456"
@@ -234,6 +246,7 @@ export function SettingsScreen({ navigation }: Props) {
                     value={newPass}
                     onChangeText={setNewPass}
                     secureTextEntry
+                    maxLength={PASSWORD_MAX}
                     placeholder="••••••"
                     placeholderTextColor={colors.muted}
                   />

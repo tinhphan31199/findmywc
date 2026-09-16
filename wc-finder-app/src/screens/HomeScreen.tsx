@@ -341,6 +341,12 @@ export function HomeScreen() {
               longitude: focus.longitude,
             }}
             zIndex={1000}
+            // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
+            // không thì chạm để tắt focus (fallback MapView onPress).
+            onPress={() => {
+              if (focus.id) navigation.navigate("Detail", { id: focus.id });
+              else clearFocus();
+            }}
           >
             <View style={styles.focusWrap}>
               <View style={styles.focusPin}>

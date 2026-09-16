@@ -22,6 +22,7 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
+import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
@@ -244,7 +245,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       await ensureToken();
       const res = await toiletApi.addReview(id, {
         rating: stars,
-        comment: comment.trim() || undefined,
+        comment: sanitizeText(comment, 2000) || undefined,
       });
       // Gửi đánh giá xong thì tải ảnh đính kèm lên, gắn vào review này.
       let failedPhotos = 0;
@@ -268,7 +269,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         .log(
           "review",
           `Đánh giá ${stars}★ ${t.name ?? "Nhà vệ sinh công cộng"}`,
-          comment.trim() || null,
+          sanitizeText(comment, 2000) || null,
           id,
         );
       if (photoCount > 0 && failedPhotos > 0) {

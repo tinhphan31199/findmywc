@@ -21,7 +21,12 @@ interface SessionState {
   activeTab: TabKey;
   load: () => Promise<void>;
   completeOnboarding: () => void;
-  signIn: (name: string, email: string, userId?: string | null) => void;
+  signIn: (
+    name: string,
+    email: string,
+    userId?: string | null,
+    remember?: boolean,
+  ) => void;
   setName: (name: string) => void;
   signOut: () => void;
   setTab: (tab: TabKey) => void;
@@ -92,11 +97,14 @@ export const useSession = create<SessionState>((set) => ({
     AsyncStorage.setItem(ONBOARDED_KEY, "1").catch(() => {});
     set({ hasOnboarded: true });
   },
-  signIn: (name, email, userId = null) => {
-    AsyncStorage.setItem(
-      SESSION_KEY,
-      JSON.stringify({ name, email, userId }),
-    ).catch(() => {});
+  signIn: (name, email, userId = null, remember = true) => {
+    // remember=false: phiên chỉ sống trong RAM, restart app là về khách.
+    if (remember) {
+      AsyncStorage.setItem(
+        SESSION_KEY,
+        JSON.stringify({ name, email, userId }),
+      ).catch(() => {});
+    }
     set({ signedIn: true, name, email, userId });
     // Đổi tài khoản -> đổi sang kho yêu thích / lịch sử của tài khoản đó.
     useFavorites.getState().switchAccount(userId);

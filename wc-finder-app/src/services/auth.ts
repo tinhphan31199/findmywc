@@ -1,5 +1,15 @@
-import { ApiError, api, setRefreshToken, setToken } from "./api";
+import {
+  ApiError,
+  api,
+  setRefreshToken,
+  setToken,
+  setTokenPersistence,
+} from "./api";
+import { isValidEmail } from "../utils/validation";
 import { useSession } from "../stores/session";
+
+// Giữ export cũ để các màn hình đang import từ services/auth không vỡ.
+export { isValidEmail };
 
 export interface AuthUser {
   id: string;
@@ -24,41 +34,51 @@ export const GOOGLE_ANDROID_CLIENT_ID =
 export const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
 
-async function persist(res: AuthResponse): Promise<AuthUser> {
+async function persist(res: AuthResponse, remember = true): Promise<AuthUser> {
+  // remember=false: token chỉ nằm trong RAM, tắt app là phải đăng nhập lại.
+  setTokenPersistence(remember);
   await setToken(res.access_token);
   if (res.refresh_token) await setRefreshToken(res.refresh_token);
   const name = res.user.name || res.user.email.split("@")[0];
   // signIn đồng thời chuyển kho yêu thích / lịch sử sang tài khoản này,
   // mọi API có auth sau đó đều dùng JWT của tài khoản.
-  useSession.getState().signIn(name, res.user.email, res.user.id);
+  useSession.getState().signIn(name, res.user.email, res.user.id, remember);
   return res.user;
 }
 
 export async function register(
   email: string,
   password: string,
+  remember = true,
 ): Promise<AuthUser> {
   const res = await api.post<AuthResponse>("/auth/register", {
     email: email.trim(),
     password,
     name: email.split("@")[0],
   });
-  return persist(res);
+  return persist(res, remember);
 }
 
-export async function login(email: string, password: string): Promise<AuthUser> {
+export async function login(
+  email: string,
+  password: string,
+  remember = true,
+): Promise<AuthUser> {
   const res = await api.post<AuthResponse>("/auth/login", {
     email: email.trim(),
     password,
   });
-  return persist(res);
+  return persist(res, remember);
 }
 
-export async function loginWithGoogle(idToken: string): Promise<AuthUser> {
+export async function loginWithGoogle(
+  idToken: string,
+  remember = true,
+): Promise<AuthUser> {
   const res = await api.post<AuthResponse>("/auth/google", {
     id_token: idToken,
   });
-  return persist(res);
+  return persist(res, remember);
 }
 
 export function googleClientIdForPlatform(
@@ -94,10 +114,6 @@ export async function resetPassword(
     code: code.trim(),
     new_password: newPassword,
   });
-}
-
-export function isValidEmail(email: string): boolean {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 }
 
 // Shared Vietnamese error messages for auth screens.

@@ -138,6 +138,12 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
         onClose();
         return;
       }
+      // Phòng thủ: ward không bao giờ tồn tại thiếu province qua UI,
+      // nhưng guard để không crash `province!` bên dưới.
+      if (!province) {
+        onClose();
+        return;
+      }
       setApplying(true);
       try {
         let lat: number | null = ward?.latitude ?? province?.latitude ?? null;
@@ -276,6 +282,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               placeholderTextColor={colors.muted}
               value={search}
               onChangeText={setSearch}
+              maxLength={100}
             />
             {loading && <ActivityIndicator color={colors.primary} />}
             <BottomSheetFlatList
