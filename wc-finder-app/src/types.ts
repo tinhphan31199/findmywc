@@ -61,6 +61,41 @@ export interface NearbyFilters {
   sort: "distance" | "smart" | "rating";
 }
 
+// Administrative lookup (BE /provinces, /wards).
+export interface Province {
+  code: number;
+  name: string;
+  codename: string | null;
+  division_type: string | null;
+  phone_code: number | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface Ward {
+  code: number;
+  name: string;
+  codename: string | null;
+  division_type: string | null;
+  province_code: number;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface WardDetail extends Ward {
+  province: { code: number; name: string } | null;
+}
+
+// Area picked in FilterSheet: flies the map, nearby reloads by new center.
+export interface AreaSelection {
+  provinceCode: number;
+  provinceName: string;
+  wardCode: number | null;
+  wardName: string | null;
+  latitude: number;
+  longitude: number;
+}
+
 export interface ReviewInput {
   rating: number;
   cleanliness?: number;

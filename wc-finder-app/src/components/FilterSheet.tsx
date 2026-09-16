@@ -1,100 +1,346 @@
-import { forwardRef, useMemo } from "react";
-import { StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
-import BottomSheet, { BottomSheetView } from "@gorhom/bottom-sheet";
+import { forwardRef, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  StyleSheet,
+  Switch,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import BottomSheet, {
+  BottomSheetFlatList,
+  BottomSheetTextInput,
+  BottomSheetView,
+} from "@gorhom/bottom-sheet";
+import { addressApi } from "../services/address";
 import { colors, spacing } from "../theme";
 import { useMapStore } from "../stores/mapStore";
-import type { NearbyFilters } from "../types";
+import type { NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
 
-// Spec section 19 filter sheet.
+type Picking = null | "province" | "ward";
+
+// Spec section 19 filter sheet + area picker (provinces/wards lookup).
 export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
   function FilterSheet({ onClose }, ref) {
-    const snapPoints = useMemo(() => ["70%"], []);
+    const snapPoints = useMemo(() => ["85%"], []);
     const filters = useMapStore((s) => s.filters);
     const setFilters = useMapStore((s) => s.setFilters);
+    const area = useMapStore((s) => s.area);
+    const setArea = useMapStore((s) => s.setArea);
+    const setCenter = useMapStore((s) => s.setCenter);
+
+    const [province, setProvince] = useState<Province | null>(null);
+    const [ward, setWard] = useState<Ward | null>(null);
+    const [picking, setPicking] = useState<Picking>(null);
+    const [search, setSearch] = useState("");
+    const [debounced, setDebounced] = useState("");
+    const [results, setResults] = useState<(Province | Ward)[]>([]);
+    const [loading, setLoading] = useState(false);
+    const [applying, setApplying] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    // Sync local pickers with stored area (e.g. reopening the sheet).
+    useEffect(() => {
+      if (!area) return;
+      setProvince((p) =>
+        p?.code === area.provinceCode
+          ? p
+          : {
+              code: area.provinceCode,
+              name: area.provinceName,
+              codename: null,
+              division_type: null,
+              phone_code: null,
+              latitude: null,
+              longitude: null,
+            },
+      );
+      setWard((w) =>
+        area.wardCode == null
+          ? null
+          : (w?.code === area.wardCode
+            ? w
+            : {
+                code: area.wardCode,
+                name: area.wardName ?? "",
+                codename: null,
+                division_type: null,
+                province_code: area.provinceCode,
+                latitude: area.latitude,
+                longitude: area.longitude,
+              }),
+      );
+    }, [area]);
+
+    useEffect(() => {
+      const t = setTimeout(() => setDebounced(search), 300);
+      return () => clearTimeout(t);
+    }, [search]);
+
+    // Load picker results (debounced search).
+    useEffect(() => {
+      if (!picking) return;
+      if (picking === "ward" && !province) return;
+      let cancelled = false;
+      setLoading(true);
+      const p =
+        picking === "province"
+          ? addressApi.provinces(debounced || undefined)
+          : addressApi.wards(province!.code, debounced || undefined);
+      p.then(
+        (r) => {
+          if (!cancelled) {
+            setResults(r.items);
+            setLoading(false);
+          }
+        },
+        () => {
+          if (!cancelled) {
+            setResults([]);
+            setLoading(false);
+          }
+        },
+      );
+      return () => {
+        cancelled = true;
+      };
+    }, [picking, debounced, province]);
+
+    const openPicker = (which: Exclude<Picking, null>) => {
+      setSearch("");
+      setDebounced("");
+      setPicking(which);
+    };
 
     const toggle = (key: "free_only" | "wheelchair" | "open_now") =>
       setFilters({
         [key]: filters[key] ? undefined : true,
       } as Partial<NearbyFilters>);
 
+    const apply = async () => {
+      setError(null);
+      if (!province && !ward) {
+        onClose();
+        return;
+      }
+      setApplying(true);
+      try {
+        let lat: number | null = ward?.latitude ?? province?.latitude ?? null;
+        let lng: number | null = ward?.longitude ?? province?.longitude ?? null;
+        // Ward from search list may lack coords: resolve via detail (lazy geocode).
+        if (ward && (lat == null || lng == null)) {
+          const d = await addressApi.wardDetail(ward.code);
+          lat = d.latitude;
+          lng = d.longitude;
+          if (lat != null) {
+            setWard({ ...ward, latitude: lat, longitude: lng });
+          }
+        }
+        if (lat == null || lng == null) {
+          setError("Không xác định được vị trí của khu vực này.");
+          return;
+        }
+        setArea({
+          provinceCode: province!.code,
+          provinceName: province!.name,
+          wardCode: ward?.code ?? null,
+          wardName: ward?.name ?? null,
+          latitude: lat,
+          longitude: lng,
+        });
+        setCenter({ latitude: lat, longitude: lng });
+        onClose();
+      } catch {
+        setError("Không tải được tọa độ khu vực. Thử lại.");
+      } finally {
+        setApplying(false);
+      }
+    };
+
+    const clearArea = () => {
+      setArea(null);
+      setProvince(null);
+      setWard(null);
+      setError(null);
+    };
+
     return (
       <BottomSheet ref={ref} index={-1} snapPoints={snapPoints} enablePanDownToClose>
-        <BottomSheetView style={styles.body}>
-          <Text style={styles.title}>Bộ lọc</Text>
-
-          <Text style={styles.group}>Khoảng cách</Text>
-          <View style={styles.chips}>
-            {RADII.map((r) => (
-              <TouchableOpacity
-                key={r}
-                onPress={() => setFilters({ radius: r })}
-                style={[styles.chip, filters.radius === r && styles.chipOn]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    filters.radius === r && styles.chipTextOn,
-                  ]}
-                >
-                  {r >= 1000 ? `${r / 1000}km` : `${r}m`}
-                </Text>
+        {picking ? (
+          <BottomSheetView style={styles.body}>
+            <View style={styles.pickerHead}>
+              <TouchableOpacity onPress={() => setPicking(null)}>
+                <Text style={styles.back}>‹ Quay lại</Text>
               </TouchableOpacity>
-            ))}
-          </View>
-
-          <Text style={styles.group}>Tiện ích</Text>
-          {(
-            [
-              ["free_only", "Miễn phí"],
-              ["wheelchair", "Xe lăn"],
-              ["open_now", "Đang mở"],
-            ] as const
-          ).map(([key, label]) => (
-            <View style={styles.switchRow} key={key}>
-              <Text style={styles.switchLabel}>{label}</Text>
-              <Switch
-                value={!!filters[key]}
-                onValueChange={() => toggle(key)}
-                trackColor={{ true: colors.accent }}
-              />
+              <Text style={styles.title}>
+                {picking === "province" ? "Chọn tỉnh / thành phố" : "Chọn phường / xã"}
+              </Text>
             </View>
-          ))}
-
-          <Text style={styles.group}>Giới tính</Text>
-          <View style={styles.chips}>
-            {["male", "female", "unisex"].map((g) => (
-              <TouchableOpacity
-                key={g}
-                onPress={() => setFilters({ gender: filters.gender === g ? undefined : g })}
-                style={[styles.chip, filters.gender === g && styles.chipOn]}
-              >
-                <Text
-                  style={[
-                    styles.chipText,
-                    filters.gender === g && styles.chipTextOn,
-                  ]}
+            <BottomSheetTextInput
+              style={styles.input}
+              placeholder="Tìm kiếm..."
+              placeholderTextColor={colors.muted}
+              value={search}
+              onChangeText={setSearch}
+            />
+            {loading && <ActivityIndicator color={colors.primary} />}
+            <BottomSheetFlatList
+              data={results}
+              keyExtractor={(item) => String(item.code)}
+              keyboardShouldPersistTaps="handled"
+              renderItem={({ item }) => (
+                <TouchableOpacity
+                  style={styles.row}
+                  onPress={() => {
+                    if (picking === "province") {
+                      setProvince(item as Province);
+                      setWard(null);
+                    } else {
+                      setWard(item as Ward);
+                    }
+                    setPicking(null);
+                  }}
                 >
-                  {g === "male" ? "Nam" : g === "female" ? "Nữ" : "Unisex"}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
+                  <Text style={styles.rowText}>{item.name}</Text>
+                </TouchableOpacity>
+              )}
+            />
+          </BottomSheetView>
+        ) : (
+          <BottomSheetView style={styles.body}>
+            <Text style={styles.title}>Bộ lọc</Text>
 
-          <TouchableOpacity onPress={onClose} style={styles.apply}>
-            <Text style={styles.applyText}>Áp dụng</Text>
-          </TouchableOpacity>
-        </BottomSheetView>
+            <Text style={styles.group}>Khu vực</Text>
+            <TouchableOpacity style={styles.select} onPress={() => openPicker("province")}>
+              <Text style={province ? styles.selectText : styles.placeholder}>
+                {province ? province.name : "Chọn tỉnh / thành phố"}
+              </Text>
+              <Text style={styles.chev}>›</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.select, !province && styles.disabled]}
+              onPress={() => province && openPicker("ward")}
+              disabled={!province}
+            >
+              <Text style={ward ? styles.selectText : styles.placeholder}>
+                {ward ? ward.name : "Chọn phường / xã"}
+              </Text>
+              <Text style={styles.chev}>›</Text>
+            </TouchableOpacity>
+            {area && (
+              <TouchableOpacity onPress={clearArea}>
+                <Text style={styles.clear}>✕ Xóa khu vực ({area.wardName ?? area.provinceName})</Text>
+              </TouchableOpacity>
+            )}
+
+            <Text style={styles.group}>Khoảng cách</Text>
+            <View style={styles.chips}>
+              {RADII.map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  onPress={() => setFilters({ radius: r })}
+                  style={[styles.chip, filters.radius === r && styles.chipOn]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      filters.radius === r && styles.chipTextOn,
+                    ]}
+                  >
+                    {r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.group}>Tiện ích</Text>
+            {(
+              [
+                ["free_only", "Miễn phí"],
+                ["wheelchair", "Xe lăn"],
+                ["open_now", "Đang mở"],
+              ] as const
+            ).map(([key, label]) => (
+              <View style={styles.switchRow} key={key}>
+                <Text style={styles.switchLabel}>{label}</Text>
+                <Switch
+                  value={!!filters[key]}
+                  onValueChange={() => toggle(key)}
+                  trackColor={{ true: colors.accent }}
+                />
+              </View>
+            ))}
+
+            <Text style={styles.group}>Giới tính</Text>
+            <View style={styles.chips}>
+              {["male", "female", "unisex"].map((g) => (
+                <TouchableOpacity
+                  key={g}
+                  onPress={() => setFilters({ gender: filters.gender === g ? undefined : g })}
+                  style={[styles.chip, filters.gender === g && styles.chipOn]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      filters.gender === g && styles.chipTextOn,
+                    ]}
+                  >
+                    {g === "male" ? "Nam" : g === "female" ? "Nữ" : "Unisex"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            {error && <Text style={styles.error}>{error}</Text>}
+
+            <TouchableOpacity onPress={apply} style={styles.apply} disabled={applying}>
+              {applying ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.applyText}>Áp dụng</Text>
+              )}
+            </TouchableOpacity>
+          </BottomSheetView>
+        )}
       </BottomSheet>
     );
   },
 );
 
 const styles = StyleSheet.create({
-  body: { padding: spacing.xl, gap: spacing.sm },
+  body: { padding: spacing.xl, gap: spacing.sm, flex: 1 },
   title: { fontSize: 20, fontWeight: "800", color: colors.ink },
   group: { marginTop: spacing.md, fontSize: 14, fontWeight: "700", color: colors.body },
+  select: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.md,
+  },
+  disabled: { opacity: 0.5 },
+  selectText: { color: colors.ink, fontWeight: "600" },
+  placeholder: { color: colors.muted },
+  chev: { fontSize: 18, color: colors.muted },
+  clear: { color: colors.danger, marginTop: spacing.xs },
+  pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  back: { color: colors.primary, fontWeight: "700", fontSize: 15 },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    fontSize: 15,
+    color: colors.ink,
+  },
+  row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line },
+  rowText: { fontSize: 15, color: colors.ink },
   chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
   chip: {
     borderWidth: 1,
@@ -113,6 +359,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
   },
   switchLabel: { fontSize: 15, color: colors.ink },
+  error: { color: colors.danger, marginTop: spacing.sm },
   apply: {
     marginTop: spacing.lg,
     backgroundColor: colors.accentDark,

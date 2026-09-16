@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -52,6 +52,22 @@ export function HomeScreen() {
   const mapRef = useRef<MapView>(null);
   const listSnaps = useMemo(() => ["25%", "55%"], []);
   const toilets: NearbyToilet[] = data?.items ?? [];
+  const area = useMapStore((s) => s.area);
+  const areaKey = area ? `${area.latitude},${area.longitude}` : null;
+
+  // Fly to picked area: animate camera + move query center (nearby reloads).
+  useEffect(() => {
+    if (!area) return;
+    mapRef.current?.animateCamera(
+      {
+        center: { latitude: area.latitude, longitude: area.longitude },
+        zoom: 14,
+      },
+      { duration: 800 },
+    );
+    setCenter({ latitude: area.latitude, longitude: area.longitude });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [areaKey]);
 
   const recenter = () => {
     const target = userLocation ?? center;
@@ -128,6 +144,13 @@ export function HomeScreen() {
           <Text style={styles.searchText}>Tìm kiếm nhà vệ sinh gần bạn</Text>
         </TouchableOpacity>
         <View style={styles.chips}>
+          {area && (
+            <Chip
+              label={`📍 ${area.wardName ?? area.provinceName}`}
+              on
+              onPress={() => filterRef.current?.snapToIndex(0)}
+            />
+          )}
           <Chip
             label="Gần nhất"
             on={filters.sort === "smart"}

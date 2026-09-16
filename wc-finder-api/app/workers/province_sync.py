@@ -6,11 +6,13 @@ Usage:
 """
 import argparse
 import logging
+import time
 
 import httpx
 
 BASE_URL = "https://provinces.open-api.vn/api/v2"
 USER_AGENT = "wc-finder/0.1"
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
 
 log = logging.getLogger("province_sync")
 
@@ -50,6 +52,27 @@ def fetch_provinces() -> list:
     resp.raise_for_status()
     data = resp.json()
     return data if isinstance(data, list) else []
+
+
+def geocode_place(query: str) -> tuple[float | None, float | None]:
+    """Nominatim search -> (lat, lon). Fail-soft: (None, None) on any error."""
+    try:
+        time.sleep(1)  # Nominatim usage policy: max 1 req/s
+        resp = httpx.get(
+            NOMINATIM,
+            params={"q": query, "format": "jsonv2", "limit": 1},
+            headers={"User-Agent": USER_AGENT},
+            timeout=30,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        if not data:
+            return (None, None)
+        first = data[0]
+        return (float(first["lat"]), float(first["lon"]))
+    except Exception as e:
+        log.warning("geocode %r failed (fail-soft): %s", query, e)
+        return (None, None)
 
 
 def fetch_province_detail(province_code: int) -> dict:
@@ -100,7 +123,7 @@ def upsert_ward(db, record: dict) -> None:
     db.execute(stmt)
 
 
-def run_all() -> dict:
+def run_all(geocode: bool = True) -> dict:
     try:
         from app.core.database import SessionLocal
 
@@ -126,6 +149,18 @@ def run_all() -> dict:
                 log.warning("upsert province %s failed (fail-soft): %s", raw.get("code"), e)
                 stats["errors"].append({"province": raw.get("code"), "error": str(e)})
                 continue
+            if geocode:
+                try:
+                    from app.models.province import Province
+                    lat, lon = geocode_place(rec["name"])
+                    if lat is not None:
+                        p = db.get(Province, rec["code"])
+                        if p is not None:
+                            p.latitude, p.longitude = lat, lon
+                            db.commit()
+                except Exception as e:
+                    db.rollback()
+                    log.warning("geocode province %s failed (fail-soft): %s", rec["code"], e)
             try:
                 wards = fetch_wards(rec["code"])
             except Exception as e:
@@ -196,8 +231,10 @@ def run_one(province_code: int) -> dict:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--province-code", type=int, default=None)
+    ap.add_argument("--skip-geocode", action="store_true",
+                    help="skip Nominatim geocoding of provinces")
     args = ap.parse_args()
     if args.province_code:
         print(run_one(args.province_code))
     else:
-        print(run_all())
+        print(run_all(geocode=not args.skip_geocode))

@@ -1,10 +1,24 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.models.province import Province, Ward
+from app.workers.province_sync import geocode_place
 
 router = APIRouter(prefix="/provinces", tags=["provinces"])
+ward_router = APIRouter(prefix="/wards", tags=["provinces"])
+
+
+def _province_out(p: Province) -> dict:
+    return {"code": p.code, "name": p.name, "codename": p.codename,
+            "division_type": p.division_type, "phone_code": p.phone_code,
+            "latitude": p.latitude, "longitude": p.longitude}
+
+
+def _ward_out(w: Ward) -> dict:
+    return {"code": w.code, "name": w.name, "codename": w.codename,
+            "division_type": w.division_type, "province_code": w.province_code,
+            "latitude": w.latitude, "longitude": w.longitude}
 
 
 @router.get("")
@@ -13,14 +27,7 @@ def list_provinces(search: str | None = Query(None), db: Session = Depends(get_d
     if search:
         stmt = stmt.where(Province.name.ilike(f"%{search}%"))
     rows = db.execute(stmt).scalars().all()
-    return {
-        "items": [
-            {"code": p.code, "name": p.name, "codename": p.codename,
-             "division_type": p.division_type, "phone_code": p.phone_code}
-            for p in rows
-        ],
-        "total": len(rows),
-    }
+    return {"items": [_province_out(p) for p in rows], "total": len(rows)}
 
 
 @router.get("/{code}/wards")
@@ -33,11 +40,23 @@ def list_wards(code: int, search: str | None = Query(None),
             Ward.province_code == code, Ward.name.ilike(f"%{search}%")
         ).order_by(Ward.name).limit(limit)
     rows = db.execute(stmt).scalars().all()
-    return {
-        "items": [
-            {"code": w.code, "name": w.name, "codename": w.codename,
-             "division_type": w.division_type, "province_code": w.province_code}
-            for w in rows
-        ],
-        "total": len(rows),
-    }
+    return {"items": [_ward_out(w) for w in rows], "total": len(rows)}
+
+
+@ward_router.get("/{code}")
+def ward_detail(code: int, db: Session = Depends(get_db)):
+    w = db.get(Ward, code)
+    if not w:
+        raise HTTPException(404, "ward not found")
+    if w.latitude is None or w.longitude is None:
+        p = db.get(Province, w.province_code)
+        query = f"{w.name}, {p.name if p else ''}, Vietnam".strip(", ")
+        lat, lon = geocode_place(query)
+        if lat is not None:
+            w.latitude, w.longitude = lat, lon
+            db.commit()
+            db.refresh(w)
+    out = _ward_out(w)
+    p = db.get(Province, w.province_code)
+    out["province"] = {"code": p.code, "name": p.name} if p else None
+    return out

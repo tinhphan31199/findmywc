@@ -1,4 +1,4 @@
-from sqlalchemy import String, Integer, ForeignKey
+from sqlalchemy import String, Integer, Float, ForeignKey
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -10,6 +10,8 @@ class Province(Base):
     codename: Mapped[str] = mapped_column(String(255), nullable=True)
     division_type: Mapped[str] = mapped_column(String(100), nullable=True)
     phone_code: Mapped[int] = mapped_column(Integer, nullable=True)
+    latitude: Mapped[float] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float] = mapped_column(Float, nullable=True)
 
 
 class Ward(Base):
@@ -21,3 +23,5 @@ class Ward(Base):
     province_code: Mapped[int] = mapped_column(
         Integer, ForeignKey("provinces.code"), nullable=False, index=True
     )
+    latitude: Mapped[float] = mapped_column(Float, nullable=True)
+    longitude: Mapped[float] = mapped_column(Float, nullable=True)
