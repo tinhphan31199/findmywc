@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.database import get_db
+from app.core.rate_limit import limiter
 from app.models.province import Province, Ward
 from app.workers.province_sync import geocode_place
 
@@ -22,7 +23,9 @@ def _ward_out(w: Ward) -> dict:
 
 
 @router.get("")
-def list_provinces(search: str | None = Query(None), db: Session = Depends(get_db)):
+@limiter.limit("60/minute")
+def list_provinces(request: Request, search: str | None = Query(None, max_length=100),
+                   db: Session = Depends(get_db)):
     stmt = select(Province).order_by(Province.name)
     if search:
         stmt = stmt.where(Province.name.ilike(f"%{search}%"))
@@ -31,7 +34,8 @@ def list_provinces(search: str | None = Query(None), db: Session = Depends(get_d
 
 
 @router.get("/{code}/wards")
-def list_wards(code: int, search: str | None = Query(None),
+@limiter.limit("60/minute")
+def list_wards(request: Request, code: int, search: str | None = Query(None, max_length=100),
                limit: int = Query(200, ge=1, le=1000),
                db: Session = Depends(get_db)):
     stmt = select(Ward).where(Ward.province_code == code).order_by(Ward.name).limit(limit)
@@ -44,7 +48,8 @@ def list_wards(code: int, search: str | None = Query(None),
 
 
 @ward_router.get("/{code}")
-def ward_detail(code: int, db: Session = Depends(get_db)):
+@limiter.limit("20/minute")
+def ward_detail(request: Request, code: int, db: Session = Depends(get_db)):
     w = db.get(Ward, code)
     if not w:
         raise HTTPException(404, "ward not found")

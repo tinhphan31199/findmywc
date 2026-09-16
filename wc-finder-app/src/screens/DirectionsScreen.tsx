@@ -26,6 +26,9 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const detail = useQuery({
     queryKey: ["toilet", id],
     queryFn: () => toiletApi.detail(id),
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    retry: 2,
   });
 
   const lat = detail.data?.location.latitude;

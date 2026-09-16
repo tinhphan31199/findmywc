@@ -1,6 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
-import { getToken } from "../services/api";
+import { clearTokens, getToken } from "../services/api";
 import { userApi } from "../services/user";
 import type { TabKey } from "../components/BottomNav";
 import { useFavorites } from "./favorites";
@@ -112,8 +112,8 @@ export const useSession = create<SessionState>((set) => ({
   },
   signOut: () => {
     AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
-    // Drop the JWT too, otherwise authed calls keep using the old token.
-    AsyncStorage.removeItem("wc_token").catch(() => {});
+    // Drop JWT + refresh trong SecureStore, nếu không call auth vẫn dùng token cũ.
+    clearTokens().catch(() => {});
     set({ signedIn: false, userId: null, activeTab: "home" });
     // Về chế độ khách: kho local của guest, API sau đó dùng device token mới.
     useFavorites.getState().switchAccount(null);

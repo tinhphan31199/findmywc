@@ -1,4 +1,4 @@
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
 
 // 10.0.2.2 chỉ tồn tại trên Android emulator; localhost chỉ tới được
@@ -45,13 +45,41 @@ function resolveAssetBase(): string | undefined {
 export const ASSET_BASE = resolveAssetBase();
 
 const TOKEN_KEY = "wc_token";
+const REFRESH_KEY = "wc_refresh_token";
 
 export async function getToken(): Promise<string | null> {
-  return AsyncStorage.getItem(TOKEN_KEY);
+  try {
+    return await SecureStore.getItemAsync(TOKEN_KEY);
+  } catch {
+    return null;
+  }
 }
 
 export async function setToken(token: string): Promise<void> {
-  await AsyncStorage.setItem(TOKEN_KEY, token);
+  await SecureStore.setItemAsync(TOKEN_KEY, token);
+}
+
+export async function getRefreshToken(): Promise<string | null> {
+  try {
+    return await SecureStore.getItemAsync(REFRESH_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export async function setRefreshToken(token: string): Promise<void> {
+  await SecureStore.setItemAsync(REFRESH_KEY, token);
+}
+
+export async function clearTokens(): Promise<void> {
+  try {
+    await Promise.all([
+      SecureStore.deleteItemAsync(TOKEN_KEY),
+      SecureStore.deleteItemAsync(REFRESH_KEY),
+    ]);
+  } catch {
+    // fail-soft khi logout
+  }
 }
 
 export class ApiError extends Error {
@@ -68,6 +96,7 @@ async function request<T>(
   path: string,
   init: RequestInit = {},
   auth: boolean = false,
+  _retried = false,
 ): Promise<T> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -84,7 +113,7 @@ async function request<T>(
   try {
     res = await fetch(url, { ...init, headers, signal: controller.signal });
   } catch (e) {
-    console.log(`[api] network failed: ${url}`, e);
+    if (__DEV__) console.log(`[api] network failed: ${url}`, e);
     throw new Error(
       `Không kết nối được API (${API_BASE}). ` +
         `Emulator dùng http://10.0.2.2:8000, máy thật dùng IP LAN.`,
@@ -92,9 +121,36 @@ async function request<T>(
   } finally {
     clearTimeout(timeout);
   }
-  const body = await res.json().catch(() => null);
-  if (!res.ok) throw new ApiError(res.status, body);
-  return body as T;
+  // 401 + có refresh token -> thử refresh 1 lần rồi retry request gốc.
+  if (res.status === 401 && auth && !_retried) {
+    const refresh = await getRefreshToken();
+    if (refresh) {
+      try {
+        const r = await fetch(`${API_BASE}/auth/refresh`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh_token: refresh }),
+        });
+        if (r.ok) {
+          const data = (await r.json().catch(() => null)) as {
+            access_token?: string;
+          } | null;
+          if (data?.access_token) {
+            await setToken(data.access_token);
+            return request<T>(path, init, auth, true);
+          }
+        } else {
+          await clearTokens();
+        }
+      } catch {
+        // fail-soft: trả 401 gốc bên dưới
+      }
+    }
+  }
+  const text = await res.text().catch(() => "");
+  const body = text ? JSON.parse(text) : null;
+  if (!res.ok) throw new ApiError(res.status, body ?? { detail: text });
+  return (body as T) ?? ({} as T);
 }
 
 export const api = {

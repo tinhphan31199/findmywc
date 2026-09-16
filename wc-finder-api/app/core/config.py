@@ -1,11 +1,21 @@
-from pydantic_settings import BaseSettings
+from functools import lru_cache
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    ENVIRONMENT: str = "development"
     DATABASE_URL: str = "postgresql+psycopg2://wc:wc@localhost:5433/wcfinder"
     REDIS_URL: str = "redis://localhost:6380/0"
-    JWT_SECRET: str = "change-me"
+    # P0: không hardcode secret. Dev dùng giá trị mặc định yếu,
+    # production bắt buộc set env (validate ở main lifespan).
+    JWT_SECRET: str = "dev-only-change-me"
     JWT_ALG: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
+    CORS_ORIGINS: str = ""
     GOOGLE_CLIENT_IDS: str = ""
     GOOGLE_CLIENT_SECRET_FILE: str | None = None
     SMTP_HOST: str | None = None
@@ -13,16 +23,44 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASS: str | None = None
     SMTP_FROM: str | None = None
-    S3_ENDPOINT: str ="http://localhost:9000"
+    S3_ENDPOINT: str = "http://localhost:9000"
     S3_BUCKET: str = "wc-finder"
-    S3_ACCESS_KEY: str ="minio"
-    S3_SECRET_KEY: str ="minio12345"
-    S3_PUBLIC_URL: str ="http://localhost:9000"
-    GEMINI_API_KEY: str = "AIzaSyCyLgaJpy5jAUfuSBgcHeTvtg0vEwWN0Pg"
+    S3_ACCESS_KEY: str = "minio"
+    # Giá trị mặc định chỉ dùng cho MinIO local (docker-compose).
+    # Production bắt buộc override bằng secret thật.
+    S3_SECRET_KEY: str = "minio12345"
+    S3_PUBLIC_URL: str = "http://localhost:9000"
+    GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-2.5-flash"
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. VD: "gemini-2.0-flash,gemini-1.5-flash"
     GEMINI_FALLBACK_MODELS: str = "gemini-2.5-flash-lite,gemini-3.0-flash,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash"
 
+    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", mode="before")
+    @classmethod
+    def _empty_to_none(cls, v):
+        # Cho phép set rỗng trong env mẫu mà không thành secret thật.
+        if v == "":
+            return None
+        return v
 
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+
+@lru_cache
 def get_settings() -> Settings:
     return Settings()
+
+
+def validate_production_settings(s: Settings | None = None) -> None:
+    """Fail-fast khi chạy production mà thiếu secret thật."""
+    s = s or get_settings()
+    if (s.ENVIRONMENT or "").lower() not in ("prod", "production"):
+        return
+    problems: list[str] = []
+    if not s.JWT_SECRET or s.JWT_SECRET in ("change-me", "dev-only-change-me"):
+        problems.append("JWT_SECRET chưa set cho production")
+    if not s.S3_SECRET_KEY or s.S3_SECRET_KEY in ("minio12345", "minio12345-dev-only"):
+        problems.append("S3_SECRET_KEY chưa set cho production")
+    if problems:
+        raise RuntimeError("Cấu hình production thiếu: " + "; ".join(problems))

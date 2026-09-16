@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type Region } from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -17,7 +17,10 @@ import {
 } from "../components/AddressSearchSheet";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceCard } from "../components/PlaceCard";
-import { ToiletMarker } from "../components/ToiletMarker";
+import { ToiletPin, UserDot } from "../components/home/HomePins";
+import { ClusterMarker } from "../components/home/ClusterMarker";
+import { useClusters } from "../hooks/useClusters";
+import { distanceMeters } from "../utils/distance";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
@@ -39,21 +42,6 @@ const MAX_ZOOM = 20;
 // Kéo map dưới ngưỡng này thì giữ nguyên query center -> không fetch.
 // Tránh fetch liên tục khi dịch chuyển nhẹ; chỉ fetch khi kéo xa hẳn.
 const MIN_FETCH_DISTANCE_M = 500;
-
-function distanceMeters(
-  a: { latitude: number; longitude: number },
-  b: { latitude: number; longitude: number },
-): number {
-  const R = 6371000;
-  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
-  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
-  const lat1 = (a.latitude * Math.PI) / 180;
-  const lat2 = (b.latitude * Math.PI) / 180;
-  const h =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
 
 // Pen Home: map + search controls + bottom sheet list + toilet pins.
 const SHOW_SHEETS = true;
@@ -112,6 +100,22 @@ export function HomeScreen() {
     : null;
   const route = useRoute(routeOrigin, dest);
 
+  // P2: clustering — map chỉ vẽ cluster/pin trong viewport.
+  // List vẫn đầy đủ (phân trang), map gom 500 gần nhất thành cụm.
+  const visiblePins = useMemo(() => toilets.slice(0, 500), [toilets]);
+  const [region, setRegion] = useState<Region | null>(null);
+  const { clusters, getExpansionZoom } = useClusters(visiblePins, region);
+  const handleClusterPress = useCallback(
+    (clusterId: number, latitude: number, longitude: number) => {
+      const zoom = getExpansionZoom(clusterId);
+      const delta = Math.max(360 / Math.pow(2, zoom), 0.002);
+      mapRef.current?.animateToRegion(
+        { latitude, longitude, latitudeDelta: delta, longitudeDelta: delta },
+        300,
+      );
+    },
+    [getExpansionZoom],
+  );
   // Route về là ôm cả đường đi vào khung hình (trừ hao topbar + sheet).
   // Guard selected: tránh fit theo data cũ của marker đã bỏ chọn.
   // Chỉ fit 1 lần mỗi lượt chọn: GPS trôi sẽ refetch route (key theo
@@ -284,6 +288,7 @@ export function HomeScreen() {
           longitudeDelta: DELTA,
         }}
         onRegionChangeComplete={(r) => {
+          setRegion(r);
           const next = { latitude: r.latitude, longitude: r.longitude };
           // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
           // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
@@ -305,15 +310,25 @@ export function HomeScreen() {
         )}
         {SHOW_PINS &&
           SHOW_TOILET_PINS &&
-          toilets.map((t) => (
-            <ToiletPin
-              key={t.id}
-              toilet={t}
-              selected={selected?.id === t.id}
-              focused={focusMatch?.id === t.id}
-              onSelect={handleMarkerPress}
-            />
-          ))}
+          clusters.map((c) =>
+            c.kind === "cluster" ? (
+              <ClusterMarker
+                key={`c-${c.id}`}
+                latitude={c.latitude}
+                longitude={c.longitude}
+                count={c.count}
+                onPress={() => handleClusterPress(c.id, c.latitude, c.longitude)}
+              />
+            ) : (
+              <ToiletPin
+                key={c.toilet.id}
+                toilet={c.toilet}
+                selected={selected?.id === c.toilet.id}
+                focused={focusMatch?.id === c.toilet.id}
+                onSelect={handleMarkerPress}
+              />
+            ),
+          )}
         {/* Pin focus riêng khi WC được focus không có trong list nearby:
             icon to + xanh biển, nổi trên cùng. */}
         {SHOW_PINS && focus && !focusMatch && (
@@ -549,6 +564,10 @@ export function HomeScreen() {
               data={toilets}
               keyExtractor={(t) => t.id}
               showsVerticalScrollIndicator={false}
+              removeClippedSubviews
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              initialNumToRender={10}
               onEndReached={() => {
                 if (hasNextPage && !isFetchingNextPage) fetchNextPage();
               }}
@@ -624,52 +643,6 @@ function Chip({
   );
 }
 
-// Chấm GPS: memo + tracksViewChanges={false} để đứng yên tuyệt đối,
-// không nhấp nháy khi state khác (select marker, mở sheet...) re-render.
-const UserDot = memo(function UserDot({
-  latitude,
-  longitude,
-}: {
-  latitude: number;
-  longitude: number;
-}) {
-  return (
-    <Marker
-      coordinate={{ latitude, longitude }}
-      anchor={{ x: 0.5, y: 0.5 }}
-      tracksViewChanges={false}
-    >
-      <View style={styles.you} />
-    </Marker>
-  );
-});
-
-// Pin toilet: memo theo (toilet, selected, focused) nên bấm marker này
-// chỉ vẽ lại đúng pin đó, các pin còn lại + chấm GPS giữ nguyên.
-const ToiletPin = memo(function ToiletPin({
-  toilet: t,
-  selected,
-  focused,
-  onSelect,
-}: {
-  toilet: NearbyToilet;
-  selected: boolean;
-  focused: boolean;
-  onSelect: (t: NearbyToilet) => void;
-}) {
-  return (
-    <Marker
-      coordinate={{ latitude: t.latitude, longitude: t.longitude }}
-      // Marker chỉ là hình tròn 52x52: neo đúng tâm, không offset.
-      anchor={{ x: 0.5, y: 0.5 }}
-      onPress={() => onSelect(t)}
-      onDeselect={() => useMapStore.getState().select(null)}
-    >
-      <ToiletMarker toilet={t} selected={selected} focused={focused} />
-    </Marker>
-  );
-});
-
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   loading: {
@@ -681,14 +654,6 @@ const styles = StyleSheet.create({
   },
   loadingText: { color: colors.body },
   map: { flex: 1 },
-  you: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: "#ffffff",
-  },
   focusWrap: { alignItems: "center", maxWidth: 200 },
   focusPin: {
     width: 54,

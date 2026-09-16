@@ -8,19 +8,24 @@
     "scheme": "wcfinder",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/9f798bf8-b01d-4122-aa51-a9d5e7375905",
+      "fallbackToCacheTimeout": 30000,
+      "checkAutomatically": "NEVER"
+    },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.wcfinder.app",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "WC Finder can vi tri cua ban de tim WC gan nhat.",
         "NSCameraUsageDescription": "WC Finder cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
-        "NSPhotoLibraryUsageDescription": "WC Finder cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh.",
-        "NSAppTransportSecurity": {
-          "NSAllowsArbitraryLoads": true
-        }
+        "NSPhotoLibraryUsageDescription": "WC Finder cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },
       "config": {
-        "googleMapsApiKey": "AIzaSyBy85QvjvkfHP6paxLtnntwbU2MfQzpSO8"
+        "googleMapsApiKey": "$GOOGLE_MAPS_IOS_KEY"
       },
       "scheme": [
         "com.googleusercontent.apps.983487728984-ltprjvrob10n8pc5s49vsn98nc0ei7uv"
@@ -28,7 +33,7 @@
     },
     "android": {
       "package": "com.wcfinder.app",
-      "usesCleartextTraffic": true,
+      "usesCleartextTraffic": false,
       "permissions": [
         "ACCESS_COARSE_LOCATION",
         "ACCESS_FINE_LOCATION",
@@ -41,7 +46,7 @@
       "config": {
         "google": {
           "maps": {
-            "apiKey": "AIzaSyBy85QvjvkfHP6paxLtnntwbU2MfQzpSO8"
+            "apiKey": "$GOOGLE_MAPS_ANDROID_KEY"
           }
         }
       }
@@ -55,7 +60,13 @@
       ],
       "expo-image-picker",
       "expo-web-browser",
+      "@sentry/react-native/expo",
       "./plugins/withAndroidMapsKey"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "9f798bf8-b01d-4122-aa51-a9d5e7375905"
+      }
+    }
   }
 }

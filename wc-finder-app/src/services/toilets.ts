@@ -1,4 +1,12 @@
-import { api, getToken, ApiError, API_BASE, ASSET_BASE } from "./api";
+import {
+  api,
+  getRefreshToken,
+  getToken,
+  setToken,
+  ApiError,
+  API_BASE,
+  ASSET_BASE,
+} from "./api";
 import type {
   AiScanResponse,
   NearbyFilters,
@@ -150,19 +158,43 @@ export const toiletApi = {
   ): Promise<void> {
     // Upload qua BE (proxy S3): app chỉ cần gọi được API, không cần
     // gọi thẳng MinIO. BE trả về {id, url} sau khi lưu record.
-    const token = await getToken();
-    const form = new FormData();
-    form.append("file", {
-      uri: localUri,
-      type: contentType,
-      name: `photo.${contentType.split("/")[1]}`,
-    } as unknown as Blob);
-    if (reviewId) form.append("review_id", reviewId);
-    const res = await fetch(`${API_BASE}/toilets/${toiletId}/photos/upload`, {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    });
+    const doUpload = async (token: string | null) => {
+      const form = new FormData();
+      form.append("file", {
+        uri: localUri,
+        type: contentType,
+        name: `photo.${contentType.split("/")[1]}`,
+      } as unknown as Blob);
+      if (reviewId) form.append("review_id", reviewId);
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 60000);
+      try {
+        return await fetch(`${API_BASE}/toilets/${toiletId}/photos/upload`, {
+          method: "POST",
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          body: form,
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    let res = await doUpload(await getToken());
+    // Access hết hạn giữa chừng -> refresh 1 lần rồi thử lại, giữ upload.
+    if (res.status === 401) {
+      const refresh = await getRefreshToken();
+      if (refresh) {
+        try {
+          const r = await api.post<{ access_token: string }>("/auth/refresh", {
+            refresh_token: refresh,
+          });
+          await setToken(r.access_token);
+          res = await doUpload(r.access_token);
+        } catch {
+          // Giữ response 401 gốc, xử lý bên dưới.
+        }
+      }
+    }
     if (!res.ok) {
       const body = await res.json().catch(() => null);
       throw new ApiError(res.status, body);

@@ -1,4 +1,4 @@
-import { ApiError, api, setToken } from "./api";
+import { ApiError, api, setRefreshToken, setToken } from "./api";
 import { useSession } from "../stores/session";
 
 export interface AuthUser {
@@ -9,6 +9,7 @@ export interface AuthUser {
 
 interface AuthResponse {
   access_token: string;
+  refresh_token?: string;
   token_type: string;
   user: AuthUser;
 }
@@ -25,6 +26,7 @@ export const GOOGLE_WEB_CLIENT_ID =
 
 async function persist(res: AuthResponse): Promise<AuthUser> {
   await setToken(res.access_token);
+  if (res.refresh_token) await setRefreshToken(res.refresh_token);
   const name = res.user.name || res.user.email.split("@")[0];
   // signIn đồng thời chuyển kho yêu thích / lịch sử sang tài khoản này,
   // mọi API có auth sau đó đều dùng JWT của tài khoản.
@@ -68,11 +70,13 @@ export function googleClientIdForPlatform(
 }
 
 export async function ensureAnonymous(deviceId: string): Promise<string> {
-  const res = await api.post<{ access_token: string; token_type: string }>(
-    "/auth/anonymous",
-    { device_id: deviceId },
-  );
+  const res = await api.post<{
+    access_token: string;
+    refresh_token?: string;
+    token_type: string;
+  }>("/auth/anonymous", { device_id: deviceId });
   await setToken(res.access_token);
+  if (res.refresh_token) await setRefreshToken(res.refresh_token);
   return res.access_token;
 }
 

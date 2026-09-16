@@ -5,7 +5,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.repositories.toilet_repository import search_nearby, count_nearby
+from app.repositories.toilet_repository import search_nearby, search_nearby_with_total, count_nearby
 from app.services.search_service import (
     apply_open_filter,
     is_open_now,
@@ -19,7 +19,8 @@ router = APIRouter(prefix="/toilets", tags=["toilets"])
 
 
 @router.get("/nearby")
-def nearby(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
+@limiter.limit("60/minute")
+def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
            radius: int = Query(2000, ge=100, le=10000), limit: int = Query(20, ge=1, le=100),
            offset: int = Query(0, ge=0),
            free_only: bool | None = None, wheelchair: bool | None = None,
@@ -40,22 +41,24 @@ def nearby(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180
     # hours-aware resolved open_now. Pool luôn lấy từ đầu rồi cắt theo
     # offset để không hụt trang khi filter Python loại bớt dòng.
     if open_now is None:
-        items = search_nearby(db, lat, lng, radius, limit, free_only, wheelchair, gender, open_now,
-                              offset=offset)
+        # P2: path phổ biến nhất chỉ cần 1 query (items + total).
+        items, total = search_nearby_with_total(db, lat, lng, radius, limit, free_only, wheelchair,
+                                                gender, open_now, offset=offset)
         items = apply_open_filter(items, open_now)[:limit]
     else:
         pool = search_nearby(db, lat, lng, radius, min(100, (offset + limit) * 5),
                              free_only, wheelchair, gender, open_now)
         items = apply_open_filter(pool, open_now)[offset:offset + limit]
+        total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now)
     items = rank_items(items, radius, sort)
-    total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now)
     resp = {"items": items, "total": total}
     cache_set(key, resp, ttl=60)
     return resp
 
 
 @router.get("/duplicates")
-def duplicates(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
+@limiter.limit("60/minute")
+def duplicates(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
                radius: int = Query(30, ge=1, le=100),
                db: Session = Depends(get_db)):
     items = search_nearby(db, lat, lng, radius, 5)
@@ -63,6 +66,7 @@ def duplicates(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le
 
 
 @router.get("/{toilet_id}")
+@limiter.limit("60/minute")
 def detail(request: Request, toilet_id: str,
            asset_base: str | None = Query(None),
            db: Session = Depends(get_db)):
@@ -241,10 +245,12 @@ def _do_create(payload: ToiletCreate, user_id: str, db: Session):
         return JSONResponse(status_code=409,
                             content={"detail": "possible duplicate", "suggestions": existing})
     from app.models.toilet import Toilet
-    feats = payload.features or {}
+    feats = payload.features.model_dump(exclude_none=False) if payload.features else {}
+    ttype = payload.type.value if hasattr(payload.type, "value") else payload.type
+    gender = payload.gender.value if hasattr(payload.gender, "value") else payload.gender
     t = Toilet(
-        name=payload.name, address=payload.address,
-        toilet_type=payload.type, gender=payload.gender,
+        name=(payload.name or "").strip()[:255] or None, address=payload.address,
+        toilet_type=ttype, gender=gender,
         is_free=payload.is_free,
         wheelchair=feats.get("wheelchair"),
         baby_changing=feats.get("baby_changing"),

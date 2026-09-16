@@ -12,7 +12,10 @@ export function useRoute(origin: LatLng | null, dest: LatLng | null) {
       dest?.latitude,
       dest?.longitude,
     ],
-    queryFn: () => fetchRoute(origin!, dest!),
+    queryFn: () => {
+      if (!origin || !dest) throw new Error("missing route endpoints");
+      return fetchRoute(origin, dest);
+    },
     enabled: origin != null && dest != null,
     staleTime: 5 * 60_000,
   });

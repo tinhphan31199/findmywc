@@ -9,7 +9,7 @@ from app.core.database import get_db
 from app.core.google import GoogleConfigError, google_client_ids
 from app.core.mailer import MailNotConfigured, send_reset_code
 from app.core.passwords import hash_password, verify_password
-from app.core.security import create_token
+from app.core.security import create_access_token, create_refresh_token, decode_token
 from app.core.rate_limit import limiter
 from app.models.user import User
 from app.models.password_reset import PasswordReset
@@ -49,9 +49,15 @@ class ResetBody(BaseModel):
     new_password: str
 
 
+class RefreshBody(BaseModel):
+    refresh_token: str
+
+
 def _issue(device_id: str):
     uid = str(uuid.uuid5(uuid.NAMESPACE_DNS, device_id))
-    return {"access_token": create_token(uid), "token_type": "bearer"}
+    return {"access_token": create_access_token(uid),
+            "refresh_token": create_refresh_token(uid),
+            "token_type": "bearer"}
 
 
 @router.post("/anonymous")
@@ -73,11 +79,23 @@ def token(request: Request, body: DeviceBody):
 
 
 def _auth_payload(user: User) -> dict:
+    uid = str(user.id)
     return {
-        "access_token": create_token(str(user.id)),
+        "access_token": create_access_token(uid),
+        "refresh_token": create_refresh_token(uid),
         "token_type": "bearer",
-        "user": {"id": str(user.id), "email": user.email, "name": user.name},
+        "user": {"id": uid, "email": user.email, "name": user.name},
     }
+
+
+@router.post("/refresh")
+@limiter.limit("30/minute")
+def refresh(request: Request, body: RefreshBody):
+    try:
+        uid = decode_token(body.refresh_token, expect_typ="refresh")
+    except Exception:
+        raise HTTPException(401, "invalid refresh token")
+    return {"access_token": create_access_token(uid), "token_type": "bearer"}
 
 
 @router.post("/register")

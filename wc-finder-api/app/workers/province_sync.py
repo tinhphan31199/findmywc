@@ -54,16 +54,27 @@ def fetch_provinces() -> list:
     return data if isinstance(data, list) else []
 
 
+# Timestamp request Nominatim gần nhất: throttle theo khoảng cách thực
+# giữa các request thay vì sleep cứng 1s (tiết kiệm ~30-40%).
+_last_geo_ts: float = 0.0
+
+
 def geocode_place(query: str) -> tuple[float | None, float | None]:
     """Nominatim search -> (lat, lon). Fail-soft: (None, None) on any error."""
+    global _last_geo_ts
     try:
-        time.sleep(1)  # Nominatim usage policy: max 1 req/s
+        # Nominatim usage policy: max 1 req/s — chỉ sleep phần còn thiếu
+        # vì bản thân request HTTP đã tốn vài trăm ms.
+        wait = 1.0 - (time.monotonic() - _last_geo_ts)
+        if wait > 0:
+            time.sleep(wait)
         resp = httpx.get(
             NOMINATIM,
             params={"q": query, "format": "jsonv2", "limit": 1},
             headers={"User-Agent": USER_AGENT},
             timeout=30,
         )
+        _last_geo_ts = time.monotonic()
         resp.raise_for_status()
         data = resp.json()
         if not data:
@@ -100,19 +111,21 @@ def fetch_wards(province_code: int) -> list:
 
 
 def geocode_missing_wards(db, province_code: int, province_name: str | None,
-                         stats: dict) -> None:
+                          stats: dict, limit: int | None = None) -> None:
     """Geocode các ward chưa có tọa độ (fail-soft, 1 req/s theo policy).
-    Chỉ chạy cho ward latitude IS NULL nên rerun không tốn request lại."""
+    Chỉ chạy cho ward latitude IS NULL + order by code nên rerun/chia
+    đợt (limit) không tốn request lại, không trùng."""
     from sqlalchemy import select
     from app.models.province import Ward
 
     try:
-        missing = db.execute(
-            select(Ward).where(
-                Ward.province_code == province_code,
-                Ward.latitude.is_(None),
-            )
-        ).scalars().all()
+        stmt = (select(Ward).where(
+                    Ward.province_code == province_code,
+                    Ward.latitude.is_(None),
+                ).order_by(Ward.code))
+        if limit is not None:
+            stmt = stmt.limit(limit)
+        missing = db.execute(stmt).scalars().all()
     except Exception as e:
         log.warning("query missing wards %s failed (fail-soft): %s", province_code, e)
         return
@@ -155,7 +168,8 @@ def upsert_ward(db, record: dict) -> None:
     db.execute(stmt)
 
 
-def run_all(geocode: bool = True) -> dict:
+def run_all(geocode: bool = True, geocode_wards: bool = False,
+            max_wards: int | None = None) -> dict:
     try:
         from app.core.database import SessionLocal
 
@@ -209,8 +223,9 @@ def run_all(geocode: bool = True) -> dict:
                     log.warning("upsert ward failed (fail-soft): %s", e)
                     continue
             db.commit()
-            if geocode:
-                geocode_missing_wards(db, rec["code"], rec.get("name"), stats)
+            if geocode_wards:
+                geocode_missing_wards(db, rec["code"], rec.get("name"),
+                                      stats, limit=max_wards)
     finally:
         try:
             db.close()
@@ -220,12 +235,14 @@ def run_all(geocode: bool = True) -> dict:
     return stats
 
 
-def run_one(province_code: int, geocode: bool = True) -> dict:
+def run_one(province_code: int, geocode: bool = True,
+            geocode_wards: bool = False,
+            max_wards: int | None = None) -> dict:
     try:
         from app.core.database import SessionLocal
 
         db = SessionLocal()
-    except Exception as e:
+    except Exception:
         return {"provinces": 0, "wards": 0, "error": "db unreachable"}
     stats: dict = {"provinces": 0, "wards": 0, "geocoded_wards": 0,
                    "province_code": province_code}
@@ -255,8 +272,9 @@ def run_one(province_code: int, geocode: bool = True) -> dict:
             except Exception as e:
                 log.warning("upsert ward failed (fail-soft): %s", e)
         db.commit()
-        if geocode:
-            geocode_missing_wards(db, province_code, detail.get("name"), stats)
+        if geocode_wards:
+            geocode_missing_wards(db, province_code, detail.get("name"),
+                                  stats, limit=max_wards)
     finally:
         try:
             db.close()
@@ -269,9 +287,19 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--province-code", type=int, default=None)
     ap.add_argument("--skip-geocode", action="store_true",
-                    help="skip Nominatim geocoding of provinces AND wards")
+                    help="skip Nominatim geocoding of provinces (nhanh)")
+    ap.add_argument("--geocode-wards", action="store_true",
+                    help="geocode tọa độ ward (CHẬM: ~1 req/s Nominatim, "
+                         "chỉ chạy ward chưa có tọa độ nên chạy lại để resume)")
+    ap.add_argument("--max-wards", type=int, default=None,
+                    help="giới hạn số ward geocode mỗi lần chạy (kết hợp "
+                         "chạy lại nhiều lần để chia nhỏ)")
     args = ap.parse_args()
     if args.province_code:
-        print(run_one(args.province_code, geocode=not args.skip_geocode))
+        print(run_one(args.province_code, geocode=not args.skip_geocode,
+                      geocode_wards=args.geocode_wards,
+                      max_wards=args.max_wards))
     else:
-        print(run_all(geocode=not args.skip_geocode))
+        print(run_all(geocode=not args.skip_geocode,
+                      geocode_wards=args.geocode_wards,
+                      max_wards=args.max_wards))

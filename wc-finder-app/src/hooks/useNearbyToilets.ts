@@ -35,14 +35,16 @@ export function useNearbyToilets() {
       filters.open_now,
       filters.sort,
     ],
-    queryFn: ({ pageParam }) =>
-      toiletApi.nearby(
-        debounced!.latitude,
-        debounced!.longitude,
+    queryFn: ({ pageParam }) => {
+      if (!debounced) throw new Error("missing map center");
+      return toiletApi.nearby(
+        debounced.latitude,
+        debounced.longitude,
         filters,
         pageParam === 0 ? FIRST_PAGE : NEXT_PAGE,
         pageParam,
-      ),
+      );
+    },
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages, lastPageParam) => {
       const want = lastPageParam === 0 ? FIRST_PAGE : NEXT_PAGE;
@@ -53,6 +55,9 @@ export function useNearbyToilets() {
     },
     enabled: debounced !== null,
     staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    placeholderData: (prev) => prev,
+    retry: 2,
   });
 
   const items: NearbyToilet[] = useMemo(

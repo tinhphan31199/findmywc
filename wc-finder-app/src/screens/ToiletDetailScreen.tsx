@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  Image,
   Linking,
   ScrollView,
   StyleSheet,
@@ -17,6 +16,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton } from "../components/ui";
+import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
@@ -46,16 +46,24 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const detail = useQuery({
     queryKey: ["toilet", id],
     queryFn: () => toiletApi.detail(id),
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    retry: 2,
   });
   const photos = useQuery({
     queryKey: ["photos", id],
     queryFn: () => toiletApi.photos(id),
     enabled: detail.isSuccess,
+    staleTime: 60_000,
+    gcTime: 5 * 60_000,
+    retry: 2,
   });
   const reviews = useQuery({
     queryKey: ["reviews", id],
     queryFn: () => toiletApi.listReviews(id),
     enabled: detail.isSuccess,
+    staleTime: 30_000,
+    retry: 2,
   });
   // Tự tạo Tổng quan bằng Gemini khi toilet chưa có content: gọi 1 lần
   // khi detail về. BE đã lưu content vào DB (t.content + commit) nên ở đây
@@ -495,7 +503,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             contentContainerStyle={styles.photoStrip}
           >
             {(photos.data?.items ?? []).map((p) => (
-              <Image
+              <CachedImage
                 key={p.id}
                 source={{ uri: p.url }}
                 style={styles.photoThumb}
@@ -606,7 +614,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             <View style={styles.attachRow}>
               {reviewPhotos.map((ph, i) => (
                 <View key={`${ph.uri}-${i}`} style={styles.attachWrap}>
-                  <Image source={{ uri: ph.uri }} style={styles.attachThumb} />
+                  <CachedImage source={{ uri: ph.uri }} style={styles.attachThumb} />
                   <TouchableOpacity
                     onPress={() =>
                       setReviewPhotos((p) => p.filter((_, j) => j !== i))
@@ -693,7 +701,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     contentContainerStyle={styles.reviewPhotoStrip}
                   >
                     {(r.photos ?? []).map((p) => (
-                      <Image
+                      <CachedImage
                         key={p.id}
                         source={{ uri: p.url }}
                         style={styles.reviewPhotoThumb}

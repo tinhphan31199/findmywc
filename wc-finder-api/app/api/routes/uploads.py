@@ -196,6 +196,27 @@ def _sniff_ext(data: bytes) -> str | None:
     return None
 
 
+def _strip_exif(data: bytes) -> bytes:
+    """P2: lột EXIF (GPS, thiết bị) trước khi lưu S3 — spec §29.
+    Re-encode qua Pillow, fail-soft trả raw khi Pillow thiếu/lỗi."""
+    try:
+        import io
+        from PIL import Image
+        img = Image.open(io.BytesIO(data))
+        # Chuẩn hoá về RGB để JPEG không lỗi alpha, bỏ mọi metadata.
+        if img.mode in ("RGBA", "LA", "PA"):
+            bg = Image.new("RGB", img.size, (255, 255, 255))
+            bg.paste(img, mask=img.split()[-1])
+            img = bg
+        elif img.mode != "RGB":
+            img = img.convert("RGB")
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=85, optimize=True)
+        return out.getvalue()
+    except Exception:
+        return data
+
+
 @router.post("/toilets/{toilet_id}/photos/upload", status_code=201)
 @limiter.limit("10/minute")
 async def upload_photo(request: Request, toilet_id: str,
@@ -230,7 +251,12 @@ async def upload_photo(request: Request, toilet_id: str,
     sniffed = _sniff_ext(data)
     if sniffed is None or EXT[content_type] != sniffed:
         raise HTTPException(400, "file is not a valid JPG/PNG/WEBP image")
-    key = f"toilets/{uuid.uuid4()}.{EXT[content_type]}"
+    # P2: strip EXIF xong mới upload — ảnh JPEG chuẩn hoá, nhẹ hơn.
+    data = _strip_exif(data)
+    if len(data) > MAX_BYTES:
+        raise HTTPException(413, "image larger than 5MB after processing")
+    content_type = "image/jpeg"
+    key = f"toilets/{uuid.uuid4()}.jpg"
     # Đảm bảo bucket + policy public-read ngay lúc upload (fail-soft):
     # nếu API start trước MinIO thì ensure lúc lifespan đã hụt, PUT vẫn
     # thành công nhưng GET ảnh sẽ 403 -> app upload xong mà không render.
@@ -267,7 +293,8 @@ async def upload_photo(request: Request, toilet_id: str,
     return {"id": str(p.id), "key": key, "url": file_url}
 
 @router.get("/photos/view")
-def view_photo(key: str = Query(..., min_length=1, max_length=500)):
+@limiter.limit("120/minute")
+def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=500)):
     """Proxy xem ảnh S3 qua BE để app chỉ cần gọi được API
     (kể cả qua https tunnel), không cần gọi thẳng MinIO.
 
@@ -301,6 +328,7 @@ def view_photo(key: str = Query(..., min_length=1, max_length=500)):
 
 
 @router.get("/toilets/{toilet_id}/photos")
+@limiter.limit("60/minute")
 def list_photos(request: Request, toilet_id: str,
                 asset_base: str | None = Query(None),
                 db: Session = Depends(get_db)):

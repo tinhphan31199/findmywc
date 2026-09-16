@@ -7,6 +7,7 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from app.api.routes.health import router as health_router
 from app.api.routes.toilets import router as toilets_router
 from app.api.routes.ai_scan import router as ai_scan_router
@@ -21,6 +22,8 @@ from app.core.rate_limit import limiter
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    from app.core.config import get_settings, validate_production_settings
+    validate_production_settings(get_settings())
     try:
         from app.api.routes.uploads import ensure_bucket
         ensure_bucket()
@@ -31,13 +34,25 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="WC Finder API", lifespan=lifespan)
 app.state.limiter = limiter
+
+
+def _cors_origins() -> list[str]:
+    from app.core.config import get_settings
+    origins = get_settings().cors_origin_list()
+    # Dev mặc định cho phép Expo/Metro; production bắt buộc set CORS_ORIGINS.
+    if not origins and (get_settings().ENVIRONMENT or "").lower() not in ("prod", "production"):
+        return ["http://localhost:8081", "http://localhost:19006"]
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=_cors_origins(),
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
 app.add_exception_handler(RateLimitExceeded, lambda req, exc: JSONResponse(status_code=429, content={"detail": "rate limit exceeded"}))
 app.add_middleware(SlowAPIMiddleware)
 
@@ -71,13 +86,17 @@ async def log_requests(request: Request, call_next):
         raise
     dur = (time.perf_counter() - start) * 1000
     response.headers["X-Request-ID"] = req_id
+    # P2: security headers cơ bản, không tốn thêm middleware round-trip.
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
     if not skip_info:
         log.info("<- %s %s status=%s req_id=%s %.1fms",
                  request.method, request.url.path,
                  response.status_code, req_id, dur)
     return response
 app.include_router(health_router)
-app.include_router(health_router, prefix="/api/v1")
+app.include_router(health_router, prefix="/api/v1", include_in_schema=False)
 app.include_router(toilets_router, prefix="/api/v1")
 app.include_router(ai_scan_router, prefix="/api/v1")
 app.include_router(reviews_router, prefix="/api/v1")

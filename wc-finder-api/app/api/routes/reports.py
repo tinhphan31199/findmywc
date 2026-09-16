@@ -22,7 +22,8 @@ def create_report(request: Request, toilet_id: str, payload: ReportCreate,
     t = db.get(Toilet, tid)
     if not t:
         raise HTTPException(404, "not found")
-    rep = Report(toilet_id=t.id, user_id=user_id, type=payload.type, comment=payload.comment)
+    rep = Report(toilet_id=t.id, user_id=user_id, type=payload.type,
+                 comment=(payload.comment or "").strip() or None)
     db.add(rep)
     if t.verification_status not in ("REPORTED", "CLOSED"):
         t.verification_status = "REPORTED"

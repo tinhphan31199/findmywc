@@ -3,8 +3,30 @@ __pycache__/
 .venv/
 venv/
 .env
+.env.local
 .pytest_cache/
 *.egg-info/
 .opencode/
 node_modules/
 .expo/
+# Expo prebuild output — regenerate bằng `expo run:android/ios` hoặc EAS build.
+# Commit thư mục này làm key cũ kẹt lại trong Info.plist/AndroidManifest.
+wc-finder-app/android/
+wc-finder-app/ios/
+# macOS
+.DS_Store
+# Build / signing artifacts — không commit binary và key
+*.apk
+*.aab
+*.keystore
+*.jks
+wc-finder-app/wc-finder.apk
+wc-finder-app/android/app/debug.keystore
+wc-finder-app/android/app/*.keystore
+# Env các tầng (chỉ commit *.example)
+wc-finder-app/.env
+wc-finder-api/.env
+# Secrets local
+wc-finder-api/secrets/*.json
+wc-finder-api/secrets/*.plist
+!wc-finder-api/secrets/.gitignore

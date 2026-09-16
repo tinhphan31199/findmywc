@@ -9,13 +9,32 @@ import {
   useFonts,
 } from "@expo-google-fonts/inter";
 import { StatusBar } from "expo-status-bar";
-import { StyleSheet } from "react-native";
+import * as Sentry from "@sentry/react-native";
+import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation } from "./src/navigation";
+import { ErrorBoundary } from "./src/components/ErrorBoundary";
+import { useOTAUpdate } from "./src/hooks/useOTAUpdate";
+import { initSentry } from "./src/services/sentry";
+import { colors } from "./src/theme";
 
-const queryClient = new QueryClient();
+initSentry();
 
-export default function App() {
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 30_000,
+      gcTime: 5 * 60_000,
+      retry: 2,
+      refetchOnWindowFocus: false,
+    },
+    mutations: { retry: 0 },
+  },
+});
+
+export default Sentry.wrap(App);
+
+function App() {
   // Nạp Inter trước khi render để Android/iOS dùng chung một font,
   // tránh nhấp nháy đổi font (FOUT) lúc khởi động.
   const [fontsLoaded] = useFonts({
@@ -25,14 +44,23 @@ export default function App() {
     Inter_700Bold,
     Inter_800ExtraBold,
   });
-  if (!fontsLoaded) return null;
+  useOTAUpdate();
+  if (!fontsLoaded) {
+    return (
+      <View style={styles.splash}>
+        <ActivityIndicator size="large" color={colors.primary} />
+      </View>
+    );
+  }
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <QueryClientProvider client={queryClient}>
-          <Navigation />
-          <StatusBar style="auto" />
-        </QueryClientProvider>
+        <ErrorBoundary>
+          <QueryClientProvider client={queryClient}>
+            <Navigation />
+            <StatusBar style="auto" />
+          </QueryClientProvider>
+        </ErrorBoundary>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );
@@ -40,4 +68,10 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  splash: {
+    flex: 1,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });

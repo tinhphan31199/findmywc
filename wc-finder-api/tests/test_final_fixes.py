@@ -131,6 +131,8 @@ def test_nearby_excludes_raw_flag(monkeypatch):
         "open_now": True, "rating": None, "verification_status": "UNVERIFIED",
     }]
     monkeypatch.setattr(toilets_routes, "search_nearby", lambda *a, **k: real)
+    monkeypatch.setattr(toilets_routes, "search_nearby_with_total",
+                        lambda *a, **k: (real, len(real)))
     monkeypatch.setattr(toilets_routes, "count_nearby", lambda *a, **k: len(real))
     monkeypatch.setattr(toilets_routes, "cache_get", lambda k: None)
     monkeypatch.setattr(toilets_routes, "cache_set", lambda *a, **k: None)

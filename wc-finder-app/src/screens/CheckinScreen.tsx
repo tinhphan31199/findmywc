@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -17,17 +16,19 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
+import { CachedImage } from "../components/CachedImage";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { colors, fonts, spacing } from "../theme";
 
+// Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
-  "Công cộng",
-  "Quán cà phê",
-  "Trung tâm thương mại",
-  "Trạm xăng",
-  "Khác",
-];
+  { label: "Công cộng", value: "PUBLIC" },
+  { label: "Quán cà phê", value: "CAFE" },
+  { label: "Trung tâm thương mại", value: "MALL" },
+  { label: "Trạm xăng", value: "GAS_STATION" },
+  { label: "Khác", value: "OTHER" },
+] as const;
 
 const FEATURE_KEYS = [
   { key: "wheelchair", label: "Xe lăn" },
@@ -52,7 +53,7 @@ export function CheckinScreen({ onClose }: Props) {
   const [compressing, setCompressing] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
-  const [type, setType] = useState(TYPES[0]);
+  const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
   const [isFree, setIsFree] = useState<boolean | null>(null);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   // Tọa độ GPS tươi lấy lúc mở màn (ưu tiên hơn tâm bản đồ).
@@ -173,7 +174,7 @@ export function CheckinScreen({ onClose }: Props) {
         latitude: coords.latitude,
         longitude: coords.longitude,
         address: address.trim() || undefined,
-        type,
+        type: type.value,
         is_free: isFree ?? undefined,
         features,
       });
@@ -260,7 +261,7 @@ export function CheckinScreen({ onClose }: Props) {
             onPress={() => setPhotoUri(null)}
             activeOpacity={0.8}
           >
-            <Image source={{ uri: photoUri }} style={styles.photo} />
+            <CachedImage source={{ uri: photoUri }} style={styles.photo} />
             <Text style={styles.retake}>Chạm vào ảnh để chụp lại ✕</Text>
           </TouchableOpacity>
         ) : (
@@ -316,13 +317,14 @@ export function CheckinScreen({ onClose }: Props) {
         <View style={styles.chips}>
           {TYPES.map((tp) => (
             <TouchableOpacity
-              key={tp}
+              key={tp.value}
               onPress={() => setType(tp)}
-              style={[styles.chip, type === tp && styles.chipOn]}
+              style={[styles.chip, type.value === tp.value && styles.chipOn]}
               activeOpacity={0.8}
             >
-              <Text style={[styles.chipText, type === tp && styles.chipTextOn]}>
-                {tp}
+              <Text style={[styles.chipText, type.value === tp.value && styles.chipTextOn]}>
+                {type.value === tp.value ? "✓ " : ""}
+                {tp.label}
               </Text>
             </TouchableOpacity>
           ))}

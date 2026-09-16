@@ -1,15 +1,47 @@
+from enum import Enum
 from pydantic import BaseModel, Field
 from uuid import UUID
 
+
+class ToiletType(str, Enum):
+    PUBLIC = "PUBLIC"
+    MALL = "MALL"
+    RESTAURANT = "RESTAURANT"
+    CAFE = "CAFE"
+    CONVENIENCE_STORE = "CONVENIENCE_STORE"
+    GAS_STATION = "GAS_STATION"
+    TRANSPORT = "TRANSPORT"
+    PARK = "PARK"
+    HOSPITAL = "HOSPITAL"
+    OTHER = "OTHER"
+
+
+class ToiletGender(str, Enum):
+    MALE = "MALE"
+    FEMALE = "FEMALE"
+    UNISEX = "UNISEX"
+
+
+class ToiletFeatures(BaseModel):
+    male: bool | None = None
+    female: bool | None = None
+    wheelchair: bool | None = None
+    baby_changing: bool | None = None
+    bidet: bool | None = None
+    shower: bool | None = None
+
+    model_config = {"extra": "forbid"}
+
+
 class ToiletCreate(BaseModel):
-    name: str | None = None
+    name: str | None = Field(default=None, max_length=255)
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
-    address: str | None = None
-    type: str | None = None
-    gender: str | None = None
+    address: str | None = Field(default=None, max_length=2000)
+    type: ToiletType | None = None
+    gender: ToiletGender | str | None = None
     is_free: bool | None = None
-    features: dict | None = None
+    features: ToiletFeatures | None = None
 
 class NearbyItem(BaseModel):
     id: UUID

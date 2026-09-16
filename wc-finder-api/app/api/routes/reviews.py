@@ -46,9 +46,18 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
                   user_id: str = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     t = _toilet_or_404(db, toilet_id)
+    # P2: chuẩn hoá comment — chống spam khoảng trắng, giới hạn visited_at tương lai.
+    comment = (payload.comment or "").strip() or None
+    visited_at = payload.visited_at
+    if visited_at is not None:
+        from datetime import timezone as _tz
+        now = datetime.now(_tz.utc)
+        va = visited_at if visited_at.tzinfo else visited_at.replace(tzinfo=_tz.utc)
+        if va > now:
+            raise HTTPException(422, "visited_at cannot be in the future")
     r = Review(toilet_id=t.id, user_id=user_id, rating=payload.rating,
-               cleanliness=payload.cleanliness, comment=payload.comment,
-               visited_at=payload.visited_at)
+               cleanliness=payload.cleanliness, comment=comment,
+               visited_at=visited_at)
     db.add(r)
     db.flush()
     recalc_toilet_rating(db, t.id)
@@ -58,6 +67,7 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
 
 
 @router.get("/toilets/{toilet_id}/reviews")
+@limiter.limit("60/minute")
 def list_reviews(request: Request, toilet_id: str, limit: int = Query(20, ge=1, le=100),
                  asset_base: str | None = Query(None),
                  db: Session = Depends(get_db)):

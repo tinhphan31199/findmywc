@@ -5,8 +5,10 @@ def client():
     return redis.from_url(get_settings().REDIS_URL, decode_responses=True)
 
 def cache_key(lat: float, lng: float, filters: str) -> str:
-    h = hashlib.md5(f"{round(lat,5)}:{round(lng,5)}:{filters}".encode()).hexdigest()[:8]
-    return f"nearby:{h}:{filters}"
+    # P2: key ngắn cố định, không lộ raw filters, sha256 16 ký tự
+    # (md5 8 ký tự trước đây dễ collision khi nhiều filter).
+    h = hashlib.sha256(f"{round(lat,5)}:{round(lng,5)}:{filters}".encode()).hexdigest()[:16]
+    return f"nearby:{h}"
 
 def cache_get(key: str):
     try:
