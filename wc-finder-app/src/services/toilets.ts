@@ -1,4 +1,4 @@
-import { api, getToken, ApiError, API_BASE } from "./api";
+import { api, getToken, ApiError, API_BASE, ASSET_BASE } from "./api";
 import type {
   AiScanResponse,
   NearbyFilters,
@@ -44,8 +44,15 @@ export const toiletApi = {
   },
 
   detail(id: string, lat?: number, lng?: number): Promise<ToiletDetail> {
-    const qs = lat !== undefined && lng !== undefined ? `?lat=${lat}&lng=${lng}` : "";
-    return api.get<ToiletDetail>(`/toilets/${id}${qs}`);
+    const qs = new URLSearchParams();
+    if (lat !== undefined && lng !== undefined) {
+      qs.set("lat", String(lat));
+      qs.set("lng", String(lng));
+    }
+    // Domain ảnh do FE truyền để BE ghép với key trong DB.
+    if (ASSET_BASE) qs.set("asset_base", ASSET_BASE);
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return api.get<ToiletDetail>(`/toilets/${id}${suffix}`);
   },
 
   duplicates(lat: number, lng: number) {
@@ -61,6 +68,15 @@ export const toiletApi = {
       {},
       true,
     );
+  },
+
+  /** Tìm ảnh liên quan bằng Gemini cho toilet chưa có ảnh (có rồi BE trả cached, đồng thời lưu DB). */
+  fetchImages(id: string) {
+    return api.post<{
+      id: string;
+      images: { id: string; url: string }[];
+      cached: boolean;
+    }>(`/toilets/${id}/fetch-images?${query({ asset_base: ASSET_BASE })}`, {}, true);
   },
 
   aiScan(location: string, latitude?: number, longitude?: number, limit = 10) {
@@ -99,7 +115,7 @@ export const toiletApi = {
 
   listReviews(id: string, limit = 20) {
     return api.get<{ items: ReviewItem[]; total: number }>(
-      `/toilets/${id}/reviews?${query({ limit })}`,
+      `/toilets/${id}/reviews?${query({ limit, asset_base: ASSET_BASE })}`,
     );
   },
 
@@ -113,7 +129,7 @@ export const toiletApi = {
 
   photos(id: string) {
     return api.get<{ items: PhotoItem[]; total: number }>(
-      `/toilets/${id}/photos`,
+      `/toilets/${id}/photos?${query({ asset_base: ASSET_BASE })}`,
     );
   },
 

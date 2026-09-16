@@ -30,6 +30,20 @@ if (__DEV__) {
   console.log("[api] API_BASE =", API_BASE);
 }
 
+// Domain xem ảnh qua BE do FE quyết định (BE chỉ lưu key/path trong DB,
+// ảnh trả về dạng {base}/api/v1/photos/view?key=...).
+// Gán trực tiếp không cần rebuild: EXPO_PUBLIC_URL=https://<tunnel>.trycloudflare.com
+// (có thể kèm hoặc không kèm /api/v1, BE tự chuẩn hóa).
+function resolveAssetBase(): string | undefined {
+  const override =
+    process.env.EXPO_PUBLIC_URL ?? process.env.EXPO_PUBLIC_ASSET_BASE;
+  if (override) return override.replace(/\/+$/, "");
+  // Mặc định: cùng origin với API (bỏ /api/v1 ở đuôi).
+  const noSlash = API_BASE.replace(/\/+$/, "");
+  return noSlash.replace(/\/api\/v1$/, "") || undefined;
+}
+export const ASSET_BASE = resolveAssetBase();
+
 const TOKEN_KEY = "wc_token";
 
 export async function getToken(): Promise<string | null> {

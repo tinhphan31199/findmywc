@@ -21,6 +21,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
+import { compressImageAsync } from "../utils/compressImage";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { colors, fonts, spacing } from "../theme";
@@ -57,7 +58,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     enabled: detail.isSuccess,
   });
   // Tự tạo Tổng quan bằng Gemini khi toilet chưa có content: gọi 1 lần
-  // khi detail về, xong thì vá vào cache để render data mới.
+  // khi detail về. BE đã lưu content vào DB (t.content + commit) nên ở đây
+  // chỉ vá vào cache để render ngay, rồi invalidate để lần đọc sau lấy
+  // đúng dữ liệu đã lưu trong DB.
   const describeStarted = useRef(false);
   const describe = useMutation({
     mutationFn: () => toiletApi.describe(id),
@@ -65,6 +68,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       qc.setQueryData(["toilet", id], (old: typeof detail.data) =>
         old ? { ...old, content: res.content } : old,
       );
+      qc.invalidateQueries({ queryKey: ["toilet", id] });
     },
   });
   useEffect(() => {
@@ -74,40 +78,70 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.data]);
-  // Mở camera / thư viện của thiết bị, trả về asset ảnh (null nếu hủy).
+  // Tự tìm ảnh liên quan bằng Gemini khi toilet chưa có ảnh: gọi 1 lần
+  // khi photos về rỗng. BE đã lưu URL vào DB nên ở đây chỉ invalidate
+  // để đọc lại và view lên.
+  const fetchImagesStarted = useRef(false);
+  const fetchImages = useMutation({
+    mutationFn: () => toiletApi.fetchImages(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["photos", id] });
+      qc.invalidateQueries({ queryKey: ["toilet", id] });
+    },
+  });
+  useEffect(() => {
+    if (
+      detail.isSuccess &&
+      photos.isSuccess &&
+      (photos.data?.items ?? []).length === 0 &&
+      !fetchImagesStarted.current
+    ) {
+      fetchImagesStarted.current = true;
+      fetchImages.mutate();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photos.isSuccess, photos.data]);
+  // Mở camera / thư viện của thiết bị, nén về JPEG rồi trả về
+  // {uri, mimeType} (null nếu hủy). Nén giúp ảnh 3-8MB còn vài trăm KB
+  // và convert HEIC iPhone sang JPEG mà BE nhận được.
   const pickImageAsset = async (source: "camera" | "library") => {
-    if (source === "camera") {
-      const perm = await ImagePicker.requestCameraPermissionsAsync();
+    const raw = await (async () => {
+      if (source === "camera") {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            "Cần quyền camera",
+            "Cho phép WC Finder dùng camera để chụp ảnh.",
+          );
+          return null;
+        }
+        const shot = await ImagePicker.launchCameraAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.8,
+          allowsEditing: false,
+        });
+        if (shot.canceled || !shot.assets[0]) return null;
+        return shot.assets[0];
+      }
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
         Alert.alert(
-          "Cần quyền camera",
-          "Cho phép WC Finder dùng camera để chụp ảnh.",
+          "Cần quyền thư viện",
+          "Cho phép WC Finder truy cập ảnh để thêm ảnh.",
         );
         return null;
       }
-      const shot = await ImagePicker.launchCameraAsync({
+      const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.8,
         allowsEditing: false,
       });
-      if (shot.canceled || !shot.assets[0]) return null;
-      return shot.assets[0];
-    }
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      Alert.alert(
-        "Cần quyền thư viện",
-        "Cho phép WC Finder truy cập ảnh để thêm ảnh.",
-      );
-      return null;
-    }
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      quality: 0.8,
-      allowsEditing: false,
-    });
-    if (picked.canceled || !picked.assets[0]) return null;
-    return picked.assets[0];
+      if (picked.canceled || !picked.assets[0]) return null;
+      return picked.assets[0];
+    })();
+    if (!raw) return null;
+    const out = await compressImageAsync(raw.uri, raw.width, raw.height);
+    return { uri: out.uri, mimeType: out.mimeType };
   };
 
   // Máy chủ chỉ nhận JPG/PNG/WEBP (ảnh iPhone HEIC sẽ bị 422).
@@ -470,7 +504,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </ScrollView>
         ) : (
           <View style={styles.photoPlaceholder}>
-            <Text style={styles.photoPlaceholderText}>Chưa có ảnh</Text>
+            <Text style={styles.photoPlaceholderText}>
+              {fetchImages.isPending
+                ? "Đang tìm ảnh liên quan..."
+                : "Chưa có ảnh"}
+            </Text>
           </View>
         )}
         <TouchableOpacity onPress={pickPhotoSource} style={styles.addPhoto}>

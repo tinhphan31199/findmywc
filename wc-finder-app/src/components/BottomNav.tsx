@@ -1,5 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useUnreadCount } from "../stores/notifications";
 import { colors, fonts } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
@@ -23,6 +24,57 @@ export function BottomNav({
   onCheckin: () => void;
 }) {
   const insets = useSafeAreaInsets();
+  // Badge chưa đọc lấy từ trung tâm noti (mock + toast live).
+  const unread = useUnreadCount();
+
+  const renderTab = (t: (typeof TABS)[number]) => {
+    const on = t.key === active;
+    const showBadge = t.key === "notifications" && unread > 0;
+    return (
+      <TouchableOpacity
+        key={t.key}
+        onPress={() => onChange(t.key)}
+        activeOpacity={0.7}
+        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        style={styles.item}
+      >
+        <View
+          style={[
+            styles.tabBody,
+            on && styles.tabBodyOn,
+            { borderRadius: 16 },
+          ]}
+        >
+          <View style={styles.glyphWrap}>
+            <Text style={[styles.glyph, on && styles.glyphOn]}>
+              {t.glyph}
+            </Text>
+            {showBadge && (
+              <View style={styles.badge}>
+                <Text
+                  style={styles.badgeText}
+                  numberOfLines={1}
+                  ellipsizeMode="clip"
+                >
+                  {unread > 9 ? "9+" : String(unread)}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={[styles.label, on && styles.labelOn]}
+          >
+            {t.label}
+          </Text>
+        </View>
+      </TouchableOpacity>
+    );
+  };
+
   return (
     <View
       style={[
@@ -34,25 +86,7 @@ export function BottomNav({
         },
       ]}
     >
-      {TABS.slice(0, 2).map((t) => {
-        const on = t.key === active;
-        return (
-          <TouchableOpacity
-            key={t.key}
-            onPress={() => onChange(t.key)}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.item}
-          >
-            <View style={[styles.tabBody, on && styles.tabBodyOn]}>
-              <Text style={[styles.glyph, on && styles.glyphOn]}>
-                {t.glyph}
-              </Text>
-              <Text style={[styles.label, on && styles.labelOn]}>{t.label}</Text>
-            </View>
-          </TouchableOpacity>
-        );
-      })}
+      {TABS.slice(0, 2).map(renderTab)}
 
       {/* Nút + ở giữa: mở màn check-in (chụp ảnh + nhập thông tin toilet). */}
       <TouchableOpacity
@@ -66,29 +100,19 @@ export function BottomNav({
           <View style={styles.checkinBtn}>
             <Text style={styles.checkinGlyph}>+</Text>
           </View>
-          <Text style={styles.label}>Check-in</Text>
+          <Text
+            numberOfLines={1}
+            ellipsizeMode="clip"
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+            style={styles.label}
+          >
+            Check-in
+          </Text>
         </View>
       </TouchableOpacity>
 
-      {TABS.slice(2).map((t) => {
-        const on = t.key === active;
-        return (
-          <TouchableOpacity
-            key={t.key}
-            onPress={() => onChange(t.key)}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-            style={styles.item}
-          >
-            <View style={[styles.tabBody, on && styles.tabBodyOn]}>
-              <Text style={[styles.glyph, on && styles.glyphOn]}>
-                {t.glyph}
-              </Text>
-              <Text style={[styles.label, on && styles.labelOn]}>{t.label}</Text>
-            </View>
-          </TouchableOpacity>
-        );
-      })}
+      {TABS.slice(2).map(renderTab)}
     </View>
   );
 }
@@ -116,19 +140,24 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     minHeight: 56,
   },
-  // Khối tab: active nền primary đặc + icon/chữ trắng phát sáng đồng bộ.
+  // Khối tab: có border sẵn để không giật layout khi active/inactive.
   tabBody: {
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
     paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 16,
+    paddingHorizontal: 8,
     minWidth: 68,
+    maxWidth: "100%",
     minHeight: 52,
+    flexShrink: 1,
+    borderWidth: 0,
+    borderColor: colors.line,
+    backgroundColor: "transparent",
   },
   tabBodyOn: {
     backgroundColor: colors.primary,
+    borderColor: colors.primary,
     // Phát sáng cùng tông xanh.
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 3 },
@@ -136,8 +165,44 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 5,
   },
-  glyph: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 22, lineHeight: 26, color: colors.muted },
+  glyph: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 22,
+    lineHeight: 26,
+    color: colors.muted,
+  },
   glyphOn: { color: "#FFFFFF", fontWeight: "700" },
+  // Bọc glyph để gắn badge số chưa đọc ở góc trên-phải.
+  glyphWrap: {
+    position: "relative",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badge: {
+    position: "absolute",
+    top: -6,
+    right: -16,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.danger,
+    borderWidth: 1,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 3,
+  },
+  badgeText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 9,
+    lineHeight: 12,
+    color: "#FFFFFF",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   // Nút + trung tâm: vòng tròn primary nổi, chữ trắng.
   checkinWrap: { alignItems: "center", justifyContent: "center", gap: 3 },
   checkinBtn: {
@@ -164,15 +229,21 @@ const styles = StyleSheet.create({
     color: "#FFFFFF",
     fontWeight: "700",
   },
-  label: {includeFontPadding: false, textAlignVertical: "center", 
+  label: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
     fontSize: 11,
     lineHeight: 14,
     color: colors.muted,
-    fontWeight: "500", fontFamily: fonts.medium,
+    fontWeight: "500",
+    fontFamily: fonts.medium,
+    flexShrink: 0,
   },
   labelOn: {
     color: "#FFFFFF",
-    fontWeight: "700", fontFamily: fonts.bold,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
     // Glow nhẹ cho chữ trên nền xanh.
     textShadowColor: "rgba(255,255,255,0.6)",
     textShadowOffset: { width: 0, height: 0 },

@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import { useNotifications } from "./notifications";
 
 interface ToastState {
   message: string | null;
@@ -17,6 +18,12 @@ export const useToast = create<ToastState>((set) => ({
     if (timer) clearTimeout(timer);
     set((s) => ({ message, seq: s.seq + 1 }));
     timer = setTimeout(() => set({ message: null }), 2000);
+    // Mọi toast đều lưu vào trung tâm thông báo để hiển thị trong NotiList.
+    try {
+      useNotifications.getState().notify(message, message, "bell");
+    } catch {
+      // fail-soft: toast vẫn hiện dù store noti chưa sẵn sàng
+    }
   },
   hide: () => {
     if (timer) clearTimeout(timer);

@@ -31,7 +31,9 @@ export const ToiletMarker = memo(function ToiletMarker({
           focused && styles.focused,
         ]}
       >
-        <Text style={[styles.icon, focused && styles.iconFocused]}>{icon.emoji}</Text>
+        <Text style={[styles.icon, focused && styles.iconFocused]}>
+          {icon.emoji}
+        </Text>
       </View>
       <View style={[styles.badge, { borderColor: color }]}>
         <Text style={[styles.badgeText, { color }]} numberOfLines={1}>
@@ -43,19 +45,31 @@ export const ToiletMarker = memo(function ToiletMarker({
 });
 
 const styles = StyleSheet.create({
+  // Android đo khổ view marker 1 lần: phải có width cố định + overflow
+  // visible, nếu không badge chữ dài sẽ làm view bị cắt nửa bên phải.
+  // Tuyệt đối không dùng transform scale ở dot (view scale tràn bounds
+  // là Android cắt ngay) — selected/focused đổi width/height thật.
   wrap: { alignItems: "center" },
   dot: {
     width: 34,
     height: 34,
+    // Android: radius phải = đúng 1/2 cạnh. Số quá lớn (99/999) kèm
+    // borderWidth sẽ bo méo thành bầu dục.
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
     borderColor: "#ffffff",
   },
-  selected: { transform: [{ scale: 1.25 }] },
+  selected: {
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+  },
   focused: {
-    transform: [{ scale: 1.55 }],
+    width: 52,
+    height: 52,
+    borderRadius: 26,
     borderWidth: 3,
     shadowColor: "#0284c7",
     shadowOpacity: 0.45,
@@ -63,7 +77,20 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  icon: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 16, lineHeight: 20 },
+  icon: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    // Khung cố định = lòng vòng tròn (34 - 2*border): emoji Android dùng
+    // font fallback nên số đo cao hơn iOS, không khung là tràn khỏi dot.
+    width: 30,
+    height: 30,
+    color: "#ffffff",
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    fontSize: 16,
+    lineHeight: 20,
+  },
   iconFocused: { fontSize: 19, lineHeight: 24 },
   badge: {
     marginTop: 2,
@@ -72,6 +99,18 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 6,
     paddingVertical: 1,
+    maxWidth: 72,
+    alignSelf: "center",
+    alignItems: "center",
   },
-  badgeText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 10, lineHeight: 14, fontWeight: "700", fontFamily: fonts.bold },
+  badgeText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    flexShrink: 1,
+  },
 });

@@ -16,6 +16,7 @@ import * as Location from "expo-location";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
+import { compressImageAsync } from "../utils/compressImage";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { colors, fonts, spacing } from "../theme";
@@ -48,6 +49,7 @@ export function CheckinScreen({ onClose }: Props) {
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoType, setPhotoType] = useState("image/jpeg");
+  const [compressing, setCompressing] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [type, setType] = useState(TYPES[0]);
@@ -128,16 +130,20 @@ export function CheckinScreen({ onClose }: Props) {
       return picked.assets[0];
     })();
     if (!asset) return;
-    const ct = asset.mimeType ?? "image/jpeg";
-    if (!["image/jpeg", "image/png", "image/webp"].includes(ct)) {
-      Alert.alert(
-        "Định dạng chưa hỗ trợ",
-        "Máy chủ chỉ nhận JPG/PNG/WEBP (ảnh HEIC của iPhone sẽ bị lỗi). Hãy chụp ảnh mới.",
+    // Nén + resize về JPEG trước khi preview/gửi: ảnh camera gốc 3-8MB
+    // xuống còn vài trăm KB, đồng thời convert HEIC iPhone sang JPEG.
+    setCompressing(true);
+    try {
+      const out = await compressImageAsync(
+        asset.uri,
+        asset.width,
+        asset.height,
       );
-      return;
+      setPhotoUri(out.uri);
+      setPhotoType(out.mimeType);
+    } finally {
+      setCompressing(false);
     }
-    setPhotoUri(asset.uri);
-    setPhotoType(ct);
   };
 
   const toggleFeature = (key: string) =>
@@ -268,13 +274,17 @@ export function CheckinScreen({ onClose }: Props) {
                 style={styles.photoBtn}
                 onPress={() => pickPhoto("camera")}
                 activeOpacity={0.8}
+                disabled={compressing}
               >
-                <Text style={styles.photoBtnText}>Chụp ảnh</Text>
+                <Text style={styles.photoBtnText}>
+                  {compressing ? "Đang nén..." : "Chụp ảnh"}
+                </Text>
               </TouchableOpacity>
               <TouchableOpacity
                 style={[styles.photoBtn, styles.photoBtnGhost]}
                 onPress={() => pickPhoto("library")}
                 activeOpacity={0.8}
+                disabled={compressing}
               >
                 <Text style={styles.photoBtnGhostText}>Thư viện</Text>
               </TouchableOpacity>

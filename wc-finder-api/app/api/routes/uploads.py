@@ -1,5 +1,5 @@
 import uuid
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 from app.core.config import get_settings
@@ -45,6 +45,63 @@ def _public_base(request: Request) -> str | None:
     except Exception:
         pass
     return s.S3_PUBLIC_URL
+
+
+def _asset_base(request: Request, explicit: str | None) -> str:
+    """Public origin của API do FE truyền vào (?asset_base=...),
+    VD https tunnel cloudflare. Fallback: origin suy từ request
+    (tôn trọng X-Forwarded-Proto khi chạy sau proxy/tunnel)."""
+    v = (explicit or "").strip().rstrip("/")
+    if v.startswith("http://") or v.startswith("https://"):
+        # Cho phép truyền cả origin lẫn origin + /api/v1.
+        if v.lower().endswith("/api/v1"):
+            v = v[: -len("/api/v1")].rstrip("/")
+        return v
+    host = (request.headers.get("host") or "").split(",")[0].strip()
+    if host:
+        proto = ((request.headers.get("x-forwarded-proto")
+                  or request.url.scheme or "http").split(",")[0].strip()
+                 or "http")
+        return f"{proto}://{host}"
+    return ""
+
+
+def _view_url(key: str, base: str) -> str:
+    """URL xem ảnh qua BE: {base}/api/v1/photos/view?key=..."""
+    from urllib.parse import quote
+    return f"{base.rstrip('/')}/api/v1/photos/view?key={quote(key, safe='')}"
+
+
+def _to_key(url_or_key: str, bucket: str) -> str:
+    """Chuẩn hóa về S3 key để lưu DB. Full URL cũ (chứa /<bucket>/)
+    -> cắt lấy key; external URL (ảnh AI) và key giữ nguyên."""
+    v = (url_or_key or "").strip().split("?")[0]
+    marker = f"/{bucket}/"
+    i = v.find(marker)
+    if i >= 0:
+        return v[i + len(marker):].lstrip("/")
+    if "://" in v:
+        return url_or_key.strip()  # external, giữ nguyên
+    return v.lstrip("/")
+
+
+def _resolve_url(stored: str, base: str, bucket: str) -> str:
+    """Ghép key trong DB thành URL xem ảnh qua BE để app render.
+    External URL (ảnh AI) trả nguyên. Không có base thì fallback
+    link S3 trực tiếp từ settings (tương thích cũ)."""
+    v = (stored or "").strip()
+    if v.startswith("http://") or v.startswith("https://"):
+        marker = f"/{bucket}/"
+        i = v.split("?")[0].find(marker)
+        if i < 0:
+            return v
+        key = v.split("?")[0][i + len(marker):].lstrip("/")
+    else:
+        key = v.lstrip("/")
+    if base:
+        return _view_url(key, base)
+    s = get_settings()
+    return f"{s.S3_PUBLIC_URL.rstrip('/')}/{bucket}/{key}"
 
 
 def ensure_bucket() -> bool:
@@ -106,7 +163,8 @@ def presign(request: Request, payload: PresignRequest,
     if base and s.S3_ENDPOINT and upload_url.startswith(s.S3_ENDPOINT):
         upload_url = base + upload_url[len(s.S3_ENDPOINT):]
     return {"upload_url": upload_url, "fields": post["fields"],
-            "file_url": f"{base}/{s.S3_BUCKET}/{key}", "expires_in": 3600}
+            "key": key, "file_url": f"{base}/{s.S3_BUCKET}/{key}",
+            "expires_in": 3600}
 
 @router.post("/toilets/{toilet_id}/photos", status_code=201)
 @limiter.limit("10/minute")
@@ -119,10 +177,12 @@ def add_photo(request: Request, toilet_id: str, payload: PhotoCreate,
         raise HTTPException(404, "not found")
     if not db.get(Toilet, tid):
         raise HTTPException(404, "not found")
-    p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=str(payload.url))
+    # DB chỉ lưu key/path; domain do FE gửi lên lúc đọc.
+    key = _to_key(str(payload.url), get_settings().S3_BUCKET)
+    p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=key)
     db.add(p)
     db.commit()
-    return {"id": str(p.id)}
+    return {"id": str(p.id), "key": key}
 
 
 def _sniff_ext(data: bytes) -> str | None:
@@ -171,6 +231,13 @@ async def upload_photo(request: Request, toilet_id: str,
     if sniffed is None or EXT[content_type] != sniffed:
         raise HTTPException(400, "file is not a valid JPG/PNG/WEBP image")
     key = f"toilets/{uuid.uuid4()}.{EXT[content_type]}"
+    # Đảm bảo bucket + policy public-read ngay lúc upload (fail-soft):
+    # nếu API start trước MinIO thì ensure lúc lifespan đã hụt, PUT vẫn
+    # thành công nhưng GET ảnh sẽ 403 -> app upload xong mà không render.
+    try:
+        ensure_bucket()
+    except Exception:
+        pass
     try:
         _s3().put_object(Bucket=s.S3_BUCKET, Key=key, Body=data,
                          ContentType=content_type)
@@ -179,8 +246,8 @@ async def upload_photo(request: Request, toilet_id: str,
     except Exception as e:
         log.warning("s3 put failed: %s", e)
         raise HTTPException(502, "storage upload failed")
-    base = _public_base(request) or s.S3_ENDPOINT
-    file_url = f"{base}/{s.S3_BUCKET}/{key}"
+    base = _asset_base(request, None)
+    file_url = _view_url(key, base) if base else f"{s.S3_ENDPOINT}/{s.S3_BUCKET}/{key}"
     # Gắn ảnh vào review (nếu có): phải thuộc đúng toilet này.
     rid = None
     if review_id:
@@ -192,13 +259,51 @@ async def upload_photo(request: Request, toilet_id: str,
         rev = db.get(Review, rid)
         if not rev or rev.toilet_id != tid:
             raise HTTPException(404, "review not found")
-    p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=file_url, review_id=rid)
+    p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=key, review_id=rid)
     db.add(p)
     db.commit()
-    return {"id": str(p.id), "url": file_url}
+    # DB chỉ lưu key/path; url đầy đủ ghép với domain lúc upload để
+    # app dùng ngay, các lần đọc sau dùng ?asset_base=... do FE gửi.
+    return {"id": str(p.id), "key": key, "url": file_url}
+
+@router.get("/photos/view")
+def view_photo(key: str = Query(..., min_length=1, max_length=500)):
+    """Proxy xem ảnh S3 qua BE để app chỉ cần gọi được API
+    (kể cả qua https tunnel), không cần gọi thẳng MinIO.
+
+    DB chỉ lưu key (VD toilets/<uuid>.jpg); endpoint này đọc object
+    từ S3 và stream về với đúng Content-Type + cache dài.
+    """
+    k = (key or "").strip().lstrip("/")
+    parts = k.split("/")
+    if not k or ".." in parts or "://" in k or not k.startswith("toilets/"):
+        raise HTTPException(400, "invalid key")
+    s = get_settings()
+    if not s.S3_ENDPOINT:
+        raise HTTPException(501, "storage not configured")
+    try:
+        obj = _s3().get_object(Bucket=s.S3_BUCKET, Key=k)
+        body = obj["Body"].read()
+        ctype = obj.get("ContentType") or {
+            "jpg": "image/jpeg", "jpeg": "image/jpeg",
+            "png": "image/png", "webp": "image/webp",
+        }.get(k.rsplit(".", 1)[-1].lower() if "." in k else "", "image/jpeg")
+    except Exception as e:
+        msg = str(e)
+        if "NoSuchKey" in msg or "NoSuchBucket" in msg or "404" in msg:
+            raise HTTPException(404, "not found")
+        raise HTTPException(502, "storage read failed")
+    return Response(
+        content=body,
+        media_type=ctype,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
 
 @router.get("/toilets/{toilet_id}/photos")
-def list_photos(toilet_id: str, db: Session = Depends(get_db)):
+def list_photos(request: Request, toilet_id: str,
+                asset_base: str | None = Query(None),
+                db: Session = Depends(get_db)):
     try:
         tid = uuid.UUID(str(toilet_id))
     except (ValueError, AttributeError):
@@ -206,5 +311,8 @@ def list_photos(toilet_id: str, db: Session = Depends(get_db)):
     rows = db.execute(select(ToiletPhoto).where(
         ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE")
         .order_by(ToiletPhoto.created_at.desc())).scalars().all()
-    return {"items": [{"id": str(p.id), "url": p.url} for p in rows],
+    s = get_settings()
+    base = _asset_base(request, asset_base)
+    return {"items": [{"id": str(p.id), "url": _resolve_url(p.url, base, s.S3_BUCKET)}
+                      for p in rows],
             "total": len(rows)}

@@ -37,6 +37,13 @@ Yêu cầu:
 - Chỉ trả về đoạn mô tả thuần, không markdown, không tiêu đề, không giải thích thêm.
 - Nếu không có thông tin gì, trả về đúng chuỗi: KHONG_TIM_THAY"""
 
+IMAGES_TEMPLATE = """Tìm tối đa {limit} URL ảnh trực tiếp liên quan tới địa điểm: {place}.
+Yêu cầu:
+- URL phải là link file ảnh trực tiếp (mở link là thấy ảnh ngay, đuôi .jpg/.jpeg/.png/.webp), ưu tiên ảnh chụp bên ngoài / mặt tiền / khu vực xung quanh địa điểm giúp người dùng dễ nhận biết.
+- Chỉ trả về JSON thuần, không markdown, không giải thích thêm.
+- Định dạng chính xác: {{"images": ["https://...", "https://..."]}}
+- Nếu không tìm được ảnh nào, trả về {{"images": []}}."""
+
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 
 # Model dự phòng mặc định khi model chính hết quota / lỗi.
@@ -374,6 +381,49 @@ def describe_toilet(name: str | None, address: str | None,
     if not t or NOT_FOUND_MARKER in t.upper().replace(" ", "_"):
         return None
     return t
+
+
+# Hậu tố file ảnh được chấp nhận khi Gemini trả URL (cho phép query string).
+_IMAGE_EXT_RE = re.compile(r"\.(jpe?g|png|webp|gif)(\?.*)?$", re.IGNORECASE)
+
+
+def fetch_place_images(name: str | None, address: str | None,
+                       latitude: float | None, longitude: float | None,
+                       limit: int = 5) -> list[str]:
+    """Tìm URL ảnh liên quan tới địa điểm bằng Gemini (google_search grounding).
+
+    Trả về danh sách URL ảnh trực tiếp đã validate (tối đa `limit`), rỗng
+    khi Gemini không tìm được. Raises RuntimeError khi thiếu key / Gemini lỗi.
+    """
+    bits = [b for b in [name, address] if b]
+    place = ", ".join(bits) if bits else "nhà vệ sinh công cộng"
+    if latitude is not None and longitude is not None:
+        place += f" (tọa độ {latitude},{longitude})"
+    prompt = IMAGES_TEMPLATE.format(place=place, limit=limit)
+    text, _ = _generate_text(prompt)
+    data = _extract_json(text)
+    raw = data.get("images") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    urls: list[str] = []
+    seen: set[str] = set()
+    for u in raw:
+        if not isinstance(u, str):
+            continue
+        u = u.strip()
+        if not u or u in seen:
+            continue
+        if len(u) > 2000:
+            continue
+        if not u.startswith(("http://", "https://")):
+            continue
+        if not _IMAGE_EXT_RE.search(u):
+            continue
+        seen.add(u)
+        urls.append(u)
+        if len(urls) >= limit:
+            break
+    return urls
 
 
 def scan_toilets(location: str, latitude: float | None = None,

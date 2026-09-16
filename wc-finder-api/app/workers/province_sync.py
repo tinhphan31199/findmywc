@@ -99,6 +99,36 @@ def fetch_wards(province_code: int) -> list:
     return wards
 
 
+def geocode_missing_wards(db, province_code: int, province_name: str | None,
+                         stats: dict) -> None:
+    """Geocode các ward chưa có tọa độ (fail-soft, 1 req/s theo policy).
+    Chỉ chạy cho ward latitude IS NULL nên rerun không tốn request lại."""
+    from sqlalchemy import select
+    from app.models.province import Ward
+
+    try:
+        missing = db.execute(
+            select(Ward).where(
+                Ward.province_code == province_code,
+                Ward.latitude.is_(None),
+            )
+        ).scalars().all()
+    except Exception as e:
+        log.warning("query missing wards %s failed (fail-soft): %s", province_code, e)
+        return
+    for w in missing:
+        try:
+            query = f"{w.name}, {province_name or ''}, Vietnam".strip(", ")
+            lat, lon = geocode_place(query)
+            if lat is not None:
+                w.latitude, w.longitude = lat, lon
+                db.commit()
+                stats["geocoded_wards"] = stats.get("geocoded_wards", 0) + 1
+        except Exception as e:
+            db.rollback()
+            log.warning("geocode ward %s failed (fail-soft): %s", w.code, e)
+
+
 def upsert_province(db, record: dict) -> None:
     from sqlalchemy.dialects.postgresql import insert
     from app.models.province import Province
@@ -118,6 +148,8 @@ def upsert_ward(db, record: dict) -> None:
     stmt = insert(Ward).values(**record)
     stmt = stmt.on_conflict_do_update(
         index_elements=["code"],
+        # KHÔNG đưa latitude/longitude vào đây: upsert chỉ đồng bộ tên,
+        # tọa độ do geocode điền riêng nên rerun không bị ghi đè null.
         set_={k: stmt.excluded[k] for k in ("name", "codename", "division_type", "province_code")},
     )
     db.execute(stmt)
@@ -131,7 +163,7 @@ def run_all(geocode: bool = True) -> dict:
     except Exception as e:
         log.warning("DB unreachable, skipping province sync (fail-soft): %s", e)
         return {"provinces": 0, "wards": 0, "error": "db unreachable"}
-    stats: dict = {"provinces": 0, "wards": 0, "errors": []}
+    stats: dict = {"provinces": 0, "wards": 0, "geocoded_wards": 0, "errors": []}
     try:
         try:
             raws = fetch_provinces()
@@ -177,6 +209,8 @@ def run_all(geocode: bool = True) -> dict:
                     log.warning("upsert ward failed (fail-soft): %s", e)
                     continue
             db.commit()
+            if geocode:
+                geocode_missing_wards(db, rec["code"], rec.get("name"), stats)
     finally:
         try:
             db.close()
@@ -186,14 +220,15 @@ def run_all(geocode: bool = True) -> dict:
     return stats
 
 
-def run_one(province_code: int) -> dict:
+def run_one(province_code: int, geocode: bool = True) -> dict:
     try:
         from app.core.database import SessionLocal
 
         db = SessionLocal()
     except Exception as e:
         return {"provinces": 0, "wards": 0, "error": "db unreachable"}
-    stats: dict = {"provinces": 0, "wards": 0, "province_code": province_code}
+    stats: dict = {"provinces": 0, "wards": 0, "geocoded_wards": 0,
+                   "province_code": province_code}
     try:
         try:
             detail = fetch_province_detail(province_code)
@@ -220,6 +255,8 @@ def run_one(province_code: int) -> dict:
             except Exception as e:
                 log.warning("upsert ward failed (fail-soft): %s", e)
         db.commit()
+        if geocode:
+            geocode_missing_wards(db, province_code, detail.get("name"), stats)
     finally:
         try:
             db.close()
@@ -232,9 +269,9 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--province-code", type=int, default=None)
     ap.add_argument("--skip-geocode", action="store_true",
-                    help="skip Nominatim geocoding of provinces")
+                    help="skip Nominatim geocoding of provinces AND wards")
     args = ap.parse_args()
     if args.province_code:
-        print(run_one(args.province_code))
+        print(run_one(args.province_code, geocode=not args.skip_geocode))
     else:
         print(run_all(geocode=not args.skip_geocode))

@@ -119,9 +119,13 @@ def test_201_success(monkeypatch):
                     headers={**_auth(), "Host": "172.31.4.163:8000"})
     assert r.status_code == 201, r.text
     body = r.json()
-    assert body["url"].startswith("http://172.31.4.163:9000/wc-finder/toilets/")
+    # DB chỉ lưu key; url trả về là endpoint view qua BE.
+    assert body["key"].startswith("toilets/")
+    assert body["key"].endswith(".jpg")
+    assert body["url"].startswith(
+        "http://172.31.4.163:8000/api/v1/photos/view?key=toilets%2F")
     assert body["url"].endswith(".jpg")
     assert len(fake_s3.puts) == 1
     assert fake_s3.puts[0]["ContentType"] == "image/jpeg"
     assert len(fake_db.added) == 1
-    assert fake_db.added[0].url == body["url"]
+    assert fake_db.added[0].url == body["key"]

@@ -1,14 +1,9 @@
-import {
-  FlatList,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { NOTICES } from "../data/mock";
+import { NotiList } from "../components/Noti";
+import { useNotifications } from "../stores/notifications";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, spacing } from "../theme";
 
@@ -17,6 +12,11 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
+  // Mọi thông báo (mock seed + toast live) đều đọc từ store trung tâm.
+  const items = useNotifications((s) => s.items);
+  const markRead = useNotifications((s) => s.markRead);
+  const markAllRead = useNotifications((s) => s.markAllRead);
+  const unread = items.reduce((n, i) => n + (i.unread ? 1 : 0), 0);
 
   return (
     <View
@@ -41,35 +41,20 @@ export function NotificationsScreen() {
         </TouchableOpacity>
       </View>
 
-      <FlatList
-        data={NOTICES}
-        keyExtractor={(n) => n.id}
-        contentContainerStyle={[
-          styles.list,
-          { paddingBottom: spacing.xl + insets.bottom },
-        ]}
-        renderItem={({ item }) => (
-          <View style={styles.row}>
-            <View
-              style={[
-                styles.icon,
-                item.unread ? styles.iconUnread : styles.iconRead,
-              ]}
-            >
-              <Text style={styles.iconGlyph}>
-                {item.kind === "pin" ? "◎" : "○"}
-              </Text>
-            </View>
-            <View style={styles.msg}>
-              <Text style={[styles.msgTitle, !item.unread && styles.msgSeen]}>
-                {item.title}
-              </Text>
-              <Text style={styles.msgBody}>{item.body}</Text>
-              <Text style={styles.msgTime}>{item.time}</Text>
-            </View>
-          </View>
-        )}
-      />
+      {/* Mọi thông báo đều render qua component Noti chung. */}
+      {unread > 0 && (
+        <TouchableOpacity
+          onPress={markAllRead}
+          activeOpacity={0.7}
+          style={styles.readAll}
+          accessibilityLabel="Đánh dấu tất cả đã đọc"
+        >
+          <Text style={styles.readAllText}>
+            Đánh dấu đã đọc ({unread})
+          </Text>
+        </TouchableOpacity>
+      )}
+      <NotiList data={items} onPress={(n) => markRead(n.id)} />
     </View>
   );
 }
@@ -85,22 +70,14 @@ const styles = StyleSheet.create({
   side: { width: 18 },
   title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
   gear: { fontSize: 18, width: 18, textAlign: "center" },
-  list: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: spacing.xl },
-  row: { flexDirection: "row", gap: 10, paddingVertical: 12, minWidth: 0 },
-  icon: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
+  readAll: { alignSelf: "flex-end", paddingHorizontal: spacing.lg, paddingVertical: 4 },
+  readAllText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primary,
   },
-  iconUnread: { backgroundColor: colors.chip },
-  iconRead: { backgroundColor: colors.canvas },
-  iconGlyph: { fontSize: 16, color: colors.primary },
-  msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
-  msgTitle: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
-  msgSeen: { fontWeight: "600", fontFamily: fonts.semiBold },
-  msgBody: { fontSize: 10, color: colors.muted },
-  msgTime: { fontSize: 9, color: colors.primary },
 });

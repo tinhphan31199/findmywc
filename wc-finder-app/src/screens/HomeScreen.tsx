@@ -36,6 +36,24 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 const DELTA = 0.012;
 const MIN_ZOOM = 10;
 const MAX_ZOOM = 20;
+// Kéo map dưới ngưỡng này thì giữ nguyên query center -> không fetch.
+// Tránh fetch liên tục khi dịch chuyển nhẹ; chỉ fetch khi kéo xa hẳn.
+const MIN_FETCH_DISTANCE_M = 500;
+
+function distanceMeters(
+  a: { latitude: number; longitude: number },
+  b: { latitude: number; longitude: number },
+): number {
+  const R = 6371000;
+  const dLat = ((b.latitude - a.latitude) * Math.PI) / 180;
+  const dLon = ((b.longitude - a.longitude) * Math.PI) / 180;
+  const lat1 = (a.latitude * Math.PI) / 180;
+  const lat2 = (b.latitude * Math.PI) / 180;
+  const h =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
 
 // Pen Home: map + search controls + bottom sheet list + toilet pins.
 const SHOW_SHEETS = true;
@@ -265,9 +283,15 @@ export function HomeScreen() {
           latitudeDelta: DELTA,
           longitudeDelta: DELTA,
         }}
-        onRegionChangeComplete={(r) =>
-          setCenter({ latitude: r.latitude, longitude: r.longitude })
-        }
+        onRegionChangeComplete={(r) => {
+          const next = { latitude: r.latitude, longitude: r.longitude };
+          // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
+          // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
+          const prev = useMapStore.getState().center;
+          if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M)
+            return;
+          setCenter(next);
+        }}
         onPress={() => {
           clearFocus();
           select(null);
@@ -510,9 +534,7 @@ export function HomeScreen() {
             </View>
           )}
           <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>
-              WC gần nhất ({total})
-            </Text>
+            <Text style={styles.sheetTitle}>WC gần nhất ({total})</Text>
             {isLoading && <ActivityIndicator color={colors.primary} />}
           </View>
           {isError ? (
@@ -638,6 +660,8 @@ const ToiletPin = memo(function ToiletPin({
   return (
     <Marker
       coordinate={{ latitude: t.latitude, longitude: t.longitude }}
+      // Marker chỉ là hình tròn 52x52: neo đúng tâm, không offset.
+      anchor={{ x: 0.5, y: 0.5 }}
       onPress={() => onSelect(t)}
       onDeselect={() => useMapStore.getState().select(null)}
     >
@@ -681,7 +705,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
-  focusPinText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "800", fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 20 },
+  focusPinText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
   focusLabel: {
     marginTop: 4,
     backgroundColor: "#ffffff",
@@ -691,7 +724,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 2,
   },
-  focusLabelText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 11, lineHeight: 16, fontWeight: "700", fontFamily: fonts.bold, color: colors.seaBlue },
+  focusLabelText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.seaBlue,
+  },
   topbar: {
     position: "absolute",
     top: 0,
@@ -709,8 +751,19 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minWidth: 0,
   },
-  searchGlyph: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 16, lineHeight: 20, color: colors.muted, flexShrink: 0 },
-  searchText: {fontFamily: fonts.regular, includeFontPadding: false, textAlignVertical: "center", 
+  searchGlyph: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 16,
+    lineHeight: 20,
+    color: colors.muted,
+    flexShrink: 0,
+  },
+  searchText: {
+    fontFamily: fonts.regular,
+    includeFontPadding: false,
+    textAlignVertical: "center",
     color: colors.muted,
     fontSize: 12,
     flex: 1,
@@ -731,8 +784,20 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   chipOn: { backgroundColor: colors.primary },
-  chipText: {fontFamily: fonts.regular, includeFontPadding: false, textAlignVertical: "center",  fontSize: 10, color: colors.ink },
-  chipTextOn: {includeFontPadding: false, textAlignVertical: "center",  color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold },
+  chipText: {
+    fontFamily: fonts.regular,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 10,
+    color: colors.ink,
+  },
+  chipTextOn: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   filterBtn: {
     backgroundColor: colors.surface,
     borderRadius: 999,
@@ -745,7 +810,14 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
-  filterBtnText: {includeFontPadding: false, textAlignVertical: "center",  fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 10 },
+  filterBtnText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    fontSize: 10,
+  },
   clearChip: {
     backgroundColor: colors.surface,
     borderRadius: 999,
@@ -755,7 +827,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     flexShrink: 0,
   },
-  clearChipText: {includeFontPadding: false, textAlignVertical: "center",  fontSize: 10, color: colors.danger, fontWeight: "700", fontFamily: fonts.bold },
+  clearChipText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 10,
+    color: colors.danger,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   locationBanner: {
     position: "absolute",
     left: spacing.lg,
@@ -766,7 +845,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "#fde68a",
   },
-  bannerText: {includeFontPadding: false, color: colors.body, fontSize: 13, lineHeight: 18, textAlign: "center" },
+  bannerText: {
+    includeFontPadding: false,
+    color: colors.body,
+    fontSize: 13,
+    lineHeight: 18,
+    textAlign: "center",
+  },
   // Cụm nút phải: nhập địa chỉ (⌖) + GPS (◎), safe-area right bọc ngoài.
   gpsCol: {
     position: "absolute",
@@ -785,11 +870,18 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  fabText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 22, lineHeight: 26, color: colors.ink },
+  fabText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 22,
+    lineHeight: 26,
+    color: colors.ink,
+  },
   zoomCol: {
     position: "absolute",
     right: spacing.lg,
-    bottom: "42%",
+    bottom: "45%",
     borderRadius: 14,
     backgroundColor: colors.surface,
     borderWidth: 1,
@@ -815,7 +907,15 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 14,
   },
   zoomBottom: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
-  zoomText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 20, lineHeight: 24, fontWeight: "700", color: colors.ink },
+  zoomText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 20,
+    lineHeight: 24,
+    fontWeight: "700",
+    color: colors.ink,
+  },
   sheetHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -834,14 +934,30 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     paddingHorizontal: spacing.md,
   },
-  routeText: {includeFontPadding: false, textAlignVertical: "center", 
+  routeText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     flex: 1,
     fontSize: 12,
-    fontWeight: "600", fontFamily: fonts.semiBold,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
-  routeClose: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 14, lineHeight: 18, color: colors.primaryDark, fontWeight: "700" },
-  sheetTitle: { fontSize: 17, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  routeClose: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 14,
+    lineHeight: 18,
+    color: colors.primaryDark,
+    fontWeight: "700",
+  },
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
   listPad: {
     paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
@@ -854,7 +970,8 @@ const styles = StyleSheet.create({
   retryText: {
     marginTop: spacing.sm,
     color: colors.primary,
-    fontWeight: "700", fontFamily: fonts.bold,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
   },
   nextPage: { paddingVertical: spacing.md },
 });

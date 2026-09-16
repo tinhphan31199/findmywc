@@ -58,7 +58,8 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
 
 
 @router.get("/toilets/{toilet_id}/reviews")
-def list_reviews(toilet_id: str, limit: int = Query(20, ge=1, le=100),
+def list_reviews(request: Request, toilet_id: str, limit: int = Query(20, ge=1, le=100),
+                 asset_base: str | None = Query(None),
                  db: Session = Depends(get_db)):
     from app.models.user import User
     t = _toilet_or_404(db, toilet_id)
@@ -75,8 +76,12 @@ def list_reviews(toilet_id: str, limit: int = Query(20, ge=1, le=100),
     if uids:
         for u in db.execute(select(User).where(User.id.in_(uids))).scalars().all():
             names[str(u.id)] = {"id": str(u.id), "name": u.name, "email": u.email}
-    # Ảnh đính kèm từng review.
+    # Ảnh đính kèm từng review (DB lưu key, ghép domain FE gửi lên).
     from app.models.photo import ToiletPhoto
+    from app.api.routes.uploads import _asset_base, _resolve_url
+    from app.core.config import get_settings
+    _s = get_settings()
+    _base = _asset_base(request, asset_base)
     photos_by_review: dict[str, list] = {}
     rids = [r.id for r in rows]
     if rids:
@@ -86,7 +91,7 @@ def list_reviews(toilet_id: str, limit: int = Query(20, ge=1, le=100),
                 ToiletPhoto.status == "ACTIVE")
                 .order_by(ToiletPhoto.created_at.desc())).scalars().all():
             photos_by_review.setdefault(str(p.review_id), []).append(
-                {"id": str(p.id), "url": p.url})
+                {"id": str(p.id), "url": _resolve_url(p.url, _base, _s.S3_BUCKET)})
     return {"items": [{"id": str(r.id), "rating": r.rating, "cleanliness": r.cleanliness,
                        "comment": r.comment, "created_at": r.created_at.isoformat() if r.created_at else None,
                        "user": names.get(str(r.user_id)),

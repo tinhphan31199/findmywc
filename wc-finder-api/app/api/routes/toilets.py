@@ -63,7 +63,9 @@ def duplicates(lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le
 
 
 @router.get("/{toilet_id}")
-def detail(toilet_id: str, db: Session = Depends(get_db)):
+def detail(request: Request, toilet_id: str,
+           asset_base: str | None = Query(None),
+           db: Session = Depends(get_db)):
     from app.models.toilet import Toilet
     try:
         tid = uuid.UUID(str(toilet_id))
@@ -84,10 +86,15 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
         open_state = t.is_open_24h
     from app.models.photo import ToiletPhoto
     from sqlalchemy import select
+    from app.api.routes.uploads import _asset_base, _resolve_url
+    from app.core.config import get_settings
     try:
-        photos = db.execute(select(ToiletPhoto.url).where(
+        urls = db.execute(select(ToiletPhoto.url).where(
             ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE")
             .order_by(ToiletPhoto.created_at.desc())).scalars().all()
+        s = get_settings()
+        base = _asset_base(request, asset_base)
+        photos = [_resolve_url(u, base, s.S3_BUCKET) for u in urls]
     except Exception:
         photos = []
     return {
@@ -120,7 +127,6 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
 @router.post("/{toilet_id}/describe")
 @limiter.limit("10/minute")
 def describe(request: Request, toilet_id: str,
-             user_id: str = Depends(get_current_user),
              db: Session = Depends(get_db)):
     """Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content.
 
@@ -161,6 +167,72 @@ def describe(request: Request, toilet_id: str,
     db.add(t)
     db.commit()
     return {"id": str(t.id), "content": content, "cached": False}
+
+
+@router.post("/{toilet_id}/fetch-images")
+@limiter.limit("10/minute")
+def fetch_images(request: Request, toilet_id: str,
+                 asset_base: str | None = Query(None),
+                 db: Session = Depends(get_db)):
+    """Tìm ảnh liên quan bằng Gemini cho toilet chưa có ảnh, lưu vào DB rồi trả về.
+
+    Đã có ảnh ACTIVE thì trả luôn (cached). Chưa có -> gọi Gemini theo
+    tên + địa chỉ + tọa độ, lưu mỗi URL thành 1 dòng toilet_photos
+    (user_id="AI") rồi trả về. Gemini không tìm được -> 404 để FE giữ
+    placeholder "Chưa có ảnh".
+    """
+    from app.models.toilet import Toilet
+    from app.models.photo import ToiletPhoto
+    from sqlalchemy import select
+    try:
+        tid = uuid.UUID(str(toilet_id))
+    except (ValueError, AttributeError):
+        raise HTTPException(404, "not found")
+    t = db.get(Toilet, tid)
+    if not t:
+        raise HTTPException(404, "not found")
+    existing = db.execute(select(ToiletPhoto).where(
+        ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE")
+        .order_by(ToiletPhoto.created_at.desc())).scalars().all()
+    from app.api.routes.uploads import _asset_base, _resolve_url
+    from app.core.config import get_settings
+    _s = get_settings()
+    _base = _asset_base(request, asset_base)
+    if existing:
+        return {"id": str(t.id),
+                "images": [{"id": str(p.id),
+                            "url": _resolve_url(p.url, _base, _s.S3_BUCKET)}
+                           for p in existing],
+                "cached": True}
+    row = db.execute(
+        text("SELECT ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude "
+             "FROM toilets WHERE id = :id"),
+        {"id": str(tid)},
+    ).mappings().first()
+    lat = row["latitude"] if row else None
+    lng = row["longitude"] if row else None
+    from app.services import gemini_service
+    try:
+        urls = gemini_service.fetch_place_images(
+            t.name, t.address, lat, lng,
+        )
+    except RuntimeError as e:
+        msg = str(e)
+        status = 503 if "GEMINI_API_KEY" in msg or "google-genai" in msg else 502
+        raise HTTPException(status, msg)
+    if not urls:
+        raise HTTPException(404, "no images")
+    saved = []
+    for url in urls:
+        p = ToiletPhoto(toilet_id=tid, user_id="AI", url=url)
+        db.add(p)
+        saved.append(p)
+    db.commit()
+    for p in saved:
+        db.refresh(p)
+    return {"id": str(t.id),
+            "images": [{"id": str(p.id), "url": p.url} for p in saved],
+            "cached": False}
 
 
 def _do_create(payload: ToiletCreate, user_id: str, db: Session):
