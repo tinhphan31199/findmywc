@@ -1,0 +1,36 @@
+# RED: failing tests for OSM city worker (area filter)
+def test_build_area_query_contains_area_id():
+    from app.workers.osm_import import build_area_query
+    q = build_area_query(3602091321)
+    assert "3602091321" in q
+    assert "amenity" in q
+    assert "toilets" in q
+    assert "out center" in q
+
+
+def test_resolve_area_id_prefers_relation():
+    from app.workers.osm_import import resolve_area_id
+    results = [
+        {"osm_type": "node", "osm_id": 1, "display_name": "x", "lat": "10", "lon": "106"},
+        {"osm_type": "relation", "osm_id": 2091321, "display_name": "Ho Chi Minh City", "lat": "10.77", "lon": "106.70"},
+    ]
+    assert resolve_area_id(results) == 3600000000 + 2091321
+
+
+def test_build_upsert_record_way_center():
+    from app.workers.osm_import import build_upsert_record
+    el = {"type": "way", "id": 123, "center": {"lat": 10.77, "lon": 106.70},
+          "tags": {"amenity": "toilets", "fee": "no"}}
+    rec = build_upsert_record(el)
+    assert rec["latitude"] == 10.77
+    assert rec["longitude"] == 106.70
+    assert rec["source_id"] == "way/123"
+    assert rec["is_free"] is True
+
+
+def test_build_upsert_record_missing_coords():
+    from app.workers.osm_import import build_upsert_record
+    el = {"type": "relation", "id": 999, "tags": {"amenity": "toilets"}}
+    rec = build_upsert_record(el)
+    assert rec["latitude"] is None
+    assert rec["longitude"] is None

@@ -65,6 +65,15 @@ export interface ReviewInput {
   rating: number;
   cleanliness?: number;
   comment?: string;
+  visited_at?: string;
+}
+
+export interface ReviewItem {
+  id: string;
+  rating: number;
+  cleanliness: number | null;
+  comment: string | null;
+  created_at: string | null;
 }
 
 export type ReportType =

@@ -65,6 +65,15 @@ export function googleClientIdForPlatform(
     : GOOGLE_ANDROID_CLIENT_ID;
 }
 
+export async function ensureAnonymous(deviceId: string): Promise<string> {
+  const res = await api.post<{ access_token: string; token_type: string }>(
+    "/auth/anonymous",
+    { device_id: deviceId },
+  );
+  await setToken(res.access_token);
+  return res.access_token;
+}
+
 export async function requestPasswordReset(email: string): Promise<void> {
   await api.post<{ ok: boolean }>("/auth/forgot", { email: email.trim() });
 }

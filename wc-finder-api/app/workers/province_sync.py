@@ -1,0 +1,203 @@
+"""Sync provinces + wards from provinces.open-api.vn v2 (post-2025 merge).
+
+Usage:
+    python -m app.workers.province_sync
+    python -m app.workers.province_sync --province-code 79
+"""
+import argparse
+import logging
+
+import httpx
+
+BASE_URL = "https://provinces.open-api.vn/api/v2"
+USER_AGENT = "wc-finder/0.1"
+
+log = logging.getLogger("province_sync")
+
+
+def build_province_record(raw: dict) -> dict:
+    code = raw.get("code")
+    if code is None:
+        raise ValueError("province missing code")
+    return {
+        "code": int(code),
+        "name": raw.get("name"),
+        "codename": raw.get("codename"),
+        "division_type": raw.get("division_type"),
+        "phone_code": raw.get("phone_code"),
+    }
+
+
+def build_ward_record(raw: dict) -> dict:
+    code = raw.get("code")
+    if code is None:
+        raise ValueError("ward missing code")
+    return {
+        "code": int(code),
+        "name": raw.get("name"),
+        "codename": raw.get("codename"),
+        "division_type": raw.get("division_type"),
+        "province_code": raw.get("province_code"),
+    }
+
+
+def fetch_provinces() -> list:
+    resp = httpx.get(
+        f"{BASE_URL}/p/",
+        headers={"User-Agent": USER_AGENT},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    return data if isinstance(data, list) else []
+
+
+def fetch_province_detail(province_code: int) -> dict:
+    """GET /p/{code}?depth=2 -> full province payload (incl. wards)."""
+    resp = httpx.get(
+        f"{BASE_URL}/p/{province_code}",
+        params={"depth": 2},
+        headers={"User-Agent": USER_AGENT},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    data = resp.json()
+    if not isinstance(data, dict):
+        raise ValueError(f"unexpected province payload for {province_code}")
+    return data
+
+
+def fetch_wards(province_code: int) -> list:
+    data = fetch_province_detail(province_code)
+    wards = data.get("wards", [])
+    # enrich province_code (API already includes it, but be tolerant)
+    for w in wards:
+        w.setdefault("province_code", data.get("code", province_code))
+    return wards
+
+
+def upsert_province(db, record: dict) -> None:
+    from sqlalchemy.dialects.postgresql import insert
+    from app.models.province import Province
+
+    stmt = insert(Province).values(**record)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["code"],
+        set_={k: stmt.excluded[k] for k in ("name", "codename", "division_type", "phone_code")},
+    )
+    db.execute(stmt)
+
+
+def upsert_ward(db, record: dict) -> None:
+    from sqlalchemy.dialects.postgresql import insert
+    from app.models.province import Ward
+
+    stmt = insert(Ward).values(**record)
+    stmt = stmt.on_conflict_do_update(
+        index_elements=["code"],
+        set_={k: stmt.excluded[k] for k in ("name", "codename", "division_type", "province_code")},
+    )
+    db.execute(stmt)
+
+
+def run_all() -> dict:
+    try:
+        from app.core.database import SessionLocal
+
+        db = SessionLocal()
+    except Exception as e:
+        log.warning("DB unreachable, skipping province sync (fail-soft): %s", e)
+        return {"provinces": 0, "wards": 0, "error": "db unreachable"}
+    stats: dict = {"provinces": 0, "wards": 0, "errors": []}
+    try:
+        try:
+            raws = fetch_provinces()
+        except Exception as e:
+            log.warning("fetch provinces failed (fail-soft): %s", e)
+            return {"provinces": 0, "wards": 0, "error": str(e)}
+        for raw in raws:
+            try:
+                rec = build_province_record(raw)
+                upsert_province(db, rec)
+                db.commit()
+                stats["provinces"] += 1
+            except Exception as e:
+                db.rollback()
+                log.warning("upsert province %s failed (fail-soft): %s", raw.get("code"), e)
+                stats["errors"].append({"province": raw.get("code"), "error": str(e)})
+                continue
+            try:
+                wards = fetch_wards(rec["code"])
+            except Exception as e:
+                log.warning("fetch wards %s failed (fail-soft): %s", rec["code"], e)
+                stats["errors"].append({"province": rec["code"], "error": str(e)})
+                continue
+            for w in wards:
+                try:
+                    wrec = build_ward_record(w)
+                    with db.begin_nested():
+                        upsert_ward(db, wrec)
+                    stats["wards"] += 1
+                except Exception as e:
+                    log.warning("upsert ward failed (fail-soft): %s", e)
+                    continue
+            db.commit()
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+    log.info("province sync done: %s", stats)
+    return stats
+
+
+def run_one(province_code: int) -> dict:
+    try:
+        from app.core.database import SessionLocal
+
+        db = SessionLocal()
+    except Exception as e:
+        return {"provinces": 0, "wards": 0, "error": "db unreachable"}
+    stats: dict = {"provinces": 0, "wards": 0, "province_code": province_code}
+    try:
+        try:
+            detail = fetch_province_detail(province_code)
+        except Exception as e:
+            log.warning("fetch province %s failed (fail-soft): %s", province_code, e)
+            return {"provinces": 0, "wards": 0, "error": str(e), "province_code": province_code}
+        try:
+            upsert_province(db, build_province_record(detail))
+            db.commit()
+            stats["provinces"] += 1
+        except Exception as e:
+            db.rollback()
+            log.warning("upsert province %s failed (fail-soft): %s", province_code, e)
+            return {"provinces": 0, "wards": 0, "error": str(e), "province_code": province_code}
+        wards = detail.get("wards", [])
+        for w in wards:
+            w.setdefault("province_code", detail.get("code", province_code))
+        for w in wards:
+            try:
+                wrec = build_ward_record(w)
+                with db.begin_nested():
+                    upsert_ward(db, wrec)
+                stats["wards"] += 1
+            except Exception as e:
+                log.warning("upsert ward failed (fail-soft): %s", e)
+        db.commit()
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+    return stats
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--province-code", type=int, default=None)
+    args = ap.parse_args()
+    if args.province_code:
+        print(run_one(args.province_code))
+    else:
+        print(run_all())

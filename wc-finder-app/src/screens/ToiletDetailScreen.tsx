@@ -45,6 +45,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     queryFn: () => toiletApi.photos(id),
     enabled: detail.isSuccess,
   });
+  const reviews = useQuery({
+    queryKey: ["reviews", id],
+    queryFn: () => toiletApi.listReviews(id),
+    enabled: detail.isSuccess,
+  });
   const upload = useMutation({
     mutationFn: async () => {
       const picked = await ImagePicker.launchImageLibraryAsync({
@@ -251,6 +256,30 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <Text style={styles.externalLink}>Mở bằng Google Maps ↗</Text>
         </TouchableOpacity>
       )}
+
+      {/* Reviews */}
+      <Text style={styles.sectionTitle}>
+        Đánh giá{reviews.data ? ` (${reviews.data.total})` : ""}
+      </Text>
+      {reviews.isLoading ? (
+        <ActivityIndicator size="small" color={colors.primary} />
+      ) : reviews.isError ? (
+        <TouchableOpacity onPress={() => reviews.refetch()}>
+          <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
+        </TouchableOpacity>
+      ) : (reviews.data?.items ?? []).length === 0 ? (
+        <Text style={styles.emptyReviews}>Chưa có đánh giá nào.</Text>
+      ) : (
+        (reviews.data?.items ?? []).map((r) => (
+          <Card key={r.id}>
+            <Text style={styles.reviewRating}>
+              {"★".repeat(Math.max(1, Math.min(5, r.rating)))} ·{" "}
+              {r.created_at ? timeAgo(r.created_at) : "mới đây"}
+            </Text>
+            {r.comment ? <Text style={styles.line}>{r.comment}</Text> : null}
+          </Card>
+        ))
+      )}
       </ScrollView>
     </View>
   );
@@ -305,6 +334,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
   },
   retry: { color: colors.primary, fontWeight: "700", marginTop: spacing.sm },
+  sectionTitle: { fontSize: 15, fontWeight: "700", color: colors.ink },
+  emptyReviews: { fontSize: 12, color: colors.muted },
+  reviewRating: { fontSize: 12, color: colors.star, marginBottom: 4 },
   header: { flexDirection: "row", alignItems: "center" },
   back: { fontSize: 22, color: colors.ink },
   headerSpacer: { flex: 1 },

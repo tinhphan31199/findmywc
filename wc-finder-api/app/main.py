@@ -9,6 +9,7 @@ from app.api.routes.reviews import router as reviews_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.uploads import router as uploads_router
 from app.api.routes.auth import router as auth_router
+from app.api.routes.provinces import router as provinces_router
 from app.core.rate_limit import limiter
 
 @asynccontextmanager
@@ -32,3 +33,4 @@ app.include_router(reviews_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(uploads_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(provinces_router, prefix="/api/v1")

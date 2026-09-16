@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
+import { healthCheck } from "../services/api";
 import { useSession } from "../stores/session";
 import { colors } from "../theme";
 
@@ -23,10 +24,21 @@ export function SplashScreen({ navigation }: Props) {
   const signedIn = useSession((s) => s.signedIn);
   const load = useSession((s) => s.load);
   const completeOnboarding = useSession((s) => s.completeOnboarding);
+  const [apiOk, setApiOk] = useState<boolean | null>(null);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  useEffect(() => {
+    let alive = true;
+    healthCheck()
+      .then(() => alive && setApiOk(true))
+      .catch(() => alive && setApiOk(false));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const start = () => {
     if (!hasOnboarded) navigation.replace("Onboarding");
@@ -81,6 +93,11 @@ export function SplashScreen({ navigation }: Props) {
         >
           <Text style={styles.loginLink}>Đăng nhập</Text>
         </TouchableOpacity>
+        {apiOk !== null && (
+          <Text style={[styles.apiStatus, apiOk ? styles.apiOk : styles.apiDown]}>
+            {apiOk ? "● Máy chủ sẵn sàng" : "○ Không kết nối được máy chủ"}
+          </Text>
+        )}
       </View>
     </ImageBackground>
   );
@@ -141,4 +158,13 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 4,
   },
+  apiStatus: {
+    fontSize: 12,
+    textAlign: "center",
+    textShadowColor: "rgba(0, 0, 0, 0.25)",
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 4,
+  },
+  apiOk: { color: "#bbf7d0" },
+  apiDown: { color: "#fecaca" },
 });

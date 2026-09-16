@@ -48,3 +48,7 @@ export const api = {
   post: <T>(path: string, payload: unknown, auth = false) =>
     request<T>(path, { method: "POST", body: JSON.stringify(payload) }, auth),
 };
+
+export function healthCheck(): Promise<{ status: string }> {
+  return api.get<{ status: string }>("/health");
+}

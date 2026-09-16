@@ -1,8 +1,17 @@
 import argparse
 import logging
+import time
 import httpx
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
+OVERPASS_MIRRORS = [
+    "https://overpass-api.de/api/interpreter",
+    "https://overpass.kumi.systems/api/interpreter",
+    "https://overpass.nchc.org.tw/api/interpreter",
+]
+NOMINATIM = "https://nominatim.openstreetmap.org/search"
+USER_AGENT = "wc-finder/0.1"
+AREA_OFFSET = 3600000000
 DEDUP_RADIUS_M = 30
 # Overpass QL bbox order: south,west,north,east = lat_min,lon_min,lat_max,lon_max.
 # Default covers Ho Chi Minh City metro: lat 10.3-11.2, lon 106.3-107.1.
@@ -35,10 +44,17 @@ def build_upsert_record(element: dict) -> dict:
     el_id = element.get("id")
     tags = element.get("tags", {}) or {}
     mapped = map_tags(tags)
+    lat = element.get("lat")
+    lon = element.get("lon")
+    # ways/relations come back with center when queried with `out center`
+    if lat is None or lon is None:
+        center = element.get("center") or {}
+        lat = center.get("lat")
+        lon = center.get("lon")
     return {
         "name": mapped.get("name"),
-        "latitude": element.get("lat"),
-        "longitude": element.get("lon"),
+        "latitude": lat,
+        "longitude": lon,
         "is_free": mapped.get("is_free"),
         "wheelchair": mapped.get("wheelchair"),
         "opening_hours": mapped.get("opening_hours"),
@@ -48,9 +64,86 @@ def build_upsert_record(element: dict) -> dict:
     }
 
 
+def resolve_area_id(results: list) -> int | None:
+    """Pure function: Nominatim results -> Overpass area id. Prefers relation."""
+    if not results:
+        return None
+    picked = None
+    for r in results:
+        if r.get("osm_type") == "relation":
+            picked = r
+            break
+    if picked is None:
+        picked = results[0]
+    try:
+        osm_id = int(picked.get("osm_id"))
+    except (TypeError, ValueError):
+        return None
+    return AREA_OFFSET + osm_id
+
+
+def geocode_city(city: str) -> dict:
+    """City name -> {area_id, display_name, lat, lon}. Raises ValueError if not found."""
+    time.sleep(1)  # Nominatim usage policy: max 1 req/s
+    resp = httpx.get(
+        NOMINATIM,
+        params={"q": city, "format": "jsonv2", "limit": 5, "addressdetails": 0},
+        headers={"User-Agent": USER_AGENT},
+        timeout=30,
+    )
+    resp.raise_for_status()
+    results = resp.json()
+    area_id = resolve_area_id(results if isinstance(results, list) else [])
+    if area_id is None:
+        raise ValueError(f"city not found: {city}")
+    # Prefer the picked relation for display coords when possible
+    picked = next((r for r in results if r.get("osm_type") == "relation"), results[0])
+    return {
+        "area_id": area_id,
+        "display_name": picked.get("display_name"),
+        "lat": float(picked.get("lat")) if picked.get("lat") else None,
+        "lon": float(picked.get("lon")) if picked.get("lon") else None,
+    }
+
+
+def build_area_query(area_id: int) -> str:
+    return (
+        f"[out:json][timeout:90];area({area_id})->.a;"
+        '(node["amenity"="toilets"](area.a);'
+        'way["amenity"="toilets"](area.a);'
+        'relation["amenity"="toilets"](area.a););out center;'
+    )
+
+
+def _post_overpass(query: str, timeout: int) -> dict:
+    """POST to Overpass with required User-Agent. Retries mirrors on 5xx. Raises on failure."""
+    last_err: Exception | None = None
+    for url in OVERPASS_MIRRORS:
+        try:
+            resp = httpx.post(
+                url, data={"data": query}, headers={"User-Agent": USER_AGENT}, timeout=timeout
+            )
+            if resp.status_code != 200:
+                last_err = RuntimeError(f"Overpass HTTP {resp.status_code}: {resp.text[:300]}")
+                log.warning("%s (mirror %s, fail-soft retry)", last_err, url)
+                continue
+            return resp.json()
+        except Exception as e:
+            last_err = e
+            log.warning("Overpass request failed (%s, fail-soft retry): %s", url, e)
+            time.sleep(2)
+            continue
+    raise RuntimeError(f"All Overpass mirrors failed: {last_err}")
+
+
 def fetch(bbox: str):
     q = f"[out:json];node[amenity=toilets]({bbox});out;"
-    return httpx.post(OVERPASS, data={"data": q}, timeout=60).json()
+    return _post_overpass(q, 60)
+
+
+def fetch_by_area(area_id: int):
+    q = build_area_query(area_id)
+    return _post_overpass(q, 90)
 
 
 def upsert_record(db, record: dict):
@@ -80,13 +173,7 @@ def upsert_record(db, record: dict):
     return {"created": True}
 
 
-def run(bbox: str) -> dict:
-    try:
-        data = fetch(bbox)
-    except Exception as e:
-        log.warning("OSM fetch failed (fail-soft): %s", e)
-        return {"fetched": 0, "error": str(e)}
-    elements = data.get("elements", []) if isinstance(data, dict) else []
+def _upsert_elements(elements: list) -> dict:
     try:
         from app.core.database import SessionLocal
         db = SessionLocal()
@@ -114,9 +201,42 @@ def run(bbox: str) -> dict:
     return stats
 
 
+def run(bbox: str) -> dict:
+    try:
+        data = fetch(bbox)
+    except Exception as e:
+        log.warning("OSM fetch failed (fail-soft): %s", e)
+        return {"fetched": 0, "error": str(e)}
+    elements = data.get("elements", []) if isinstance(data, dict) else []
+    return _upsert_elements(elements)
+
+
+def run_by_city(city: str) -> dict:
+    try:
+        geo = geocode_city(city)
+    except Exception as e:
+        log.warning("Geocode failed for %r (fail-soft): %s", city, e)
+        return {"fetched": 0, "error": str(e)}
+    try:
+        data = fetch_by_area(geo["area_id"])
+    except Exception as e:
+        log.warning("OSM fetch by area failed (fail-soft): %s", e)
+        return {"fetched": 0, "error": str(e), "city": city, "area_id": geo["area_id"]}
+    elements = data.get("elements", []) if isinstance(data, dict) else []
+    stats = _upsert_elements(elements)
+    stats.update({"city": city, "area_id": geo["area_id"], "display_name": geo.get("display_name")})
+    return stats
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--bbox", default=DEFAULT_BBOX,
+    g = ap.add_mutually_exclusive_group()
+    g.add_argument("--bbox", default=None,
                     help="Overpass bbox as south,west,north,east (lat_min,lon_min,lat_max,lon_max)")
+    g.add_argument("--city", default=None,
+                    help='City name, e.g. --city "Ho Chi Minh City" (Overpass area filter)')
     args = ap.parse_args()
-    print(run(args.bbox))
+    if args.city:
+        print(run_by_city(args.city))
+    else:
+        print(run(args.bbox or DEFAULT_BBOX))

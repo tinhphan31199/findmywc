@@ -6,6 +6,7 @@ import type {
   PhotoItem,
   ReportType,
   ReviewInput,
+  ReviewItem,
   ToiletDetail,
 } from "../types";
 
@@ -68,6 +69,12 @@ export const toiletApi = {
       review_count: number;
       verification_status: string;
     }>(`/toilets/${id}/reviews`, input, true);
+  },
+
+  listReviews(id: string, limit = 20) {
+    return api.get<{ items: ReviewItem[]; total: number }>(
+      `/toilets/${id}/reviews?${query({ limit })}`,
+    );
   },
 
   addReport(id: string, type: ReportType, comment?: string) {
