@@ -16,7 +16,7 @@ import {
   type AddressPick,
 } from "../components/AddressSearchSheet";
 import { FilterSheet } from "../components/FilterSheet";
-import { PlaceCard } from "../components/PlaceCard";
+import { PlaceRow } from "../components/PlaceRow";
 import { ToiletPin, UserDot } from "../components/home/HomePins";
 import { ClusterMarker } from "../components/home/ClusterMarker";
 import { useClusters } from "../hooks/useClusters";
@@ -25,7 +25,6 @@ import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
 import type { RootStackParamList } from "../navigation/types";
-import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
@@ -71,8 +70,6 @@ export function HomeScreen() {
   const setFilters = useMapStore((s) => s.setFilters);
   const resetFilters = useMapStore((s) => s.resetFilters);
   const defaultRadius = useSettings((s) => s.defaultRadius);
-  const toggleFav = useFavorites((s) => s.toggle);
-  const hasFav = useFavorites((s) => s.has);
 
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
@@ -90,6 +87,12 @@ export function HomeScreen() {
   // Snapshot theo lần chọn (không bám center live) để fit camera
   // không làm đổi origin -> refetch vòng lặp.
   const selectedId = selected?.id;
+  // Specbuild §1: renderItem ổn định + row memo — bấm marker,
+  // kéo route, đổi filter UI không render lại hàng trăm row.
+  const renderPlaceRow = useCallback(
+    ({ item }: { item: NearbyToilet }) => <PlaceRow toilet={item} />,
+    [],
+  );
   const routeOrigin = useMemo(
     () => userLocation ?? center,
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -597,18 +600,7 @@ export function HomeScreen() {
                   </View>
                 ) : null
               }
-              renderItem={({ item }) => (
-                <View style={styles.cardWrap}>
-                  <PlaceCard
-                    toilet={item}
-                    onPress={() =>
-                      navigation.navigate("Detail", { id: item.id })
-                    }
-                    isFavorite={hasFav(item.id)}
-                    onToggleFavorite={() => toggleFav(item)}
-                  />
-                </View>
-              )}
+              renderItem={renderPlaceRow}
             />
           )}
         </BottomSheet>
@@ -928,7 +920,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     gap: spacing.sm,
   },
-  cardWrap: {},
   centerBox: { padding: spacing.xl, alignItems: "center" },
   emptyText: { color: colors.body, textAlign: "center" },
   errorText: { color: colors.danger },

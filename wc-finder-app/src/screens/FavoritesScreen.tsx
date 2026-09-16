@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useCallback, useEffect } from "react";
 import {
   FlatList,
   StyleSheet,
@@ -9,10 +9,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { PlaceCard } from "../components/PlaceCard";
+import { PlaceRow } from "../components/PlaceRow";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
+import type { NearbyToilet } from "../types";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -22,9 +23,12 @@ export function FavoritesScreen() {
   const navigation = useNavigation<Nav>();
   const items = useFavorites((s) => s.items);
   const load = useFavorites((s) => s.load);
-  const toggleFav = useFavorites((s) => s.toggle);
-  const hasFav = useFavorites((s) => s.has);
   const setTab = useSession((s) => s.setTab);
+
+  const renderPlaceRow = useCallback(
+    ({ item }: { item: NearbyToilet }) => <PlaceRow toilet={item} />,
+    [],
+  );
 
   useEffect(() => {
     load();
@@ -74,18 +78,15 @@ export function FavoritesScreen() {
         <FlatList
           data={items}
           keyExtractor={(t) => t.id}
+          renderItem={renderPlaceRow}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews
           contentContainerStyle={[
             styles.list,
             { paddingBottom: spacing.xl + insets.bottom },
           ]}
-          renderItem={({ item }) => (
-            <PlaceCard
-              toilet={item}
-              onPress={() => navigation.navigate("Detail", { id: item.id })}
-              isFavorite={hasFav(item.id)}
-              onToggleFavorite={() => toggleFav(item)}
-            />
-          )}
         />
       )}
     </View>

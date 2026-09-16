@@ -294,17 +294,23 @@ async def upload_photo(request: Request, toilet_id: str,
 
 @router.get("/photos/view")
 @limiter.limit("120/minute")
-def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=500)):
+def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=500),
+               size: str = Query("full", max_length=10)):
     """Proxy xem ảnh S3 qua BE để app chỉ cần gọi được API
     (kể cả qua https tunnel), không cần gọi thẳng MinIO.
 
     DB chỉ lưu key (VD toilets/<uuid>.jpg); endpoint này đọc object
     từ S3 và stream về với đúng Content-Type + cache dài.
+
+    Specbuild §7: `size=thumb` trả bản 400px JPEG nhẹ cho thumbnail
+    160x100/120x80 (vài chục KB thay vì ảnh gốc vài trăm KB).
     """
     k = (key or "").strip().lstrip("/")
     parts = k.split("/")
     if not k or ".." in parts or "://" in k or not k.startswith("toilets/"):
         raise HTTPException(400, "invalid key")
+    if size not in ("full", "thumb"):
+        raise HTTPException(400, "invalid size")
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")
@@ -320,11 +326,33 @@ def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=
         if "NoSuchKey" in msg or "NoSuchBucket" in msg or "404" in msg:
             raise HTTPException(404, "not found")
         raise HTTPException(502, "storage read failed")
+    if size == "thumb":
+        body, ctype = _make_thumb(body)
     return Response(
         content=body,
         media_type=ctype,
         headers={"Cache-Control": "public, max-age=31536000, immutable"},
     )
+
+
+def _make_thumb(data: bytes, max_edge: int = 400) -> tuple[bytes, str]:
+    """Resize ảnh về thumbnail JPEG (fail-soft trả nguyên bản)."""
+    try:
+        import io
+        from PIL import Image
+        img = Image.open(io.BytesIO(data))
+        if img.mode in ("RGBA", "LA", "PA"):
+            bg = Image.new("RGB", img.size, (255, 255, 255))
+            bg.paste(img, mask=img.split()[-1])
+            img = bg
+        elif img.mode != "RGB":
+            img = img.convert("RGB")
+        img.thumbnail((max_edge, max_edge))
+        out = io.BytesIO()
+        img.save(out, format="JPEG", quality=70, optimize=True)
+        return out.getvalue(), "image/jpeg"
+    except Exception:
+        return data, "image/jpeg"
 
 
 @router.get("/toilets/{toilet_id}/photos")

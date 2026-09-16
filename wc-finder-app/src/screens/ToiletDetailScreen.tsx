@@ -22,6 +22,7 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
+import { thumbUrl } from "../utils/image";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { colors, fonts, spacing } from "../theme";
@@ -505,7 +506,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             {(photos.data?.items ?? []).map((p) => (
               <CachedImage
                 key={p.id}
-                source={{ uri: p.url }}
+                source={{ uri: thumbUrl(p.url) }}
                 style={styles.photoThumb}
               />
             ))}
@@ -703,7 +704,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     {(r.photos ?? []).map((p) => (
                       <CachedImage
                         key={p.id}
-                        source={{ uri: p.url }}
+                        source={{ uri: thumbUrl(p.url) }}
                         style={styles.reviewPhotoThumb}
                       />
                     ))}

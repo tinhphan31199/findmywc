@@ -43,6 +43,9 @@ export const ToiletPin = memo(function ToiletPin({
     <Marker
       coordinate={{ latitude: t.latitude, longitude: t.longitude }}
       anchor={{ x: 0.5, y: 0.5 }}
+      // Đóng băng view native khi không chọn để khỏi vẽ lại/chớp
+      // mỗi lần Home render; pin đang chọn/focus giữ live để đổi màu.
+      tracksViewChanges={selected || focused}
       onPress={() => onSelect(t)}
       onDeselect={() => useMapStore.getState().select(null)}
     >

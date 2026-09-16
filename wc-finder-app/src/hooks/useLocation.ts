@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as Location from "expo-location";
+import type { LocationSubscription } from "expo-location";
 import { useMapStore } from "../stores/mapStore";
 
 // Spec section 21 states.
@@ -26,6 +27,7 @@ export function useLocation() {
   const [state, setState] = useState<LocationState>("LOADING");
   const setUserLocation = useMapStore((s) => s.setUserLocation);
   const setCenter = useMapStore((s) => s.setCenter);
+  const watchRef = useRef<LocationSubscription | null>(null);
 
   useEffect(() => {
     (async () => {
@@ -67,11 +69,34 @@ export function useLocation() {
         setUserLocation(coords);
         setCenter(coords);
         setState("GRANTED");
+        // Specbuild §4: theo dõi dịch chuyển >75m để cập nhật chấm GPS
+        // + lộ trình đi bộ. Chỉ set userLocation (không set center) nên
+        // không trigger fetch nearby — map không giật khi đang đi bộ.
+        try {
+          const sub = await Location.watchPositionAsync(
+            {
+              accuracy: Location.Accuracy.Balanced,
+              distanceInterval: 75,
+            },
+            (p) =>
+              setUserLocation({
+                latitude: p.coords.latitude,
+                longitude: p.coords.longitude,
+              }),
+          );
+          watchRef.current = sub;
+        } catch {
+          // Thiết bị không hỗ trợ watch: giữ vị trí 1 lần, app vẫn dùng được.
+        }
       } catch {
         setCenter(HCMC);
         setState("ERROR");
       }
     })();
+    return () => {
+      watchRef.current?.remove();
+      watchRef.current = null;
+    };
   }, [setCenter, setUserLocation]);
 
   return state;

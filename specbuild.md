@@ -1,464 +1,511 @@
-Muốn app mobile native **nhanh và mượt**, đặc biệt với app kiểu **WC Finder có Map + GPS + search + bottom sheet**, nên tối ưu theo 6 tầng: **render → state → network → map → database → native build**.
+Có. Với trạng thái hiện tại, **không nên tiếp tục tối ưu kiểu “thêm memo ở mọi nơi”** nữa. Bạn đã xử lý phần lớn bottleneck kiến trúc. Giai đoạn tiếp theo nên chuyển sang **profiling + tối ưu các điểm dễ gây jank thực tế**.
 
-### 1. Ưu tiên FPS trước
+Mình sẽ ưu tiên như sau:
+
+### P0 — Nên làm ngay
+
+**1. Kiểm soát số lần render thực tế**
+
+Dùng React DevTools/Flipper hoặc profiler để kiểm tra:
+
+```text
+GPS update
+   ↓
+Home render ?
+Map render ?
+Marker render ?
+BottomSheet render ?
+PlaceRow render ?
+```
 
 Mục tiêu:
 
-* **60 FPS** là baseline.
-* Animation/gesture không bị giật.
-* Không render lại cả màn hình khi chỉ thay đổi 1 component.
-* Tránh xử lý nặng trên UI thread.
+```text
+GPS update
+├── UserLocation        ← render
+├── Route               ← update
+├── Map                  ← KHÔNG full rerender
+├── 20 markers           ← KHÔNG rerender
+└── BottomSheet          ← KHÔNG rerender
+```
 
-Với React Native:
+Đây có thể đem lại khác biệt lớn hơn việc thêm `useMemo` tiếp.
+
+---
+
+**2. Map marker: giảm marker thật sự được mount**
+
+Bạn đã có clustering, nhưng nên kiểm tra khi zoom gần:
+
+```text
+20–50 marker visible
+```
+
+thay vì hàng trăm marker.
+
+Nếu dataset lớn:
+
+```text
+10,000 WC
+   ↓
+viewport query
+   ↓
+cluster
+   ↓
+20–50 rendered markers
+```
+
+Đặc biệt tránh truyền object mới vào marker mỗi render:
 
 ```tsx
-const MemoizedWCItem = React.memo(WCItem);
-
-const renderItem = useCallback(
-  ({ item }) => <MemoizedWCItem item={item} />,
-  []
-);
-
-<FlatList
-  data={toilets}
-  renderItem={renderItem}
-  keyExtractor={(item) => item.id}
-  initialNumToRender={10}
-  maxToRenderPerBatch={10}
-  windowSize={5}
-  removeClippedSubviews
+<ToiletPin
+  toilet={{ ...toilet }}
 />
 ```
 
-Đặc biệt **không làm**:
+nên giữ reference ổn định.
+
+---
+
+**3. Không update state GPS nếu thay đổi không đáng kể**
+
+`watchPositionAsync` 75m là tốt, nhưng còn có thể lọc:
+
+```text
+GPS event
+   ↓
+distance < 10m?
+   ├── yes → ignore
+   └── no  → update
+```
+
+và tách:
+
+```text
+location state
+latitude/longitude
+```
+
+khỏi những state UI khác.
+
+---
+
+### P1 — Rất đáng làm cho app Map
+
+**4. Không để map controlled quá mức**
+
+Đây là một bottleneck hay gặp.
+
+Tránh kiểu:
 
 ```tsx
-{toilets.map(x => <WCItem item={x} />)}
+<MapView
+  region={region}
+/>
 ```
 
-nếu danh sách có hàng trăm/hàng nghìn địa điểm.
+rồi liên tục:
+
+```tsx
+setRegion(...)
+```
+
+khi user pan/zoom.
+
+Ưu tiên:
+
+```text
+Map native state
+      ↓
+onCameraChange
+      ↓
+chỉ lưu state cần thiết
+```
+
+Map nên được **native quản lý camera**, React chỉ điều khiển khi thực sự cần.
 
 ---
 
-### 2. Quản lý state thật chặt
+**5. Bottom Sheet không nên làm Map rerender**
 
-Một lỗi phổ biến:
-
-```text
-GPS thay đổi
-   ↓
-setLocation()
-   ↓
-Home render lại
-   ↓
-Map render lại
-   ↓
-BottomSheet render lại
-   ↓
-List render lại
-```
-
-Nên tách:
+Kiến trúc tốt:
 
 ```text
-LocationState
-     │
-     ├── Map
-     │
-     └── NearbySearch
-
-UIState
-     │
-     ├── BottomSheet
-     └── BottomNavigation
+              ┌── Map
+Home ─────────┤
+              ├── BottomSheet
+              └── BottomNavigation
 ```
-
-Không để một `setState()` ở Home khiến toàn bộ UI render lại.
-
-Nếu dùng React Native, có thể dùng:
-
-* Zustand cho UI state nhẹ
-* TanStack Query cho server state
-* `useMemo`
-* `useCallback`
-* `React.memo`
-
----
-
-### 3. Map là chỗ cần tối ưu mạnh nhất cho WC Finder
-
-Nếu app của bạn là **WC Finder**, map có thể là bottleneck lớn nhất.
 
 Không nên:
 
 ```text
-1000 WC
- ↓
-1000 React Marker
- ↓
-1000 component
-```
-
-Nên:
-
-```text
-Database
-   ↓
-Spatial query
-   ↓
-Chỉ lấy WC trong viewport
-   ↓
-Clustering
-   ↓
+Home state
+    ↓
+Home render
+    ↓
 Map
+    ↓
+BottomSheet
+    ↓
+100 PlaceCard
 ```
 
-Ví dụ:
+Bottom Sheet gesture nên chạy hoàn toàn bằng Reanimated shared values.
 
-```sql
-WHERE latitude BETWEEN ...
-AND longitude BETWEEN ...
-```
+---
 
-Tốt hơn nữa nếu backend dùng PostGIS:
+**6. Search không gọi API mỗi ký tự**
 
-```sql
-ST_DWithin(location, user_location, radius)
-```
-
-Ví dụ:
+Bạn đã debounce 400ms, nhưng còn nên dùng:
 
 ```text
-User
+"a"
+ ↓
+ignore / local
+"an"
+ ↓
+ignore
+"anh"
+ ↓
+400ms
+ ↓
+API
+```
+
+và cancel request cũ:
+
+```text
+request A
+request B
+request C
+
+        ↓
+
+chỉ C được sử dụng
+```
+
+TanStack Query có thể tận dụng `AbortSignal`.
+
+---
+
+### P1 — Startup
+
+**7. Tối ưu cold start**
+
+Đây là phần bạn chưa thể kết luận chỉ từ TypeScript/pytest.
+
+Đừng load tất cả ngay:
+
+```text
+App startup
+├── Map
+├── GPS
+├── API
+├── images
+├── auth
+├── favorites
+├── reviews
+├── analytics
+└── notifications
+```
+
+Thay bằng:
+
+```text
+0ms
+ ↓
+App shell
+ ↓
+Map
+ ↓
+cached WC
  ↓
 GPS
  ↓
-lat/lng
+nearby API
  ↓
-API
- ↓
-PostGIS
- ↓
-20 WC gần nhất
+secondary features
+   ├── reviews
+   ├── favorites
+   └── analytics
 ```
 
-Thay vì tải toàn bộ database về mobile.
+Những thứ không cần cho first paint nên lazy-load.
 
 ---
 
-### 4. GPS không được gọi liên tục
+**8. Lazy load màn hình nặng**
 
-Sai:
-
-```text
-GPS update
-GPS update
-GPS update
-GPS update
-GPS update
-...
-```
-
-Đối với app tìm WC, thường chỉ cần:
+Ví dụ:
 
 ```text
-Location update
-     ↓
-Nếu di chuyển > 50–100m
-     ↓
-Search nearby
-```
-
-Có thể debounce:
-
-```text
-GPS
- ↓
-50m threshold
- ↓
-Debounce 300–500ms
- ↓
-API
-```
-
-Điều này vừa **mượt UI**, vừa giảm pin và request.
-
----
-
-### 5. Network phải có cache
-
-Đừng để:
-
-```text
-Mở app
- ↓
-API
- ↓
-chờ
- ↓
-hiển thị
-```
-
-Nên:
-
-```text
-Mở app
- ↓
-Cache
- ↓
-Hiển thị ngay
- ↓
-API background
- ↓
-Update data
-```
-
-TanStack Query rất phù hợp:
-
-```tsx
-useQuery({
-  queryKey: ['nearby-wc', lat, lng],
-  queryFn: getNearbyWC,
-  staleTime: 30_000,
-});
-```
-
-UX sẽ giống:
-
-```text
-0ms      → hiện dữ liệu cache
-100ms    → map hiện
-300ms    → API response
-500ms    → update WC
-```
-
-thay vì màn hình loading trắng.
-
----
-
-### 6. Animation phải chạy native/UI thread
-
-Với gesture như:
-
-* Bottom Sheet
-* kéo map
-* zoom
-* swipe
-* transition
-
-nên ưu tiên **Reanimated / native-driven animation**.
-
-Tránh animation kiểu:
-
-```tsx
-setState(...)
-setState(...)
-setState(...)
-```
-
-mỗi frame.
-
-Đối với WC Finder:
-
-```text
+Home
+Search
 Map
- │
- ├── Pan
- ├── Pinch
- └── Zoom
-
-Bottom Sheet
- │
- ├── Drag
- └── Snap
 ```
 
-nên để animation xử lý ở native/UI side càng nhiều càng tốt.
+load trước.
+
+Còn:
+
+```text
+ReviewDetail
+PhotoGallery
+Settings
+ReportPlace
+Profile
+```
+
+load khi navigate.
 
 ---
 
-## 7. Image cũng ảnh hưởng rất lớn
+### P2 — Network
 
-Không load ảnh gốc:
+**9. Response API phải thật nhỏ**
 
-```text
-4000 × 3000
-5 MB
-```
-
-cho thumbnail 80×80.
-
-Nên backend/CDN trả:
-
-```text
-thumbnail
-↓
-200 × 200
-↓
-WebP/AVIF
-↓
-~20–80 KB
-```
-
-Và lazy load:
-
-```tsx
-<Image
-  source={{ uri: thumbnail }}
-  resizeMode="cover"
-/>
-```
-
-Không preload hàng trăm ảnh.
-
----
-
-## 8. Database phải query theo spatial index
-
-Với WC Finder, schema nên có:
-
-```text
-WC
-├── id
-├── name
-├── latitude
-├── longitude
-├── location
-├── address
-├── source
-├── rating
-├── accessibility
-└── ...
-```
-
-Nếu PostgreSQL/PostGIS:
-
-```sql
-CREATE INDEX idx_wc_location
-ON wc
-USING GIST(location);
-```
-
-Sau đó query:
-
-```text
-ST_DWithin(location, userLocation, 2000)
-```
-
-Backend có thể trả:
+Không trả:
 
 ```json
 {
-  "data": [
-    {
-      "id": "1",
-      "name": "Public WC",
-      "distance": 120,
-      "latitude": 10.77,
-      "longitude": 106.69
-    }
-  ]
+  "id": 1,
+  "name": "...",
+  "description": "...",
+  "reviews": [...],
+  "photos": [...],
+  "openingHours": [...],
+  "owner": {...}
 }
 ```
 
-Mobile **không cần biết toàn bộ WC trên thế giới**.
+cho nearby API.
 
----
+Nearby chỉ cần:
 
-# 9. Native build khác rất nhiều Debug
-
-Đừng đánh giá performance bằng:
-
-```bash
-npx expo start
+```json
+{
+  "id": 1,
+  "name": "WC Vincom",
+  "lat": 10.77,
+  "lng": 106.69,
+  "distance": 120,
+  "rating": 4.2,
+  "thumbnailUrl": "..."
+}
 ```
 
-hoặc development build rồi kết luận app chậm.
-
-Test:
+Click vào place mới:
 
 ```text
-Release build
-      ↓
-Hermes
-      ↓
-Optimized JS
-      ↓
-Real device
+GET /places/{id}
 ```
 
-Với Expo:
-
-```bash
-npx expo run:ios --configuration Release
-```
-
-hoặc build production qua EAS.
-
----
-
-# 10. Nếu app của bạn là WC Finder
-
-Mình sẽ thiết kế architecture theo kiểu này:
+Review:
 
 ```text
-                 ┌─────────────────────┐
-                 │      Mobile App     │
-                 │     React Native    │
-                 └──────────┬──────────┘
-                            │
-             ┌──────────────┼──────────────┐
-             ↓              ↓              ↓
-          MapView       BottomSheet      Search
-             │              │              │
-             └──────────────┼──────────────┘
-                            ↓
-                    TanStack Query
-                            ↓
-                       API Gateway
-                            ↓
-                    WC Finder API
-                            ↓
-                       PostGIS
-                            ↓
-             ┌──────────────┼──────────────┐
-             ↓              ↓              ↓
-          WC Data       Store Data       Routes
+GET /places/{id}/reviews
 ```
 
-### Performance target
+Photos:
 
-| Thành phần      |       Mục tiêu |
-| --------------- | -------------: |
-| App startup     |         < 1–2s |
-| API nearby      |        < 300ms |
-| Map interaction |         60 FPS |
-| Bottom sheet    |         60 FPS |
-| Search debounce |          300ms |
-| Nearby radius   |         1–3 km |
-| Initial markers |           < 50 |
-| List rendering  |    Virtualized |
-| Images          | thumbnail/WebP |
-| GPS refresh     |        50–100m |
-| API cache       |         30–60s |
+```text
+GET /places/{id}/photos
+```
+
+Đây gọi là **progressive data loading**.
 
 ---
 
-### Nếu muốn "native thật sự"
+**10. Prefetch nơi user sắp đi tới**
 
-Nếu bạn đang làm app bằng **Expo + React Native**, mình không khuyên chuyển ngay sang Swift/Kotlin chỉ vì muốn nhanh.
+Ví dụ user chọn:
 
-Một app RN được architecture tốt hoàn toàn có thể rất mượt.
+```text
+WC A
+```
 
-Với **WC Finder**, mình sẽ ưu tiên theo thứ tự:
+thì có thể prefetch:
 
-**1. Map rendering**
-**2. Bottom Sheet / gesture**
-**3. State management**
-**4. API + cache**
-**5. PostGIS spatial query**
-**6. Image loading**
-**7. Release build/Hermes**
-**8. Chỉ sau đó mới cân nhắc native module**
+```text
+Place detail
+Reviews
+Photos
+Route
+```
 
+trước khi BottomSheet mở hoàn toàn.
 
+UX sẽ có cảm giác nhanh hơn dù backend không nhanh hơn.
+
+---
+
+### P2 — Image
+
+Bạn đã giảm thumbnail cực mạnh. Tiếp theo:
+
+```text
+thumbnail
+    ↓
+memory cache
+    ↓
+disk cache
+    ↓
+network
+```
+
+Với React Native, ưu tiên thư viện image native có caching tốt thay vì tự quản lý cache bằng JS.
+
+Đồng thời:
+
+```text
+Map marker image
+```
+
+nên dùng **một asset nhỏ cố định**, không tải ảnh WC thật cho từng marker.
+
+---
+
+### P3 — Database
+
+PostGIS hiện tại đã đúng, nhưng nên kiểm tra query plan:
+
+```sql
+EXPLAIN (ANALYZE, BUFFERS)
+...
+```
+
+Bạn muốn thấy:
+
+```text
+Index Scan
+Bitmap Index Scan
+```
+
+thay vì:
+
+```text
+Seq Scan
+```
+
+Đồng thời index nên phù hợp với query thực tế.
+
+Ví dụ:
+
+```sql
+CREATE INDEX idx_places_location
+ON places
+USING GIST(location);
+```
+
+Sau đó benchmark:
+
+```text
+1k records
+10k
+100k
+1M
+```
+
+Nếu 1M WC vẫn query nearby ổn thì architecture đang rất tốt.
+
+---
+
+# P4 — Đo 60 FPS thật
+
+Đây mới là bước mình khuyên bạn làm tiếp.
+
+Đừng đo:
+
+```text
+npm start
+Expo Go
+```
+
+Mà:
+
+```text
+EAS production
+       ↓
+iPhone thật
+       +
+Android thật
+```
+
+Test 5 scenario:
+
+```text
+1. Pan map nhanh
+2. Zoom map liên tục
+3. Drag BottomSheet
+4. GPS update
+5. Scroll 100+ WC
+```
+
+Đặc biệt test đồng thời:
+
+```text
+GPS
+ +
+Map movement
+ +
+BottomSheet
+ +
+20 markers
+```
+
+Nếu vẫn giữ được ~60 FPS thì mới có cơ sở nói app **mượt thực tế**.
+
+---
+
+# Thứ tự mình sẽ làm cho project của bạn
+
+Hiện tại mình **không khuyên sửa architecture nữa**. Làm theo thứ tự:
+
+```text
+                    CURRENT
+                       │
+                       ▼
+              ┌─────────────────┐
+              │ 1. Render Profiler│
+              └────────┬────────┘
+                       ▼
+              ┌─────────────────┐
+              │ 2. Map profiling │
+              └────────┬────────┘
+                       ▼
+              ┌─────────────────┐
+              │ 3. Cold startup  │
+              └────────┬────────┘
+                       ▼
+              ┌─────────────────┐
+              │ 4. API benchmark │
+              └────────┬────────┘
+                       ▼
+              ┌─────────────────┐
+              │ 5. Real-device   │
+              │    FPS benchmark │
+              └────────┬────────┘
+                       ▼
+              ┌─────────────────┐
+              │ 6. Fix actual    │
+              │    bottlenecks   │
+              └─────────────────┘
+```
+
+**Điểm quan trọng nhất:** hiện tại app của bạn đã ở mức **architecture khá tốt**. Từ đây, tối ưu thêm mà không profiling rất dễ rơi vào tình trạng code phức tạp hơn nhưng người dùng **không cảm nhận nhanh hơn**.
+
+Nếu mục tiêu là WC Finder, mình sẽ đặt benchmark production như:
+
+```text
+Cold start       < 1.5s
+Cached first UI  < 500ms
+Nearby API p95   < 500ms
+Map interaction  ~60 FPS
+BottomSheet      ~60 FPS
+List scroll      ~60 FPS
+GPS update       không gây jank
+Memory           ổn định khi dùng 15–30 phút
+```
+
+Trong đó **p95 latency + dropped frames + memory growth** quan trọng hơn chỉ nhìn một con số average.

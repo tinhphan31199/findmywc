@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,11 +11,11 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { PlaceCard } from "../components/PlaceCard";
+import { PlaceRow } from "../components/PlaceRow";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
-import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
+import type { NearbyToilet } from "../types";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -24,15 +24,24 @@ export function SearchScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const [q, setQ] = useState("");
+  // Specbuild: search debounce 300ms — gõ liên tục không lọc/render lại list.
+  const [debouncedQ, setDebouncedQ] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
   const { items: all, isLoading, isError, refetch } = useNearbyToilets();
-  const toggleFav = useFavorites((s) => s.toggle);
-  const hasFav = useFavorites((s) => s.has);
+
+  const renderPlaceRow = useCallback(
+    ({ item }: { item: NearbyToilet }) => <PlaceRow toilet={item} />,
+    [],
+  );
 
   const items = useMemo(() => {
-    const needle = q.trim().toLowerCase();
+    const needle = debouncedQ.trim().toLowerCase();
     if (!needle) return all;
     return all.filter((t) => (t.name ?? "").toLowerCase().includes(needle));
-  }, [all, q]);
+  }, [all, debouncedQ]);
 
   return (
     <View
@@ -92,18 +101,15 @@ export function SearchScreen() {
         <FlatList
           data={items}
           keyExtractor={(t) => t.id}
+          renderItem={renderPlaceRow}
+          initialNumToRender={10}
+          maxToRenderPerBatch={10}
+          windowSize={5}
+          removeClippedSubviews
           contentContainerStyle={[
             styles.list,
             { paddingBottom: spacing.xl + insets.bottom },
           ]}
-          renderItem={({ item }) => (
-            <PlaceCard
-              toilet={item}
-              onPress={() => navigation.navigate("Detail", { id: item.id })}
-              isFavorite={hasFav(item.id)}
-              onToggleFavorite={() => toggleFav(item)}
-            />
-          )}
         />
       )}
     </View>

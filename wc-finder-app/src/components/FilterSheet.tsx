@@ -282,6 +282,10 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               data={results}
               keyExtractor={(item) => String(item.code)}
               keyboardShouldPersistTaps="handled"
+              initialNumToRender={20}
+              maxToRenderPerBatch={20}
+              windowSize={5}
+              removeClippedSubviews
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={styles.row}
