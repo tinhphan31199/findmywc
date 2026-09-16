@@ -35,7 +35,17 @@ export function SearchScreen() {
   }, [data, q]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
           <Text style={styles.back}>‹</Text>
@@ -73,7 +83,10 @@ export function SearchScreen() {
         <FlatList
           data={items}
           keyExtractor={(t) => t.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: spacing.xl + insets.bottom },
+          ]}
           renderItem={({ item }) => (
             <PlaceCard
               toilet={item}
@@ -108,8 +121,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     gap: 8,
   },
-  searchGlyph: { fontSize: 16, color: colors.muted },
-  input: { flex: 1, fontSize: 12, color: colors.ink, paddingVertical: spacing.md },
+  searchGlyph: { fontSize: 16, color: colors.muted, flexShrink: 0 },
+  input: { flex: 1, minWidth: 0, fontSize: 12, color: colors.ink, paddingVertical: spacing.md },
   count: {
     fontSize: 11,
     color: colors.muted,

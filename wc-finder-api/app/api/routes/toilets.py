@@ -85,6 +85,7 @@ def detail(toilet_id: str, db: Session = Depends(get_db)):
     return {
         "id": str(t.id),
         "name": t.name,
+        "toilet_type": t.toilet_type,
         "address": t.address,
         "location": {"latitude": lat, "longitude": lng},
         "rating": float(t.rating) if t.rating is not None else None,

@@ -2,6 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors, spacing } from "../theme";
 import type { NearbyToilet } from "../types";
 import { formatDistance } from "../utils/format";
+import { getPlaceIcon } from "../utils/placeIcon";
 
 // Matches pen "Place card": photo 76x66 r8, name 13/700 ink,
 // address 10 muted, metadata row space_between (rating amber / distance blue).
@@ -16,6 +17,7 @@ export function PlaceCard({
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
 }) {
+  const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -23,7 +25,7 @@ export function PlaceCard({
       style={styles.card}
     >
       <View style={styles.photo}>
-        <Text style={styles.photoText}>WC</Text>
+        <Text style={styles.photoText}>{icon.emoji}</Text>
         {onToggleFavorite && (
           <TouchableOpacity
             onPress={onToggleFavorite}
@@ -41,7 +43,7 @@ export function PlaceCard({
           {toilet.name ?? "Nhà vệ sinh công cộng"}
         </Text>
         <Text style={styles.sub} numberOfLines={1}>
-          {toilet.is_free ? "Miễn phí · " : ""}WC công cộng gần bạn
+          {toilet.is_free ? "Miễn phí · " : ""}{icon.label}
         </Text>
         <View style={styles.meta}>
           <Text style={styles.rating} numberOfLines={1}>
@@ -76,15 +78,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.chip,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
-  photoText: { color: colors.primary, fontWeight: "800", fontSize: 14 },
+  photoText: { color: colors.primary, fontWeight: "800", fontSize: 26 },
   heart: { position: "absolute", top: 2, right: 4 },
   heartText: { fontSize: 14, color: colors.muted },
   heartOn: { color: colors.danger },
-  info: { flex: 1, justifyContent: "center", gap: 5 },
-  name: { fontSize: 13, fontWeight: "700", color: colors.ink },
-  sub: { fontSize: 10, color: colors.muted },
-  meta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  rating: { color: colors.star, fontSize: 10 },
-  distance: { color: colors.primary, fontSize: 10 },
+  info: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: "center", gap: 5 },
+  name: { fontSize: 13, fontWeight: "700", color: colors.ink, flexShrink: 1 },
+  sub: { fontSize: 10, color: colors.muted, flexShrink: 1 },
+  meta: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 },
+  rating: { color: colors.star, fontSize: 10, flexShrink: 1, minWidth: 0 },
+  distance: { color: colors.primary, fontSize: 10, flexShrink: 0 },
 });

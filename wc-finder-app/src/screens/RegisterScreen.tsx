@@ -54,7 +54,17 @@ export function RegisterScreen({ navigation }: Props) {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 62 }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + 62,
+          paddingBottom: Math.max(insets.bottom, spacing.xl),
+          paddingLeft: spacing.xl + insets.left,
+          paddingRight: spacing.xl + insets.right,
+        },
+      ]}
+    >
       <Image
         source={require("../../assets/logo.png")}
         style={styles.logo}
@@ -120,17 +130,17 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: colors.surface,
-    paddingHorizontal: spacing.xl,
     alignItems: "center",
     gap: 18,
+    minWidth: 0,
   },
   logo: {
     width: 56,
     height: 56,
   },
-  title: { fontSize: 22, fontWeight: "700", color: colors.ink },
-  desc: { fontSize: 12, color: colors.muted },
-  form: { alignSelf: "stretch", gap: 12 },
+  title: { fontSize: 22, fontWeight: "700", color: colors.ink, textAlign: "center", flexShrink: 1 },
+  desc: { fontSize: 12, color: colors.muted, textAlign: "center", flexShrink: 1 },
+  form: { alignSelf: "stretch", gap: 12, minWidth: 0 },
   input: {
     backgroundColor: colors.canvas,
     borderRadius: 12,

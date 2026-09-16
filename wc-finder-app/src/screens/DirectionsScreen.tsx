@@ -7,11 +7,14 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import type { RootStackParamList } from "../navigation/types";
+import { useRoute } from "../hooks/useRoute";
 import { toiletApi } from "../services/toilets";
+import { useMapStore } from "../stores/mapStore";
 import { colors, spacing } from "../theme";
 import { formatDistance, formatWalking } from "../utils/format";
 
@@ -28,6 +31,22 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lat = detail.data?.location.latitude;
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
+  const mapRef = useRef<MapView>(null);
+
+  // Đường đi từ GPS tới WC này (OSRM, fallback đường thẳng).
+  const userLocation = useMapStore((s) => s.userLocation);
+  const dest =
+    lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
+  const trip = useRoute(userLocation, dest);
+
+  useEffect(() => {
+    const coords = trip.data?.coords;
+    if (!coords || coords.length < 2) return;
+    mapRef.current?.fitToCoordinates(coords, {
+      edgePadding: { top: 60, right: 60, bottom: 60, left: 60 },
+      animated: true,
+    });
+  }, [trip.data]);
 
   const openExternal = () => {
     if (!hasCoords) return;
@@ -37,12 +56,23 @@ export function DirectionsScreen({ navigation, route }: Props) {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
           <Text style={styles.back}>‹</Text>
         </TouchableOpacity>
-        <Text style={styles.title}>Chỉ đường</Text>
+        <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+          Chỉ đường
+        </Text>
         <View style={styles.back} />
       </View>
 
@@ -51,6 +81,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
           <ActivityIndicator color={colors.primary} style={styles.center} />
         ) : hasCoords ? (
           <MapView
+            ref={mapRef}
             style={styles.map}
             provider={PROVIDER_GOOGLE}
             zoomEnabled
@@ -67,6 +98,35 @@ export function DirectionsScreen({ navigation, route }: Props) {
               longitudeDelta: 0.012,
             }}
           >
+            {trip.data && trip.data.coords.length >= 2 && (
+              <>
+                <Polyline
+                  coordinates={trip.data.coords}
+                  strokeWidth={9}
+                  strokeColor="rgba(255,255,255,0.95)"
+                  lineCap="round"
+                  lineJoin="round"
+                />
+                <Polyline
+                  coordinates={trip.data.coords}
+                  strokeWidth={5}
+                  strokeColor={colors.primary}
+                  lineCap="round"
+                  lineJoin="round"
+                />
+              </>
+            )}
+            {userLocation && (
+              <Marker
+                coordinate={{
+                  latitude: userLocation.latitude,
+                  longitude: userLocation.longitude,
+                }}
+                anchor={{ x: 0.5, y: 0.5 }}
+              >
+                <View style={styles.you} />
+              </Marker>
+            )}
             <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
               <View style={styles.pin}>
                 <View style={styles.pinInner} />
@@ -78,15 +138,19 @@ export function DirectionsScreen({ navigation, route }: Props) {
         )}
       </View>
 
-      <View style={styles.summary}>
+      <View
+        style={[styles.summary, { paddingBottom: spacing.md + insets.bottom }]}
+      >
         <View style={styles.trip}>
-          <Text style={styles.dest} numberOfLines={1}>
+          <Text style={styles.dest} numberOfLines={1} ellipsizeMode="tail">
             {detail.data?.name ?? "Nhà vệ sinh công cộng"}
           </Text>
-          <Text style={styles.details}>
-            {detail.data
-              ? `${formatWalking(5)} · ${formatDistance(350)}`
-              : "Đang tính lộ trình..."}
+          <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
+            {trip.data && !trip.data.fallback
+              ? `${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`
+              : detail.data
+                ? "Đang tính lộ trình..."
+                : "Đang tính lộ trình..."}
           </Text>
         </View>
         <TouchableOpacity
@@ -103,16 +167,17 @@ export function DirectionsScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1, backgroundColor: colors.surface, minWidth: 0 },
   header: {
     flexDirection: "row",
     alignItems: "center",
     height: 48,
     paddingHorizontal: spacing.lg,
+    minWidth: 0,
   },
-  back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center" },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
-  mapWrap: { flex: 1, backgroundColor: colors.canvas },
+  back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center", flexShrink: 0 },
+  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
+  mapWrap: { flex: 1, minWidth: 0, backgroundColor: colors.canvas },
   map: { flex: 1 },
   center: { flex: 1 },
   error: { textAlign: "center", marginTop: spacing.xl, color: colors.danger },
@@ -127,19 +192,29 @@ const styles = StyleSheet.create({
     borderColor: "#ffffff",
   },
   pinInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#ffffff" },
+  you: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: colors.primary,
+    borderWidth: 3,
+    borderColor: "#ffffff",
+  },
   summary: {
     flexDirection: "row",
     alignItems: "center",
-    padding: 14,
+    paddingTop: spacing.md,
+    paddingHorizontal: spacing.md,
     gap: spacing.md,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
   },
-  trip: { flex: 1, gap: 3 },
-  dest: { fontSize: 12, fontWeight: "700", color: colors.ink },
-  details: { fontSize: 10, color: colors.muted },
+  trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 3 },
+  dest: { fontSize: 12, fontWeight: "700", color: colors.ink, flexShrink: 1 },
+  details: { fontSize: 10, color: colors.muted, flexShrink: 1 },
   start: {
+    flexShrink: 0,
     backgroundColor: colors.primary,
     borderRadius: 999,
     paddingVertical: 10,

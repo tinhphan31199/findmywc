@@ -25,7 +25,17 @@ export function SettingsScreen({ navigation }: Props) {
     Alert.alert(label, "Tính năng sắp ra mắt.");
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
           <Text style={styles.back}>‹</Text>
@@ -35,7 +45,13 @@ export function SettingsScreen({ navigation }: Props) {
       </View>
 
       {/* Pen Settings list: pad16 gap18; groups gap4; rows h38 no divider. */}
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.list,
+          { paddingBottom: spacing.xl + insets.bottom },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.groupBox}>
           <Text style={styles.group}>Tài khoản</Text>
           <Row label="Thông tin cá nhân" onPress={() => soon("Thông tin cá nhân")} />
@@ -108,19 +124,22 @@ const styles = StyleSheet.create({
   },
   back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center" },
   title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
-  list: { padding: 16, gap: 18, paddingBottom: spacing.xl },
-  groupBox: { gap: 4 },
+  list: { padding: 16, gap: 18, paddingBottom: spacing.xl, flexGrow: 1, minWidth: 0 },
+  groupBox: { gap: 4, minWidth: 0 },
   group: {
     fontSize: 10,
     fontWeight: "700",
     color: colors.primary,
+    flexShrink: 1,
   },
   row: {
     flexDirection: "row",
     alignItems: "center",
     height: 38,
+    minWidth: 0,
+    gap: 8,
   },
-  rowLabel: { flex: 1, fontSize: 12, color: colors.ink },
+  rowLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 12, color: colors.ink },
   toggle: { transform: [{ scaleX: 0.67 }, { scaleY: 0.67 }] },
   chev: { fontSize: 14, color: colors.muted, width: 14, textAlign: "center" },
 });

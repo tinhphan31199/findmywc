@@ -12,7 +12,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.wcfinder.app",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "WC Finder can vi tri cua ban de tim WC gan nhat."
+        "NSLocationWhenInUseUsageDescription": "WC Finder can vi tri cua ban de tim WC gan nhat.",
+        "NSCameraUsageDescription": "WC Finder cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
+        "NSPhotoLibraryUsageDescription": "WC Finder cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },
       "config": {
         "googleMapsApiKey": "AIzaSyBy85QvjvkfHP6paxLtnntwbU2MfQzpSO8"
@@ -25,7 +27,8 @@
       "package": "com.wcfinder.app",
       "permissions": [
         "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION"
+        "ACCESS_FINE_LOCATION",
+        "CAMERA"
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",

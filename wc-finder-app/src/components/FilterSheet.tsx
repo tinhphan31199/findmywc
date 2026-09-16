@@ -9,9 +9,11 @@ import {
 } from "react-native";
 import BottomSheet, {
   BottomSheetFlatList,
+  BottomSheetScrollView,
   BottomSheetTextInput,
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
 import { colors, spacing } from "../theme";
@@ -31,6 +33,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     const area = useMapStore((s) => s.area);
     const setArea = useMapStore((s) => s.setArea);
     const setCenter = useMapStore((s) => s.setCenter);
+    const focusOn = useMapStore((s) => s.focusOn);
 
     const [province, setProvince] = useState<Province | null>(null);
     const [ward, setWard] = useState<Ward | null>(null);
@@ -45,6 +48,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     const [scanError, setScanError] = useState<string | null>(null);
     const [scanItems, setScanItems] = useState<AiScannedToilet[]>([]);
     const [scannedFor, setScannedFor] = useState<string | null>(null);
+    const insets = useSafeAreaInsets();
 
     // Sync local pickers with stored area (e.g. reopening the sheet).
     useEffect(() => {
@@ -179,6 +183,27 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       return ward ? `${ward.name}, ${province.name}` : province.name;
     };
 
+    // Tọa độ BE trả về dạng [lat, lng] (đã chuẩn hoá). Trả null nếu thiếu.
+    const scanCoords = (
+      it: AiScannedToilet,
+    ): { latitude: number; longitude: number } | null => {
+      const c = it.coordinates;
+      if (!Array.isArray(c) || c.length < 2) return null;
+      const lat = Number(c[0]);
+      const lng = Number(c[1]);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+      return { latitude: lat, longitude: lng };
+    };
+
+    // Bấm vào 1 kết quả AI: đóng sheet, focus bản đồ đúng vị trí WC đó.
+    const focusScanItem = (it: AiScannedToilet) => {
+      const target = scanCoords(it);
+      if (!target) return;
+      focusOn({ ...target, id: it.id ?? undefined, name: it.name });
+      onClose();
+    };
+
     // Nút "Quét WC": gọi BE /toilets/ai-scan, BE gọi Gemini tìm WC
     // theo vị trí user đã chọn (tỉnh/phường + tọa độ nếu có).
     const scan = async () => {
@@ -211,7 +236,12 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     return (
       <BottomSheet ref={ref} index={-1} snapPoints={snapPoints} enablePanDownToClose>
         {picking ? (
-          <BottomSheetView style={styles.body}>
+          <BottomSheetView
+            style={[
+              styles.body,
+              { paddingBottom: spacing.xl + insets.bottom },
+            ]}
+          >
             <View style={styles.pickerHead}>
               <TouchableOpacity onPress={() => setPicking(null)}>
                 <Text style={styles.back}>‹ Quay lại</Text>
@@ -251,12 +281,23 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             />
           </BottomSheetView>
         ) : (
-          <BottomSheetView style={styles.body}>
+          <BottomSheetScrollView
+            style={styles.scroll}
+            contentContainerStyle={[
+              styles.scrollContent,
+              { paddingBottom: spacing.xl * 2 + insets.bottom },
+            ]}
+            keyboardShouldPersistTaps="handled"
+          >
             <Text style={styles.title}>Bộ lọc</Text>
 
             <Text style={styles.group}>Khu vực</Text>
             <TouchableOpacity style={styles.select} onPress={() => openPicker("province")}>
-              <Text style={province ? styles.selectText : styles.placeholder}>
+              <Text
+                style={province ? styles.selectText : styles.placeholder}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {province ? province.name : "Chọn tỉnh / thành phố"}
               </Text>
               <Text style={styles.chev}>›</Text>
@@ -266,7 +307,11 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               onPress={() => province && openPicker("ward")}
               disabled={!province}
             >
-              <Text style={ward ? styles.selectText : styles.placeholder}>
+              <Text
+                style={ward ? styles.selectText : styles.placeholder}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
                 {ward ? ward.name : "Chọn phường / xã"}
               </Text>
               <Text style={styles.chev}>›</Text>
@@ -302,20 +347,34 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                     Gemini không tìm thấy WC nào quanh đây.
                   </Text>
                 )}
-                {scanItems.map((it, i) => (
-                  <View key={`${it.name}-${i}`} style={styles.scanItem}>
-                    <Text style={styles.scanName}>🚻 {it.name ?? "WC"}</Text>
-                    {!!it.address && (
-                      <Text style={styles.scanLine}>📍 {it.address}</Text>
-                    )}
-                    {!!it.opening_hours && (
-                      <Text style={styles.scanLine}>🕐 {it.opening_hours}</Text>
-                    )}
-                    {!!it.description && (
-                      <Text style={styles.scanLine}>📝 {it.description}</Text>
-                    )}
-                  </View>
-                ))}
+                {scanItems.map((it, i) => {
+                  const target = scanCoords(it);
+                  return (
+                    <TouchableOpacity
+                      key={`${it.name}-${i}`}
+                      style={[styles.scanItem, !target && styles.scanItemNoCoords]}
+                      onPress={() => focusScanItem(it)}
+                      disabled={!target}
+                      activeOpacity={0.7}
+                    >
+                      <Text style={styles.scanName}>🚻 {it.name ?? "WC"}</Text>
+                      {!!it.address && (
+                        <Text style={styles.scanLine}>📍 {it.address}</Text>
+                      )}
+                      {!!it.opening_hours && (
+                        <Text style={styles.scanLine}>🕐 {it.opening_hours}</Text>
+                      )}
+                      {!!it.description && (
+                        <Text style={styles.scanLine}>📝 {it.description}</Text>
+                      )}
+                      {target ? (
+                        <Text style={styles.scanGo}>🗺️ Chạm để xem trên bản đồ ›</Text>
+                      ) : (
+                        <Text style={styles.scanNoCoords}>Chưa có tọa độ</Text>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
               </View>
             )}
 
@@ -386,7 +445,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                 <Text style={styles.applyText}>Áp dụng</Text>
               )}
             </TouchableOpacity>
-          </BottomSheetView>
+          </BottomSheetScrollView>
         )}
       </BottomSheet>
     );
@@ -395,6 +454,13 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
 
 const styles = StyleSheet.create({
   body: { padding: spacing.xl, gap: spacing.sm, flex: 1 },
+  scroll: { flex: 1 },
+  scrollContent: {
+    padding: spacing.xl,
+    gap: spacing.sm,
+    flexGrow: 1,
+    paddingBottom: spacing.xl * 2,
+  },
   title: { fontSize: 20, fontWeight: "800", color: colors.ink },
   group: { marginTop: spacing.md, fontSize: 14, fontWeight: "700", color: colors.body },
   select: {
@@ -406,11 +472,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.md,
+    minWidth: 0,
+    gap: 8,
   },
   disabled: { opacity: 0.5 },
-  selectText: { color: colors.ink, fontWeight: "600" },
-  placeholder: { color: colors.muted },
-  chev: { fontSize: 18, color: colors.muted },
+  selectText: { color: colors.ink, fontWeight: "600", flex: 1, minWidth: 0, flexShrink: 1 },
+  placeholder: { color: colors.muted, flex: 1, minWidth: 0, flexShrink: 1 },
+  chev: { fontSize: 18, color: colors.muted, flexShrink: 0 },
   clear: { color: colors.danger, marginTop: spacing.xs },
   scan: {
     marginTop: spacing.md,
@@ -430,10 +498,14 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: spacing.md,
     gap: 2,
+    minWidth: 0,
   },
-  scanName: { fontWeight: "700", color: colors.ink, fontSize: 14 },
-  scanLine: { color: colors.body, fontSize: 13 },
-  pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  scanName: { fontWeight: "700", color: colors.ink, fontSize: 14, flexShrink: 1 },
+  scanLine: { color: colors.body, fontSize: 13, flexShrink: 1 },
+  scanItemNoCoords: { opacity: 0.7 },
+  scanGo: { color: colors.primary, fontSize: 13, fontWeight: "700", marginTop: 4 },
+  scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
+  pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md, minWidth: 0 },
   back: { color: colors.primary, fontWeight: "700", fontSize: 15 },
   input: {
     borderWidth: 1,

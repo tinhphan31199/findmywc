@@ -14,6 +14,7 @@ class ToiletCreate(BaseModel):
 class NearbyItem(BaseModel):
     id: UUID
     name: str | None
+    toilet_type: str | None = None
     latitude: float
     longitude: float
     distance_meters: float
@@ -51,4 +52,5 @@ class AiScanResponse(BaseModel):
     total: int
     saved: int = 0
     skipped: int = 0
+    geocoded: int = 0
     raw_text: str | None = None

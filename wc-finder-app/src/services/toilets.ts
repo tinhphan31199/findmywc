@@ -1,4 +1,4 @@
-import { api } from "./api";
+import { api, getToken, ApiError, API_BASE } from "./api";
 import type {
   AiScanResponse,
   NearbyFilters,
@@ -115,6 +115,32 @@ export const toiletApi = {
     localUri: string,
     contentType: string,
   ): Promise<void> {
+    // Upload qua BE (proxy S3): app chỉ cần gọi được API, không cần
+    // gọi thẳng MinIO. BE trả về {id, url} sau khi lưu record.
+    const token = await getToken();
+    const form = new FormData();
+    form.append("file", {
+      uri: localUri,
+      type: contentType,
+      name: `photo.${contentType.split("/")[1]}`,
+    } as unknown as Blob);
+    const res = await fetch(`${API_BASE}/toilets/${toiletId}/photos/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw new ApiError(res.status, body);
+    }
+  },
+
+  /** Luồng cũ: presigned-POST trực tiếp lên S3 (giữ lại dự phòng). */
+  async uploadPhotoDirect(
+    toiletId: string,
+    localUri: string,
+    contentType: string,
+  ): Promise<void> {
     // S3 presigned POST uses multipart form fields, not PUT.
     const { upload_url, fields, file_url } = await this.presign(contentType);
     const form = new FormData();
@@ -125,7 +151,13 @@ export const toiletApi = {
       name: `photo.${contentType.split("/")[1]}`,
     } as unknown as Blob);
     const res = await fetch(upload_url, { method: "POST", body: form });
-    if (!res.ok) throw new Error(`Upload ${res.status}`);
+    if (!res.ok) {
+      const err = new Error(`S3 upload ${res.status}`) as Error & {
+        s3Status?: number;
+      };
+      err.s3Status = res.status;
+      throw err;
+    }
     await api.post(
       `/toilets/${toiletId}/photos`,
       { url: file_url },

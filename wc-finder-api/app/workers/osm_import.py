@@ -13,6 +13,15 @@ NOMINATIM = "https://nominatim.openstreetmap.org/search"
 USER_AGENT = "wc-finder/0.1"
 AREA_OFFSET = 3600000000
 DEDUP_RADIUS_M = 30
+# Shop POIs that usually have customer-accessible toilets in VN:
+# convenience (Circle K, GS25, WinMart+, FamilyMart, tạp hóa),
+# supermarket (siêu thị), mall (TTTM).
+SHOP_TOILET_TYPE_MAP = {
+    "convenience": "CONVENIENCE_STORE",
+    "supermarket": "SUPERMARKET",
+    "mall": "MALL",
+}
+SHOP_VALUES = tuple(SHOP_TOILET_TYPE_MAP.keys())
 # Overpass QL bbox order: south,west,north,east = lat_min,lon_min,lat_max,lon_max.
 # Default covers Ho Chi Minh City metro: lat 10.3-11.2, lon 106.3-107.1.
 DEFAULT_BBOX = "10.3,106.3,11.2,107.1"
@@ -84,6 +93,11 @@ def map_tags(tags: dict) -> dict:
         toilet_type = "PRIVATE"
     elif access in ("public", "yes"):
         toilet_type = "PUBLIC"
+    # Shop POIs override access-based type: they are WC candidates
+    # inside stores/malls (Circle K, GS25, WinMart+, siêu thị, TTTM...).
+    shop = (tags.get("shop") or "").strip().lower()
+    if shop in SHOP_TOILET_TYPE_MAP:
+        toilet_type = SHOP_TOILET_TYPE_MAP[shop]
     return {
         "is_free": tags.get("fee") == "no" if "fee" in tags else None,
         "wheelchair": _yn(tags.get("wheelchair")) if "wheelchair" in tags else None,
@@ -177,11 +191,18 @@ def geocode_city(city: str) -> dict:
 
 
 def build_area_query(area_id: int) -> str:
+    shop_filters = "".join(
+        f'node["shop"="{v}"](area.a);'
+        f'way["shop"="{v}"](area.a);'
+        f'relation["shop"="{v}"](area.a);'
+        for v in SHOP_VALUES
+    )
     return (
         f"[out:json][timeout:90];area({area_id})->.a;"
         '(node["amenity"="toilets"](area.a);'
         'way["amenity"="toilets"](area.a);'
-        'relation["amenity"="toilets"](area.a););out center;'
+        'relation["amenity"="toilets"](area.a);'
+        f"{shop_filters});out center;"
     )
 
 
@@ -207,10 +228,17 @@ def _post_overpass(query: str, timeout: int) -> dict:
 
 
 def fetch(bbox: str):
+    shop_filters = "".join(
+        f"node[shop={v}]({bbox});"
+        f"way[shop={v}]({bbox});"
+        f"relation[shop={v}]({bbox});"
+        for v in SHOP_VALUES
+    )
     q = (
         f"[out:json];(node[amenity=toilets]({bbox});"
         f"way[amenity=toilets]({bbox});"
-        f"relation[amenity=toilets]({bbox}););out center;"
+        f"relation[amenity=toilets]({bbox});"
+        f"{shop_filters});out center;"
     )
     return _post_overpass(q, 60)
 

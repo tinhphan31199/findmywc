@@ -17,6 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton } from "../components/ui";
 import type { RootStackParamList } from "../navigation/types";
+import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { useFavorites } from "../stores/favorites";
@@ -26,6 +27,7 @@ import {
   timeAgo,
   verificationLabel,
 } from "../utils/format";
+import { getPlaceIcon } from "../utils/placeIcon";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
 
@@ -51,19 +53,54 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     enabled: detail.isSuccess,
   });
   const upload = useMutation({
-    mutationFn: async () => {
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.8,
-      });
-      if (picked.canceled || !picked.assets[0]) return null;
-      const asset = picked.assets[0];
+    mutationFn: async (source: "camera" | "library") => {
+      const pick = async () => {
+        if (source === "camera") {
+          const perm = await ImagePicker.requestCameraPermissionsAsync();
+          if (!perm.granted) {
+            Alert.alert(
+              "Cần quyền camera",
+              "Cho phép WC Finder dùng camera để chụp ảnh.",
+            );
+            return null;
+          }
+          const shot = await ImagePicker.launchCameraAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.8,
+            allowsEditing: false,
+          });
+          if (shot.canceled || !shot.assets[0]) return null;
+          return shot.assets[0];
+        }
+        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+        if (!perm.granted) {
+          Alert.alert(
+            "Cần quyền thư viện",
+            "Cho phép WC Finder truy cập ảnh để thêm ảnh.",
+          );
+          return null;
+        }
+        const picked = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ImagePicker.MediaTypeOptions.Images,
+          quality: 0.8,
+          allowsEditing: false,
+        });
+        if (picked.canceled || !picked.assets[0]) return null;
+        return picked.assets[0];
+      };
+      const asset = await pick();
+      if (!asset) return null;
+      const contentType = asset.mimeType ?? "image/jpeg";
+      // Máy chủ chỉ nhận JPG/PNG/WEBP (ảnh iPhone HEIC sẽ bị 422).
+      if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+        Alert.alert(
+          "Định dạng chưa hỗ trợ",
+          "Ảnh này là HEIC, máy chủ chỉ nhận JPG/PNG/WEBP. Hãy chụp ảnh mới hoặc chọn ảnh khác.",
+        );
+        return null;
+      }
       await ensureToken();
-      await toiletApi.uploadPhoto(
-        id,
-        asset.uri,
-        asset.mimeType ?? "image/jpeg",
-      );
+      await toiletApi.uploadPhoto(id, asset.uri, contentType);
       return true;
     },
     onSuccess: (done) => {
@@ -72,8 +109,51 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       qc.invalidateQueries({ queryKey: ["toilet", id] });
       Alert.alert("Đã tải ảnh lên");
     },
-    onError: () => Alert.alert("Lỗi", "Không tải được ảnh."),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 501) {
+        Alert.alert(
+          "Máy chủ ảnh chưa sẵn sàng",
+          "MinIO chưa chạy hoặc thiếu cấu hình S3. Hãy chạy docker compose và thử lại.",
+        );
+      } else if (e instanceof ApiError && e.status === 413) {
+        Alert.alert("Ảnh quá lớn", "Chọn ảnh dưới 5MB rồi thử lại.");
+      } else if (
+        e instanceof ApiError &&
+        (e.status === 422 || e.status === 400)
+      ) {
+        Alert.alert(
+          "Ảnh không hợp lệ",
+          "Máy chủ chỉ nhận ảnh JPG/PNG/WEBP dưới 5MB.",
+        );
+      } else if (e instanceof ApiError && e.status === 502) {
+        Alert.alert(
+          "Máy chủ ảnh đang lỗi",
+          "Không đẩy được ảnh lên kho lưu trữ. Thử lại sau ít phút.",
+        );
+      } else if (e instanceof TypeError) {
+        Alert.alert(
+          "Không kết nối được máy chủ ảnh",
+          "Điện thoại không mở được MinIO (kiểm tra cùng Wi-Fi và API đã restart sau khi cập nhật).",
+        );
+      } else if ((e as { s3Status?: number } | null)?.s3Status === 403) {
+        Alert.alert(
+          "Máy chủ từ chối upload",
+          "Link upload hết hạn hoặc bucket chưa cho phép ghi. Restart API rồi thử lại.",
+        );
+      } else {
+        Alert.alert("Lỗi", "Không tải được ảnh. Kiểm tra mạng rồi thử lại.");
+      }
+    },
   });
+
+  const pickPhotoSource = () => {
+    if (upload.isPending) return;
+    Alert.alert("Thêm ảnh", "Chọn nguồn ảnh", [
+      { text: "Chụp ảnh", onPress: () => upload.mutate("camera") },
+      { text: "Chọn từ thư viện", onPress: () => upload.mutate("library") },
+      { text: "Hủy", style: "cancel" },
+    ]);
+  };
 
   useEffect(() => {
     const lat = detail.data?.location.latitude;
@@ -87,14 +167,34 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   if (detail.isLoading) {
     return (
-      <View style={styles.center}>
+      <View
+        style={[
+          styles.center,
+          {
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
     );
   }
   if (detail.isError || !detail.data) {
     return (
-      <View style={styles.center}>
+      <View
+        style={[
+          styles.center,
+          {
+            paddingTop: insets.top,
+            paddingBottom: insets.bottom,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <Text>Không tải được chi tiết.</Text>
         <TouchableOpacity onPress={() => detail.refetch()}>
           <Text style={styles.retry}>Thử lại</Text>
@@ -104,6 +204,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   }
 
   const t = detail.data;
+  const placeIcon = getPlaceIcon(t.toilet_type, t.name);
   const feats: [string, boolean | null][] = [
     ["Miễn phí", t.is_free],
     ["Xe lăn", t.features.wheelchair],
@@ -116,7 +217,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const hasCoords = dLat != null && dLng != null;
 
   return (
-    <View style={styles.root}>
+    <View
+      style={[
+        styles.root,
+        { paddingLeft: insets.left, paddingRight: insets.right },
+      ]}
+    >
       {/* Pen Map area h255 */}
       <View style={styles.mapArea}>
         {hasCoords ? (
@@ -132,14 +238,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           >
             <Marker coordinate={{ latitude: dLat!, longitude: dLng! }}>
               <View style={styles.pin}>
-                <View style={styles.pinInner} />
+                <Text style={styles.pinEmoji}>{placeIcon.emoji}</Text>
               </View>
             </Marker>
           </MapView>
         ) : (
           <View style={styles.mapFallback} />
         )}
-        <View style={[styles.mapHeader, { paddingTop: insets.top + spacing.sm }]}>
+        <View
+          style={[
+            styles.mapHeader,
+            {
+              paddingTop: insets.top + spacing.sm,
+              paddingLeft: spacing.lg + insets.left,
+              paddingRight: spacing.lg + insets.right,
+            },
+          ]}
+        >
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             hitSlop={12}
@@ -153,6 +268,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               toggleFav({
                 id,
                 name: t.name,
+                toilet_type: t.toilet_type ?? null,
                 latitude: t.location.latitude ?? 0,
                 longitude: t.location.longitude ?? 0,
                 distance_meters: 0,
@@ -176,10 +292,24 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       </View>
 
       {/* Pen Bottom sheet: pad18 gap12, radius 22 top, overlaps map */}
-      <ScrollView style={styles.sheet} contentContainerStyle={styles.sheetPad}>
+      <ScrollView
+        style={styles.sheet}
+        contentContainerStyle={[
+          styles.sheetPad,
+          {
+            paddingBottom: 18 + insets.bottom,
+            paddingLeft: 18 + insets.left,
+            paddingRight: 18 + insets.right,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
       {/* Pen bottom-sheet: handle + name 18/700 + address 11 muted */}
       <View style={styles.handle} />
-      <Text style={styles.name}>{t.name ?? "Nhà vệ sinh công cộng"}</Text>
+      <Text style={styles.name}>
+        {placeIcon.emoji} {t.name ?? "Nhà vệ sinh công cộng"}
+      </Text>
+      <Text style={styles.typeLabel}>{placeIcon.label}</Text>
       <Text style={styles.address}>
         {t.address ?? "Công viên 23 Tháng 9, Quận 1"}
       </Text>
@@ -215,7 +345,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </View>
       )}
       <TouchableOpacity
-        onPress={() => !upload.isPending && upload.mutate()}
+        onPress={pickPhotoSource}
         style={styles.addPhoto}
       >
         <Text style={styles.addPhotoText}>
@@ -309,24 +439,25 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pin: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
     borderColor: "#ffffff",
   },
-  pinInner: { width: 8, height: 8, borderRadius: 4, backgroundColor: "#ffffff" },
+  pinEmoji: { fontSize: 19 },
   // Pen: sheet y283 directly below map area (no overlap), pad18 gap12, r22 top.
   sheet: {
     flex: 1,
     backgroundColor: colors.surface,
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
+    minWidth: 0,
   },
-  sheetPad: { padding: 18, gap: 12 },
+  sheetPad: { padding: 18, gap: 12, flexGrow: 1, minWidth: 0 },
   center: {
     flex: 1,
     alignItems: "center",
@@ -350,9 +481,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.line,
     alignSelf: "flex-start",
   },
-  name: { fontSize: 18, fontWeight: "700", color: colors.ink },
-  address: { fontSize: 11, color: colors.muted },
-  ratingRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  name: { fontSize: 18, fontWeight: "700", color: colors.ink, flexShrink: 1, minWidth: 0 },
+  typeLabel: { fontSize: 12, color: colors.primary, fontWeight: "600" },
+  address: { fontSize: 11, color: colors.muted, flexShrink: 1, minWidth: 0 },
+  ratingRow: { flexDirection: "row", alignItems: "center", gap: 12, flexWrap: "wrap", minWidth: 0 },
   rating: { fontSize: 11, color: colors.star },
   status: { fontSize: 11 },
   photoPlaceholder: {
@@ -367,8 +499,8 @@ const styles = StyleSheet.create({
   unknown: { color: colors.muted },
   line: { fontSize: 15, color: colors.ink, marginBottom: spacing.xs },
   // Pen Amenities frame has no gap: items sit edge to edge.
-  feats: { flexDirection: "row", flexWrap: "wrap" },
-  amenity: { color: colors.muted, fontSize: 10 },
+  feats: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, rowGap: 6, minWidth: 0 },
+  amenity: { color: colors.muted, fontSize: 10, flexShrink: 1 },
   externalLink: {
     color: colors.primary,
     fontSize: 12,

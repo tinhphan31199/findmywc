@@ -16,13 +16,18 @@ PROMPT_TEMPLATE = """Hãy tìm danh sách các nhà vệ sinh công cộng (WC) 
 Với mỗi địa điểm, hãy trả về các thông tin sau dưới dạng cấu trúc rõ ràng:
 - Tên địa điểm / Nhà vệ sinh
 - Địa chỉ chính xác
-- Toạ độ
+- Toạ độ GPS (bắt buộc: số thập phân [latitude, longitude], hệ WGS84)
 - Giờ mở cửa (nếu có)
 - Mô tả ngắn / Điểm cần lưu ý (miễn phí, nằm trong công viên, cây xăng, v.v.)
 
-QUAN TRỌNG: Chỉ trả về JSON thuần, không markdown, không giải thích thêm.
+QUAN TRỌNG:
+- Chỉ trả về JSON thuần, không markdown, không giải thích thêm.
+- MỖI địa điểm BẮT BUỘC có "coordinates" là mảng 2 số [latitude, longitude].
+  Hãy tra cứu/xác định tọa độ thực của từng địa điểm (VD từ Google Maps).
+  Địa điểm nào không xác định được tọa độ thì LOẠI KHỎI danh sách.
+- latitude trong [-90, 90], longitude trong [-180, 180].
 Định dạng chính xác:
-{{"toilets": [{{"name": "...", "address": "...", "coordinates": [...], "opening_hours": "...", "description": "..."}}]}}
+{{"toilets": [{{"name": "...", "address": "...", "coordinates": [10.7769, 106.7009], "opening_hours": "...", "description": "..."}}]}}
 Nếu không tìm thấy, trả về {{"toilets": []}}.
 Tối đa {limit} kết quả."""
 
@@ -96,14 +101,68 @@ def _normalize_items(data: dict, limit: int) -> list[dict]:
     for it in raw[:limit]:
         if not isinstance(it, dict):
             continue
+        # Chuẩn hoá tọa độ ngay từ đầu về [lat, lng] hoặc None để
+        # các bước sau (fill thiếu, persist, FE) dùng thống nhất.
+        coords = _parse_coordinates(it.get("coordinates"))
         items.append({
             "name": it.get("name"),
             "address": it.get("address"),
             "opening_hours": it.get("opening_hours"),
             "description": it.get("description"),
-            "coordinates": it.get("coordinates"),
+            "coordinates": [coords[0], coords[1]] if coords else None,
         })
     return items
+
+
+# Số item thiếu tọa độ được phép tra cứu bù qua Nominatim mỗi lần scan.
+# Giới hạn để không vượt policy 1 req/s và không kéo dài request.
+MAX_COORD_FILL = 5
+
+
+def _fill_missing_coordinates(items: list[dict], location: str,
+                              max_fill: int = MAX_COORD_FILL) -> int:
+    """Điền tọa độ cho item thiếu bằng Nominatim (fail-soft).
+
+    Query theo "tên, địa chỉ", rớt xuống chỉ "địa chỉ". Mutate items tại chỗ.
+    Trả về số item đã điền được. Không raise khi mạng/Nominatim lỗi.
+    """
+    missing = [it for it in items if it.get("coordinates") is None]
+    if not missing:
+        return 0
+    try:
+        from app.workers.province_sync import geocode_place
+    except Exception as e:
+        log.warning("_fill_missing_coordinates: không load được geocoder (%s)", e)
+        return 0
+
+    filled = 0
+    for it in missing[:max_fill]:
+        name = (it.get("name") or "").strip()
+        addr = (it.get("address") or "").strip()
+        queries = []
+        if name and addr:
+            queries.append(f"{name}, {addr}")
+        if addr:
+            queries.append(addr)
+        elif name:
+            queries.append(f"{name}, {location}")
+        for q in queries:
+            try:
+                lat, lng = geocode_place(q)
+            except Exception as e:
+                log.warning("_fill_missing_coordinates: lỗi geocode %r (%s)", q, e)
+                continue
+            if lat is None or lng is None:
+                continue
+            if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+                continue
+            it["coordinates"] = [lat, lng]
+            filled += 1
+            break
+    if filled:
+        log.info("_fill_missing_coordinates: điền được %d/%d item thiếu tọa độ",
+                 filled, len(missing))
+    return filled
 
 
 def _parse_coordinates(value) -> tuple[float, float] | None:
@@ -226,7 +285,11 @@ def persist_scanned_toilets(db, items: list[dict]) -> dict:
 def scan_toilets(location: str, latitude: float | None = None,
                  longitude: float | None = None, limit: int = 10,
                  db=None, auto_save: bool = True) -> dict:
-    """Gọi Gemini, trả về {"location", "model", "items", "total", "saved", "skipped", "raw_text"}.
+    """Gọi Gemini, trả về {"location", "model", "items", "total",
+    "saved", "skipped", "geocoded", "raw_text"}.
+
+    Item thiếu tọa độ được tra cứu bù qua Nominatim (tối đa MAX_COORD_FILL,
+    fail-soft) trước khi lưu DB, để FE luôn bấm focus được.
 
     Nếu truyền db (SQLAlchemy Session) và auto_save=True thì kết quả JSON
     sẽ tự lưu vào bảng toilets (best-effort, lỗi DB không làm fail request).
@@ -295,6 +358,7 @@ def scan_toilets(location: str, latitude: float | None = None,
     text = getattr(response, "text", "") or ""
     data = _extract_json(text)
     items = _normalize_items(data, limit)
+    geocoded = _fill_missing_coordinates(items, location)
     saved, skipped = 0, 0
     if db is not None and auto_save:
         try:
@@ -309,5 +373,6 @@ def scan_toilets(location: str, latitude: float | None = None,
         "total": len(items),
         "saved": saved,
         "skipped": skipped,
+        "geocoded": geocoded,
         "raw_text": text,
     }

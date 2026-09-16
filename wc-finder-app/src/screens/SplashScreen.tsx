@@ -58,7 +58,16 @@ export function SplashScreen({ navigation }: Props) {
       resizeMode="cover"
     >
       {/* Cụm thông tin nửa trên: logo + tên + slogan, căn giữa, chữ trắng */}
-      <View style={[styles.top, { paddingTop: insets.top + 72 }]}>
+      <View
+        style={[
+          styles.top,
+          {
+            paddingTop: insets.top + 72,
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
+      >
         <Image
           source={require("../../assets/logo.png")}
           style={styles.logo}
@@ -72,7 +81,14 @@ export function SplashScreen({ navigation }: Props) {
 
       {/* Cụm nút góc dưới: Bắt đầu pill + Đăng nhập text */}
       <View
-        style={[styles.bottom, { paddingBottom: Math.max(insets.bottom, 40) }]}
+        style={[
+          styles.bottom,
+          {
+            paddingBottom: Math.max(insets.bottom, 40),
+            paddingLeft: insets.left,
+            paddingRight: insets.right,
+          },
+        ]}
       >
         <TouchableOpacity
           onPress={start}

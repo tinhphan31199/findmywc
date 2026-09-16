@@ -18,6 +18,8 @@ export const colors = {
   // Highlights.
   star: "#ffb838",
   ok: "#25b879",
+  // Xanh biển cho WC đang được focus (chọn từ kết quả AI / bản đồ).
+  seaBlue: "#0284c7",
   // Semantic map/status colors (spec section 17). Real state only, one per marker.
   open: "#25b879",
   unknown: "#7d8aa5",

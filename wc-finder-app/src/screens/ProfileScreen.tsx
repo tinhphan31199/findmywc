@@ -1,4 +1,4 @@
-import { Alert, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -35,7 +35,17 @@ export function ProfileScreen() {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <View style={styles.side} />
         <Text style={styles.title}>Cá nhân</Text>
@@ -48,7 +58,14 @@ export function ProfileScreen() {
       </View>
 
       {/* Pen Profile content: avatar / identity / stats / menu-items, pad18 gap18. */}
-      <View style={styles.content}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: spacing.xl + insets.bottom },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{name.charAt(0).toUpperCase()}</Text>
         </View>
@@ -79,7 +96,7 @@ export function ProfileScreen() {
           <MenuItem label="Trợ giúp & hỗ trợ" onPress={() => soon("Trợ giúp & hỗ trợ")} />
           <MenuItem label="Đăng xuất" danger onPress={logout} />
         </View>
-      </View>
+      </ScrollView>
     </View>
   );
 }
@@ -115,11 +132,14 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
   gear: { fontSize: 18, width: 18, textAlign: "center" },
   // Pen: content pad18 gap18; avatar centered; stats packed left; items h39 no divider.
+  scroll: { flex: 1, minWidth: 0 },
   content: {
     paddingHorizontal: 18,
     paddingTop: 18,
     gap: 18,
     alignItems: "center",
+    flexGrow: 1,
+    minWidth: 0,
   },
   avatar: {
     width: 76,
@@ -130,11 +150,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   avatarText: { fontSize: 28, fontWeight: "800", color: colors.primary },
-  who: { gap: 4, alignItems: "center" },
-  name: { fontSize: 18, fontWeight: "700", color: colors.ink },
-  email: { fontSize: 11, color: colors.muted },
-  stats: { flexDirection: "row", alignSelf: "stretch" },
-  stat: { alignItems: "center", gap: 4 },
+  who: { gap: 4, alignItems: "center", minWidth: 0, alignSelf: "stretch" },
+  name: { fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center", flexShrink: 1 },
+  email: { fontSize: 11, color: colors.muted, textAlign: "center", flexShrink: 1 },
+  stats: { flexDirection: "row", alignSelf: "stretch", justifyContent: "space-around", minWidth: 0 },
+  stat: { alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
   statValue: { fontSize: 18, fontWeight: "700", color: colors.primary },
   statLabel: { fontSize: 10, color: colors.muted },
   menu: { gap: 18, alignSelf: "stretch" },
@@ -142,8 +162,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
+    minWidth: 0,
+    gap: 8,
   },
-  itemLabel: { flex: 1, fontSize: 12, color: colors.ink },
+  itemLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 12, color: colors.ink },
   itemDanger: { color: colors.danger },
   chev: { fontSize: 14, color: colors.muted, width: 14, textAlign: "center" },
 });

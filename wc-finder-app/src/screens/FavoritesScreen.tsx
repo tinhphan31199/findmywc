@@ -31,7 +31,17 @@ export function FavoritesScreen() {
   }, [load]);
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <View style={styles.back} />
         <Text style={styles.title}>Yêu thích</Text>
@@ -64,7 +74,10 @@ export function FavoritesScreen() {
         <FlatList
           data={items}
           keyExtractor={(t) => t.id}
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: spacing.xl + insets.bottom },
+          ]}
           renderItem={({ item }) => (
             <PlaceCard
               toilet={item}
@@ -96,7 +109,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 34,
+    paddingBottom: spacing.xl,
     gap: 14,
+    minWidth: 0,
   },
   illustration: {
     width: 120,

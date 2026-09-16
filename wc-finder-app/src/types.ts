@@ -10,6 +10,7 @@ export type VerificationStatus =
 export interface NearbyToilet {
   id: string;
   name: string | null;
+  toilet_type?: string | null;
   latitude: number;
   longitude: number;
   distance_meters: number;
@@ -40,6 +41,7 @@ export interface ToiletFeatures {
 export interface ToiletDetail {
   id: string;
   name: string | null;
+  toilet_type?: string | null;
   address: string | null;
   location: { latitude: number | null; longitude: number | null };
   rating: number | null;
@@ -98,16 +100,22 @@ export interface AreaSelection {
 
 // AI scan via Gemini (BE POST /toilets/ai-scan).
 export interface AiScannedToilet {
+  id?: string | null;
   name: string | null;
   address: string | null;
   opening_hours: string | null;
   description: string | null;
+  coordinates?: [number, number] | number[] | null;
 }
 
 export interface AiScanResponse {
   location: string;
+  model?: string | null;
   items: AiScannedToilet[];
   total: number;
+  saved?: number;
+  skipped?: number;
+  geocoded?: number;
   raw_text?: string | null;
 }
 

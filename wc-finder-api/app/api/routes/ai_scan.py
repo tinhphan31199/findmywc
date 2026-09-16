@@ -38,7 +38,7 @@ def ai_scan(request: Request, payload: AiScanRequest, db: Session = Depends(get_
         log.warning("ai-scan req_id=%s FAILED: %s", req_id, msg[:500])
         status = 503 if "GEMINI_API_KEY" in msg or "google-genai" in msg else 502
         raise HTTPException(status, msg)
-    log.info("ai-scan req_id=%s OK model=%s total=%s saved=%s skipped=%s",
+    log.info("ai-scan req_id=%s OK model=%s total=%s saved=%s skipped=%s geocoded=%s",
              req_id, result.get("model"), result.get("total"),
-             result.get("saved"), result.get("skipped"))
+             result.get("saved"), result.get("skipped"), result.get("geocoded"))
     return result

@@ -3,7 +3,7 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 NEARBY_SQL = text("""
-SELECT id, name,
+SELECT id, name, toilet_type,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
   ST_Distance(location, ST_GeogFromText(:pt)) AS distance_meters,
   is_free, rating, review_count, verification_status,
@@ -35,6 +35,7 @@ def search_nearby(db: Session, lat: float, lng: float, radius_m: int, limit: int
         out.append({
             "id": d["id"],
             "name": d.get("name"),
+            "toilet_type": d.get("toilet_type"),
             "latitude": d.get("latitude"),
             "longitude": d.get("longitude"),
             "distance_meters": d.get("distance_meters"),

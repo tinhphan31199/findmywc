@@ -22,7 +22,16 @@ export function BottomNav({
 }) {
   const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.bar, { height: 58 + insets.bottom, paddingBottom: insets.bottom }]}>
+    <View
+      style={[
+        styles.bar,
+        {
+          paddingBottom: Math.max(insets.bottom, 8),
+          paddingLeft: Math.max(insets.left, 4),
+          paddingRight: Math.max(insets.right, 4),
+        },
+      ]}
+    >
       {TABS.map((t) => {
         const on = t.key === active;
         return (
@@ -30,10 +39,15 @@ export function BottomNav({
             key={t.key}
             onPress={() => onChange(t.key)}
             activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             style={styles.item}
           >
-            <Text style={[styles.glyph, on && styles.glyphOn]}>{t.glyph}</Text>
-            <Text style={[styles.label, on && styles.labelOn]}>{t.label}</Text>
+            <View style={[styles.tabBody, on && styles.tabBodyOn]}>
+              <Text style={[styles.glyph, on && styles.glyphOn]}>
+                {t.glyph}
+              </Text>
+              <Text style={[styles.label, on && styles.labelOn]}>{t.label}</Text>
+            </View>
           </TouchableOpacity>
         );
       })}
@@ -47,13 +61,57 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
+    paddingTop: 8,
+    // Bóng nhẹ tách khỏi nội dung, giống tab bar native.
+    shadowColor: "#17233C",
+    shadowOffset: { width: 0, height: -2 },
+    shadowOpacity: 0.06,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  // Mỗi tab chia đều 1/4 màn hình -> luôn fit mọi kích thước.
+  item: {
+    flex: 1,
     alignItems: "center",
     justifyContent: "center",
+    gap: 3,
+    paddingVertical: 4,
+    minHeight: 56,
   },
-  // Pen: 4 items × 60 wide centered as a group, icon 17 + gap 3 + label 9.
-  item: { width: 60, alignItems: "center", justifyContent: "center", gap: 3 },
-  glyph: { fontSize: 17, color: colors.muted },
-  glyphOn: { color: colors.primary },
-  label: { fontSize: 9, color: colors.muted },
-  labelOn: { color: colors.primary, fontWeight: "700" },
+  // Khối tab: active nền primary đặc + icon/chữ trắng phát sáng đồng bộ.
+  tabBody: {
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    minWidth: 68,
+    minHeight: 52,
+  },
+  tabBodyOn: {
+    backgroundColor: colors.primary,
+    // Phát sáng cùng tông xanh.
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.4,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  glyph: { fontSize: 22, lineHeight: 26, color: colors.muted },
+  glyphOn: { color: "#FFFFFF", fontWeight: "700" },
+  label: {
+    fontSize: 11,
+    lineHeight: 14,
+    color: colors.muted,
+    fontWeight: "500",
+  },
+  labelOn: {
+    color: "#FFFFFF",
+    fontWeight: "700",
+    // Glow nhẹ cho chữ trên nền xanh.
+    textShadowColor: "rgba(255,255,255,0.6)",
+    textShadowOffset: { width: 0, height: 0 },
+    textShadowRadius: 6,
+  },
 });

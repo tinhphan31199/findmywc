@@ -33,7 +33,11 @@ export function OnboardingScreen({ navigation }: Props) {
       <View
         style={[
           styles.content,
-          { paddingBottom: Math.max(insets.bottom, 24) + 50 },
+          {
+            paddingBottom: Math.max(insets.bottom, 24) + 50,
+            paddingLeft: spacing.xl + insets.left,
+            paddingRight: spacing.xl + insets.right,
+          },
         ]}
       >
         <Text style={styles.title}>{"Tìm WC gần bạn chỉ với vài chạm"}</Text>
@@ -42,7 +46,14 @@ export function OnboardingScreen({ navigation }: Props) {
         </Text>
       </View>
       <View
-        style={[styles.content, { paddingBottom: Math.max(insets.bottom, 24) }]}
+        style={[
+          styles.content,
+          {
+            paddingBottom: Math.max(insets.bottom, 24),
+            paddingLeft: spacing.xl + insets.left,
+            paddingRight: spacing.xl + insets.right,
+          },
+        ]}
       >
         <TouchableOpacity
           onPress={() => go("Login")}
@@ -63,9 +74,9 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   spacer: { flex: 1 },
   content: {
-    paddingHorizontal: spacing.xl,
     alignItems: "stretch",
     gap: spacing.md,
+    minWidth: 0,
   },
   title: {
     fontSize: 28,

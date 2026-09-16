@@ -19,7 +19,17 @@ export function NotificationsScreen() {
   const navigation = useNavigation<Nav>();
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + spacing.sm }]}>
+    <View
+      style={[
+        styles.root,
+        {
+          paddingTop: insets.top + spacing.sm,
+          paddingLeft: insets.left,
+          paddingRight: insets.right,
+          paddingBottom: insets.bottom,
+        },
+      ]}
+    >
       <View style={styles.header}>
         <View style={styles.side} />
         <Text style={styles.title}>Thông báo</Text>
@@ -34,7 +44,10 @@ export function NotificationsScreen() {
       <FlatList
         data={NOTICES}
         keyExtractor={(n) => n.id}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={[
+          styles.list,
+          { paddingBottom: spacing.xl + insets.bottom },
+        ]}
         renderItem={({ item }) => (
           <View style={styles.row}>
             <View
@@ -73,18 +86,19 @@ const styles = StyleSheet.create({
   title: { flex: 1, fontSize: 18, fontWeight: "700", color: colors.ink, textAlign: "center" },
   gear: { fontSize: 18, width: 18, textAlign: "center" },
   list: { paddingHorizontal: 14, paddingTop: 14, paddingBottom: spacing.xl },
-  row: { flexDirection: "row", gap: 10, paddingVertical: 12 },
+  row: { flexDirection: "row", gap: 10, paddingVertical: 12, minWidth: 0 },
   icon: {
     width: 34,
     height: 34,
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   iconUnread: { backgroundColor: colors.chip },
   iconRead: { backgroundColor: colors.canvas },
   iconGlyph: { fontSize: 16, color: colors.primary },
-  msg: { flex: 1, gap: 4 },
+  msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
   msgTitle: { fontSize: 12, fontWeight: "700", color: colors.ink },
   msgSeen: { fontWeight: "600" },
   msgBody: { fontSize: 10, color: colors.muted },

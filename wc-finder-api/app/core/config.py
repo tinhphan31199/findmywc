@@ -13,11 +13,11 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASS: str | None = None
     SMTP_FROM: str | None = None
-    S3_ENDPOINT: str | None = None
+    S3_ENDPOINT: str ="http://localhost:9000"
     S3_BUCKET: str = "wc-finder"
-    S3_ACCESS_KEY: str | None = None
-    S3_SECRET_KEY: str | None = None
-    S3_PUBLIC_URL: str | None = None
+    S3_ACCESS_KEY: str ="minio"
+    S3_SECRET_KEY: str ="minio12345"
+    S3_PUBLIC_URL: str ="http://localhost:9000"
     GEMINI_API_KEY: str = "AIzaSyCyLgaJpy5jAUfuSBgcHeTvtg0vEwWN0Pg"
     GEMINI_MODEL: str = "gemini-2.5-flash"
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. VD: "gemini-2.0-flash,gemini-1.5-flash"

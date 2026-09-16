@@ -58,5 +58,7 @@ const cardStyles = StyleSheet.create({
     padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.line,
+    minWidth: 0,
+    flexShrink: 1,
   },
 });

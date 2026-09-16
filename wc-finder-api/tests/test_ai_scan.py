@@ -45,3 +45,73 @@ def test_extract_json_handles_fences():
     items = _normalize_items(data, 10)
     assert items and items[0]["name"] == "A"
     assert _normalize_items(_extract_json("not json"), 10) == []
+
+
+def test_prompt_requires_coordinates_per_item():
+    from app.services import gemini_service
+    assert "coordinates" in gemini_service.PROMPT_TEMPLATE
+    assert "latitude" in gemini_service.PROMPT_TEMPLATE
+
+
+def test_normalize_standardizes_coordinates():
+    from app.services.gemini_service import _normalize_items
+    data = {"toilets": [
+        {"name": "A", "coordinates": "10.77, 106.70"},
+        {"name": "B", "coordinates": [106.70, 10.77]},  # lng,lat -> đảo lại
+        {"name": "C"},  # thiếu -> None
+        {"name": "D", "coordinates": "không rõ"},  # rác -> None
+    ]}
+    items = _normalize_items(data, 10)
+    assert items[0]["coordinates"] == [10.77, 106.70]
+    assert items[1]["coordinates"] == [10.77, 106.70]
+    assert items[2]["coordinates"] is None
+    assert items[3]["coordinates"] is None
+
+
+def test_fill_missing_coordinates(monkeypatch):
+    import app.services.gemini_service as gs
+    import app.workers.province_sync as ps
+
+    def fake_geocode(q):
+        assert "WC" in q or "Le Loi" in q
+        return (10.77, 106.70)
+
+    monkeypatch.setattr(ps, "geocode_place", fake_geocode)
+    items = [
+        {"name": "WC A", "address": "Le Loi, Q1", "coordinates": None},
+        {"name": "WC B", "address": "Ben Thanh", "coordinates": [10.78, 106.69]},
+    ]
+    filled = gs._fill_missing_coordinates(items, "Quan 1")
+    assert filled == 1
+    assert items[0]["coordinates"] == [10.77, 106.70]
+    assert items[1]["coordinates"] == [10.78, 106.69]  # có sẵn: giữ nguyên
+
+
+def test_fill_missing_coordinates_respects_max_fill(monkeypatch):
+    import app.services.gemini_service as gs
+    import app.workers.province_sync as ps
+
+    calls: list[str] = []
+    monkeypatch.setattr(
+        ps, "geocode_place",
+        lambda q: (calls.append(q) or (10.0, 106.0)),
+    )
+    items = [{"name": f"WC {i}", "address": f"Addr {i}",
+              "coordinates": None} for i in range(10)]
+    filled = gs._fill_missing_coordinates(items, "Q1", max_fill=3)
+    assert filled == 3
+    assert len(calls) == 3
+    assert items[3]["coordinates"] is None  # vượt quota fill: bỏ qua
+
+
+def test_fill_missing_coordinates_fail_soft(monkeypatch):
+    import app.services.gemini_service as gs
+    import app.workers.province_sync as ps
+
+    def boom(q):
+        raise RuntimeError("network down")
+
+    monkeypatch.setattr(ps, "geocode_place", boom)
+    items = [{"name": "WC", "address": "Le Loi", "coordinates": None}]
+    assert gs._fill_missing_coordinates(items, "Q1") == 0
+    assert items[0]["coordinates"] is None

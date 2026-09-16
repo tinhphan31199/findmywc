@@ -8,11 +8,26 @@ interface MapState {
   selected: NearbyToilet | null;
   filters: NearbyFilters;
   area: AreaSelection | null;
+  // One-shot focus request: HomeScreen animates camera when focusSeq changes.
+  focus: {
+    latitude: number;
+    longitude: number;
+    id?: string;
+    name?: string | null;
+  } | null;
+  focusSeq: number;
   setCenter: (c: { latitude: number; longitude: number }) => void;
   setUserLocation: (c: { latitude: number; longitude: number } | null) => void;
   select: (t: NearbyToilet | null) => void;
   setFilters: (f: Partial<NearbyFilters>) => void;
   setArea: (a: AreaSelection | null) => void;
+  focusOn: (c: {
+    latitude: number;
+    longitude: number;
+    id?: string;
+    name?: string | null;
+  }) => void;
+  clearFocus: () => void;
 }
 
 export const useMapStore = create<MapState>((set) => ({
@@ -21,10 +36,14 @@ export const useMapStore = create<MapState>((set) => ({
   selected: null,
   filters: { radius: 2000, sort: "smart" },
   area: null,
+  focus: null,
+  focusSeq: 0,
   setCenter: (center) => set({ center }),
   setUserLocation: (userLocation) => set({ userLocation }),
   select: (selected) => set({ selected }),
   setFilters: (patch) =>
     set((s) => ({ filters: { ...s.filters, ...patch } })),
   setArea: (area) => set({ area }),
+  focusOn: (focus) => set((s) => ({ focus, focusSeq: s.focusSeq + 1 })),
+  clearFocus: () => set({ focus: null }),
 }));
