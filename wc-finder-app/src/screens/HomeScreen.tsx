@@ -26,6 +26,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 // ~zoom 15 Google Maps.
 const DELTA = 0.012;
+const MIN_ZOOM = 10;
+const MAX_ZOOM = 20;
 
 // Pen Home: map + search controls + bottom sheet list + toilet pins.
 const SHOW_SHEETS = true;
@@ -81,6 +83,17 @@ export function HomeScreen() {
     );
   };
 
+  const zoomBy = async (delta: number) => {
+    try {
+      const cam = await mapRef.current?.getCamera();
+      const cur = cam?.zoom ?? 15;
+      const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cur + delta));
+      mapRef.current?.animateCamera({ zoom: next }, { duration: 300 });
+    } catch {
+      // fail-soft: camera unavailable
+    }
+  };
+
   if (!center) {
     return (
       <View style={styles.loading}>
@@ -96,6 +109,14 @@ export function HomeScreen() {
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
+        zoomEnabled
+        zoomControlEnabled
+        scrollEnabled
+        pitchEnabled
+        rotateEnabled
+        minZoomLevel={MIN_ZOOM}
+        maxZoomLevel={MAX_ZOOM}
+        showsCompass={false}
         initialRegion={{
           latitude: center.latitude,
           longitude: center.longitude,
@@ -190,6 +211,25 @@ export function HomeScreen() {
           </Text>
         </View>
       )}
+
+      <View style={styles.zoomCol}>
+        <TouchableOpacity
+          style={[styles.zoomBtn, styles.zoomTop]}
+          onPress={() => zoomBy(1)}
+          activeOpacity={0.8}
+          accessibilityLabel="Phóng to bản đồ"
+        >
+          <Text style={styles.zoomText}>＋</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.zoomBtn, styles.zoomBottom]}
+          onPress={() => zoomBy(-1)}
+          activeOpacity={0.8}
+          accessibilityLabel="Thu nhỏ bản đồ"
+        >
+          <Text style={styles.zoomText}>－</Text>
+        </TouchableOpacity>
+      </View>
 
       <TouchableOpacity style={styles.fab} onPress={recenter}>
         <Text style={styles.fabText}>◎</Text>
@@ -355,6 +395,26 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   fabText: { fontSize: 22, color: colors.ink },
+  zoomCol: {
+    position: "absolute",
+    right: spacing.lg,
+    bottom: "36%",
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    overflow: "hidden",
+    elevation: 3,
+  },
+  zoomBtn: {
+    width: 48,
+    height: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  zoomTop: { borderBottomWidth: 1, borderBottomColor: colors.line },
+  zoomBottom: {},
+  zoomText: { fontSize: 20, fontWeight: "700", color: colors.ink },
   sheetHead: {
     flexDirection: "row",
     alignItems: "center",

@@ -13,9 +13,10 @@ import BottomSheet, {
   BottomSheetView,
 } from "@gorhom/bottom-sheet";
 import { addressApi } from "../services/address";
+import { toiletApi } from "../services/toilets";
 import { colors, spacing } from "../theme";
 import { useMapStore } from "../stores/mapStore";
-import type { NearbyFilters, Province, Ward } from "../types";
+import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
 
@@ -40,6 +41,10 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     const [loading, setLoading] = useState(false);
     const [applying, setApplying] = useState(false);
     const [error, setError] = useState<string | null>(null);
+    const [scanning, setScanning] = useState(false);
+    const [scanError, setScanError] = useState<string | null>(null);
+    const [scanItems, setScanItems] = useState<AiScannedToilet[]>([]);
+    const [scannedFor, setScannedFor] = useState<string | null>(null);
 
     // Sync local pickers with stored area (e.g. reopening the sheet).
     useEffect(() => {
@@ -164,6 +169,43 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       setProvince(null);
       setWard(null);
       setError(null);
+      setScanItems([]);
+      setScannedFor(null);
+      setScanError(null);
+    };
+
+    const locationLabel = () => {
+      if (!province) return "";
+      return ward ? `${ward.name}, ${province.name}` : province.name;
+    };
+
+    // Nút "Quét WC": gọi BE /toilets/ai-scan, BE gọi Gemini tìm WC
+    // theo vị trí user đã chọn (tỉnh/phường + tọa độ nếu có).
+    const scan = async () => {
+      if (!province || scanning) return;
+      setScanError(null);
+      setScanning(true);
+      try {
+        let lat = ward?.latitude ?? province?.latitude ?? null;
+        let lng = ward?.longitude ?? province?.longitude ?? null;
+        if (ward && (lat == null || lng == null)) {
+          const d = await addressApi.wardDetail(ward.code);
+          lat = d.latitude;
+          lng = d.longitude;
+        }
+        const label = locationLabel();
+        const res = await toiletApi.aiScan(
+          label,
+          lat ?? undefined,
+          lng ?? undefined,
+        );
+        setScanItems(res.items);
+        setScannedFor(res.location);
+      } catch {
+        setScanError("Quét WC thất bại. Kiểm tra mạng/BE rồi thử lại.");
+      } finally {
+        setScanning(false);
+      }
     };
 
     return (
@@ -233,6 +275,48 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               <TouchableOpacity onPress={clearArea}>
                 <Text style={styles.clear}>✕ Xóa khu vực ({area.wardName ?? area.provinceName})</Text>
               </TouchableOpacity>
+            )}
+
+            <TouchableOpacity
+              onPress={scan}
+              style={[styles.scan, (!province || scanning) && styles.disabled]}
+              disabled={!province || scanning}
+            >
+              {scanning ? (
+                <ActivityIndicator color="#ffffff" />
+              ) : (
+                <Text style={styles.scanText}>🧹 Quét WC bằng AI</Text>
+              )}
+            </TouchableOpacity>
+            {!province && (
+              <Text style={styles.hint}>Chọn tỉnh/thành để quét WC quanh khu vực.</Text>
+            )}
+            {scanError && <Text style={styles.error}>{scanError}</Text>}
+            {scannedFor && !scanError && (
+              <View style={styles.scanBox}>
+                <Text style={styles.scanTitle}>
+                  Kết quả AI — {scannedFor} ({scanItems.length})
+                </Text>
+                {scanItems.length === 0 && (
+                  <Text style={styles.scanEmpty}>
+                    Gemini không tìm thấy WC nào quanh đây.
+                  </Text>
+                )}
+                {scanItems.map((it, i) => (
+                  <View key={`${it.name}-${i}`} style={styles.scanItem}>
+                    <Text style={styles.scanName}>🚻 {it.name ?? "WC"}</Text>
+                    {!!it.address && (
+                      <Text style={styles.scanLine}>📍 {it.address}</Text>
+                    )}
+                    {!!it.opening_hours && (
+                      <Text style={styles.scanLine}>🕐 {it.opening_hours}</Text>
+                    )}
+                    {!!it.description && (
+                      <Text style={styles.scanLine}>📝 {it.description}</Text>
+                    )}
+                  </View>
+                ))}
+              </View>
             )}
 
             <Text style={styles.group}>Khoảng cách</Text>
@@ -328,6 +412,27 @@ const styles = StyleSheet.create({
   placeholder: { color: colors.muted },
   chev: { fontSize: 18, color: colors.muted },
   clear: { color: colors.danger, marginTop: spacing.xs },
+  scan: {
+    marginTop: spacing.md,
+    backgroundColor: colors.primary,
+    borderRadius: 12,
+    paddingVertical: spacing.md,
+    alignItems: "center",
+  },
+  scanText: { color: "#ffffff", fontWeight: "700", fontSize: 15 },
+  hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
+  scanBox: { marginTop: spacing.sm, gap: spacing.sm },
+  scanTitle: { fontSize: 14, fontWeight: "800", color: colors.ink },
+  scanEmpty: { color: colors.body, fontSize: 13 },
+  scanItem: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    padding: spacing.md,
+    gap: 2,
+  },
+  scanName: { fontWeight: "700", color: colors.ink, fontSize: 14 },
+  scanLine: { color: colors.body, fontSize: 13 },
   pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
   back: { color: colors.primary, fontWeight: "700", fontSize: 15 },
   input: {

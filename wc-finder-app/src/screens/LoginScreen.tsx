@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   Alert,
   Image,
+  ImageBackground,
   Platform,
   StyleSheet,
   Text,
@@ -71,7 +72,11 @@ export function LoginScreen({ navigation }: Props) {
   };
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top + 62 }]}>
+    <ImageBackground
+      source={require("../../assets/login-bg.png")}
+      style={[styles.root, { paddingTop: insets.top + 62 }]}
+      resizeMode="cover"
+    >
       <Image
         source={require("../../assets/logo.png")}
         style={styles.logo}
@@ -117,7 +122,7 @@ export function LoginScreen({ navigation }: Props) {
         </Text>
       </TouchableOpacity>
 
-      <Text style={styles.divider}>────────  hoặc  ────────</Text>
+      <Text style={styles.divider}>──────── hoặc ────────</Text>
 
       {googleConfigured ? (
         <GoogleSignInButton
@@ -150,7 +155,7 @@ export function LoginScreen({ navigation }: Props) {
           Chưa có tài khoản? <Text style={styles.signupHot}>Đăng ký</Text>
         </Text>
       </TouchableOpacity>
-    </View>
+    </ImageBackground>
   );
 }
 

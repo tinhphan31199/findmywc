@@ -1,0 +1,313 @@
+"""Gemini AI WC scan (specgemini.md).
+
+BE gọi Gemini (google_search grounding) để tìm WC theo vị trí user chọn.
+FE gọi POST /toilets/ai-scan với location text + lat/lng optional.
+"""
+import json
+import logging
+import os
+import re
+
+from app.core.config import get_settings
+
+log = logging.getLogger(__name__)
+
+PROMPT_TEMPLATE = """Hãy tìm danh sách các nhà vệ sinh công cộng (WC) đang hoạt động tại hoặc gần khu vực: {location}.
+Với mỗi địa điểm, hãy trả về các thông tin sau dưới dạng cấu trúc rõ ràng:
+- Tên địa điểm / Nhà vệ sinh
+- Địa chỉ chính xác
+- Toạ độ
+- Giờ mở cửa (nếu có)
+- Mô tả ngắn / Điểm cần lưu ý (miễn phí, nằm trong công viên, cây xăng, v.v.)
+
+QUAN TRỌNG: Chỉ trả về JSON thuần, không markdown, không giải thích thêm.
+Định dạng chính xác:
+{{"toilets": [{{"name": "...", "address": "...", "coordinates": [...], "opening_hours": "...", "description": "..."}}]}}
+Nếu không tìm thấy, trả về {{"toilets": []}}.
+Tối đa {limit} kết quả."""
+
+_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
+
+# Model dự phòng mặc định khi model chính hết quota / lỗi.
+# Có thể override qua env GEMINI_FALLBACK_MODELS="model-a,model-b".
+DEFAULT_FALLBACK_MODELS: list[str] = [
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-1.5-flash",
+]
+
+_QUOTA_HINTS = (
+    "429",
+    "resource_exhausted",
+    "quota",
+    "rate limit",
+    "rate_limit",
+    "too many requests",
+    "overloaded",
+    "unavailable",
+    "503",
+    "500",
+)
+
+
+def _get_candidate_models(primary: str, extra: str | None = None) -> list[str]:
+    """Gộp model chính + fallback, khử trùng, giữ thứ tự."""
+    candidates: list[str] = []
+    for m in [primary, *(extra or "").split(","), *DEFAULT_FALLBACK_MODELS]:
+        m = (m or "").strip()
+        if m and m not in candidates:
+            candidates.append(m)
+    return candidates
+
+
+def _is_quota_error(e: Exception) -> bool:
+    """Nhận diện lỗi hết quota / rate-limit / quá tải để xoay vòng."""
+    status = getattr(e, "status_code", None) or getattr(e, "code", None)
+    if status in (429, 500, 502, 503):
+        return True
+    msg = f"{type(e).__name__}: {e}".lower()
+    return any(h in msg for h in _QUOTA_HINTS)
+
+
+def _extract_json(text: str) -> dict:
+    """Bóc JSON từ response text (chịu được ```json fences)."""
+    t = (text or "").strip()
+    if not t:
+        return {"toilets": []}
+    m = _FENCE_RE.search(t)
+    if m:
+        t = m.group(1).strip()
+    # Cắt từ { đầu tiên đến } cuối cùng để bỏ lời dẫn thừa.
+    start, end = t.find("{"), t.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        t = t[start:end + 1]
+    try:
+        data = json.loads(t)
+        return data if isinstance(data, dict) else {"toilets": []}
+    except json.JSONDecodeError:
+        return {"toilets": [], "_raw": text}
+
+
+def _normalize_items(data: dict, limit: int) -> list[dict]:
+    raw = data.get("toilets") if isinstance(data, dict) else None
+    if not isinstance(raw, list):
+        return []
+    items: list[dict] = []
+    for it in raw[:limit]:
+        if not isinstance(it, dict):
+            continue
+        items.append({
+            "name": it.get("name"),
+            "address": it.get("address"),
+            "opening_hours": it.get("opening_hours"),
+            "description": it.get("description"),
+            "coordinates": it.get("coordinates"),
+        })
+    return items
+
+
+def _parse_coordinates(value) -> tuple[float, float] | None:
+    """Trích (lat, lng) từ JSON Gemini. Chấp nhận [lat,lng] / [lng,lat] / dict / "lat,lng".
+
+    Heuristic cho list 2 số: nếu số đầu trong [-90,90] và số sau trong
+    [-180,180] thì hiểu là [lat, lng]; ngược lại thử đảo thứ tự.
+    """
+    lat = lng = None
+    if isinstance(value, (list, tuple)) and len(value) >= 2:
+        try:
+            a, b = float(value[0]), float(value[1])
+        except (TypeError, ValueError):
+            return None
+        if -90 <= a <= 90 and -180 <= b <= 180:
+            lat, lng = a, b
+        elif -90 <= b <= 90 and -180 <= a <= 180:
+            lat, lng = b, a
+        else:
+            return None
+    elif isinstance(value, dict):
+        try:
+            lat = float(value.get("latitude", value.get("lat")))
+            lng = float(value.get("longitude", value.get("lng", value.get("lon"))))
+        except (TypeError, ValueError):
+            return None
+    elif isinstance(value, str):
+        parts = re.split(r"[;,\s]+", value.strip())
+        if len(parts) >= 2:
+            try:
+                return _parse_coordinates([parts[0], parts[1]])
+            except Exception:
+                return None
+        return None
+    else:
+        return None
+    if lat is None or lng is None:
+        return None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return None
+    return (lat, lng)
+
+
+# Bán kính (m) coi là trùng khi đã có toilet trong DB gần đó.
+DEDUP_RADIUS_M = 50
+
+
+def persist_scanned_toilets(db, items: list[dict]) -> dict:
+    """Lưu kết quả Gemini vào bảng toilets. Best-effort: lỗi DB không raise.
+
+    - Bỏ qua item thiếu/không hợp lệ tọa độ (cột location NOT NULL).
+    - Bỏ qua item đã tồn tại trong vòng DEDUP_RADIUS_M (gắn lại id cũ).
+    - Ghi source="AI", verification_status="UNVERIFIED", status="ACTIVE".
+    - Mutate từng item: gắn thêm "id" (uuid string) khi lưu hoặc trùng.
+    Trả về {"saved", "skipped"}.
+    """
+    from sqlalchemy import func
+
+    saved, skipped = 0, 0
+    if db is None or not items:
+        return {"saved": 0, "skipped": 0}
+
+    try:
+        from app.models.toilet import Toilet
+        from app.repositories.toilet_repository import search_nearby
+    except Exception as e:
+        log.warning("persist_scanned_toilets: bỏ qua lưu DB (%s)", e)
+        return {"saved": 0, "skipped": len(items)}
+
+    to_add: list = []
+    for it in items:
+        coords = _parse_coordinates(it.get("coordinates"))
+        if coords is None:
+            skipped += 1
+            continue
+        lat, lng = coords
+        # Chuẩn hoá để trả về cho FE luôn ở dạng [lat, lng].
+        it["coordinates"] = [lat, lng]
+        try:
+            dup = search_nearby(db, lat, lng, DEDUP_RADIUS_M, 1)
+        except Exception as e:
+            log.warning("persist_scanned_toilets: lỗi check trùng (%s)", e)
+            dup = []
+        if dup:
+            it["id"] = str(dup[0].get("id"))
+            skipped += 1
+            continue
+        t = Toilet(
+            name=(it.get("name") or "WC (AI)")[:255],
+            address=it.get("address"),
+            opening_hours=it.get("opening_hours"),
+            source="AI",
+            verification_status="UNVERIFIED",
+            status="ACTIVE",
+            location=func.ST_GeogFromText(f"POINT({lng} {lat})"),
+        )
+        to_add.append((t, it))
+
+    if not to_add:
+        return {"saved": 0, "skipped": skipped}
+
+    try:
+        for t, _ in to_add:
+            db.add(t)
+        db.commit()
+        for t, it in to_add:
+            db.refresh(t)
+            it["id"] = str(t.id)
+            saved += 1
+    except Exception as e:
+        try:
+            db.rollback()
+        except Exception:
+            pass
+        log.warning("persist_scanned_toilets: lưu DB thất bại (%s)", e)
+        return {"saved": 0, "skipped": len(items)}
+    return {"saved": saved, "skipped": skipped}
+
+
+def scan_toilets(location: str, latitude: float | None = None,
+                 longitude: float | None = None, limit: int = 10,
+                 db=None, auto_save: bool = True) -> dict:
+    """Gọi Gemini, trả về {"location", "model", "items", "total", "saved", "skipped", "raw_text"}.
+
+    Nếu truyền db (SQLAlchemy Session) và auto_save=True thì kết quả JSON
+    sẽ tự lưu vào bảng toilets (best-effort, lỗi DB không làm fail request).
+    Raises:
+        RuntimeError: thiếu GEMINI_API_KEY hoặc Gemini lỗi.
+    """
+    settings = get_settings()
+    api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
+
+    loc = location.strip()
+    if latitude is not None and longitude is not None:
+        loc = f"{loc} (tọa độ {latitude},{longitude})"
+
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as e:
+        raise RuntimeError(f"Chưa cài google-genai: {e}")
+
+    client = genai.Client(api_key=api_key)
+    config = types.GenerateContentConfig(
+        tools=[{"google_search": {}}],
+        temperature=0.2,
+    )
+    prompt = PROMPT_TEMPLATE.format(location=loc, limit=limit)
+    candidates = _get_candidate_models(
+        settings.GEMINI_MODEL,
+        getattr(settings, "GEMINI_FALLBACK_MODELS", "") or os.getenv("GEMINI_FALLBACK_MODELS", ""),
+    )
+
+    errors: list[str] = []
+    response = None
+    used_model = candidates[0] if candidates else settings.GEMINI_MODEL
+    for i, model in enumerate(candidates):
+        try:
+            response = client.models.generate_content(
+                model=model,
+                contents=prompt,
+                config=config,
+            )
+            used_model = model
+            if i > 0:
+                log.warning("Gemini ai-scan fallback OK với model %s (sau %d lỗi)", model, i)
+            break
+        except Exception as e:
+            errors.append(f"{model}: {e}")
+            # Model cuối trong vòng xoay mà vẫn lỗi -> thoát vòng, raise bên dưới.
+            is_last = i == len(candidates) - 1
+            if _is_quota_error(e) and not is_last:
+                log.warning("Gemini model %s hết quota/quá tải (%s), xoay sang %s",
+                            model, e, candidates[i + 1])
+                continue
+            if not is_last:
+                log.warning("Gemini model %s lỗi (%s), thử model tiếp theo %s",
+                            model, e, candidates[i + 1])
+                continue
+            log.exception("Gemini ai-scan failed for %r sau khi thử %d model",
+                          location, len(candidates))
+            raise RuntimeError(
+                f"Lỗi khi truy vấn Gemini (đã thử {len(candidates)} model): "
+                + " | ".join(errors)
+            )
+
+    text = getattr(response, "text", "") or ""
+    data = _extract_json(text)
+    items = _normalize_items(data, limit)
+    saved, skipped = 0, 0
+    if db is not None and auto_save:
+        try:
+            stat = persist_scanned_toilets(db, items)
+            saved, skipped = stat["saved"], stat["skipped"]
+        except Exception as e:
+            log.warning("auto-save toilets thất bại (%s)", e)
+    return {
+        "location": location,
+        "model": used_model,
+        "items": items,
+        "total": len(items),
+        "saved": saved,
+        "skipped": skipped,
+        "raw_text": text,
+    }

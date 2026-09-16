@@ -20,6 +20,51 @@ DEFAULT_BBOX = "10.3,106.3,11.2,107.1"
 log = logging.getLogger("osm_import")
 
 
+def _yn(v) -> bool | None:
+    if v == "yes":
+        return True
+    if v == "no":
+        return False
+    return None
+
+
+def build_address(tags: dict) -> str | None:
+    """Build human-readable address from OSM addr:* tags. Pure function."""
+    full = (tags.get("addr:full") or "").strip()
+    if full:
+        return full
+    parts: list[str] = []
+    house = (tags.get("addr:housenumber") or "").strip()
+    street = (tags.get("addr:street") or "").strip()
+    if house and street:
+        parts.append(f"{house} {street}")
+    elif street:
+        parts.append(street)
+    elif house:
+        parts.append(house)
+    for key in ("addr:ward", "addr:suburb", "addr:district", "addr:city",
+                "addr:province", "addr:postcode"):
+        v = (tags.get(key) or "").strip()
+        if v and v not in parts:
+            parts.append(v)
+    return ", ".join(parts) if parts else None
+
+
+def fallback_name(tags: dict, address: str | None, lat=None, lon=None) -> str:
+    """Name fallback chain so synced toilets rarely have NULL name."""
+    for key in ("name", "name:vi", "name:en", "operator", "brand", "description"):
+        v = (tags.get(key) or "").strip()
+        if v:
+            return v[:255]
+    if address:
+        short = address.split(",")[0].strip()
+        if short:
+            return f"WC {short}"[:255]
+    if lat is not None and lon is not None:
+        return f"Nhà vệ sinh công cộng ({lat:.4f}, {lon:.4f})"
+    return "Nhà vệ sinh công cộng"
+
+
 def map_tags(tags: dict) -> dict:
     if tags.get("male") == "yes" and tags.get("female") == "yes":
         gender = "unisex"
@@ -29,11 +74,28 @@ def map_tags(tags: dict) -> dict:
         gender = "male"
     else:
         gender = tags.get("gender")
+        if gender == "neutral":
+            gender = "unisex"
+    opening_hours = tags.get("opening_hours")
+    is_open_24h = True if opening_hours == "24/7" else None
+    access = (tags.get("access") or "").strip().lower()
+    toilet_type = None
+    if access in ("customers", "private", "permit", "employees"):
+        toilet_type = "PRIVATE"
+    elif access in ("public", "yes"):
+        toilet_type = "PUBLIC"
     return {
         "is_free": tags.get("fee") == "no" if "fee" in tags else None,
-        "wheelchair": tags.get("wheelchair") == "yes" if "wheelchair" in tags else None,
-        "opening_hours": tags.get("opening_hours"),
-        "name": tags.get("name"),
+        "wheelchair": _yn(tags.get("wheelchair")) if "wheelchair" in tags else None,
+        "baby_changing": _yn(tags.get("baby_changing") or tags.get("changing_table") or tags.get("changing_table:location")),
+        "bidet": _yn(tags.get("bidet") or tags.get("toilet:bidet")),
+        "shower": _yn(tags.get("shower")),
+        "opening_hours": opening_hours,
+        "is_open_24h": is_open_24h,
+        "toilet_type": toilet_type,
+        "name": (tags.get("name") or "").strip() or None,
+        "operator": (tags.get("operator") or "").strip() or None,
+        "address": build_address(tags),
         "gender": gender,
     }
 
@@ -51,13 +113,21 @@ def build_upsert_record(element: dict) -> dict:
         center = element.get("center") or {}
         lat = center.get("lat")
         lon = center.get("lon")
+    name = mapped.get("name") or fallback_name(tags, mapped.get("address"), lat, lon)
     return {
-        "name": mapped.get("name"),
+        "name": name,
+        "address": mapped.get("address"),
+        "operator": mapped.get("operator"),
         "latitude": lat,
         "longitude": lon,
         "is_free": mapped.get("is_free"),
         "wheelchair": mapped.get("wheelchair"),
+        "baby_changing": mapped.get("baby_changing"),
+        "bidet": mapped.get("bidet"),
+        "shower": mapped.get("shower"),
         "opening_hours": mapped.get("opening_hours"),
+        "is_open_24h": mapped.get("is_open_24h"),
+        "toilet_type": mapped.get("toilet_type"),
         "gender": mapped.get("gender"),
         "source": "OSM",
         "source_id": f"{el_type}/{el_id}",
@@ -137,7 +207,11 @@ def _post_overpass(query: str, timeout: int) -> dict:
 
 
 def fetch(bbox: str):
-    q = f"[out:json];node[amenity=toilets]({bbox});out;"
+    q = (
+        f"[out:json];(node[amenity=toilets]({bbox});"
+        f"way[amenity=toilets]({bbox});"
+        f"relation[amenity=toilets]({bbox}););out center;"
+    )
     return _post_overpass(q, 60)
 
 
@@ -159,9 +233,15 @@ def upsert_record(db, record: dict):
         return {"deduped": True}
     t = Toilet(
         name=record.get("name"),
+        address=record.get("address"),
         is_free=record.get("is_free"),
         wheelchair=record.get("wheelchair"),
+        baby_changing=record.get("baby_changing"),
+        bidet=record.get("bidet"),
+        shower=record.get("shower"),
         opening_hours=record.get("opening_hours"),
+        is_open_24h=record.get("is_open_24h"),
+        toilet_type=record.get("toilet_type"),
         gender=record.get("gender"),
         source="OSM",
         source_id=record.get("source_id"),

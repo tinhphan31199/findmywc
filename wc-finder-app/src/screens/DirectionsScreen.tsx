@@ -53,6 +53,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
           <MapView
             style={styles.map}
             provider={PROVIDER_GOOGLE}
+            zoomEnabled
+            zoomControlEnabled
+            scrollEnabled
+            pitchEnabled
+            rotateEnabled
+            minZoomLevel={10}
+            maxZoomLevel={20}
             initialRegion={{
               latitude: lat!,
               longitude: lng!,

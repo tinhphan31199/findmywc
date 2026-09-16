@@ -96,6 +96,21 @@ export interface AreaSelection {
   longitude: number;
 }
 
+// AI scan via Gemini (BE POST /toilets/ai-scan).
+export interface AiScannedToilet {
+  name: string | null;
+  address: string | null;
+  opening_hours: string | null;
+  description: string | null;
+}
+
+export interface AiScanResponse {
+  location: string;
+  items: AiScannedToilet[];
+  total: number;
+  raw_text?: string | null;
+}
+
 export interface ReviewInput {
   rating: number;
   cleanliness?: number;

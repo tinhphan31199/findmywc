@@ -1,5 +1,6 @@
 import { api } from "./api";
 import type {
+  AiScanResponse,
   NearbyFilters,
   NearbyResponse,
   NearbyToilet,
@@ -44,6 +45,15 @@ export const toiletApi = {
     return api.get<NearbyResponse>(
       `/toilets/duplicates?${query({ lat, lng })}`,
     );
+  },
+
+  aiScan(location: string, latitude?: number, longitude?: number, limit = 10) {
+    return api.post<AiScanResponse>("/toilets/ai-scan", {
+      location,
+      latitude,
+      longitude,
+      limit,
+    });
   },
 
   create(payload: {
