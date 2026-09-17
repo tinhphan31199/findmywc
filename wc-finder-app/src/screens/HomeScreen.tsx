@@ -2,21 +2,24 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Modal,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE, type Region } from "react-native-maps";
+import MapView, {
+  Marker,
+  Polyline,
+  PROVIDER_GOOGLE,
+  type Region,
+} from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import {
-  AddressSearchSheet,
-  type AddressPick,
-} from "../components/AddressSearchSheet";
+import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
 import { ToiletPin, UserDot } from "../components/home/HomePins";
@@ -32,7 +35,7 @@ import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
-import { formatDistance, formatWalking } from "../utils/format";
+import { formatDistance, formatWalking, openLabel } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -78,6 +81,8 @@ export function HomeScreen() {
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
+  // Modal thông tin WC gần nhất: bật 1 lần khi tự focus lúc vào Home.
+  const [nearestOpen, setNearestOpen] = useState(false);
   const listSnaps = useMemo(() => ["25%", "55%"], []);
   const area = useMapStore((s) => s.area);
   const areaKey = area ? `${area.latitude},${area.longitude}` : null;
@@ -166,6 +171,56 @@ export function HomeScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.data, selected]);
 
+  // Vào Home: tự chọn WC gần nhất để vẽ đường đi (polyline) + focus
+  // camera vào đó. Chỉ làm 1 lần: user đã chọn / đang focus điểm khác
+  // (tìm theo địa chỉ...) thì tôn trọng, không giật lại.
+  const didAutoFocus = useRef(false);
+  useEffect(() => {
+    if (didAutoFocus.current) return;
+    if (selected || focus) {
+      didAutoFocus.current = true;
+      return;
+    }
+    const origin = userLocation ?? center;
+    if (__DEV__) {
+      console.log(
+        `[home] auto-focus check: toilets=${toilets.length} ` +
+          `origin=${origin ? `${origin.latitude},${origin.longitude}` : "null"}`,
+      );
+    }
+    if (!origin || toilets.length === 0) return;
+    let nearest = toilets[0];
+    let best = distanceMeters(origin, {
+      latitude: nearest.latitude,
+      longitude: nearest.longitude,
+    });
+    for (let i = 1; i < toilets.length; i++) {
+      const t = toilets[i];
+      const d = distanceMeters(origin, {
+        latitude: t.latitude,
+        longitude: t.longitude,
+      });
+      if (d < best) {
+        best = d;
+        nearest = t;
+      }
+    }
+    didAutoFocus.current = true;
+    select(nearest);
+    focusOn({
+      latitude: nearest.latitude,
+      longitude: nearest.longitude,
+      id: nearest.id,
+      name: nearest.name ?? null,
+    });
+    // Mở modal thông tin chung của WC gần nhất này.
+    setNearestOpen(true);
+    if (__DEV__) {
+      console.log(`[home] auto-focus: nearest=${nearest.id} modal opened`);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toilets, userLocation, center, selectedId, focusSeq]);
+
   // Fly to picked area: animate camera + move query center (nearby reloads).
   useEffect(() => {
     if (!area) return;
@@ -206,6 +261,14 @@ export function HomeScreen() {
     setCenter({ latitude: focus.latitude, longitude: focus.longitude });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSeq]);
+
+  // Nút Bắt đầu (giống màn Chỉ đường): mở Google Maps dẫn tới WC đang chọn.
+  const openExternal = () => {
+    if (!selected) return;
+    Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`,
+    );
+  };
 
   const recenter = () => {
     const target = userLocation ?? center;
@@ -322,8 +385,7 @@ export function HomeScreen() {
           // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
           // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
           const prev = useMapStore.getState().center;
-          if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M)
-            return;
+          if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M) return;
           setCenter(next);
         }}
         onPress={() => {
@@ -332,10 +394,7 @@ export function HomeScreen() {
         }}
       >
         {SHOW_PINS && userLocation && (
-          <UserDot
-            latitude={userLocation.latitude}
-            longitude={userLocation.longitude}
-          />
+          <UserDot latitude={userLocation.latitude} longitude={userLocation.longitude} />
         )}
         {SHOW_PINS &&
           SHOW_TOILET_PINS &&
@@ -412,14 +471,14 @@ export function HomeScreen() {
       </MapView>
 
       <View
-          style={[
-            styles.topbar,
-            {
-              paddingTop: insets.top + 14,
-              left: 16 + insets.left,
-              right: 16 + insets.right,
-            },
-          ]}
+        style={[
+          styles.topbar,
+          {
+            paddingTop: insets.top + 14,
+            left: 16 + insets.left,
+            right: 16 + insets.right,
+          },
+        ]}
       >
         <View style={styles.search}>
           <TouchableOpacity
@@ -429,11 +488,7 @@ export function HomeScreen() {
             accessibilityLabel="Tìm kiếm nhà vệ sinh"
           >
             <Text style={styles.searchGlyph}>⌕</Text>
-            <Text
-              style={styles.searchText}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
+            <Text style={styles.searchText} numberOfLines={1} ellipsizeMode="tail">
               Tìm WC sạch gần bạn 🚻
             </Text>
           </TouchableOpacity>
@@ -581,33 +636,43 @@ export function HomeScreen() {
           backgroundStyle={styles.sheetBg}
           handleIndicatorStyle={styles.sheetHandle}
         >
-          {/* Tóm tắt đường đi tới marker đang chọn + nút xóa. */}
+          {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
           {selected && (
             <View style={styles.routeBar}>
-              {route.isLoading ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : route.data && !route.data.fallback ? (
-                <Text style={styles.routeText} numberOfLines={1}>
-                  🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
-                  {formatDistance(route.data.distanceMeters)} tới{" "}
-                  {selected.name ?? "WC đã chọn"}
-                  {!userLocation ? " (từ tâm bản đồ)" : ""}
-                </Text>
-              ) : route.data ? (
-                <Text style={styles.routeText} numberOfLines={1}>
-                  Đường đi tới {selected.name ?? "WC đã chọn"} (ngoại tuyến)
-                </Text>
-              ) : (
-                <Text style={styles.routeText} numberOfLines={1}>
-                  Bật GPS để xem đường đi tới {selected.name ?? "WC đã chọn"}
-                </Text>
-              )}
+              <View style={styles.routeRow}>
+                {route.isLoading ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : route.data && !route.data.fallback ? (
+                  <Text style={styles.routeText} numberOfLines={1}>
+                    🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
+                    {formatDistance(route.data.distanceMeters)} tới{" "}
+                    {selected.name ?? "WC đã chọn"}
+                    {!userLocation ? " (từ tâm bản đồ)" : ""}
+                  </Text>
+                ) : route.data ? (
+                  <Text style={styles.routeText} numberOfLines={1}>
+                    Đường đi tới {selected.name ?? "WC đã chọn"} (ngoại tuyến)
+                  </Text>
+                ) : (
+                  <Text style={styles.routeText} numberOfLines={1}>
+                    Bật GPS để xem đường đi tới {selected.name ?? "WC đã chọn"}
+                  </Text>
+                )}
+                <TouchableOpacity
+                  onPress={() => select(null)}
+                  style={styles.routeDismiss}
+                  accessibilityLabel="Xóa đường đi"
+                >
+                  <Text style={styles.routeClose}>✕</Text>
+                </TouchableOpacity>
+              </View>
               <TouchableOpacity
-                onPress={() => select(null)}
-                style={styles.routeDismiss}
-                accessibilityLabel="Xóa đường đi"
+                onPress={openExternal}
+                activeOpacity={0.85}
+                style={styles.routeStart}
+                accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
               >
-                <Text style={styles.routeClose}>✕</Text>
+                <Text style={styles.routeStartText}>Bắt đầu đi thôi 🚶</Text>
               </TouchableOpacity>
             </View>
           )}
@@ -625,10 +690,12 @@ export function HomeScreen() {
                 <Text style={styles.stateEmoji}>🛠️</Text>
               </View>
               <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
-              <Text style={styles.stateDesc}>
-                Kiểm tra mạng rồi thử lại nhé.
-              </Text>
-              <TouchableOpacity onPress={() => refetch()} style={styles.stateBtn} activeOpacity={0.85}>
+              <Text style={styles.stateDesc}>Kiểm tra mạng rồi thử lại nhé.</Text>
+              <TouchableOpacity
+                onPress={() => refetch()}
+                style={styles.stateBtn}
+                activeOpacity={0.85}
+              >
                 <Text style={styles.stateBtnText}>Thử lại</Text>
               </TouchableOpacity>
             </View>
@@ -647,10 +714,7 @@ export function HomeScreen() {
               onEndReachedThreshold={0.4}
               ListFooterComponent={
                 isFetchingNextPage ? (
-                  <ActivityIndicator
-                    color={colors.primary}
-                    style={styles.nextPage}
-                  />
+                  <ActivityIndicator color={colors.primary} style={styles.nextPage} />
                 ) : null
               }
               contentContainerStyle={[
@@ -671,10 +735,17 @@ export function HomeScreen() {
                     <Text style={styles.stateDesc}>
                       Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                     </Text>
-                    <TouchableOpacity onPress={widenSearch} style={styles.stateBtn} activeOpacity={0.85}>
+                    <TouchableOpacity
+                      onPress={widenSearch}
+                      style={styles.stateBtn}
+                      activeOpacity={0.85}
+                    >
                       <Text style={styles.stateBtnText}>Nới rộng 5km</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => resetFilters(defaultRadius)} hitSlop={8}>
+                    <TouchableOpacity
+                      onPress={() => resetFilters(defaultRadius)}
+                      hitSlop={8}
+                    >
                       <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
                     </TouchableOpacity>
                   </View>
@@ -687,10 +758,7 @@ export function HomeScreen() {
       )}
 
       {SHOW_SHEETS && (
-        <FilterSheet
-          ref={filterRef}
-          onClose={() => filterRef.current?.close()}
-        />
+        <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
       )}
 
       {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên,
@@ -700,6 +768,101 @@ export function HomeScreen() {
         onClose={() => addrRef.current?.close()}
         onPick={pickAddress}
       />
+
+      {/* Modal thông tin WC gần nhất: tên / địa chỉ / sao / khoảng cách /
+          giá / giờ mở + nút Bắt đầu (giống màn Chỉ đường) và Chi tiết. */}
+      <Modal
+        visible={nearestOpen && selected != null}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setNearestOpen(false)}
+      >
+        <View style={styles.nearestBackdrop}>
+          <TouchableOpacity
+            style={styles.nearestBackdropTap}
+            activeOpacity={1}
+            onPress={() => setNearestOpen(false)}
+            accessibilityLabel="Đóng thông tin WC gần nhất"
+          />
+          {selected && (
+            <View style={styles.nearestCard}>
+              <View style={styles.nearestHead}>
+                <View style={styles.nearestTile}>
+                  <ToiletGlyph size={36} />
+                </View>
+                <View style={styles.nearestWho}>
+                  <Text style={styles.nearestKicker}>WC gần nhất 🎯</Text>
+                  <Text style={styles.nearestName} numberOfLines={2}>
+                    {selected.name ?? "Nhà vệ sinh công cộng"}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => setNearestOpen(false)}
+                  hitSlop={8}
+                  style={styles.nearestX}
+                  accessibilityLabel="Đóng"
+                >
+                  <Text style={styles.nearestXText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              {selected.address ? (
+                <Text style={styles.nearestAddress} numberOfLines={2}>
+                  📍 {selected.address}
+                </Text>
+              ) : null}
+              <View style={styles.nearestMeta}>
+                <View style={styles.nearestPill}>
+                  <Text style={styles.nearestPillText} numberOfLines={1}>
+                    ★ {selected.rating != null ? selected.rating : "Mới"}
+                    {selected.review_count != null ? ` (${selected.review_count})` : ""}
+                  </Text>
+                </View>
+                <View style={styles.nearestPill}>
+                  <Text style={styles.nearestPillText} numberOfLines={1}>
+                    🚶 {formatWalking(selected.walking_minutes)} ·{" "}
+                    {formatDistance(selected.distance_meters)}
+                  </Text>
+                </View>
+                <View style={styles.nearestPill}>
+                  <Text style={styles.nearestPillText} numberOfLines={1}>
+                    {selected.is_free === true
+                      ? "💧 Miễn phí"
+                      : selected.is_free === false
+                        ? "💰 Có phí"
+                        : "💰 Chưa rõ giá"}
+                  </Text>
+                </View>
+                <View style={styles.nearestPill}>
+                  <Text style={styles.nearestPillText} numberOfLines={1}>
+                    ● {openLabel(selected.open_now)}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  setNearestOpen(false);
+                  openExternal();
+                }}
+                activeOpacity={0.85}
+                style={styles.nearestStart}
+              >
+                <Text style={styles.nearestStartText}>Bắt đầu đi thôi 🚶</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => {
+                  const id = selected.id;
+                  setNearestOpen(false);
+                  navigation.navigate("Detail", { id });
+                }}
+                activeOpacity={0.8}
+                style={styles.nearestDetail}
+              >
+                <Text style={styles.nearestDetailText}>Xem chi tiết →</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -714,10 +877,7 @@ function Chip({
   onPress: () => void;
 }) {
   return (
-    <TouchableOpacity
-      onPress={onPress}
-      style={[styles.chip, on && styles.chipOn]}
-    >
+    <TouchableOpacity onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </TouchableOpacity>
   );
@@ -755,7 +915,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  loadingSub: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body },
+  loadingSub: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
   map: { flex: 1 },
   focusWrap: { alignItems: "center", width: 200 },
   // Focus toy: thân deep teal + emoji trắng + viền sticker + bóng đổ,
@@ -1117,8 +1282,6 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   routeBar: {
-    flexDirection: "row",
-    alignItems: "center",
     gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: spacing.sm,
@@ -1128,6 +1291,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,
+  },
+  routeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
   },
   routeText: {
     includeFontPadding: false,
@@ -1156,6 +1324,169 @@ const styles = StyleSheet.create({
     marginRight: -8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  // Nút Bắt đầu: cùng kiểu nút chính màn Chỉ đường (teal đậm, pill).
+  routeStart: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    minHeight: 48,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  routeStartText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  // Modal WC gần nhất: backdrop tối + thẻ trắng bo 24 giữa màn hình.
+  nearestBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(6,60,63,0.45)",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  nearestBackdropTap: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  nearestCard: {
+    width: "100%",
+    maxWidth: 380,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    padding: 20,
+    gap: 12,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.25,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 8,
+  },
+  nearestHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    minWidth: 0,
+  },
+  nearestTile: {
+    width: 60,
+    height: 60,
+    borderRadius: 20,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  nearestWho: { flex: 1, minWidth: 0, gap: 2 },
+  nearestKicker: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
+  nearestName: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  nearestX: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#F4FCFB",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  nearestXText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 14,
+    color: colors.primaryDark,
+    fontWeight: "700",
+  },
+  nearestAddress: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+  },
+  nearestMeta: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  nearestPill: {
+    backgroundColor: "#F4FCFB",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    flexShrink: 1,
+    maxWidth: "100%",
+  },
+  nearestPillText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
+  },
+  nearestStart: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    minHeight: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+  },
+  nearestStartText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  nearestDetail: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nearestDetailText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
   },
   sheetTitle: {
     fontSize: 18,

@@ -32,6 +32,8 @@ import {
 import { colors, fonts, spacing } from "../theme";
 import { ToiletGlyph } from "../components/icons";
 import { noti } from "../utils/noti";
+import { ensureToken } from "../services/session";
+import { useSession } from "../stores/session";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -44,6 +46,8 @@ export function LoginScreen({ navigation }: Props) {
   const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<"login" | "google" | null>(null);
+  const [guestBusy, setGuestBusy] = useState(false);
+  const completeOnboarding = useSession((s) => s.completeOnboarding);
 
   // Google hook throws when no client ID is set, so the button lives in
   // a child component rendered only after Client IDs are configured.
@@ -84,6 +88,20 @@ export function LoginScreen({ navigation }: Props) {
       "Chưa cấu hình Google",
       "Thêm Client ID vào .env rồi restart Metro.",
     );
+  };
+
+  // Vào thẳng Home như nút Bắt đầu ở Splash: tạo token ẩn danh,
+  // chỉ bắt login khi dùng tính năng cần tài khoản.
+  const continueAsGuest = async () => {
+    if (busy !== null || guestBusy) return;
+    setGuestBusy(true);
+    completeOnboarding();
+    try {
+      await ensureToken();
+    } catch {
+      // Offline: vẫn vào Home được.
+    }
+    navigation.replace("Main");
   };
 
   return (
@@ -239,6 +257,18 @@ export function LoginScreen({ navigation }: Props) {
           >
             <Text style={styles.signup}>
               Chưa có tài khoản? <Text style={styles.signupHot}>Đăng ký ngay</Text>
+            </Text>
+          </TouchableOpacity>
+
+          {/* Vào dùng ngay không cần tài khoản (giống nút Bắt đầu ở Splash). */}
+          <TouchableOpacity
+            onPress={continueAsGuest}
+            disabled={busy !== null || guestBusy}
+            style={styles.guestWrap}
+            accessibilityLabel="Bắt đầu tìm WC không cần đăng nhập"
+          >
+            <Text style={styles.guest}>
+              {guestBusy ? "Đang chuẩn bị..." : "Bắt đầu tìm WC ngay →"}
             </Text>
           </TouchableOpacity>
         </ScrollView>
@@ -584,4 +614,19 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   signupHot: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
+  // Vào dùng ngay: link phụ dưới cùng, cùng họ với link Splash.
+  guestWrap: {
+    minHeight: 44,
+    justifyContent: "center",
+    borderTopWidth: 1,
+    borderTopColor: "#D9ECEA",
+    paddingTop: 8,
+  },
+  guest: {
+    color: colors.primaryDark,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    textAlign: "center",
+  },
 });
