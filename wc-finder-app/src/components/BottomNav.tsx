@@ -38,24 +38,12 @@ export function BottomNav({
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={styles.item}
       >
-        <View
-          style={[
-            styles.tabBody,
-            on && styles.tabBodyOn,
-            { borderRadius: 20 },
-          ]}
-        >
+        <View style={[styles.tabBody, on && styles.tabBodyOn, { borderRadius: 20 }]}>
           <View style={styles.glyphWrap}>
-            <Text style={[styles.glyph, on && styles.glyphOn]}>
-              {t.glyph}
-            </Text>
+            <Text style={[styles.glyph, on && styles.glyphOn]}>{t.glyph}</Text>
             {showBadge && (
               <View style={styles.badge}>
-                <Text
-                  style={styles.badgeText}
-                  numberOfLines={1}
-                  ellipsizeMode="clip"
-                >
+                <Text style={styles.badgeText} numberOfLines={1} ellipsizeMode="clip">
                   {unread > 9 ? "9+" : String(unread)}
                 </Text>
               </View>

@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
+import { ensureToken } from "../services/session";
 import { colors, fonts, spacing } from "../theme";
 import { ToiletGlyph } from "../components/icons";
 
@@ -61,8 +62,15 @@ export function OnboardingScreen({ navigation }: Props) {
   const [page, setPage] = useState(0);
   const pager = useRef<ScrollView>(null);
 
-  const go = (to: "Login" | "Main") => {
+  // Xong onboarding -> vào thẳng Home với token ẩn danh,
+  // chỉ bắt login khi dùng tính năng cần tài khoản.
+  const go = async (to: "Main") => {
     completeOnboarding();
+    try {
+      await ensureToken();
+    } catch {
+      // Offline: vẫn vào Home được.
+    }
     navigation.replace(to);
   };
 
@@ -72,7 +80,7 @@ export function OnboardingScreen({ navigation }: Props) {
   };
 
   const next = () => {
-    if (page >= SLIDES.length - 1) go("Login");
+    if (page >= SLIDES.length - 1) go("Main");
     else pager.current?.scrollTo({ x: (page + 1) * width, animated: true });
   };
 
@@ -83,7 +91,7 @@ export function OnboardingScreen({ navigation }: Props) {
       <View style={[styles.blob, styles.blobMint]} />
 
       <TouchableOpacity
-        onPress={() => go("Login")}
+        onPress={() => go("Main")}
         activeOpacity={0.7}
         style={[styles.skipTop, { marginTop: insets.top + spacing.sm }]}
         accessibilityLabel="Bỏ qua giới thiệu"

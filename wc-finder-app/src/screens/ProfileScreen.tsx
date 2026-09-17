@@ -16,6 +16,7 @@ import { useFavorites } from "../stores/favorites";
 import { useHistory, type HistoryEntry } from "../stores/history";
 import { useSession } from "../stores/session";
 import { useNotiDialog } from "../stores/dialog";
+import { requireLogin } from "../utils/requireAuth";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -58,6 +59,7 @@ export function ProfileScreen() {
   const navigation = useNavigation<Nav>();
   const name = useSession((s) => s.name);
   const email = useSession((s) => s.email);
+  const signedIn = useSession((s) => s.signedIn);
   const signOut = useSession((s) => s.signOut);
   const favCount = useFavorites((s) => s.items.length);
   const userId = useSession((s) => s.userId);
@@ -91,6 +93,23 @@ export function ProfileScreen() {
   const progress = next
     ? Math.min(1, (xp - level.xp) / (next.xp - level.xp))
     : 1;
+
+  const goLogin = () => navigation.navigate("Login");
+
+  // Khách chỉ xem được tổng quan + trợ giúp. Các mục cần tài khoản
+  // (lịch sử / đóng góp / cài đặt) thì bật modal bắt đăng nhập.
+  const openHistory = () => {
+    if (!requireLogin(goLogin, "xem lịch sử hoạt động")) return;
+    navigation.navigate("History");
+  };
+  const openContributions = () => {
+    if (!requireLogin(goLogin, "xem địa điểm đã đóng góp")) return;
+    navigation.navigate("Search");
+  };
+  const openSettings = () => {
+    if (!requireLogin(goLogin, "mở cài đặt")) return;
+    navigation.navigate("Settings");
+  };
 
   const logout = () => {
     useNotiDialog.getState().show({
@@ -126,7 +145,7 @@ export function ProfileScreen() {
         <View style={styles.side} />
         <Text style={styles.title}>Cá nhân</Text>
         <TouchableOpacity
-          onPress={() => navigation.navigate("Settings")}
+          onPress={openSettings}
           hitSlop={12}
         >
           <Text style={styles.gear}>⚙</Text>
@@ -198,17 +217,21 @@ export function ProfileScreen() {
         <View style={styles.menu}>
           <MenuItem
             label="Lịch sử hoạt động"
-            onPress={() => navigation.navigate("History")}
+            onPress={openHistory}
           />
           <MenuItem
             label="Địa điểm đã đóng góp"
-            onPress={() => navigation.navigate("Search")}
+            onPress={openContributions}
           />
           <MenuItem
             label="Trợ giúp & hỗ trợ"
             onPress={() => navigation.navigate("Help")}
           />
-          <MenuItem label="Đăng xuất" danger onPress={logout} />
+          {signedIn ? (
+            <MenuItem label="Đăng xuất" danger onPress={logout} />
+          ) : (
+            <MenuItem label="Đăng nhập" onPress={goLogin} />
+          )}
         </View>
       </ScrollView>
     </View>

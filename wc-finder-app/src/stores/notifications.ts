@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { NOTICES, type Notice } from "../data/mock";
+import { type Notice } from "../data/mock";
 
 interface NotificationsState {
   // Nguồn sự thật duy nhất cho mọi thông báo: màn hình Thông báo,
@@ -16,7 +16,7 @@ interface NotificationsState {
 let seq = 0;
 
 export const useNotifications = create<NotificationsState>((set) => ({
-  items: NOTICES,
+  items: [],
   notify: (title, body, kind = "bell") => {
     seq += 1;
     const item: Notice = {

@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { healthCheck } from "../services/api";
+import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
 import { colors, fonts, spacing } from "../theme";
 import { CartGlyph, StoreGlyph, ToiletGlyph } from "../components/icons";
@@ -19,11 +20,10 @@ type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
 export function SplashScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const loaded = useSession((s) => s.loaded);
-  const hasOnboarded = useSession((s) => s.hasOnboarded);
-  const signedIn = useSession((s) => s.signedIn);
   const load = useSession((s) => s.load);
   const completeOnboarding = useSession((s) => s.completeOnboarding);
   const [apiOk, setApiOk] = useState<boolean | null>(null);
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     load();
@@ -39,10 +39,20 @@ export function SplashScreen({ navigation }: Props) {
     };
   }, []);
 
-  const start = () => {
-    if (!hasOnboarded) navigation.replace("Onboarding");
-    else if (!signedIn) navigation.replace("Login");
-    else navigation.replace("Main");
+  // Bấm bắt đầu -> vào thẳng Home, tự tạo token ẩn danh để mọi API
+  // sau đó đều có Bearer gắn sẵn. Không chặn ở Login nữa.
+  const start = async () => {
+    if (starting) return;
+    setStarting(true);
+    completeOnboarding();
+    try {
+      await ensureToken();
+    } catch {
+      // Offline / BE chưa chạy: vẫn vào Home xem được cache + empty-state.
+    } finally {
+      setStarting(false);
+      navigation.replace("Main");
+    }
   };
 
   const goLogin = () => {
@@ -116,9 +126,9 @@ export function SplashScreen({ navigation }: Props) {
           onPress={start}
           activeOpacity={0.85}
           style={styles.button}
-          disabled={!loaded}
+          disabled={!loaded || starting}
         >
-          {loaded ? (
+          {loaded && !starting ? (
             <Text style={styles.buttonText}>Bắt đầu tìm WC</Text>
           ) : (
             <ActivityIndicator color="#ffffff" />
@@ -127,7 +137,7 @@ export function SplashScreen({ navigation }: Props) {
         <TouchableOpacity
           onPress={goLogin}
           activeOpacity={0.7}
-          disabled={!loaded}
+          disabled={!loaded || starting}
         >
           <Text style={styles.loginLink}>Tôi đã có tài khoản</Text>
         </TouchableOpacity>

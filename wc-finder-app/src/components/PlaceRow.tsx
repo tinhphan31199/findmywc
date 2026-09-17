@@ -5,6 +5,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceCard } from "./PlaceCard";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
+import { requireLogin } from "../utils/requireAuth";
 import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -21,13 +22,18 @@ export const PlaceRow = memo(function PlaceRow({
   const navigation = useNavigation<Nav>();
   const isFavorite = useFavorites((s) => s.has(toilet.id));
   const toggleFav = useFavorites((s) => s.toggle);
+  const guardFav = () => {
+    if (!requireLogin(() => navigation.navigate("Login"), "lưu địa điểm yêu thích"))
+      return;
+    toggleFav(toilet);
+  };
   return (
     <View>
       <PlaceCard
         toilet={toilet}
         onPress={() => navigation.navigate("Detail", { id: toilet.id })}
         isFavorite={isFavorite}
-        onToggleFavorite={() => toggleFav(toilet)}
+        onToggleFavorite={guardFav}
       />
     </View>
   );

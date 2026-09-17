@@ -28,6 +28,7 @@ import { thumbUrl } from "../utils/image";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
+import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
 import { openLabel, statusColor, timeAgo, verificationLabel } from "../utils/format";
@@ -235,6 +236,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   const pickPhotoSource = () => {
     if (upload.isPending) return;
+    if (!requireLogin(() => navigation.navigate("Login"), "thêm ảnh")) return;
     useNotiDialog.getState().show({
       title: "Thêm ảnh",
       body: "Chọn nguồn ảnh",
@@ -296,10 +298,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           `Cảm ơn bạn! Đánh giá đã lưu, nhưng ${failedPhotos}/${photoCount} ảnh tải lên thất bại.`,
         );
       } else {
-        noti(
-          "🎉 Cảm ơn bạn!",
-          "Đánh giá của bạn giúp cộng đồng tìm được WC sạch hơn.",
-        );
+        noti("🎉 Cảm ơn bạn!", "Đánh giá của bạn giúp cộng đồng tìm được WC sạch hơn.");
       }
     },
     onError: (e) => {
@@ -433,7 +432,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <BackButton onPress={() => navigation.goBack()} />
           <View style={styles.headerSpacer} />
           <TouchableOpacity
-            onPress={() =>
+            onPress={() => {
+              if (
+                !requireLogin(
+                  () => navigation.navigate("Login"),
+                  "lưu địa điểm yêu thích",
+                )
+              )
+                return;
               toggleFav({
                 id,
                 name: t.name,
@@ -448,8 +454,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 review_count: t.review_count,
                 verification_status: t.verification.status,
                 last_verified_at: t.verification.last_verified_at,
-              })
-            }
+              });
+            }}
             hitSlop={12}
             style={styles.mapBtn}
           >
@@ -491,7 +497,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <Text style={styles.name}>{t.name ?? "Nhà vệ sinh công cộng"}</Text>
         </View>
         <Text style={styles.typeLabel}>{placeIcon.label}</Text>
-        <Text style={styles.address}>{t.address ?? "Công viên 23 Tháng 9, Quận 1"}</Text>
+        <Text style={styles.address}>{t.address ?? "Chưa cập nhật địa chỉ"}</Text>
         <View style={styles.ratingRow}>
           <Text style={styles.rating}>
             {t.rating != null
@@ -686,7 +692,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </View>
           <TouchableOpacity
             style={[styles.submitBtn, submitReview.isPending && styles.submitBtnDisabled]}
-            onPress={() => !submitReview.isPending && submitReview.mutate()}
+            onPress={() => {
+              if (submitReview.isPending) return;
+              if (
+                !requireLogin(() => navigation.navigate("Login"), "gửi đánh giá")
+              )
+                return;
+              submitReview.mutate();
+            }}
             activeOpacity={0.8}
           >
             <Text style={styles.submitText}>
