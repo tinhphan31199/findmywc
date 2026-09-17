@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -20,6 +19,8 @@ import {
   GOOGLE_IOS_CLIENT_ID,
   GOOGLE_WEB_CLIENT_ID,
   authErrorMessage,
+  googleNativeScheme,
+  isExpoGo,
   login,
   loginWithGoogle,
 } from "../services/auth";
@@ -30,6 +31,7 @@ import {
 } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 import { ToiletGlyph } from "../components/icons";
+import { noti } from "../utils/noti";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -53,11 +55,11 @@ export function LoginScreen({ navigation }: Props) {
   const needFields = () => {
     const mailError = validateEmail(email);
     if (mailError) {
-      Alert.alert("Email chưa hợp lệ", mailError);
+      noti("Email chưa hợp lệ", mailError);
       return false;
     }
     if (!password) {
-      Alert.alert("Thiếu thông tin", "Vui lòng nhập mật khẩu.");
+      noti("Thiếu thông tin", "Vui lòng nhập mật khẩu.");
       return false;
     }
     return true;
@@ -78,7 +80,7 @@ export function LoginScreen({ navigation }: Props) {
   };
 
   const googleUnconfigured = () => {
-    Alert.alert(
+    noti(
       "Chưa cấu hình Google",
       "Thêm Client ID vào .env rồi restart Metro.",
     );
@@ -261,14 +263,10 @@ function GoogleSignInButton({
   onSuccess: () => void;
 }) {
   const [busy, setBusy] = useState(false);
-  // Native redirect scheme. Google iOS OAuth only redirects to the REVERSED
-  // client ID scheme (registered in app.json ios.scheme); Android keeps
-  // the "wcfinder" scheme. Override with EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME.
-  const googleScheme =
-    process.env.EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME ??
-    (Platform.OS === "ios" && GOOGLE_IOS_CLIENT_ID
-      ? `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.split(".")[0]}`
-      : "wcfinder");
+  // Redirect scheme native: iOS = reversed client ID, Android = "wcfinder"
+  // (xem googleNativeScheme). Trong Expo Go không có scheme custom nên
+  // chặn ngay bằng thông báo rõ ràng thay vì để Google trả lỗi 400.
+  const googleScheme = googleNativeScheme(Platform.OS === "ios" ? "ios" : "android");
   const [gRequest, gResponse, gPrompt] = Google.useIdTokenAuthRequest(
     {
       iosClientId: GOOGLE_IOS_CLIENT_ID || undefined,
@@ -308,6 +306,14 @@ function GoogleSignInButton({
   return (
     <TouchableOpacity
       onPress={() => {
+        // Expo Go không intercept được redirect scheme custom -> Google
+        // luôn trả 400. Chặn sớm, hướng user sang dev build / email login.
+        if (isExpoGo()) {
+          onError(
+            "Đăng nhập Google không chạy trong Expo Go. Hãy build dev (npx expo run:android) hoặc dùng Email/Mật khẩu.",
+          );
+          return;
+        }
         onError("");
         setBusy(true);
         onBusyChange(true);

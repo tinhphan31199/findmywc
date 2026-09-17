@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -29,6 +28,7 @@ import {
 } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
 import { ToiletGlyph, BackButton } from "../components/icons";
+import { useNotiDialog } from "../stores/dialog";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Forgot">;
 
@@ -88,9 +88,13 @@ export function ForgotPasswordScreen({ navigation }: Props) {
     setBusy(true);
     try {
       await resetPassword(email, code, password);
-      Alert.alert("🎉 Xong rồi!", "Mật khẩu mới đã được lưu. Đăng nhập nhé!", [
-        { text: "Đăng nhập", onPress: () => navigation.replace("Login") },
-      ]);
+      useNotiDialog.getState().show({
+        title: "🎉 Xong rồi!",
+        body: "Mật khẩu mới đã được lưu. Đăng nhập nhé!",
+        actions: [
+          { label: "Đăng nhập", onPress: () => navigation.replace("Login") },
+        ],
+      });
     } catch (e) {
       setError(
         authErrorMessage(e, "Mã xác nhận chưa đúng hoặc đã hết hạn."),

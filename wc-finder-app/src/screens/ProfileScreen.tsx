@@ -1,5 +1,4 @@
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -16,6 +15,7 @@ import { userApi } from "../services/user";
 import { useFavorites } from "../stores/favorites";
 import { useHistory, type HistoryEntry } from "../stores/history";
 import { useSession } from "../stores/session";
+import { useNotiDialog } from "../stores/dialog";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -93,17 +93,21 @@ export function ProfileScreen() {
     : 1;
 
   const logout = () => {
-    Alert.alert("Đăng xuất", "Bạn có chắc muốn đăng xuất?", [
-      { text: "Hủy", style: "cancel" },
-      {
-        text: "Đăng xuất",
-        style: "destructive",
-        onPress: () => {
-          signOut();
-          navigation.replace("Login");
+    useNotiDialog.getState().show({
+      title: "Đăng xuất",
+      body: "Bạn có chắc muốn đăng xuất?",
+      actions: [
+        { label: "Hủy", style: "cancel" },
+        {
+          label: "Đăng xuất",
+          style: "danger",
+          onPress: () => {
+            signOut();
+            navigation.replace("Login");
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (

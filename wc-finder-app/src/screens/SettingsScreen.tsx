@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Switch,
@@ -32,6 +31,8 @@ import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
 import { colors, fonts, spacing } from "../theme";
 import { BackButton } from "../components/icons";
+import { noti } from "../utils/noti";
+import { useNotiDialog } from "../stores/dialog";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
@@ -78,7 +79,7 @@ export function SettingsScreen({ navigation }: Props) {
     const v = sanitizeText(draftName, DISPLAY_NAME_MAX);
     const nameError = validateDisplayName(v);
     if (nameError) {
-      Alert.alert("Tên chưa hợp lệ", nameError);
+      noti("Tên chưa hợp lệ", nameError);
       return;
     }
     // Lưu tên lên server theo token (cần login); khách chỉ lưu trên máy.
@@ -86,26 +87,26 @@ export function SettingsScreen({ navigation }: Props) {
       try {
         await userApi.updateName(v);
       } catch (e) {
-        Alert.alert("Lỗi", authErrorMessage(e));
+        noti("Lỗi", authErrorMessage(e));
         return;
       }
     }
     setName(v);
-    Alert.alert("Đã lưu", "Tên hiển thị của bạn đã được cập nhật.");
+    noti("Đã lưu", "Tên hiển thị của bạn đã được cập nhật.");
   };
 
   const sendCode = async () => {
     if (!signedIn) {
-      Alert.alert("Cần đăng nhập", "Đăng nhập để đổi mật khẩu tài khoản.");
+      noti("Cần đăng nhập", "Đăng nhập để đổi mật khẩu tài khoản.");
       return;
     }
     setPassBusy(true);
     try {
       await requestPasswordReset(email);
       setCodeSent(true);
-      Alert.alert("Đã gửi mã", `Mã xác nhận đã gửi tới ${email} (hiệu lực 10 phút).`);
+      noti("Đã gửi mã", `Mã xác nhận đã gửi tới ${email} (hiệu lực 10 phút).`);
     } catch (e) {
-      Alert.alert("Lỗi", authErrorMessage(e));
+      noti("Lỗi", authErrorMessage(e));
     } finally {
       setPassBusy(false);
     }
@@ -115,7 +116,7 @@ export function SettingsScreen({ navigation }: Props) {
     const otpError = validateOtp(code);
     const passError = validatePassword(newPass);
     if (otpError || passError) {
-      Alert.alert(
+      noti(
         "Chưa hợp lệ",
         otpError ?? passError ?? "Thông tin chưa hợp lệ.",
       );
@@ -128,26 +129,30 @@ export function SettingsScreen({ navigation }: Props) {
       setNewPass("");
       setCodeSent(false);
       setOpen(null);
-      Alert.alert("Xong", "Mật khẩu của bạn đã được đổi.");
+      noti("Xong", "Mật khẩu của bạn đã được đổi.");
     } catch (e) {
-      Alert.alert("Lỗi", authErrorMessage(e, "Mã xác nhận chưa đúng hoặc đã hết hạn."));
+      noti("Lỗi", authErrorMessage(e, "Mã xác nhận chưa đúng hoặc đã hết hạn."));
     } finally {
       setPassBusy(false);
     }
   };
 
   const clearCache = () => {
-    Alert.alert("Xóa bộ nhớ đệm", "Tải lại toàn bộ dữ liệu từ máy chủ?", [
-      { text: "Hủy", style: "cancel" },
-      {
-        text: "Xóa",
-        style: "destructive",
-        onPress: () => {
-          qc.clear();
-          Alert.alert("Đã xóa", "Dữ liệu sẽ được tải mới khi bạn mở lại các màn hình.");
+    useNotiDialog.getState().show({
+      title: "Xóa bộ nhớ đệm",
+      body: "Tải lại toàn bộ dữ liệu từ máy chủ?",
+      actions: [
+        { label: "Hủy", style: "cancel" },
+        {
+          label: "Xóa",
+          style: "danger",
+          onPress: () => {
+            qc.clear();
+            noti("Đã xóa", "Dữ liệu sẽ được tải mới khi bạn mở lại các màn hình.");
+          },
         },
-      },
-    ]);
+      ],
+    });
   };
 
   return (

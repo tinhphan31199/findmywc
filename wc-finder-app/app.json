@@ -43,6 +43,13 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#087F83"
       },
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "data": [{ "scheme": "com.wcfinder.app" }],
+          "category": ["DEFAULT", "BROWSABLE"]
+        }
+      ],
       "config": {
         "google": {
           "maps": {

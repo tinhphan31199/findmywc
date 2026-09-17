@@ -1,6 +1,5 @@
 import { useEffect } from "react";
 import {
-  Alert,
   FlatList,
   StyleSheet,
   Text,
@@ -12,6 +11,7 @@ import { BackButton } from "../components/icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory, type HistoryEntry } from "../stores/history";
+import { useNotiDialog } from "../stores/dialog";
 import { colors, fonts, spacing } from "../theme";
 import { timeAgo } from "../utils/format";
 
@@ -40,10 +40,14 @@ export function HistoryScreen({ navigation }: Props) {
 
   const confirmClear = () => {
     if (items.length === 0) return;
-    Alert.alert("Xóa lịch sử", "Xóa toàn bộ lịch sử hoạt động?", [
-      { text: "Hủy", style: "cancel" },
-      { text: "Xóa", style: "destructive", onPress: clear },
-    ]);
+    useNotiDialog.getState().show({
+      title: "Xóa lịch sử",
+      body: "Xóa toàn bộ lịch sử hoạt động?",
+      actions: [
+        { label: "Hủy", style: "cancel" },
+        { label: "Xóa", style: "danger", onPress: clear },
+      ],
+    });
   };
 
   return (

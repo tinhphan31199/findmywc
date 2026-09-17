@@ -1,6 +1,7 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Toast } from "../components/Toast";
+import { NotiDialog } from "../components/NotiDialog";
 import { DirectionsScreen } from "../screens/DirectionsScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
 import { HelpScreen } from "../screens/HelpScreen";
@@ -54,8 +55,9 @@ export function Navigation() {
           options={{ title: "Trợ giúp & hỗ trợ" }}
         />
       </Stack.Navigator>
-      {/* Toast yêu thích hiện trên mọi màn hình. */}
+      {/* Toast + popup xác nhận hiện trên mọi màn hình. */}
       <Toast />
+      <NotiDialog />
     </NavigationContainer>
   );
 }

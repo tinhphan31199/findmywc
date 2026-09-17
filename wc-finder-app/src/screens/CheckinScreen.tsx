@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
-  Alert,
   ScrollView,
   StyleSheet,
   Text,
@@ -22,6 +21,7 @@ import { PhotoLightbox } from "../components/PhotoLightbox";
 import { XMark } from "../components/icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
+import { noti } from "../utils/noti";
 import { colors, fonts, spacing } from "../theme";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
@@ -81,7 +81,7 @@ export function CheckinScreen({ onClose }: Props) {
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== "granted") {
-        Alert.alert(
+        noti(
           "Cần quyền vị trí",
           "Cho phép app dùng GPS để lấy tọa độ check-in.",
         );
@@ -98,7 +98,7 @@ export function CheckinScreen({ onClose }: Props) {
       // Đồng bộ vào store để bản đồ cũng biết vị trí mới.
       useMapStore.getState().setUserLocation(coords);
     } catch {
-      Alert.alert("Chưa lấy được GPS", "Kiểm tra GPS rồi bấm lấy lại vị trí.");
+      noti("Chưa lấy được GPS", "Kiểm tra GPS rồi bấm lấy lại vị trí.");
     } finally {
       setLocating(false);
     }
@@ -115,7 +115,7 @@ export function CheckinScreen({ onClose }: Props) {
       if (source === "camera") {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert(
+          noti(
             "Cần quyền camera",
             "Cho phép app dùng camera để chụp ảnh toilet.",
           );
@@ -132,7 +132,7 @@ export function CheckinScreen({ onClose }: Props) {
       }
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Cần quyền thư viện", "Cho phép app truy cập ảnh.");
+        noti("Cần quyền thư viện", "Cho phép app truy cập ảnh.");
         return null;
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
@@ -196,7 +196,7 @@ export function CheckinScreen({ onClose }: Props) {
           await toiletApi.uploadPhoto(created.id, photoUri, photoType);
         } catch {
           // Toilet đã tạo, chỉ lỗi ảnh -> báo riêng, không fail cả check-in.
-          Alert.alert(
+          noti(
             "Đã lưu toilet",
             "Thông tin đã lưu, nhưng ảnh tải lên thất bại. Bạn có thể thêm ảnh lại ở màn chi tiết.",
           );
@@ -215,17 +215,17 @@ export function CheckinScreen({ onClose }: Props) {
           address.trim() || null,
         );
       if (r === "saved")
-        Alert.alert("🎉 Tuyệt vời!", "Cảm ơn bạn đã check-in WC mới cho cộng đồng!");
+        noti("🎉 Tuyệt vời!", "Cảm ơn bạn đã check-in WC mới cho cộng đồng!");
       onClose();
     },
     onError: (e) => {
       if (e instanceof Error && e.message === "NO_LOCATION") {
-        Alert.alert(
+        noti(
           "Chưa có vị trí",
           "Bật GPS và bấm lấy lại vị trí rồi thử lại.",
         );
       } else if (e instanceof ApiError && e.status === 409) {
-        Alert.alert(
+        noti(
           "Gần đây đã có toilet",
           "Trong vòng 30m đã có toilet được ghi nhận. Bạn có thể qua đó check-in / thêm ảnh thay vì tạo mới.",
         );
@@ -233,12 +233,12 @@ export function CheckinScreen({ onClose }: Props) {
         e instanceof ApiError &&
         (e.status === 422 || e.status === 400)
       ) {
-        Alert.alert(
+        noti(
           "Thông tin chưa hợp lệ",
           "Kiểm tra lại tên, địa chỉ và vị trí rồi thử lại.",
         );
       } else {
-        Alert.alert(
+        noti(
           "Lỗi",
           "Không lưu được. Kiểm tra mạng / đăng nhập rồi thử lại.",
         );

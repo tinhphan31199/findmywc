@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Linking,
   ScrollView,
   StyleSheet,
@@ -28,6 +27,8 @@ import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
+import { useNotiDialog } from "../stores/dialog";
+import { noti } from "../utils/noti";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
 import { openLabel, statusColor, timeAgo, verificationLabel } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
@@ -144,7 +145,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       if (source === "camera") {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert("Cần quyền camera", "Cho phép Flushy dùng camera để chụp ảnh.");
+          noti("Cần quyền camera", "Cho phép Flushy dùng camera để chụp ảnh.");
           return null;
         }
         const shot = await ImagePicker.launchCameraAsync({
@@ -157,7 +158,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       }
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert("Cần quyền thư viện", "Cho phép Flushy truy cập ảnh để thêm ảnh.");
+        noti("Cần quyền thư viện", "Cho phép Flushy truy cập ảnh để thêm ảnh.");
         return null;
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
@@ -176,7 +177,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   // Máy chủ chỉ nhận JPG/PNG/WEBP (ảnh iPhone HEIC sẽ bị 422).
   const checkImageType = (contentType: string) => {
     if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
-      Alert.alert(
+      noti(
         "Định dạng chưa hỗ trợ",
         "Ảnh này là HEIC, máy chủ chỉ nhận JPG/PNG/WEBP. Hãy chụp ảnh mới hoặc chọn ảnh khác.",
       );
@@ -199,51 +200,55 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       if (!done) return;
       qc.invalidateQueries({ queryKey: ["photos", id] });
       qc.invalidateQueries({ queryKey: ["toilet", id] });
-      Alert.alert("Đã tải ảnh lên");
+      noti("Đã tải ảnh lên");
     },
     onError: (e) => {
       if (e instanceof ApiError && e.status === 501) {
-        Alert.alert(
+        noti(
           "Máy chủ ảnh chưa sẵn sàng",
           "MinIO chưa chạy hoặc thiếu cấu hình S3. Hãy chạy docker compose và thử lại.",
         );
       } else if (e instanceof ApiError && e.status === 413) {
-        Alert.alert("Ảnh quá lớn", "Chọn ảnh dưới 5MB rồi thử lại.");
+        noti("Ảnh quá lớn", "Chọn ảnh dưới 5MB rồi thử lại.");
       } else if (e instanceof ApiError && (e.status === 422 || e.status === 400)) {
-        Alert.alert("Ảnh không hợp lệ", "Máy chủ chỉ nhận ảnh JPG/PNG/WEBP dưới 5MB.");
+        noti("Ảnh không hợp lệ", "Máy chủ chỉ nhận ảnh JPG/PNG/WEBP dưới 5MB.");
       } else if (e instanceof ApiError && e.status === 502) {
-        Alert.alert(
+        noti(
           "Máy chủ ảnh đang lỗi",
           "Không đẩy được ảnh lên kho lưu trữ. Thử lại sau ít phút.",
         );
       } else if (e instanceof TypeError) {
-        Alert.alert(
+        noti(
           "Không kết nối được máy chủ ảnh",
           "Điện thoại không mở được MinIO (kiểm tra cùng Wi-Fi và API đã restart sau khi cập nhật).",
         );
       } else if ((e as { s3Status?: number } | null)?.s3Status === 403) {
-        Alert.alert(
+        noti(
           "Máy chủ từ chối upload",
           "Link upload hết hạn hoặc bucket chưa cho phép ghi. Restart API rồi thử lại.",
         );
       } else {
-        Alert.alert("Lỗi", "Không tải được ảnh. Kiểm tra mạng rồi thử lại.");
+        noti("Lỗi", "Không tải được ảnh. Kiểm tra mạng rồi thử lại.");
       }
     },
   });
 
   const pickPhotoSource = () => {
     if (upload.isPending) return;
-    Alert.alert("Thêm ảnh", "Chọn nguồn ảnh", [
-      { text: "Chụp ảnh", onPress: () => upload.mutate("camera") },
-      { text: "Chọn từ thư viện", onPress: () => upload.mutate("library") },
-      { text: "Hủy", style: "cancel" },
-    ]);
+    useNotiDialog.getState().show({
+      title: "Thêm ảnh",
+      body: "Chọn nguồn ảnh",
+      actions: [
+        { label: "Chụp ảnh", onPress: () => upload.mutate("camera") },
+        { label: "Chọn từ thư viện", onPress: () => upload.mutate("library") },
+        { label: "Hủy", style: "cancel" },
+      ],
+    });
   };
 
   const attachReviewPhoto = async (source: "camera" | "library") => {
     if (reviewPhotos.length >= 3) {
-      Alert.alert("Tối đa 3 ảnh", "Mỗi đánh giá đính kèm tối đa 3 ảnh.");
+      noti("Tối đa 3 ảnh", "Mỗi đánh giá đính kèm tối đa 3 ảnh.");
       return;
     }
     const asset = await pickImageAsset(source);
@@ -286,12 +291,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           id,
         );
       if (photoCount > 0 && failedPhotos > 0) {
-        Alert.alert(
+        noti(
           "Đã gửi đánh giá ✨",
           `Cảm ơn bạn! Đánh giá đã lưu, nhưng ${failedPhotos}/${photoCount} ảnh tải lên thất bại.`,
         );
       } else {
-        Alert.alert(
+        noti(
           "🎉 Cảm ơn bạn!",
           "Đánh giá của bạn giúp cộng đồng tìm được WC sạch hơn.",
         );
@@ -299,12 +304,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     },
     onError: (e) => {
       if (e instanceof ApiError && (e.status === 422 || e.status === 400)) {
-        Alert.alert(
+        noti(
           "Đánh giá chưa hợp lệ",
           "Hãy chọn số sao (1–5) và viết nội dung dưới 2000 ký tự.",
         );
       } else {
-        Alert.alert("Lỗi", "Không gửi được đánh giá. Thử lại sau.");
+        noti("Lỗi", "Không gửi được đánh giá. Thử lại sau.");
       }
     },
   });

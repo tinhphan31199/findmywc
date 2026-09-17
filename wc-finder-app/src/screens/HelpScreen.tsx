@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Alert,
   Linking,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, spacing } from "../theme";
 import { BackButton } from "../components/icons";
+import { noti } from "../utils/noti";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Help">;
 
@@ -53,7 +53,7 @@ export function HelpScreen({ navigation }: Props) {
   const contact = () => {
     const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Hỗ trợ Flushy")}`;
     Linking.openURL(url).catch(() =>
-      Alert.alert("Liên hệ", `Gửi email về ${SUPPORT_EMAIL}`),
+      noti("Liên hệ", `Gửi email về ${SUPPORT_EMAIL}`),
     );
   };
 
@@ -108,12 +108,12 @@ export function HelpScreen({ navigation }: Props) {
           <Text style={styles.chev}>›</Text>
         </TouchableOpacity>
         <TouchableOpacity
-          onPress={() =>
-            Alert.alert(
-              "Báo lỗi toilet",
-              "Mở chi tiết toilet đó, kéo xuống phần đánh giá/báo cáo để gửi thông tin sai lệch.",
-            )
-          }
+            onPress={() =>
+              noti(
+                "Báo lỗi toilet",
+                "Mở chi tiết toilet đó, kéo xuống phần đánh giá/báo cáo để gửi thông tin sai lệch.",
+              )
+            }
           activeOpacity={0.7}
           style={styles.item}
         >

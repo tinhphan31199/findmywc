@@ -27,12 +27,48 @@ interface AuthResponse {
 // Google OAuth client IDs (Google Cloud Console → Credentials).
 // Paste real values into .env and restart Metro; Google button stays
 // disabled until the iOS/Android ID for this platform is set.
+//
+// QUAN TRỌNG — 3 Client ID phải đúng LOẠI (Google không chấp nhận lẫn lộn,
+// sai loại là lỗi 400 invalid_request / redirect_uri_mismatch):
+// - iOS: loại "iOS", Bundle ID = com.wcfinder.app.
+// - Android: loại "Android", Package = com.wcfinder.app + SHA-1
+//   (debug local + EAS build — 2 dấu vân tay khác nhau).
+// - Web: loại "Web application" (BE dùng để verify id_token).
 export const GOOGLE_IOS_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
 export const GOOGLE_ANDROID_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID ?? "";
 export const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
+
+// Native redirect URI gửi cho Google (phải khớp quy tắc của Google):
+// - iOS: BẮT BUỘC là reversed client ID ("com.googleusercontent.apps.<prefix>"),
+//   trùng với app.json ios.scheme — Google chỉ redirect về đúng scheme này.
+// - Android: BẮT BUỘC dạng "<package>:/oauthredirect", tức là
+//   "com.wcfinder.app:/oauthredirect" (quy định của OAuth client loại Android).
+//   Gửi scheme trần "wcfinder" là Google trả 400 invalid_request ngay.
+//   Ghi đè khi xoay key: EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME.
+export function googleNativeScheme(platform: "ios" | "android"): string {
+  const override = process.env.EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME;
+  if (override) return override;
+  if (platform === "ios" && GOOGLE_IOS_CLIENT_ID) {
+    return `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.split(".")[0]}`;
+  }
+  return "com.wcfinder.app:/oauthredirect";
+}
+
+// Expo Go không mở được redirect scheme custom (auth proxy đã bị Expo
+// gỡ từ SDK mới) nên Google login trong Expo Go LUÔN lỗi 400.
+// Bắt buộc test bằng Development Build (npx expo run:android/ios).
+export function isExpoGo(): boolean {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const Constants = require("expo-constants").default;
+    return Constants?.appOwnership === "expo";
+  } catch {
+    return false;
+  }
+}
 
 async function persist(res: AuthResponse, remember = true): Promise<AuthUser> {
   // remember=false: token chỉ nằm trong RAM, tắt app là phải đăng nhập lại.
