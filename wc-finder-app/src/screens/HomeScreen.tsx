@@ -83,7 +83,8 @@ export function HomeScreen() {
   const mapRef = useRef<MapView>(null);
   // Modal thông tin WC gần nhất: bật 1 lần khi tự focus lúc vào Home.
   const [nearestOpen, setNearestOpen] = useState(false);
-  const listSnaps = useMemo(() => ["25%", "55%"], []);
+  // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / cao 55%.
+  const listSnaps = useMemo(() => ["12%", "25%", "55%"], []);
   const area = useMapStore((s) => s.area);
   const areaKey = area ? `${area.latitude},${area.longitude}` : null;
   const focus = useMapStore((s) => s.focus);
@@ -541,23 +542,19 @@ export function HomeScreen() {
                 setFilters({ open_now: filters.open_now ? undefined : true })
               }
             />
-            {(filters.free_only ||
-              filters.open_now ||
-              filters.wheelchair ||
-              filters.gender ||
-              filters.sort !== "smart" ||
-              filters.radius !== defaultRadius ||
-              area) && (
-              <TouchableOpacity
-                style={styles.clearChip}
-                onPress={() => resetFilters(defaultRadius)}
-                activeOpacity={0.8}
-                accessibilityLabel="Xóa bộ lọc"
-              >
-                <Text style={styles.clearChipText}>✕ Xóa lọc</Text>
-              </TouchableOpacity>
-            )}
           </ScrollView>
+          {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bao giờ bị
+              cuộn khuất hay đè bởi nút Lọc. */}
+          {activeFilterCount > 0 && (
+            <TouchableOpacity
+              style={styles.clearChip}
+              onPress={() => resetFilters(defaultRadius)}
+              activeOpacity={0.8}
+              accessibilityLabel="Xóa bộ lọc"
+            >
+              <Text style={styles.clearChipText}>✕</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity
             style={styles.filterBtn}
             onPress={() => filterRef.current?.snapToIndex(0)}
@@ -631,7 +628,7 @@ export function HomeScreen() {
       {SHOW_SHEETS && (
         <BottomSheet
           ref={listRef}
-          index={0}
+          index={1}
           snapPoints={listSnaps}
           backgroundStyle={styles.sheetBg}
           handleIndicatorStyle={styles.sheetHandle}
@@ -1042,11 +1039,11 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   // Hàng lọc: scroll co giãn + nút Lọc ghim phải luôn thấy được.
-  chipRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  chipRow: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
   chipScroll: { flex: 1, minWidth: 0, flexShrink: 1 },
   chips: {
     flexDirection: "row",
-    gap: 8,
+    gap: 6,
     minWidth: 0,
     paddingRight: 4,
     alignItems: "center",
@@ -1054,9 +1051,9 @@ const styles = StyleSheet.create({
   chip: {
     backgroundColor: "#FFFFFF",
     borderRadius: 999,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    minHeight: 44,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    minHeight: 36,
     justifyContent: "center",
     flexShrink: 0,
     borderWidth: 1,
@@ -1072,8 +1069,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.ink,
   },
   chipTextOn: {
@@ -1086,12 +1083,12 @@ const styles = StyleSheet.create({
   filterBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 4,
     backgroundColor: colors.primary,
     borderRadius: 999,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: 8,
-    minHeight: 44,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    minHeight: 36,
     justifyContent: "center",
     flexShrink: 0,
     borderWidth: 2,
@@ -1108,14 +1105,14 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: "#FFFFFF",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
   },
   // Badge đếm filter đang bật: user luôn thấy state lọc.
   filterBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
     backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
@@ -1124,28 +1121,30 @@ const styles = StyleSheet.create({
   filterBadgeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 11,
+    lineHeight: 14,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.primaryDark,
   },
+  // Nút xóa lọc icon-only: tròn 36pt ghim cạnh nút Lọc.
   clearChip: {
     backgroundColor: colors.surface,
-    borderRadius: 999,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.danger,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    minHeight: 44,
+    width: 36,
+    height: 36,
+    alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
   clearChipText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 12,
-    lineHeight: 16,
+    textAlign: "center",
+    fontSize: 14,
+    lineHeight: 18,
     color: colors.danger,
     fontWeight: "700",
     fontFamily: fonts.bold,
