@@ -34,6 +34,7 @@ interface HistoryState {
     detail?: string | null,
     toiletId?: string | null,
   ) => void;
+  remove: (id: string) => void;
   clear: () => void;
 }
 
@@ -79,5 +80,12 @@ export const useHistory = create<HistoryState>((set, get) => ({
   clear: () => {
     set({ items: [] });
     AsyncStorage.removeItem(keyFor(get().accountId)).catch(() => {});
+  },
+  remove: (id) => {
+    const items = get().items.filter((e) => e.id !== id);
+    set({ items });
+    AsyncStorage.setItem(keyFor(get().accountId), JSON.stringify(items)).catch(
+      () => {},
+    );
   },
 }));

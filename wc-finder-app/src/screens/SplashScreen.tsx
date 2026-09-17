@@ -39,19 +39,18 @@ export function SplashScreen({ navigation }: Props) {
     };
   }, []);
 
-  // Bấm bắt đầu -> vào thẳng Home, tự tạo token ẩn danh để mọi API
-  // sau đó đều có Bearer gắn sẵn. Không chặn ở Login nữa.
+  // Bấm bắt đầu -> qua Onboarding 3 bước (không skip như trước),
+  // xong mới vào Home + tự tạo token ẩn danh để mọi API sau đó có Bearer.
   const start = async () => {
     if (starting) return;
     setStarting(true);
-    completeOnboarding();
     try {
       await ensureToken();
     } catch {
       // Offline / BE chưa chạy: vẫn vào Home xem được cache + empty-state.
     } finally {
       setStarting(false);
-      navigation.replace("Main");
+      navigation.replace("Onboarding");
     }
   };
 
@@ -90,7 +89,7 @@ export function SplashScreen({ navigation }: Props) {
           <Text style={[styles.spark, styles.sparkB]}>✦</Text>
           <View style={styles.mascot}>
             <View style={styles.mascotCap} />
-            <ToiletGlyph size={88} />
+            <ToiletGlyph size={64} />
           </View>
           <View style={styles.ground} />
         </View>
@@ -148,6 +147,11 @@ export function SplashScreen({ navigation }: Props) {
             </Text>
           </View>
         )}
+        {apiOk === false && (
+          <Text style={styles.apiDownHint}>
+            Vẫn vào được — xem cache và WC đã lưu.
+          </Text>
+        )}
       </View>
     </View>
   );
@@ -203,19 +207,20 @@ const styles = StyleSheet.create({
     gap: 16,
     minWidth: 0,
   },
-  // Sân khấu mascot: tile đồ chơi 128 + chip bay + tia lấp lánh.
+  // Sân khấu mascot gọn để headline + CTA lên trước (mascot to lấn
+  // hết nửa màn trên các máy nhỏ).
   mascotZone: {
     width: 280,
-    height: 220,
+    height: 180,
     alignItems: "center",
     justifyContent: "flex-end",
     marginBottom: 8,
   },
   mascot: {
-    width: 128,
-    height: 128,
-    borderRadius: 44,
-    backgroundColor: "#FFFFFF",
+    width: 96,
+    height: 96,
+    borderRadius: 32,
+    backgroundColor: colors.surface,
     borderWidth: 4,
     borderColor: "#FFFFFF",
     alignItems: "center",
@@ -268,17 +273,18 @@ const styles = StyleSheet.create({
   },
   sparkA: { left: 64, top: 16 },
   sparkB: { right: 72, top: 24, fontSize: 14 },
+  // Tên brand: ngoại lệ display 28 cho Splash (ngoài thang 12/14/18/22).
   name: {
-    fontSize: 32,
-    lineHeight: 38,
+    fontSize: 28,
+    lineHeight: 34,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
     textAlign: "center",
   },
   tagline: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.regular,
     color: colors.body,
     textAlign: "center",
@@ -286,9 +292,9 @@ const styles = StyleSheet.create({
   },
   pills: { flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" },
   pill: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -323,8 +329,8 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "800",
     fontFamily: fonts.extraBold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
   loginLink: {
     color: colors.primaryDark,
@@ -345,6 +351,13 @@ const styles = StyleSheet.create({
   apiOk: { backgroundColor: "#DFF3E7", borderColor: "rgba(31,191,143,0.35)" },
   apiDown: { backgroundColor: "#FFE1E1", borderColor: "rgba(255,122,122,0.4)" },
   apiText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold },
+  apiDownHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
   apiOkText: { color: "#0E7A55" },
   apiDownText: { color: "#D64545" },
 });

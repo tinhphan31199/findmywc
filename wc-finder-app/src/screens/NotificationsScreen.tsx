@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -17,6 +18,21 @@ export function NotificationsScreen() {
   const markRead = useNotifications((s) => s.markRead);
   const markAllRead = useNotifications((s) => s.markAllRead);
   const unread = items.reduce((n, i) => n + (i.unread ? 1 : 0), 0);
+  // Segment Tất cả/Chưa đọc + chưa đọc lên trước.
+  const [tab, setTab] = useState<"all" | "unread">("all");
+  const visible = useMemo(
+    () =>
+      [...items]
+        .sort((a, b) => Number(b.unread) - Number(a.unread))
+        .filter((n) => tab === "all" || n.unread),
+    [items, tab],
+  );
+
+  // Tap noti: markRead + deep-link Detail nếu có toiletId.
+  const handlePress = (n: { id: string; toiletId?: string }) => {
+    markRead(n.id);
+    if (n.toiletId) navigation.navigate("Detail", { id: n.toiletId });
+  };
 
   return (
     <View
@@ -64,7 +80,27 @@ export function NotificationsScreen() {
           <Text style={styles.summaryCalmText}>🎉 Mọi thứ đã đọc xong!</Text>
         </View>
       ) : null}
-      <NotiList data={items} onPress={(n) => markRead(n.id)} />
+      {items.length > 0 && (
+        <View style={styles.segRow}>
+          {(["all", "unread"] as const).map((t) => (
+            <TouchableOpacity
+              key={t}
+              onPress={() => setTab(t)}
+              style={[styles.seg, tab === t && styles.segOn]}
+              accessibilityLabel={t === "all" ? "Tất cả thông báo" : "Chưa đọc"}
+            >
+              <Text style={[styles.segText, tab === t && styles.segTextOn]}>
+                {t === "all" ? "Tất cả" : `Chưa đọc${unread > 0 ? ` (${unread})` : ""}`}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+      <NotiList
+        data={visible}
+        onPress={handlePress}
+        emptyText={tab === "unread" ? "Không còn thông báo chưa đọc. 🎉" : undefined}
+      />
     </View>
   );
 }
@@ -156,10 +192,31 @@ const styles = StyleSheet.create({
   readAllText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.primaryDark,
   },
+  // Segment Tất cả/Chưa đọc.
+  segRow: { flexDirection: "row", gap: spacing.sm, marginHorizontal: 16, marginTop: spacing.sm },
+  seg: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  segOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
+  segText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  segTextOn: { color: "#FFFFFF", fontFamily: fonts.bold },
 });

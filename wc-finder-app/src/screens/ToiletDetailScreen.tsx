@@ -17,7 +17,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
-import { PlaceGlyph, BackButton } from "../components/icons";
+import { PlaceGlyph, BackButton, XMark, ToiletGlyph } from "../components/icons";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
 import { ApiError } from "../services/api";
@@ -422,7 +422,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </Marker>
           </MapView>
         ) : (
-          <View style={styles.mapFallback} />
+          <View style={styles.mapFallback}>
+            <ToiletGlyph size={48} />
+            <Text style={styles.mapFallbackTitle}>Chưa có vị trí</Text>
+            <Text style={styles.mapFallbackDesc}>
+              {t.address ?? "Địa điểm này chưa có tọa độ nên không vẽ bản đồ được."}
+            </Text>
+          </View>
         )}
         <View
           style={[
@@ -527,7 +533,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           ) : describe.isError ? (
             <View style={styles.overviewError}>
               <Text style={styles.overviewText}>Không tìm thấy thông tin</Text>
-              <TouchableOpacity onPress={() => describe.mutate()} hitSlop={8}>
+              <TouchableOpacity onPress={() => describe.mutate()} hitSlop={12}>
                 <Text style={styles.overviewRetry}>Thử lại</Text>
               </TouchableOpacity>
             </View>
@@ -577,16 +583,22 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </Text>
         </TouchableOpacity>
 
-        {/* Pen amenities row: ✓ muted 10pt */}
+        {/* Tiện ích: render đủ 5 mục kể cả phủ định (✓ có / — không /
+            ? chưa rõ) để user phân biệt "không có" với "thiếu data". */}
         <View style={styles.feats}>
-          {feats.map(
-            ([label, v]) =>
-              v && (
-                <Text key={label} style={styles.amenity}>
-                  ✓ {label}
-                </Text>
-              ),
-          )}
+          {feats.map(([label, v]) => (
+            <Text
+              key={label}
+              style={[
+                styles.amenity,
+                v === true && styles.amenityOn,
+                v === false && styles.amenityOff,
+              ]}
+            >
+              {v === true ? "✓ " : v === false ? "— " : "? "}
+              {label}
+            </Text>
+          ))}
         </View>
         {/* Thông tin chi tiết: giá / giới tính / loại / giờ mở cửa. */}
         <Text style={styles.sectionTitle}>Thông tin</Text>
@@ -649,6 +661,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             multiline
             value={comment}
             onChangeText={setComment}
+            // Gate login ngay khi focus: user gõ xong mới bị chặn thì mất draft.
+            onFocus={() => {
+              requireLogin(() => navigation.navigate("Login"), "gửi đánh giá");
+            }}
             maxLength={2000}
           />
           {/* Ảnh đính kèm theo đánh giá (tối đa 3). */}
@@ -670,10 +686,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                   </TouchableOpacity>
                   <TouchableOpacity
                     onPress={() => setReviewPhotos((p) => p.filter((_, j) => j !== i))}
-                    hitSlop={8}
+                    hitSlop={12}
                     style={styles.attachX}
+                    accessibilityLabel="Xóa ảnh này"
                   >
-                    <Text style={styles.attachXText}>✕</Text>
+                    <XMark size={12} color="#FFFFFF" />
                   </TouchableOpacity>
                 </View>
               ))}
@@ -715,7 +732,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         {reviews.isLoading ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : reviews.isError ? (
-          <TouchableOpacity onPress={() => reviews.refetch()}>
+          <TouchableOpacity onPress={() => reviews.refetch()} hitSlop={12} style={styles.retryBox}>
             <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
           </TouchableOpacity>
         ) : (reviews.data?.items ?? []).length === 0 ? (
@@ -809,14 +826,19 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           },
         ]}
       >
-        <PillButton
-          title="🚶 Chỉ đường tới đây"
-          onPress={() => navigation.navigate("Directions", { id })}
-        />
+        <View style={styles.footerMain}>
+          <PillButton
+            title="🚶 Chỉ đường tới đây"
+            onPress={() => navigation.navigate("Directions", { id })}
+          />
+        </View>
         {navigateUrl && (
-          <TouchableOpacity onPress={() => Linking.openURL(navigateUrl)}>
-            <Text style={styles.externalLink}>Mở bằng Google Maps ↗</Text>
-          </TouchableOpacity>
+          <PillButton
+            title="Google Maps ↗"
+            variant="secondary"
+            size="sm"
+            onPress={() => Linking.openURL(navigateUrl)}
+          />
         )}
       </View>
     </View>
@@ -828,7 +850,28 @@ const styles = StyleSheet.create({
   // Kawaii Map area: h280 full-bleed với sheet bo 28 tràn lên trên.
   mapArea: { height: 280, backgroundColor: "#D8EFF0" },
   map: { flex: 1 },
-  mapFallback: { flex: 1, backgroundColor: "#D8EFF0" },
+  mapFallback: {
+    flex: 1,
+    backgroundColor: "#D8EFF0",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    padding: spacing.xl,
+  },
+  mapFallbackTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  mapFallbackDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
   mapHeader: {
     position: "absolute",
     top: 0,
@@ -902,18 +945,18 @@ const styles = StyleSheet.create({
   },
   statusDot: { fontSize: 12 },
   statusPillText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.ink,
   },
   statusDiv: { width: 1, height: 16, backgroundColor: "#D9ECEA" },
   statusStar: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.bold,
-    color: "#B25E09",
+    color: colors.amber,
   },
   // Sticky CTA thumb-zone: thanh trắng viền aqua ôm đáy màn hình.
   footer: {
@@ -922,12 +965,15 @@ const styles = StyleSheet.create({
     borderTopColor: "#D9ECEA",
     paddingTop: 12,
     gap: 8,
+    flexDirection: "row",
+    alignItems: "center",
     shadowColor: "#087F83",
     shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: -6 },
     elevation: 8,
   },
+  footerMain: { flex: 1, minWidth: 0 },
   sheet: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -947,10 +993,14 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontWeight: "700",
     fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
     marginTop: spacing.sm,
   },
+  retryBox: { minHeight: 44, justifyContent: "center", alignSelf: "flex-start" },
   sectionTitle: {
-    fontSize: 15,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.ink,
@@ -971,7 +1021,7 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   formLabel: {
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
@@ -995,7 +1045,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#F4FCFB",
     borderRadius: 16,
     padding: spacing.lg,
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.regular,
     color: colors.ink,
     minHeight: 76,
@@ -1024,7 +1075,7 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
   },
   attachRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
@@ -1034,14 +1085,13 @@ const styles = StyleSheet.create({
     position: "absolute",
     top: -8,
     right: -8,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: colors.ink,
     alignItems: "center",
     justifyContent: "center",
   },
-  attachXText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
   attachBtns: {
     flexDirection: "row",
     gap: spacing.sm,
@@ -1132,7 +1182,7 @@ const styles = StyleSheet.create({
   },
   // Điểm sao dạng pill hổ phách: nổi bật, dễ quét hơn text trơn.
   reviewRatingPill: {
-    backgroundColor: "#FFF6E3",
+    backgroundColor: colors.amberBg,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -1141,10 +1191,10 @@ const styles = StyleSheet.create({
   reviewStars: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.bold,
-    color: "#B25E09",
+    color: colors.amber,
   },
   // Điểm sạch sẽ riêng (nếu có): pill sky tách khỏi sao tổng.
   cleanPill: {
@@ -1190,21 +1240,24 @@ const styles = StyleSheet.create({
     gap: 12,
     minWidth: 0,
   },
+  // Hàng tên: pill loại nền trắng viền aqua để tách khỏi pill tiện ích.
   typeLabel: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.primaryDark,
     fontWeight: "700",
     fontFamily: fonts.bold,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 4,
     alignSelf: "flex-start",
   },
   address: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.muted,
     fontFamily: fonts.regular,
     flexShrink: 1,
@@ -1218,17 +1271,17 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   rating: {
-    fontSize: 13,
-    lineHeight: 18,
-    color: "#B25E09",
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.amber,
     fontFamily: fonts.bold,
-    backgroundColor: "#FFF6E3",
+    backgroundColor: colors.amberBg,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 4,
     overflow: "hidden",
   },
-  status: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold },
+  status: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
   photoPlaceholder: {
     height: 120,
     borderRadius: 20,
@@ -1238,10 +1291,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  photoPlaceholderText: { color: colors.body, fontSize: 13, fontFamily: fonts.medium },
+  photoPlaceholderText: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.medium },
   open: { color: colors.ok },
   unknown: { color: colors.muted },
-  line: { fontSize: 15, color: colors.ink, marginBottom: spacing.xs },
+  line: { fontSize: 14, lineHeight: 20, color: colors.ink, marginBottom: spacing.xs },
   infoRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -1260,7 +1313,8 @@ const styles = StyleSheet.create({
   },
   infoVal: {
     flex: 1,
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "600",
     fontFamily: fonts.semiBold,
     color: colors.ink,
@@ -1274,7 +1328,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   overviewTitle: {
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
@@ -1284,7 +1338,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.body,
     fontFamily: fonts.regular,
-    lineHeight: 21,
+    lineHeight: 20,
   },
   overviewLoading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   overviewError: { gap: 4 },
@@ -1303,23 +1357,21 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   amenity: {
-    color: colors.primaryDark,
-    fontSize: 13,
-    lineHeight: 18,
+    color: colors.muted,
+    fontSize: 12,
+    lineHeight: 16,
     fontFamily: fonts.semiBold,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 8,
     overflow: "hidden",
     flexShrink: 1,
   },
-  externalLink: {
-    fontFamily: fonts.regular,
-    color: colors.primary,
-    fontSize: 12,
-    textAlign: "center",
-  },
+  amenityOn: { color: colors.primaryDark, backgroundColor: colors.chip, borderColor: "rgba(25,184,176,0.3)" },
+  amenityOff: { color: colors.muted, backgroundColor: colors.canvas, borderColor: colors.line },
   addPhoto: {
     borderWidth: 2,
     borderColor: "rgba(25,184,176,0.3)",

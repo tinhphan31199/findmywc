@@ -7,11 +7,12 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BackButton } from "../components/icons";
+import { BackButton, Chevron, XMark } from "../components/icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory, type HistoryEntry } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
+import { PillButton } from "../components/ui";
 import { colors, fonts, spacing } from "../theme";
 import { timeAgo } from "../utils/format";
 
@@ -33,10 +34,29 @@ export function HistoryScreen({ navigation }: Props) {
   const items = useHistory((s) => s.items);
   const load = useHistory((s) => s.load);
   const clear = useHistory((s) => s.clear);
+  const removeOne = useHistory((s) => s.remove);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  // Tap entry để chạy lại: có toiletId -> mở Detail; search -> mở
+  // Search với từ khóa cũ; loại khác giữ tĩnh.
+  const rerun = (item: HistoryEntry) => {
+    if (item.toiletId) {
+      navigation.navigate("Detail", { id: item.toiletId });
+      return;
+    }
+    if (item.type === "search") {
+      const q = item.title
+        .replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "")
+        .replace(/"$/g, "")
+        .trim();
+      navigation.navigate("Search", q ? { q } : undefined);
+    }
+  };
+  const tappable = (item: HistoryEntry) =>
+    !!item.toiletId || item.type === "search";
 
   const confirmClear = () => {
     if (items.length === 0) return;
@@ -79,6 +99,12 @@ export function HistoryScreen({ navigation }: Props) {
           <Text style={styles.emptySub}>
             Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây.
           </Text>
+          <PillButton
+            title="Khám phá ngay →"
+            variant="secondary"
+            size="sm"
+            onPress={() => navigation.navigate("Search", undefined)}
+          />
         </View>
       ) : (
         <FlatList
@@ -105,16 +131,21 @@ export function HistoryScreen({ navigation }: Props) {
                     {timeAgo(new Date(item.createdAt).toISOString())}
                   </Text>
                 </View>
-                {item.toiletId ? <Text style={styles.chev}>›</Text> : null}
+                {tappable(item) ? (
+                  <Chevron direction="right" size={13} color={colors.primary} />
+                ) : null}
+                <TouchableOpacity
+                  onPress={() => removeOne(item.id)}
+                  hitSlop={8}
+                  style={styles.rowX}
+                  accessibilityLabel="Xóa dòng lịch sử này"
+                >
+                  <XMark size={12} color={colors.muted} />
+                </TouchableOpacity>
               </View>
             );
-            return item.toiletId ? (
-              <TouchableOpacity
-                onPress={() =>
-                  navigation.navigate("Detail", { id: item.toiletId! })
-                }
-                activeOpacity={0.7}
-              >
+            return tappable(item) ? (
+              <TouchableOpacity onPress={() => rerun(item)} activeOpacity={0.7}>
                 {body}
               </TouchableOpacity>
             ) : (
@@ -186,7 +217,15 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   itemSub: { fontSize: 12, color: colors.body, fontFamily: fonts.regular },
-  chev: { fontSize: 18, color: colors.primary },
+  rowX: {
+    width: 44,
+    height: 44,
+    marginVertical: -8,
+    marginRight: -8,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: spacing.xl },
   emptyGlyph: { fontSize: 44, color: colors.primary },
   emptyText: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },

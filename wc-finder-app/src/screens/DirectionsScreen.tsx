@@ -69,13 +69,17 @@ export function DirectionsScreen({ navigation, route }: Props) {
   };
 
   // Dòng trạng thái lộ trình: dùng chung cho pill nổi trên map + summary.
+  // Có nhánh lỗi riêng (trước đây lỗi là treo "Đang tính..." mãi).
   const tripLine = !origin
     ? "Bật GPS để xem đường đi"
-    : trip.isLoading || !trip.data
-      ? "Đang tính lộ trình..."
-      : !trip.data.fallback
-        ? `🚶 ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}${!userLocation ? " (từ tâm bản đồ)" : ""}`
-        : `Ngoại tuyến · đường chim bay${!userLocation ? " (từ tâm bản đồ)" : ""}`;
+    : trip.isError
+      ? "Không tính được lộ trình"
+      : trip.isLoading || !trip.data
+        ? "Đang tính lộ trình..."
+        : !trip.data.fallback
+          ? `🚶 ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}${!userLocation ? " (từ tâm bản đồ)" : ""}`
+          : `Ngoại tuyến · đường chim bay (ước tính)${!userLocation ? " (từ tâm bản đồ)" : ""}`;
+  const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
 
   return (
     <View
@@ -170,9 +174,20 @@ export function DirectionsScreen({ navigation, route }: Props) {
               </View>
             </Marker>
           </MapView>
-          {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu. */}
+          {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu + thử lại
+              khi lỗi/ngoại tuyến. */}
           <View style={styles.tripPill}>
             <Text style={styles.tripPillText} numberOfLines={1}>{tripLine}</Text>
+            {showTripRetry && (
+              <TouchableOpacity
+                onPress={() => trip.refetch()}
+                hitSlop={12}
+                style={styles.tripRetry}
+                accessibilityLabel="Tính lại lộ trình"
+              >
+                <Text style={styles.tripRetryText}>Thử lại</Text>
+              </TouchableOpacity>
+            )}
           </View>
           </>
         ) : (
@@ -253,6 +268,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 8,
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
     shadowColor: "#087F83",
     shadowOpacity: 0.2,
     shadowRadius: 12,
@@ -268,6 +287,22 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.primaryDark,
+  },
+  tripRetry: {
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 4,
+    marginVertical: -8,
+    flexShrink: 0,
+  },
+  tripRetryText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primary,
   },
   // Error không tọa độ: illustration + CTA quay lại.
   errorBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },

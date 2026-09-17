@@ -73,9 +73,9 @@ function bubbleStyle(walkingMinutes: number, distanceMeters: number): {
   fg: string;
 } {
   const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
-  if (min <= 3) return { label: `${min} min`, bg: "#FFFFFF", fg: "#087F83" };
-  if (min <= 8) return { label: `${min} min`, bg: "#FFF6E3", fg: "#B25E09" };
-  return { label: `${min} min`, bg: "#FFE1E1", fg: "#D64545" };
+  if (min <= 3) return { label: `${min} min`, bg: "#FFFFFF", fg: colors.primaryDark };
+  if (min <= 8) return { label: `${min} min`, bg: colors.amberBg, fg: colors.amber };
+  return { label: `${min} min`, bg: colors.roseBg, fg: colors.error };
 }
 
 // Tile pastel theo loại điểm — cùng bảng với PlaceCard để list

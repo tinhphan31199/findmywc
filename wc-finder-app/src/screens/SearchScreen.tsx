@@ -9,13 +9,14 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useNavigation } from "@react-navigation/native";
+import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
-import { BackButton } from "../components/icons";
+import { BackButton, SearchGlyph } from "../components/icons";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
+import { useMapStore } from "../stores/mapStore";
 import type { NearbyToilet } from "../types";
 import { SEARCH_MAX, sanitizeText } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
@@ -25,7 +26,9 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export function SearchScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
-  const [q, setQ] = useState("");
+  const route = useRoute<RouteProp<RootStackParamList, "Search">>();
+  // Mở từ Lịch sử thì điền sẵn từ khóa (re-run search 1 tap).
+  const [q, setQ] = useState(route.params?.q ?? "");
   // Specbuild: search debounce 300ms — gõ liên tục không lọc/render lại list.
   const [debouncedQ, setDebouncedQ] = useState("");
   useEffect(() => {
@@ -76,7 +79,7 @@ export function SearchScreen() {
       </View>
 
       <View style={styles.search}>
-        <Text style={styles.searchGlyph}>⌕</Text>
+        <SearchGlyph size={18} color={colors.primary} />
         <TextInput
           style={styles.input}
           placeholder="Tìm kiếm nhà vệ sinh gần bạn"
@@ -118,7 +121,7 @@ export function SearchScreen() {
                     }
                   >
                     <Text style={styles.suggestChipText} numberOfLines={1}>
-                      ⌕ {h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, "").slice(0, 24)}
+                      {h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, "").slice(0, 24)}
                     </Text>
                   </TouchableOpacity>
                 ))}
@@ -133,7 +136,16 @@ export function SearchScreen() {
                   <TouchableOpacity
                     key={s}
                     style={[styles.suggestChip, styles.suggestChipHot]}
-                    onPress={() => setQ(s === "Miễn phí" ? "" : s)}
+                    onPress={() => {
+                      // "Miễn phí" là filter thật (bật + về Home xem list);
+                      // còn lại là từ khóa tìm theo tên.
+                      if (s === "Miễn phí") {
+                        useMapStore.getState().setFilters({ free_only: true });
+                        navigation.goBack();
+                      } else {
+                        setQ(s);
+                      }
+                    }}
                   >
                     <Text style={styles.suggestChipText}>{s}</Text>
                   </TouchableOpacity>
@@ -144,6 +156,11 @@ export function SearchScreen() {
           {popular.length > 0 && (
             <View style={styles.suggestGroup}>
               <Text style={styles.suggestTitle}>Được yêu thích gần đây 💧</Text>
+              <View style={styles.popularList}>
+                {popular.map((t) => (
+                  <PlaceRow key={t.id} toilet={t} />
+                ))}
+              </View>
             </View>
           )}
         </View>
@@ -152,10 +169,19 @@ export function SearchScreen() {
       {isLoading ? (
         <ActivityIndicator color={colors.primary} style={styles.center} />
       ) : isError ? (
-        <View style={styles.center}>
-          <Text style={styles.error}>Tải danh sách thất bại.</Text>
-          <TouchableOpacity onPress={() => refetch()}>
-            <Text style={styles.retry}>Thử lại</Text>
+        <View style={styles.noResult}>
+          <Text style={styles.noResultEmoji}>🛠️</Text>
+          <Text style={styles.noResultTitle}>Tải danh sách thất bại</Text>
+          <Text style={styles.noResultDesc}>
+            Kiểm tra mạng rồi thử lại nhé.
+          </Text>
+          <TouchableOpacity
+            style={styles.noResultBtn}
+            onPress={() => refetch()}
+            activeOpacity={0.85}
+            accessibilityLabel="Thử tải lại"
+          >
+            <Text style={styles.noResultBtnText}>Thử lại</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -221,11 +247,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  searchGlyph: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 18, lineHeight: 22, color: colors.primary, flexShrink: 0 },
   input: {includeFontPadding: false, textAlignVertical: "center", flex: 1, minWidth: 0, fontSize: 14, fontFamily: fonts.medium, color: colors.ink, paddingVertical: spacing.md },
   count: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.semiBold,
     color: colors.body,
     marginHorizontal: 16,
@@ -247,7 +272,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   suggestChipHot: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.25)" },
-  suggestChipText: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  popularList: { gap: spacing.md },
   list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },
   noResult: {
     alignItems: "center",
@@ -273,8 +299,6 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.65)",
     marginTop: 4,
   },
-  noResultBtnText: { color: "#FFFFFF", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  noResultBtnText: { color: "#FFFFFF", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
   center: { marginTop: spacing.xl, alignItems: "center" },
-  error: { color: colors.danger },
-  retry: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, marginTop: spacing.sm },
 });

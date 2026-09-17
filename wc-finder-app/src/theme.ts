@@ -59,6 +59,12 @@ export const colors = {
   near: "#19B8B0",
   mid: "#FF9E5E",
   far: "#FF7A7A",
+  // Semantic tokens (thay mọi hardcode rải rác trong app).
+  error: "#D64545",
+  amber: "#B25E09",
+  amberBg: "#FFF6E3",
+  roseBg: "#FFE1E1",
+  google: "#4285F4",
 };
 
 export const radius = {

@@ -5,10 +5,12 @@ export function PillButton({
   title,
   onPress,
   variant = "primary",
+  size = "md",
 }: {
   title: string;
   onPress: () => void;
-  variant?: "primary" | "ghost";
+  variant?: "primary" | "secondary" | "ghost";
+  size?: "md" | "sm";
 }) {
   return (
     <TouchableOpacity
@@ -16,11 +18,18 @@ export function PillButton({
       activeOpacity={0.85}
       style={[
         styles.base,
-        variant === "primary" ? styles.primary : styles.ghost,
+        variant === "primary" && styles.primary,
+        variant === "secondary" && styles.secondary,
+        variant === "ghost" && styles.ghost,
+        size === "sm" && styles.sm,
       ]}
+      accessibilityRole="button"
     >
       <Text
-        style={variant === "primary" ? styles.primaryText : styles.ghostText}
+        style={[
+          variant === "primary" ? styles.primaryText : styles.coloredText,
+          size === "sm" && styles.smText,
+        ]}
       >
         {title}
       </Text>
@@ -47,7 +56,19 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   primary: { backgroundColor: colors.primaryDark },
-  primaryText: {includeFontPadding: false, textAlignVertical: "center",  color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  // CTA chữ dùng cỡ body 14 (đúng thang type 12/14/18/22).
+  primaryText: {includeFontPadding: false, textAlignVertical: "center",  color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
+  // Secondary: nút trắng viền aqua cho hành động phụ (mở Google Maps...).
+  secondary: {
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.line,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
   ghost: {
     backgroundColor: colors.accentSoft,
     borderWidth: 2,
@@ -58,7 +79,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 1,
   },
-  ghostText: {includeFontPadding: false, textAlignVertical: "center",  color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  coloredText: {includeFontPadding: false, textAlignVertical: "center",  color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
+  // Size sm: 44pt chuẩn tap-target cho nút phụ trong hàng.
+  sm: { height: 44, paddingHorizontal: spacing.lg },
+  smText: { fontSize: 14, lineHeight: 20 },
 });
 
 export function Card({ children }: { children: React.ReactNode }) {

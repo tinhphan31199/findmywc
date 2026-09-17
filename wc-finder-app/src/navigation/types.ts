@@ -5,7 +5,7 @@ export type RootStackParamList = {
   Register: undefined;
   Forgot: undefined;
   Main: undefined;
-  Search: undefined;
+  Search: { q?: string } | undefined;
   Detail: { id: string };
   Directions: { id: string };
   Settings: undefined;

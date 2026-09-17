@@ -9,6 +9,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useNavigation } from "@react-navigation/native";
+import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import type { RootStackParamList } from "../navigation/types";
 import * as ImagePicker from "expo-image-picker";
 import * as Location from "expo-location";
 import { ApiError } from "../services/api";
@@ -18,6 +21,7 @@ import { compressImageAsync } from "../utils/compressImage";
 import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
 import { PhotoLightbox } from "../components/PhotoLightbox";
+import { PillButton } from "../components/ui";
 import { XMark } from "../components/icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
@@ -44,9 +48,12 @@ interface Props {
   onClose: () => void;
 }
 
+type Nav = NativeStackNavigationProp<RootStackParamList>;
+
 // Màn check-in: chụp ảnh toilet -> nhập thông tin -> bấm Lưu.
 export function CheckinScreen({ onClose }: Props) {
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation<Nav>();
   const qc = useQueryClient();
   const userLocation = useMapStore((s) => s.userLocation);
   const center = useMapStore((s) => s.center);
@@ -67,6 +74,11 @@ export function CheckinScreen({ onClose }: Props) {
   const [locating, setLocating] = useState(false);
   // Lightbox xem lại ảnh đã chụp trước khi lưu.
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Màn ăn mừng sau khi lưu thành công (Peak-End): thay vì toast khô + đóng.
+  const [celebrate, setCelebrate] = useState<{
+    id: string;
+    photoFailed: boolean;
+  } | null>(null);
   // Scroll + vị trí Y từng section để bấm step là nhảy tới đúng chỗ.
   const scrollRef = useRef<ScrollView>(null);
   const sectionY = useRef<Record<string, number>>({});
@@ -196,14 +208,10 @@ export function CheckinScreen({ onClose }: Props) {
           await toiletApi.uploadPhoto(created.id, photoUri, photoType);
         } catch {
           // Toilet đã tạo, chỉ lỗi ảnh -> báo riêng, không fail cả check-in.
-          noti(
-            "Đã lưu toilet",
-            "Thông tin đã lưu, nhưng ảnh tải lên thất bại. Bạn có thể thêm ảnh lại ở màn chi tiết.",
-          );
-          return "saved-photo-failed" as const;
+          return { status: "saved-photo-failed", id: created.id } as const;
         }
       }
-      return "saved" as const;
+      return { status: "saved", id: created.id } as const;
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["nearby"] });
@@ -213,10 +221,11 @@ export function CheckinScreen({ onClose }: Props) {
           "checkin",
           `Check-in ${name.trim() || "toilet mới"}`,
           address.trim() || null,
+          r.id,
         );
-      if (r === "saved")
-        noti("🎉 Tuyệt vời!", "Cảm ơn bạn đã check-in WC mới cho cộng đồng!");
-      onClose();
+      // Peak moment: màn ăn mừng + điểm cộng đồng + CTA xem WC vừa tạo
+      // (ending có nudge quay lại), thay vì toast khô rồi đóng.
+      setCelebrate({ id: r.id, photoFailed: r.status !== "saved" });
     },
     onError: (e) => {
       if (e instanceof Error && e.message === "NO_LOCATION") {
@@ -245,6 +254,34 @@ export function CheckinScreen({ onClose }: Props) {
       }
     },
   });
+
+  // Peak moment: ăn mừng toàn màn hình thay vì toast khô rồi đóng.
+  if (celebrate) {
+    return (
+      <View style={[styles.root, styles.celeb, { paddingTop: insets.top }]}>
+        <Text style={styles.celebEmoji}>🎉</Text>
+        <Text style={styles.celebTitle}>Tuyệt vời!</Text>
+        <Text style={styles.celebDesc}>
+          +1 địa điểm mới cho cộng đồng 🎯{"\n"}
+          {name.trim() || "WC mới"} đã lên bản đồ.
+          {celebrate.photoFailed
+            ? "\n(Ảnh tải lên thất bại — bạn có thể thêm lại ở màn chi tiết.)"
+            : ""}
+        </Text>
+        <View style={styles.celebCtas}>
+          <PillButton
+            title="Xem WC vừa tạo →"
+            onPress={() => {
+              const id = celebrate.id;
+              onClose();
+              navigation.navigate("Detail", { id });
+            }}
+          />
+          <PillButton title="Xong" variant="ghost" onPress={onClose} />
+        </View>
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
@@ -504,10 +541,11 @@ function StepPills({
   info: boolean;
   onPress: (key: string) => void;
 }) {
+  // Thứ tự pill khớp DOM bên dưới: Ảnh -> Thông tin -> Vị trí.
   const steps = [
     { key: "photo", label: "Ảnh", done: photo },
-    { key: "location", label: "Vị trí", done: location },
     { key: "info", label: "Thông tin", done: info },
+    { key: "location", label: "Vị trí", done: location },
   ];
   const currentIdx = steps.findIndex((s) => !s.done);
   return (
@@ -571,6 +609,30 @@ const stepStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  // Màn ăn mừng: căn giữa + 2 CTA (peak-end rule).
+  celeb: {
+    alignItems: "center",
+    justifyContent: "center",
+    padding: spacing.xl,
+    gap: spacing.md,
+  },
+  celebEmoji: { fontSize: 72 },
+  celebTitle: {
+    fontSize: 22,
+    lineHeight: 28,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  celebDesc: {
+    fontSize: 14,
+    lineHeight: 22,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
+  celebCtas: { width: "100%", maxWidth: 340, gap: spacing.sm, marginTop: spacing.sm },
   // Header hòa vào nền canvas (trong suốt, không viền) để đồng bộ
   // với StepPills + body bên dưới — nút X trắng vẫn nổi rõ.
   header: {

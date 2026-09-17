@@ -3,7 +3,6 @@
 BE gọi Gemini (google_search grounding) để tìm WC theo vị trí user chọn.
 FE gọi POST /toilets/ai-scan với location text + lat/lng optional.
 """
-from curses import flash
 import json
 import logging
 import os
@@ -380,16 +379,15 @@ def _generate_text(prompt: str, *, use_search: bool = True) -> tuple[str, str]:
         raise RuntimeError(f"Chưa cài google-genai: {e}")
 
     client = genai.Client(api_key=api_key)
-    tools = [{"google_search": {}}] if use_search else []
+    # Dùng typed Tool theo đúng google-genai SDK (dict cũng coerce được
+    # nhưng typed an toàn hơn khi upgrade SDK).
+    tools = [types.Tool(google_search=types.GoogleSearch())] if use_search else []
     # Chỉ dùng google_search grounding, không dùng function calling
     # -> tắt AFC để khỏi log "AFC is enabled..." + warning
     # "Direct use of AFC in Models.generate_content is not recommended".
     afc_off = types.AutomaticFunctionCallingConfig(disable=True)
     config = types.GenerateContentConfig(
-        tools=tools,
-        temperature=0.2,
-        automatic_function_calling=afc_off,
-    ) if tools else types.GenerateContentConfig(
+        tools=tools or None,
         temperature=0.2,
         automatic_function_calling=afc_off,
     )
@@ -535,7 +533,7 @@ def scan_toilets(location: str, latitude: float | None = None,
 
     client = genai.Client(api_key=api_key)
     config = types.GenerateContentConfig(
-        tools=[{"google_search": {}}],
+        tools=[types.Tool(google_search=types.GoogleSearch())],
         temperature=0.2,
         # Không dùng function calling -> tắt AFC để khỏi log/warning.
         automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),

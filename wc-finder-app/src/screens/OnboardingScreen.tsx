@@ -132,15 +132,24 @@ export function OnboardingScreen({ navigation }: Props) {
           },
         ]}
       >
-        <View style={styles.dots}>
-          {SLIDES.map((_, i) => (
-            <View key={i} style={[styles.dot, i === page && styles.dotOn]} />
-          ))}
+        {/* Dots + bước x/y + CTA thumb-zone (slide cuối CTA khác hẳn). */}
+        <View style={styles.dotsRow}>
+          <View style={styles.dots}>
+            {SLIDES.map((_, i) => (
+              <View key={i} style={[styles.dot, i === page && styles.dotOn]} />
+            ))}
+          </View>
+          <Text style={styles.step}>
+            {page + 1}/{SLIDES.length}
+          </Text>
         </View>
         <TouchableOpacity
           onPress={next}
           activeOpacity={0.85}
-          style={styles.button}
+          style={[
+            styles.button,
+            page >= SLIDES.length - 1 && styles.buttonLast,
+          ]}
         >
           <Text style={styles.buttonText}>
             {page >= SLIDES.length - 1 ? "Bắt đầu ngay 🚀" : "Tiếp theo"}
@@ -216,30 +225,44 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(6,95,99,0.15)",
   },
   title: {
-    fontSize: 26,
-    lineHeight: 34,
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
     textAlign: "center",
   },
   desc: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.body,
     fontFamily: fonts.regular,
     textAlign: "center",
     maxWidth: 300,
   },
   bottom: { gap: 16, alignItems: "stretch" },
-  dots: { flexDirection: "row", gap: 8, alignItems: "center", alignSelf: "center" },
+  // Dots to + nhãn bước để user cảm nhận tiến độ 1/3-2/3-3/3.
+  dotsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    minHeight: 24,
+  },
+  dots: { flexDirection: "row", gap: 8, alignItems: "center" },
+  step: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.muted,
+  },
   dot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
     backgroundColor: "#BFEDEA",
   },
-  dotOn: { width: 28, backgroundColor: colors.primary },
+  dotOn: { width: 32, backgroundColor: colors.primary },
   button: {
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
@@ -261,7 +284,9 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "800",
     fontFamily: fonts.extraBold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
+  // Slide cuối: nút sáng hẳn (accent) để phân biệt "Bắt đầu".
+  buttonLast: { backgroundColor: colors.primary },
 });

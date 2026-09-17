@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
-import { ToiletGlyph } from "./icons";
+import { SearchGlyph, ToiletGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
 export interface AddressPick {
@@ -143,7 +143,7 @@ export const AddressSearchSheet = forwardRef<
             </View>
 
             <View style={[styles.inputRow, inputFocused && styles.inputRowFocused]}>
-              <Text style={styles.inputGlyph}>⌕</Text>
+              <SearchGlyph size={18} color={colors.primary} />
               <BottomSheetTextInput
                 style={styles.input}
                 placeholder="VD: Chợ Bến Thành, Quận 1"
@@ -313,7 +313,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 3,
   },
-  inputGlyph: {includeFontPadding: false, textAlignVertical: "center", fontSize: 18, lineHeight: 22, color: colors.primary, flexShrink: 0 },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -363,7 +362,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
-  error: { color: "#D64545", fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold, textAlign: "center" },
+  error: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
   retryBtn: {
     backgroundColor: "#FFFFFF",
     borderWidth: 1,
@@ -373,7 +372,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  retryText: { color: "#D64545", fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
+  retryText: {
+    color: colors.error,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
   scanning: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
   empty: { color: colors.body, fontSize: 14, lineHeight: 20, textAlign: "center" },

@@ -223,7 +223,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
   tip: {
     fontSize: 12,
     lineHeight: 16,

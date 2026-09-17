@@ -17,7 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
 import { colors, fonts, spacing } from "../theme";
-import { Chevron } from "./icons";
+import { Chevron, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
@@ -220,6 +220,19 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       return ward ? `${ward.name}, ${province.name}` : province.name;
     };
 
+    // Số filter đang bật: hiện trên tiêu đề để user luôn thấy state.
+    const activeCount = useMemo(() => {
+      let n = 0;
+      if (filters.free_only) n += 1;
+      if (filters.open_now) n += 1;
+      if (filters.wheelchair) n += 1;
+      if (filters.gender) n += 1;
+      if (filters.sort !== "smart") n += 1;
+      if (filters.radius !== defaultRadius) n += 1;
+      if (area) n += 1;
+      return n;
+    }, [filters, area, defaultRadius]);
+
     // Tọa độ BE trả về dạng [lat, lng] (đã chuẩn hoá). Trả null nếu thiếu.
     const scanCoords = (
       it: AiScannedToilet,
@@ -363,7 +376,9 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             ]}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={styles.title}>Bộ lọc</Text>
+            <Text style={styles.title}>
+              Bộ lọc{activeCount > 0 ? ` (${activeCount})` : ""}
+            </Text>
 
             <Text style={styles.group}>Khu vực</Text>
             <TouchableOpacity
@@ -377,7 +392,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               >
                 {province ? province.name : "Chọn tỉnh / thành phố"}
               </Text>
-              <Text style={styles.chev}>›</Text>
+              <Chevron direction="right" size={13} color={colors.muted} />
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.select, !province && styles.disabled]}
@@ -391,12 +406,18 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               >
                 {ward ? ward.name : "Chọn phường / xã"}
               </Text>
-              <Text style={styles.chev}>›</Text>
+              <Chevron direction="right" size={13} color={colors.muted} />
             </TouchableOpacity>
             {area && (
-              <TouchableOpacity onPress={clearArea}>
+              <TouchableOpacity
+                onPress={clearArea}
+                style={styles.clearRow}
+                hitSlop={8}
+                accessibilityLabel="Xóa khu vực đã chọn"
+              >
+                <XMark size={12} color={colors.danger} />
                 <Text style={styles.clear}>
-                  ✕ Xóa khu vực ({area.wardName ?? area.provinceName})
+                  Xóa khu vực ({area.wardName ?? area.provinceName})
                 </Text>
               </TouchableOpacity>
             )}
@@ -460,7 +481,34 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               </View>
             )}
 
+            <Text style={styles.group}>Sắp xếp</Text>
+            <View style={styles.chips}>
+              {(
+                [
+                  ["smart", "Gợi ý"],
+                  ["distance", "Gần nhất"],
+                  ["rating", "Đánh giá cao"],
+                ] as const
+              ).map(([v, label]) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => setFilters({ sort: v })}
+                  style={[styles.chip, filters.sort === v && styles.chipOn]}
+                >
+                  <Text
+                    style={[styles.chipText, filters.sort === v && styles.chipTextOn]}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
             <Text style={styles.group}>Khoảng cách</Text>
+            <Text style={styles.groupSub}>
+              Tính từ {area ? (area.wardName ?? area.provinceName) : "vị trí của bạn"}
+              {filters.radius === defaultRadius ? " • đang dùng mặc định" : ""}
+            </Text>
             <View style={styles.chips}>
               {RADII.map((r) => (
                 <TouchableOpacity
@@ -528,7 +576,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               style={styles.clearAll}
               activeOpacity={0.8}
             >
-              <Text style={styles.clearAllText}>✕ Xóa bộ lọc</Text>
+              <Text style={styles.clearAllText}>Xóa bộ lọc</Text>
             </TouchableOpacity>
           </BottomSheetScrollView>
         )}
@@ -547,19 +595,26 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xl * 2,
   },
   title: {
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
   group: {
     marginTop: spacing.md,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
+  },
+  groupSub: {
+    marginTop: 4,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.muted,
   },
   select: {
     flexDirection: "row",
@@ -597,16 +652,16 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexShrink: 1,
   },
-  chev: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    fontSize: 18,
-    lineHeight: 22,
-    color: colors.muted,
-    flexShrink: 0,
+  clear: { color: colors.danger, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
+  clearRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.xs,
+    minHeight: 44,
+    alignSelf: "flex-start",
+    paddingRight: spacing.md,
   },
-  clear: { color: colors.danger, marginTop: spacing.xs },
   scan: {
     marginTop: spacing.md,
     backgroundColor: colors.primaryDark,
@@ -628,8 +683,8 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
     fontFamily: fonts.bold,
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
   hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   scanBox: { marginTop: spacing.sm, gap: spacing.sm },
@@ -639,7 +694,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  scanEmpty: { color: colors.body, fontSize: 13 },
+  scanEmpty: { color: colors.body, fontSize: 14, lineHeight: 20 },
   scanItem: {
     borderWidth: 1,
     borderColor: "#D9ECEA",
@@ -663,8 +718,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     color: colors.body,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     flexShrink: 1,
   },
   scanItemNoCoords: { opacity: 0.7 },
@@ -672,8 +727,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     color: colors.primary,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     marginTop: 4,
@@ -697,7 +752,7 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: "700",
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
   },
   input: {
@@ -718,12 +773,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
+    minHeight: 48,
+    justifyContent: "center",
   },
   rowText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
     color: colors.ink,
   },
   // Picker tỉnh/xã: list lấp đầy sheet (không để mảng trắng bên dưới),
@@ -744,6 +802,8 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
+    minHeight: 44,
+    justifyContent: "center",
   },
   chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   chipText: {
@@ -764,7 +824,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs,
     minHeight: 48,
   },
-  switchLabel: { fontSize: 15, color: colors.ink },
+  switchLabel: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
   error: { color: colors.danger, marginTop: spacing.sm },
   apply: {
     marginTop: spacing.lg,
@@ -787,8 +847,8 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
     fontFamily: fonts.bold,
-    fontSize: 16,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 20,
   },
   clearAll: {
     marginTop: spacing.sm,

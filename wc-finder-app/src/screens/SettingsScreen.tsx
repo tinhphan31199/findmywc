@@ -279,6 +279,9 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.groupBox}>
           <Text style={styles.group}>Ứng dụng</Text>
           <Text style={styles.subLabel}>Đơn vị khoảng cách</Text>
+          <Text style={styles.subHint}>
+            Tự động: hiện mét khi dưới 1km, kilômét khi xa hơn.
+          </Text>
           <View style={styles.chips}>
             {UNITS.map((u) => (
               <TouchableOpacity
@@ -294,6 +297,9 @@ export function SettingsScreen({ navigation }: Props) {
             ))}
           </View>
           <Text style={styles.subLabel}>Bán kính tìm kiếm mặc định</Text>
+          <Text style={styles.subHint}>
+            Áp dụng mỗi lần mở app và khi bấm “Xóa bộ lọc”.
+          </Text>
           <View style={styles.chips}>
             {RADII.map((r) => (
               <TouchableOpacity
@@ -437,6 +443,7 @@ const styles = StyleSheet.create({
   btnDisabled: { opacity: 0.6 },
   primaryText: { color: "#fff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
   subLabel: { fontSize: 14, lineHeight: 20, color: colors.ink, fontFamily: fonts.semiBold, marginTop: spacing.sm },
+  subHint: { fontSize: 12, lineHeight: 16, color: colors.muted, fontFamily: fonts.regular, marginTop: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,

@@ -147,6 +147,8 @@ export function ProfileScreen() {
         <TouchableOpacity
           onPress={openSettings}
           hitSlop={12}
+          style={styles.gearBtn}
+          accessibilityLabel="Mở cài đặt"
         >
           <Text style={styles.gear}>⚙</Text>
         </TouchableOpacity>
@@ -275,7 +277,18 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
   },
-  gear: { fontSize: 18, width: 44, height: 44, lineHeight: 42, textAlign: "center", backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA", overflow: "hidden" },
+  gearBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  gear: { fontSize: 18, lineHeight: 22, textAlign: "center", color: colors.primaryDark },
   // Kawaii content: avatar teal-ring + stats là 3 toy cards pastel.
   scroll: { flex: 1, minWidth: 0 },
   content: {
@@ -309,8 +322,8 @@ const styles = StyleSheet.create({
   },
   who: { gap: 4, alignItems: "center", minWidth: 0, alignSelf: "stretch" },
   name: {
-    fontSize: 20,
-    lineHeight: 26,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
@@ -422,9 +435,10 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 12,
     paddingHorizontal: 12,
+    minHeight: 48,
     minWidth: 0,
     gap: 8,
-    borderRadius: 14,
+    borderRadius: 16,
   },
   itemLabel: {
     flex: 1,

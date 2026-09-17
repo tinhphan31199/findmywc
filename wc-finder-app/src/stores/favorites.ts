@@ -52,11 +52,17 @@ export const useFavorites = create<FavoritesState>((set, get) => ({
     AsyncStorage.setItem(keyFor(get().accountId), JSON.stringify(items)).catch(
       () => {},
     );
-    // Bấm tim -> toast nhỏ giữa màn hình + ghi lịch sử.
+    // Bấm tim -> toast trên tab bar + ghi lịch sử. Bỏ yêu thích thì
+    // kèm Hoàn tác 5s (bấm là thêm lại).
     const title = toilet.name ?? "Nhà vệ sinh công cộng";
     useToast
       .getState()
-      .show(exists ? `Đã bỏ yêu thích ${title}` : `Đã yêu thích ${title}`);
+      .show(
+        exists ? `Đã bỏ yêu thích ${title}` : `Đã yêu thích ${title}`,
+        exists
+          ? { label: "Hoàn tác", onPress: () => get().toggle(toilet) }
+          : undefined,
+      );
     useHistory
       .getState()
       .log(exists ? "unfavorite" : "favorite", title, null, toilet.id);

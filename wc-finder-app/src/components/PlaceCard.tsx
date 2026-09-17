@@ -25,7 +25,7 @@ export function PlaceCard({
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
         <PlaceGlyph kind={toilet.toilet_type} size={40} />
         {onToggleFavorite && (
-          <TouchableOpacity onPress={onToggleFavorite} hitSlop={10} style={styles.heart}>
+          <TouchableOpacity onPress={onToggleFavorite} hitSlop={12} style={styles.heart}>
             <Text style={[styles.heartText, isFavorite && styles.heartOn]}>
               {isFavorite ? "♥︎" : "♡︎"}
             </Text>
@@ -48,9 +48,26 @@ export function PlaceCard({
         <View style={styles.meta}>
           <View style={styles.ratingPill}>
             <Text style={styles.rating} numberOfLines={1}>
-              {toilet.rating != null ? `★ ${toilet.rating}` : "★ Mới"}
+              {toilet.rating != null
+                ? `★ ${toilet.rating}${toilet.review_count != null ? ` (${toilet.review_count})` : ""}`
+                : "★ Mới"}
             </Text>
           </View>
+          {toilet.open_now != null && (
+            <View style={styles.statusPill}>
+              <View
+                style={[
+                  styles.dot,
+                  {
+                    backgroundColor: toilet.open_now ? colors.open : colors.closed,
+                  },
+                ]}
+              />
+              <Text style={styles.statusText} numberOfLines={1}>
+                {toilet.open_now ? "Mở" : "Đóng"}
+              </Text>
+            </View>
+          )}
           <View style={[styles.bubble, { backgroundColor: bubble.bg }]}>
             <Text style={[styles.bubbleText, { color: bubble.fg }]} numberOfLines={1}>
               {bubble.label} · {formatDistance(toilet.distance_meters)}
@@ -72,9 +89,9 @@ function bubbleFor(
   fg: string;
 } {
   const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
-  if (min <= 3) return { label: `${min} min`, bg: "#DFF6F4", fg: "#087F83" };
-  if (min <= 8) return { label: `${min} min`, bg: "#FFF1C4", fg: "#B25E09" };
-  return { label: `${min} min`, bg: "#FFE1E1", fg: "#D64545" };
+  if (min <= 3) return { label: `${min} min`, bg: colors.chip, fg: colors.primaryDark };
+  if (min <= 8) return { label: `${min} min`, bg: colors.amberBg, fg: colors.amber };
+  return { label: `${min} min`, bg: colors.roseBg, fg: colors.error };
 }
 
 // Tile pastel cố định theo loại điểm — cùng bảng với ToiletMarker
@@ -166,7 +183,7 @@ const styles = StyleSheet.create({
   sub: { fontFamily: fonts.regular, fontSize: 12, color: colors.body, flexShrink: 1 },
   meta: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
   ratingPill: {
-    backgroundColor: "#FFF6E3",
+    backgroundColor: colors.amberBg,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 4,
@@ -175,10 +192,31 @@ const styles = StyleSheet.create({
   },
   rating: {
     fontFamily: fonts.bold,
-    color: "#B25E09",
+    color: colors.amber,
     fontSize: 12,
     flexShrink: 1,
     minWidth: 0,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
+  // Trạng thái mở/đóng: dot màu thật + chữ ngắn, cùng hàng trust signals.
+  statusPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    flexShrink: 0,
+  },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  statusText: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.body,
     includeFontPadding: false,
     textAlignVertical: "center",
   },

@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import * as Updates from "expo-updates";
 import { reportError } from "../services/sentry";
 import { colors, fonts } from "../theme";
 
@@ -23,6 +24,20 @@ export class ErrorBoundary extends Component<Props, State> {
     if (__DEV__) console.log("[ErrorBoundary]", error);
   }
 
+  // Nút khởi động lại: reload cả app (tránh loop crash khi render lại
+  // cây lỗi cũ bằng "Thử lại").
+  private restart = async () => {
+    try {
+      if (!__DEV__ && Updates.isEnabled) {
+        await Updates.reloadAsync();
+        return;
+      }
+    } catch {
+      // fallthrough: reload không được thì reset state như cũ
+    }
+    this.setState({ error: null });
+  };
+
   render() {
     if (this.state.error) {
       return (
@@ -35,6 +50,16 @@ export class ErrorBoundary extends Component<Props, State> {
             activeOpacity={0.85}
           >
             <Text style={styles.btnText}>Thử lại</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.btn, styles.btnGhost]}
+            onPress={this.restart}
+            activeOpacity={0.85}
+            accessibilityLabel="Khởi động lại ứng dụng"
+          >
+            <Text style={[styles.btnText, styles.btnGhostText]}>
+              Khởi động lại app
+            </Text>
           </TouchableOpacity>
         </View>
       );
@@ -63,4 +88,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   btnText: { color: "#fff", fontFamily: fonts.bold },
+  btnGhost: { backgroundColor: colors.accentSoft, marginTop: 4 },
+  btnGhostText: { color: colors.primaryDark },
 });

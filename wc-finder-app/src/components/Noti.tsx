@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import type { Notice } from "../data/mock";
 import { colors, fonts, spacing } from "../theme";
-import { BellGlyph, ToiletGlyph } from "./icons";
+import { BellGlyph, ToiletGlyph, Chevron } from "./icons";
 
 // Component chung cho mọi thông báo trong app:
 // - <Noti />: thẻ thông báo (tile icon + tiêu đề + nội dung + thời gian).
@@ -56,6 +56,12 @@ export const Noti = memo(function Noti({
           {item.time}
         </Text>
       </View>
+      {/* Gợi ý chạm được khi noti deep-link tới Detail. */}
+      {item.toiletId && onPress && (
+        <View style={styles.go}>
+          <Chevron direction="right" size={13} color={colors.primaryDark} />
+        </View>
+      )}
     </View>
   );
 
@@ -135,6 +141,7 @@ const styles = StyleSheet.create({
   iconUnread: { backgroundColor: "#DFF6F4" },
   iconRead: { backgroundColor: colors.canvas },
   msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4, justifyContent: "center" },
+  go: { justifyContent: "center", flexShrink: 0, paddingLeft: 4 },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   msgTitle: {
     includeFontPadding: false,
@@ -159,8 +166,8 @@ const styles = StyleSheet.create({
   msgBody: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     color: colors.body,
     fontFamily: fonts.regular,
   },
