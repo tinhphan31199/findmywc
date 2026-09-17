@@ -19,11 +19,11 @@ def _smtp_settings():
 def send_reset_code(to_email: str, code: str) -> None:
     s = _smtp_settings()
     msg = EmailMessage()
-    msg["Subject"] = "Mã đặt lại mật khẩu WC Finder"
+    msg["Subject"] = "Mã đặt lại mật khẩu Flushy"
     msg["From"] = s.SMTP_FROM or s.SMTP_USER
     msg["To"] = to_email
     msg.set_content(
-        f"Mã đặt lại mật khẩu WC Finder của bạn là: {code}\n\n"
+        f"Mã đặt lại mật khẩu Flushy của bạn là: {code}\n\n"
         f"Mã có hiệu lực trong 10 phút. Nếu bạn không yêu cầu, hãy bỏ qua email này."
     )
     with smtplib.SMTP(s.SMTP_HOST, s.SMTP_PORT, timeout=15) as smtp:

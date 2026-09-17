@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
 import { colors, fonts, spacing } from "../theme";
+import { Chevron } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
@@ -276,8 +277,9 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             ]}
           >
             <View style={styles.pickerHead}>
-              <TouchableOpacity onPress={() => setPicking(null)}>
-                <Text style={styles.back}>‹ Quay lại</Text>
+              <TouchableOpacity onPress={() => setPicking(null)} style={styles.backRow}>
+                <Chevron direction="left" size={13} color={colors.primaryDark} />
+                <Text style={styles.back}>Quay lại</Text>
               </TouchableOpacity>
               <Text style={styles.title}>
                 {picking === "province" ? "Chọn tỉnh / thành phố" : "Chọn phường / xã"}
@@ -565,7 +567,15 @@ const styles = StyleSheet.create({
   scanGo: {includeFontPadding: false, textAlignVertical: "center", color: colors.primary, fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.bold, marginTop: 4 },
   scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
   pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md, minWidth: 0 },
-  back: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15 },
+  backRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 44,
+    paddingRight: 8,
+    flexShrink: 0,
+  },
+  back: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",

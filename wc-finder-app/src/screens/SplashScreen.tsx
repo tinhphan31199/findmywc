@@ -84,7 +84,7 @@ export function SplashScreen({ navigation }: Props) {
           </View>
           <View style={styles.ground} />
         </View>
-        <Text style={styles.name}>WC Finder</Text>
+        <Text style={styles.name}>Flushy</Text>
         <Text style={styles.tagline}>
           Hết lo chuyện nhỏ —{"\n"}tìm WC sạch gần bạn trong tích tắc 🚻
         </Text>

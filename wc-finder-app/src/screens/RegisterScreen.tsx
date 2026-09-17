@@ -21,7 +21,7 @@ import {
   validatePasswordConfirm,
 } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
-import { ToiletGlyph } from "../components/icons";
+import { ToiletGlyph, BackButton } from "../components/icons";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
@@ -82,14 +82,7 @@ export function RegisterScreen({ navigation }: Props) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            hitSlop={8}
-            style={styles.backBtn}
-            accessibilityLabel="Quay lại"
-          >
-            <Text style={styles.back}>‹</Text>
-          </TouchableOpacity>
+          <BackButton onPress={() => navigation.goBack()} />
 
           {/* Chào new user: mascot + lời hứa giá trị, minimal options. */}
           <View style={styles.mascot}>
@@ -210,29 +203,6 @@ const styles = StyleSheet.create({
     left: -60,
   },
   scroll: { flexGrow: 1, gap: 16, minWidth: 0 },
-  backBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#FFFFFF",
-    borderWidth: 1,
-    borderColor: "#D9ECEA",
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "flex-start",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  back: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontSize: 22,
-    lineHeight: 26,
-    color: colors.primaryDark,
-  },
   mascot: {
     width: 84,
     height: 84,

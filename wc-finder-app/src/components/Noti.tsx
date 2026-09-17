@@ -8,10 +8,11 @@ import {
 } from "react-native";
 import type { Notice } from "../data/mock";
 import { colors, fonts, spacing } from "../theme";
+import { BellGlyph, ToiletGlyph } from "./icons";
 
 // Component chung cho mọi thông báo trong app:
-// - <Noti />: 1 dòng thông báo (icon + tiêu đề + nội dung + thời gian).
-// - <NotiList />: danh sách tất cả thông báo + trạng thái rỗng.
+// - <Noti />: thẻ thông báo (tile icon + tiêu đề + nội dung + thời gian).
+// - <NotiList />: danh sách tất cả + empty state có minh họa.
 export const Noti = memo(function Noti({
   item,
   onPress,
@@ -20,16 +21,18 @@ export const Noti = memo(function Noti({
   onPress?: (item: Notice) => void;
 }) {
   const body = (
-    <View style={styles.row}>
+    <View style={[styles.card, item.unread && styles.cardUnread]}>
       <View
         style={[
           styles.icon,
           item.unread ? styles.iconUnread : styles.iconRead,
         ]}
       >
-        <Text style={styles.iconGlyph}>
-          {item.kind === "pin" ? "◎" : "○"}
-        </Text>
+        {item.kind === "pin" ? (
+          <ToiletGlyph size={24} />
+        ) : (
+          <BellGlyph size={24} />
+        )}
       </View>
       <View style={styles.msg}>
         <View style={styles.titleRow}>
@@ -58,7 +61,11 @@ export const Noti = memo(function Noti({
 
   if (!onPress) return body;
   return (
-    <TouchableOpacity onPress={() => onPress(item)} activeOpacity={0.7}>
+    <TouchableOpacity
+      onPress={() => onPress(item)}
+      activeOpacity={0.85}
+      accessibilityLabel={item.title}
+    >
       {body}
     </TouchableOpacity>
   );
@@ -80,7 +87,13 @@ export function NotiList({
       contentContainerStyle={styles.list}
       ListEmptyComponent={
         <View style={styles.empty}>
-          <Text style={styles.emptyText}>{emptyText}</Text>
+          <View style={styles.emptyTile}>
+            <BellGlyph size={48} />
+          </View>
+          <Text style={styles.emptyTitle}>{emptyText}</Text>
+          <Text style={styles.emptyDesc}>
+            WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé! 🔔
+          </Text>
         </View>
       }
       renderItem={({ item }) => <Noti item={item} onPress={onPress} />}
@@ -89,27 +102,39 @@ export function NotiList({
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: spacing.xl },
-  row: { flexDirection: "row", gap: 12, paddingVertical: 12, minWidth: 0, minHeight: 48, alignItems: "center" },
+  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: spacing.xl, gap: 12 },
+  // Thẻ trắng bo 20; chưa đọc viền aqua + bóng, đã đọc phẳng hơn.
+  card: {
+    flexDirection: "row",
+    gap: 12,
+    padding: 12,
+    minWidth: 0,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 20,
+  },
+  cardUnread: {
+    borderColor: "rgba(25,184,176,0.4)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
   icon: {
-    width: 44,
-    height: 44,
-    borderRadius: 16,
+    width: 52,
+    height: 52,
+    borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
   },
-  iconUnread: { backgroundColor: colors.chip },
+  iconUnread: { backgroundColor: "#DFF6F4" },
   iconRead: { backgroundColor: colors.canvas },
-  iconGlyph: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    fontSize: 20,
-    lineHeight: 24,
-    color: colors.primaryDark,
-  },
-  msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
+  msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4, justifyContent: "center" },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   msgTitle: {
     includeFontPadding: false,
@@ -134,9 +159,10 @@ const styles = StyleSheet.create({
   msgBody: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.body,
+    fontFamily: fonts.regular,
   },
   msgTime: {
     includeFontPadding: false,
@@ -144,14 +170,43 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: colors.primaryDark,
+    fontFamily: fonts.semiBold,
   },
-  empty: { padding: spacing.xl, alignItems: "center" },
-  emptyText: {
+  empty: {
+    padding: spacing.xl,
+    alignItems: "center",
+    gap: 12,
+  },
+  emptyTile: {
+    width: 104,
+    height: 104,
+    borderRadius: 36,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  emptyTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  emptyDesc: {
     includeFontPadding: false,
     textAlignVertical: "center",
     color: colors.body,
     fontSize: 14,
     lineHeight: 20,
+    fontFamily: fonts.regular,
     textAlign: "center",
   },
 });

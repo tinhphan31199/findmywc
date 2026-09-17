@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
+import { SearchGlyph, ToiletGlyph } from "../components/icons";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
@@ -47,32 +48,47 @@ export function FavoritesScreen() {
       ]}
     >
       <View style={styles.header}>
-        <View style={styles.back} />
-        <Text style={styles.title}>Yêu thích</Text>
+        <View style={{ width: 44 }} />
+        <View style={styles.titleRow}>
+          <Text style={styles.title}>Yêu thích</Text>
+          {items.length > 0 ? (
+            <View style={styles.countBubble}>
+              <Text style={styles.countText}>{items.length}</Text>
+            </View>
+          ) : null}
+        </View>
         <TouchableOpacity
           onPress={() => navigation.navigate("Search")}
-          hitSlop={12}
+          hitSlop={8}
+          style={styles.searchBtn}
+          accessibilityLabel="Tìm kiếm"
         >
-          <Text style={styles.searchGlyph}>⌕</Text>
+          <SearchGlyph size={20} />
         </TouchableOpacity>
       </View>
 
       {items.length === 0 ? (
         <View style={styles.empty}>
           <View style={styles.illustration}>
-            <Text style={styles.illustrationGlyph}>♡︎</Text>
+            <ToiletGlyph size={64} />
+            <View style={styles.heartBadge}>
+              <Text style={styles.heartBadgeText}>♥</Text>
+            </View>
           </View>
-          <Text style={styles.emptyTitle}>Chưa có địa điểm yêu thích</Text>
+          <Text style={styles.emptyTitle}>Chưa có WC ruột nào 💗</Text>
           <Text style={styles.emptyDesc}>
-            Lưu những nhà vệ sinh tiện lợi để tìm lại nhanh hơn.
+            Lưu những WC sạch, tiện để tìm lại trong tích tắc.
           </Text>
           <TouchableOpacity
             onPress={() => setTab("home")}
             activeOpacity={0.85}
             style={styles.button}
           >
-            <Text style={styles.buttonText}>Khám phá ngay</Text>
+            <Text style={styles.buttonText}>Khám phá ngay 🗺️</Text>
           </TouchableOpacity>
+          <Text style={styles.tip}>
+            Mẹo: chạm ♡ ở bất kỳ WC nào để lưu vào đây
+          </Text>
         </View>
       ) : (
         <FlatList
@@ -101,9 +117,44 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  back: { width: 18 },
-  title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
-  searchGlyph: { fontSize: 18, width: 44, height: 44, lineHeight: 42, textAlign: "center", color: colors.primaryDark, backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA", overflow: "hidden" },
+  title: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center", flexShrink: 1 },
+  titleRow: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0 },
+  countBubble: {
+    backgroundColor: "#FFD9E6",
+    borderWidth: 1,
+    borderColor: "rgba(255,158,187,0.5)",
+    borderRadius: 999,
+    minWidth: 28,
+    height: 28,
+    paddingHorizontal: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  countText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: "#C2437A",
+  },
+  searchBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
   list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },
   empty: {
     flex: 1,
@@ -115,10 +166,10 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   illustration: {
-    width: 128,
-    height: 128,
-    borderRadius: 44,
-    backgroundColor: "#DFF6F4",
+    width: 132,
+    height: 132,
+    borderRadius: 46,
+    backgroundColor: "#FFD9E6",
     borderWidth: 3,
     borderColor: "#FFFFFF",
     alignItems: "center",
@@ -129,7 +180,32 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  illustrationGlyph: { fontSize: 56, color: colors.primary },
+  // Huy hiệu tim chồng lên góc tile: yêu thích².
+  heartBadge: {
+    position: "absolute",
+    right: -6,
+    bottom: -6,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "#FF7A9E",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#C2437A",
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  heartBadgeText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: "#FFFFFF",
+    fontSize: 18,
+    lineHeight: 22,
+  },
   emptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   emptyDesc: { fontSize: 14, lineHeight: 20, color: colors.body, textAlign: "center", fontFamily: fonts.regular },
   button: {
@@ -148,4 +224,11 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  tip: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.body,
+    fontFamily: fonts.regular,
+    textAlign: "center",
+  },
 });

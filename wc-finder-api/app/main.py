@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="WC Finder API", lifespan=lifespan)
+  app = FastAPI(title="Flushy API", lifespan=lifespan)
 app.state.limiter = limiter
 
 

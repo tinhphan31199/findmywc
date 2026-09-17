@@ -31,29 +31,39 @@ export function NotificationsScreen() {
       ]}
     >
       <View style={styles.header}>
-        <View style={styles.side} />
+        <View style={{ width: 44 }} />
         <Text style={styles.title}>Thông báo</Text>
         <TouchableOpacity
           onPress={() => navigation.navigate("Settings")}
-          hitSlop={12}
+          hitSlop={8}
+          style={styles.gearBtn}
+          accessibilityLabel="Mở cài đặt"
         >
           <Text style={styles.gear}>⚙</Text>
         </TouchableOpacity>
       </View>
 
-      {/* Mọi thông báo đều render qua component Noti chung. */}
-      {unread > 0 && (
-        <TouchableOpacity
-          onPress={markAllRead}
-          activeOpacity={0.7}
-          style={styles.readAll}
-          accessibilityLabel="Đánh dấu tất cả đã đọc"
-        >
-          <Text style={styles.readAllText}>
-            Đánh dấu đã đọc ({unread})
+      {/* Tổng quan tự tin: N chưa đọc + nút dọn dẹp một chạm. */}
+      {unread > 0 ? (
+        <View style={styles.summary}>
+          <View style={styles.summaryDot} />
+          <Text style={styles.summaryText}>
+            {unread} thông báo mới ✨
           </Text>
-        </TouchableOpacity>
-      )}
+          <TouchableOpacity
+            onPress={markAllRead}
+            activeOpacity={0.7}
+            style={styles.readAll}
+            accessibilityLabel="Đánh dấu tất cả đã đọc"
+          >
+            <Text style={styles.readAllText}>Đọc hết</Text>
+          </TouchableOpacity>
+        </View>
+      ) : items.length > 0 ? (
+        <View style={styles.summaryCalm}>
+          <Text style={styles.summaryCalmText}>🎉 Mọi thứ đã đọc xong!</Text>
+        </View>
+      ) : null}
       <NotiList data={items} onPress={(n) => markRead(n.id)} />
     </View>
   );
@@ -67,15 +77,87 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  side: { width: 18 },
   title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
-  gear: { fontSize: 18, width: 18, textAlign: "center" },
-  readAll: { alignSelf: "flex-end", paddingHorizontal: spacing.lg, paddingVertical: 12, minHeight: 44 },
+  gearBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  gear: { fontSize: 20, lineHeight: 24, textAlign: "center" },
+  // Dải tổng quan: mint khi có mới, chữ calm khi đã đọc hết (Peak-End).
+  summary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginHorizontal: 16,
+    marginTop: 4,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.35)",
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    minHeight: 52,
+  },
+  summaryDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.primary,
+    flexShrink: 0,
+  },
+  summaryText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.primaryDark,
+  },
+  summaryCalm: {
+    marginHorizontal: 16,
+    marginTop: 4,
+    backgroundColor: "#F4FCFB",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    minHeight: 48,
+    justifyContent: "center",
+  },
+  summaryCalmText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+    textAlign: "center",
+  },
+  readAll: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.35)",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: "center",
+    flexShrink: 0,
+  },
   readAllText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.primaryDark,

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Alert,
   ScrollView,
@@ -18,6 +18,8 @@ import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
 import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
+import { PhotoLightbox } from "../components/PhotoLightbox";
+import { XMark } from "../components/icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { colors, fonts, spacing } from "../theme";
@@ -63,6 +65,16 @@ export function CheckinScreen({ onClose }: Props) {
     longitude: number;
   } | null>(null);
   const [locating, setLocating] = useState(false);
+  // Lightbox xem lại ảnh đã chụp trước khi lưu.
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Scroll + vị trí Y từng section để bấm step là nhảy tới đúng chỗ.
+  const scrollRef = useRef<ScrollView>(null);
+  const sectionY = useRef<Record<string, number>>({});
+  const scrollToSection = (key: string) => {
+    const y = sectionY.current[key];
+    if (y == null) return;
+    scrollRef.current?.scrollTo({ y: Math.max(y - 120, 0), animated: true });
+  };
 
   const locateGps = async () => {
     setLocating(true);
@@ -239,32 +251,66 @@ export function CheckinScreen({ onClose }: Props) {
       <View style={styles.header}>
         <TouchableOpacity
           onPress={onClose}
-          hitSlop={12}
+          hitSlop={8}
           style={styles.headerBtn}
+          accessibilityLabel="Đóng check-in"
         >
-          <Text style={styles.headerX}>✕</Text>
+          <XMark size={16} color={colors.primaryDark} />
         </TouchableOpacity>
         <Text style={styles.title}>Check-in WC</Text>
-        <View style={styles.headerBtn} />
+        {/* Spacer trong suốt cùng khổ nút đóng để title luôn căn giữa. */}
+        <View style={{ width: 44 }} />
       </View>
 
+      {/* Tiến trình 3 bước: bấm vào là nhảy tới section tương ứng. */}
+      <StepPills
+        photo={!!photoUri}
+        location={!!(gps ?? userLocation ?? center)}
+        info={
+          name.trim() !== "" ||
+          address.trim() !== "" ||
+          type.value !== "PUBLIC" ||
+          isFree !== null ||
+          Object.values(features).some(Boolean)
+        }
+        onPress={scrollToSection}
+      />
+
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: 24 + insets.bottom },
+          { paddingBottom: 20 },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
         {/* Khung chụp ảnh */}
-        {photoUri ? (
-          <TouchableOpacity
-            onPress={() => setPhotoUri(null)}
-            activeOpacity={0.8}
-          >
-            <CachedImage source={{ uri: photoUri }} style={styles.photo} />
-            <Text style={styles.retake}>Chạm vào ảnh để chụp lại ✕</Text>
-          </TouchableOpacity>
+        <View
+          onLayout={(e) => {
+            sectionY.current.photo = e.nativeEvent.layout.y;
+          }}
+        >
+          {photoUri ? (
+          <View>
+            <TouchableOpacity
+              onPress={() => setPreviewOpen(true)}
+              activeOpacity={0.85}
+              accessibilityLabel="Phóng to ảnh đã chụp"
+            >
+              <CachedImage source={{ uri: photoUri }} style={styles.photo} />
+            </TouchableOpacity>
+            <View style={styles.previewRow}>
+              <Text style={styles.previewHint}>Chạm ảnh để xem lớn 🔍</Text>
+              <TouchableOpacity
+                onPress={() => setPhotoUri(null)}
+                style={styles.retakeBtn}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.retakeText}>📷 Chụp lại</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
         ) : (
           <View style={styles.photoEmpty}>
             <Text style={styles.photoEmoji}>📷</Text>
@@ -292,9 +338,15 @@ export function CheckinScreen({ onClose }: Props) {
               </TouchableOpacity>
             </View>
           </View>
-        )}
+          )}
+        </View>
 
-        <Text style={styles.label}>Tên địa điểm</Text>
+        <View
+          onLayout={(e) => {
+            sectionY.current.info = e.nativeEvent.layout.y;
+          }}
+        >
+          <Text style={styles.label}>Tên địa điểm</Text>
         <TextInput
           style={styles.input}
           placeholder="VD: WC công viên 23/9"
@@ -374,53 +426,175 @@ export function CheckinScreen({ onClose }: Props) {
             </TouchableOpacity>
           ))}
         </View>
+        </View>
 
-        <TouchableOpacity
-          style={[styles.saveBtn, save.isPending && styles.saveBtnDisabled]}
-          onPress={() => !save.isPending && save.mutate()}
-          activeOpacity={0.85}
+        {/* Trạng thái vị trí: pill thân thiện thay cho tọa độ thô. */}
+        <View
+          style={styles.locBox}
+          onLayout={(e) => {
+            sectionY.current.location = e.nativeEvent.layout.y;
+          }}
         >
-          <Text style={styles.saveText}>
-            {save.isPending ? "Đang lưu..." : "Lưu check-in"}
-          </Text>
-        </TouchableOpacity>
-        <View style={styles.locBox}>
-          <Text style={styles.locHint}>
-            {locating
-              ? "Đang lấy GPS..."
-              : (gps ?? userLocation ?? center)
-                ? `GPS: ${(gps ?? userLocation ?? center)!.latitude.toFixed(5)}, ${(gps ?? userLocation ?? center)!.longitude.toFixed(5)}`
-                : "Chưa có vị trí"}
-          </Text>
-          <TouchableOpacity onPress={locateGps} disabled={locating} hitSlop={8}>
+          <View style={[styles.locPill, (gps ?? userLocation ?? center) && styles.locPillOk]}>
+            <Text style={styles.locHint}>
+              {locating
+                ? "📡 Đang đo vị trí..."
+                : (gps ?? userLocation ?? center)
+                  ? "📍 Đã ghim vị trí check-in"
+                  : "📍 Chưa có vị trí"}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={locateGps}
+            disabled={locating}
+            hitSlop={8}
+            style={styles.locRefreshBtn}
+          >
             <Text style={styles.locRefresh}>
               {locating ? "Đang đo..." : "Lấy lại vị trí"}
             </Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* Sticky CTA thumb-zone + lightbox xem lại ảnh. */}
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingBottom: 12 + insets.bottom,
+            paddingLeft: 16 + insets.left,
+            paddingRight: 16 + insets.right,
+          },
+        ]}
+      >
+        <TouchableOpacity
+          style={[styles.saveBtn, save.isPending && styles.saveBtnDisabled]}
+          onPress={() => !save.isPending && save.mutate()}
+          activeOpacity={0.85}
+        >
+          <Text style={styles.saveText}>
+            {save.isPending ? "Đang lưu..." : "🚀 Lưu check-in"}
+          </Text>
+        </TouchableOpacity>
+      </View>
+
+      {photoUri ? (
+        <PhotoLightbox
+          visible={previewOpen}
+          urls={[photoUri]}
+          index={0}
+          onClose={() => setPreviewOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }
 
+// Tiến trình 3 bước check-in: bấm vào là nhảy tới section tương ứng.
+// Trạng thái: xong (mint ✓) / đang làm (viền teal đậm) / chưa tới (xám).
+function StepPills({
+  photo,
+  location,
+  info,
+  onPress,
+}: {
+  photo: boolean;
+  location: boolean;
+  info: boolean;
+  onPress: (key: string) => void;
+}) {
+  const steps = [
+    { key: "photo", label: "Ảnh", done: photo },
+    { key: "location", label: "Vị trí", done: location },
+    { key: "info", label: "Thông tin", done: info },
+  ];
+  const currentIdx = steps.findIndex((s) => !s.done);
+  return (
+    <View style={stepStyles.row}>
+      {steps.map((s, i) => (
+        <Fragment key={s.key}>
+          <TouchableOpacity
+            onPress={() => onPress(s.key)}
+            activeOpacity={0.7}
+            style={[
+              stepStyles.pill,
+              s.done && stepStyles.pillDone,
+              i === currentIdx && stepStyles.pillCurrent,
+            ]}
+            accessibilityLabel={`Tới bước ${s.label}`}
+          >
+            <Text
+              style={[
+                stepStyles.text,
+                s.done && stepStyles.textDone,
+                i === currentIdx && stepStyles.textCurrent,
+              ]}
+              numberOfLines={1}
+            >
+              {s.done ? "✓ " : `${i + 1} · `}{s.label}
+            </Text>
+          </TouchableOpacity>
+          {i < steps.length - 1 && <View style={stepStyles.line} />}
+        </Fragment>
+      ))}
+    </View>
+  );
+}
+
+const stepStyles = StyleSheet.create({
+  row: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    minWidth: 0,
+  },
+  pill: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: "center",
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  pillDone: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.35)" },
+  pillCurrent: { borderWidth: 2, borderColor: colors.primaryDark },
+  text: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.body },
+  textDone: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
+  textCurrent: { color: colors.primaryDark, fontWeight: "800", fontFamily: fonts.extraBold },
+  line: { flex: 1, height: 2, borderRadius: 1, backgroundColor: "#BFEDEA", minWidth: 8 },
+});
+
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  // Header hòa vào nền canvas (trong suốt, không viền) để đồng bộ
+  // với StepPills + body bên dưới — nút X trắng vẫn nổi rõ.
   header: {
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: spacing.lg,
     paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "transparent",
   },
   headerBtn: {
     width: 44,
     height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
-  headerX: { fontSize: 22, lineHeight: 28, color: colors.primaryDark },
   title: {
     flex: 1,
     textAlign: "center",
@@ -473,13 +647,35 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  photo: { width: "100%", height: 220, borderRadius: 20 },
-  retake: {
-    fontSize: 12,
-    color: colors.body,
-    textAlign: "center",
+  photo: {
+    width: "100%",
+    height: 220,
+    borderRadius: 20,
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+  },
+  // Hàng dưới preview: hint xem lớn + nút chụp lại riêng (tránh mất ảnh
+  // vì chạm nhầm — trước đây chạm ảnh là xóa luôn).
+  previewRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
     marginTop: 8,
   },
+  previewHint: { fontSize: 12, lineHeight: 16, color: colors.body, fontFamily: fonts.regular, flexShrink: 1 },
+  retakeBtn: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  retakeText: { fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.primaryDark },
   label: {
     fontSize: 14,
     lineHeight: 20,
@@ -522,17 +718,16 @@ const styles = StyleSheet.create({
   saveBtn: {
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    height: 52,
+    height: 56,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: spacing.lg,
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
     shadowColor: "#087F83",
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
   },
   saveBtnDisabled: { opacity: 0.6 },
   saveText: {
@@ -545,13 +740,44 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
+  // Sticky CTA thumb-zone.
+  footer: {
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: "#D9ECEA",
+    paddingTop: 12,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -6 },
+    elevation: 8,
+  },
   locBox: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     gap: spacing.sm,
   },
-  locHint: { fontSize: 12, color: colors.body, flexShrink: 1 },
+  locPill: {
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: "#FFF6E3",
+    borderWidth: 1,
+    borderColor: "#FFE3A3",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  locPillOk: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.35)" },
+  locHint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold, color: colors.body },
+  locRefreshBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    justifyContent: "center",
+    paddingHorizontal: 8,
+    flexShrink: 0,
+  },
   locRefresh: {
     fontSize: 14,
     lineHeight: 20,

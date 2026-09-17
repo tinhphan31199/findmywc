@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
+import { BackButton } from "../components/icons";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
@@ -69,11 +70,9 @@ export function SearchScreen() {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Text style={styles.back}>‹</Text>
-        </TouchableOpacity>
+        <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>Kết quả tìm kiếm</Text>
-        <View style={styles.back} />
+        <View style={{ width: 44 }} />
       </View>
 
       <View style={styles.search}>
@@ -204,7 +203,6 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  back: {includeFontPadding: false, textAlignVertical: "center", fontSize: 22, lineHeight: 28, color: colors.primaryDark, width: 44, height: 44, textAlign: "center", backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA" },
   title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   search: {
     flexDirection: "row",

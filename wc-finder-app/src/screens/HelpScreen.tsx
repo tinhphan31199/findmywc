@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, spacing } from "../theme";
+import { BackButton } from "../components/icons";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Help">;
 
@@ -50,7 +51,7 @@ export function HelpScreen({ navigation }: Props) {
   const [open, setOpen] = useState<number | null>(0);
 
   const contact = () => {
-    const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Hỗ trợ WC Finder")}`;
+    const url = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Hỗ trợ Flushy")}`;
     Linking.openURL(url).catch(() =>
       Alert.alert("Liên hệ", `Gửi email về ${SUPPORT_EMAIL}`),
     );
@@ -69,11 +70,9 @@ export function HelpScreen({ navigation }: Props) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Text style={styles.back}>‹</Text>
-        </TouchableOpacity>
+        <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>Trợ giúp & hỗ trợ</Text>
-        <View style={styles.back} />
+        <View style={{ width: 44 }} />
       </View>
 
       <ScrollView
@@ -122,7 +121,7 @@ export function HelpScreen({ navigation }: Props) {
           <Text style={styles.chev}>›</Text>
         </TouchableOpacity>
 
-        <Text style={styles.version}>WC Finder · phiên bản 0.1.0</Text>
+        <Text style={styles.version}>Flushy · phiên bản 0.1.0</Text>
       </ScrollView>
     </View>
   );
@@ -136,7 +135,6 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  back: { fontSize: 22, lineHeight: 28, color: colors.primaryDark, width: 44, height: 44, textAlign: "center", textAlignVertical: "center" },
   title: {
     flex: 1,
     fontSize: 18,

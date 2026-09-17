@@ -16,7 +16,8 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton } from "../components/ui";
-import { PlaceGlyph } from "../components/icons";
+import { PhotoLightbox } from "../components/PhotoLightbox";
+import { PlaceGlyph, BackButton } from "../components/icons";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
 import { ApiError } from "../services/api";
@@ -33,16 +34,39 @@ import { getPlaceIcon } from "../utils/placeIcon";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
 
+// Nhãn cảm xúc theo sao: feedback tức thì, user thấy được "giọng" đánh giá.
+const RATING_LABELS = [
+  "",
+  "Tệ quá, cần cải thiện 😞",
+  "Chưa ổn lắm 😐",
+  "Tạm được 🙂",
+  "Sạch sẽ, ưng ý 😊",
+  "Tuyệt vời, highly recommend! 🤩",
+];
+
+// Avatar pastel theo tên: humanize + rhythm, thay vì một màu đơn điệu.
+function avatarTile(name: string): string {
+  const tiles = ["#DFF6F4", "#DFF3E7", "#DBF1FD", "#FFE3C2", "#FFD9E6", "#E2D9FD"];
+  let h = 0;
+  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
+  return tiles[h % tiles.length];
+}
+
 export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { id } = route.params;
   const [navigateUrl, setNavigateUrl] = useState<string | null>(null);
   const [stars, setStars] = useState(5);
   const [comment, setComment] = useState("");
+  // Lightbox phóng to ảnh: chạm thumbnail để xem full-res + pinch-zoom.
+  const [lightbox, setLightbox] = useState<{
+    urls: string[];
+    index: number;
+  } | null>(null);
   // Ảnh đính kèm khi gửi đánh giá (tối đa 3, chụp hoặc từ thư viện).
-  const [reviewPhotos, setReviewPhotos] = useState<
-    { uri: string; mimeType: string }[]
-  >([]);
+  const [reviewPhotos, setReviewPhotos] = useState<{ uri: string; mimeType: string }[]>(
+    [],
+  );
   const qc = useQueryClient();
   const hasFav = useFavorites((s) => s.has(id));
   const toggleFav = useFavorites((s) => s.toggle);
@@ -120,10 +144,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       if (source === "camera") {
         const perm = await ImagePicker.requestCameraPermissionsAsync();
         if (!perm.granted) {
-          Alert.alert(
-            "Cần quyền camera",
-            "Cho phép WC Finder dùng camera để chụp ảnh.",
-          );
+          Alert.alert("Cần quyền camera", "Cho phép Flushy dùng camera để chụp ảnh.");
           return null;
         }
         const shot = await ImagePicker.launchCameraAsync({
@@ -136,10 +157,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       }
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(
-          "Cần quyền thư viện",
-          "Cho phép WC Finder truy cập ảnh để thêm ảnh.",
-        );
+        Alert.alert("Cần quyền thư viện", "Cho phép Flushy truy cập ảnh để thêm ảnh.");
         return null;
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
@@ -191,14 +209,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         );
       } else if (e instanceof ApiError && e.status === 413) {
         Alert.alert("Ảnh quá lớn", "Chọn ảnh dưới 5MB rồi thử lại.");
-      } else if (
-        e instanceof ApiError &&
-        (e.status === 422 || e.status === 400)
-      ) {
-        Alert.alert(
-          "Ảnh không hợp lệ",
-          "Máy chủ chỉ nhận ảnh JPG/PNG/WEBP dưới 5MB.",
-        );
+      } else if (e instanceof ApiError && (e.status === 422 || e.status === 400)) {
+        Alert.alert("Ảnh không hợp lệ", "Máy chủ chỉ nhận ảnh JPG/PNG/WEBP dưới 5MB.");
       } else if (e instanceof ApiError && e.status === 502) {
         Alert.alert(
           "Máy chủ ảnh đang lỗi",
@@ -301,9 +313,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     const lat = detail.data?.location.latitude;
     const lng = detail.data?.location.longitude;
     if (lat != null && lng != null) {
-      setNavigateUrl(
-        `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
-      );
+      setNavigateUrl(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
     }
   }, [detail.data]);
 
@@ -370,12 +380,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const hasCoords = dLat != null && dLng != null;
 
   return (
-    <View
-      style={[
-        styles.root,
-        { paddingLeft: insets.left, paddingRight: insets.right },
-      ]}
-    >
+    <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
       {/* Pen Map area h255 */}
       <View style={styles.mapArea}>
         {hasCoords ? (
@@ -420,13 +425,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             },
           ]}
         >
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            hitSlop={12}
-            style={styles.mapBtn}
-          >
-            <Text style={styles.back}>‹</Text>
-          </TouchableOpacity>
+          <BackButton onPress={() => navigation.goBack()} />
           <View style={styles.headerSpacer} />
           <TouchableOpacity
             onPress={() =>
@@ -454,6 +453,17 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </Text>
           </TouchableOpacity>
         </View>
+        {/* Trạng thái nổi trên map: mở/đóng + điểm sao, nhìn là biết. */}
+        <View style={styles.statusPill}>
+          <Text style={[styles.statusDot, t.open_now ? styles.open : styles.unknown]}>
+            ●
+          </Text>
+          <Text style={styles.statusPillText}>{openLabel(t.open_now)}</Text>
+          <View style={styles.statusDiv} />
+          <Text style={styles.statusStar}>
+            ★ {t.rating != null ? t.rating.toFixed(1) : "Mới"}
+          </Text>
+        </View>
       </View>
 
       {/* Pen Bottom sheet: pad18 gap12, radius 22 top, overlaps map */}
@@ -462,7 +472,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         contentContainerStyle={[
           styles.sheetPad,
           {
-            paddingBottom: 18 + insets.bottom,
+            paddingBottom: 20,
             paddingLeft: 18 + insets.left,
             paddingRight: 18 + insets.right,
           },
@@ -471,47 +481,46 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       >
         {/* Pen bottom-sheet: handle + name 18/700 + address 11 muted */}
         <View style={styles.handle} />
-        <Text style={styles.name}>
-          {placeIcon.emoji} {t.name ?? "Nhà vệ sinh công cộng"}
-        </Text>
+        <View style={styles.nameRow}>
+          <PlaceGlyph kind={t.toilet_type} size={28} />
+          <Text style={styles.name}>{t.name ?? "Nhà vệ sinh công cộng"}</Text>
+        </View>
         <Text style={styles.typeLabel}>{placeIcon.label}</Text>
-        <Text style={styles.address}>
-          {t.address ?? "Công viên 23 Tháng 9, Quận 1"}
-        </Text>
-      <View style={styles.ratingRow}>
-        <Text style={styles.rating}>
-          {t.rating != null
-            ? `★ ${t.rating.toFixed(1)} (${t.review_count} đánh giá)`
-            : "★ --"}
-        </Text>
-        <Text style={[styles.status, t.open_now ? styles.open : styles.unknown]}>
-          ● {openLabel(t.open_now)}
-        </Text>
-      </View>
-
-      {/* Tổng quan: render cột content, đặt ngay dưới tên/địa chỉ. */}
-      <View style={styles.overview}>
-        <Text style={styles.overviewTitle}>Tổng quan</Text>
-        {t.content ? (
-          <Text style={styles.overviewText}>{t.content}</Text>
-        ) : describe.isPending ? (
-          <View style={styles.overviewLoading}>
-            <ActivityIndicator size="small" color={colors.primary} />
-            <Text style={styles.overviewText}>Đang kiểm tra thông tin...</Text>
-          </View>
-        ) : describe.isError ? (
-          <View style={styles.overviewError}>
-            <Text style={styles.overviewText}>Không tìm thấy thông tin</Text>
-            <TouchableOpacity onPress={() => describe.mutate()} hitSlop={8}>
-              <Text style={styles.overviewRetry}>Thử lại</Text>
-            </TouchableOpacity>
-          </View>
-        ) : (
-          <Text style={styles.overviewText}>
-            {`${priceLabel} · ${genderLabel} · ${placeIcon.label}`}
+        <Text style={styles.address}>{t.address ?? "Công viên 23 Tháng 9, Quận 1"}</Text>
+        <View style={styles.ratingRow}>
+          <Text style={styles.rating}>
+            {t.rating != null
+              ? `★ ${t.rating.toFixed(1)} (${t.review_count} đánh giá)`
+              : "★ Mới · chưa có đánh giá"}
           </Text>
-        )}
-      </View>
+          <Text style={[styles.status, t.open_now ? styles.open : styles.unknown]}>
+            ● {openLabel(t.open_now)}
+          </Text>
+        </View>
+
+        {/* Tổng quan: render cột content, đặt ngay dưới tên/địa chỉ. */}
+        <View style={styles.overview}>
+          <Text style={styles.overviewTitle}>Tổng quan</Text>
+          {t.content ? (
+            <Text style={styles.overviewText}>{t.content}</Text>
+          ) : describe.isPending ? (
+            <View style={styles.overviewLoading}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={styles.overviewText}>Đang kiểm tra thông tin...</Text>
+            </View>
+          ) : describe.isError ? (
+            <View style={styles.overviewError}>
+              <Text style={styles.overviewText}>Không tìm thấy thông tin</Text>
+              <TouchableOpacity onPress={() => describe.mutate()} hitSlop={8}>
+                <Text style={styles.overviewRetry}>Thử lại</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Text style={styles.overviewText}>
+              {`${priceLabel} · ${genderLabel} · ${placeIcon.label}`}
+            </Text>
+          )}
+        </View>
 
         {/* Pen photos strip h100 r12 */}
         {(photos.data?.items ?? []).length > 0 ? (
@@ -520,20 +529,29 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             showsHorizontalScrollIndicator={false}
             contentContainerStyle={styles.photoStrip}
           >
-            {(photos.data?.items ?? []).map((p) => (
-              <CachedImage
+            {(photos.data?.items ?? []).map((p, i) => (
+              <TouchableOpacity
                 key={p.id}
-                source={{ uri: thumbUrl(p.url) }}
-                style={styles.photoThumb}
-              />
+                activeOpacity={0.85}
+                onPress={() =>
+                  setLightbox({
+                    urls: (photos.data?.items ?? []).map((x) => x.url),
+                    index: i,
+                  })
+                }
+                accessibilityLabel="Phóng to ảnh"
+              >
+                <CachedImage
+                  source={{ uri: thumbUrl(p.url) }}
+                  style={styles.photoThumb}
+                />
+              </TouchableOpacity>
             ))}
           </ScrollView>
         ) : (
           <View style={styles.photoPlaceholder}>
             <Text style={styles.photoPlaceholderText}>
-              {fetchImages.isPending
-                ? "Đang tìm ảnh liên quan..."
-                : "Chưa có ảnh"}
+              {fetchImages.isPending ? "Đang tìm ảnh liên quan..." : "Chưa có ảnh"}
             </Text>
           </View>
         )}
@@ -558,27 +576,27 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         <Text style={styles.sectionTitle}>Thông tin</Text>
         <Card>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>Giá</Text>
+            <Text style={styles.infoKey}>💰 Giá</Text>
             <Text style={styles.infoVal}>{priceLabel}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>Giới tính</Text>
+            <Text style={styles.infoKey}>🚻 Giới tính</Text>
             <Text style={styles.infoVal}>{genderLabel}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>Loại</Text>
+            <Text style={styles.infoKey}>🏬 Loại</Text>
             <Text style={styles.infoVal} numberOfLines={1}>
               {placeIcon.label}
             </Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>Giờ mở cửa</Text>
+            <Text style={styles.infoKey}>🕐 Giờ mở cửa</Text>
             <Text style={styles.infoVal} numberOfLines={1}>
               {t.opening_hours ?? "Chưa rõ"}
             </Text>
           </View>
           <View style={[styles.infoRow, styles.infoRowLast]}>
-            <Text style={styles.infoKey}>Xác minh</Text>
+            <Text style={styles.infoKey}>✅ Xác minh</Text>
             <Text style={styles.infoVal} numberOfLines={1}>
               {verificationLabel(t.verification.status)}
               {t.verification.last_verified_at
@@ -588,22 +606,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </View>
         </Card>
 
-        <PillButton
-          title="🚶 Chỉ đường tới đây"
-          onPress={() => navigation.navigate("Directions", { id })}
-        />
-        {navigateUrl && (
-          <TouchableOpacity onPress={() => Linking.openURL(navigateUrl)}>
-            <Text style={styles.externalLink}>Mở bằng Google Maps ↗</Text>
-          </TouchableOpacity>
-        )}
-
         {/* Reviews */}
         <Text style={styles.sectionTitle}>
           Đánh giá{reviews.data ? ` (${reviews.data.total})` : ""}
         </Text>
-        <Card>
-          <Text style={styles.formLabel}>Chấm điểm của bạn</Text>
+        {/* Form đánh giá: nền tint teal để tách khỏi review của người khác. */}
+        <View style={styles.formCard}>
+          <Text style={styles.formLabel}>WC này thế nào với bạn? 💬</Text>
           <View style={styles.starRow}>
             {[1, 2, 3, 4, 5].map((s) => (
               <TouchableOpacity
@@ -612,12 +621,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 hitSlop={10}
                 accessibilityLabel={`Chấm ${s} sao`}
               >
-                <Text style={[styles.star, s <= stars && styles.starOn]}>
-                  ★
-                </Text>
+                <Text style={[styles.star, s <= stars && styles.starOn]}>★</Text>
               </TouchableOpacity>
             ))}
           </View>
+          <Text style={styles.rateLabel}>{RATING_LABELS[stars]}</Text>
           <TextInput
             style={styles.commentInput}
             placeholder="Chia sẻ trải nghiệm: sạch sẽ? có vòi xịt? mất phí?"
@@ -632,11 +640,20 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             <View style={styles.attachRow}>
               {reviewPhotos.map((ph, i) => (
                 <View key={`${ph.uri}-${i}`} style={styles.attachWrap}>
-                  <CachedImage source={{ uri: ph.uri }} style={styles.attachThumb} />
                   <TouchableOpacity
+                    activeOpacity={0.85}
                     onPress={() =>
-                      setReviewPhotos((p) => p.filter((_, j) => j !== i))
+                      setLightbox({
+                        urls: reviewPhotos.map((x) => x.uri),
+                        index: i,
+                      })
                     }
+                    accessibilityLabel="Phóng to ảnh"
+                  >
+                    <CachedImage source={{ uri: ph.uri }} style={styles.attachThumb} />
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => setReviewPhotos((p) => p.filter((_, j) => j !== i))}
                     hitSlop={8}
                     style={styles.attachX}
                   >
@@ -663,20 +680,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </TouchableOpacity>
           </View>
           <TouchableOpacity
-            style={[
-              styles.submitBtn,
-              submitReview.isPending && styles.submitBtnDisabled,
-            ]}
+            style={[styles.submitBtn, submitReview.isPending && styles.submitBtnDisabled]}
             onPress={() => !submitReview.isPending && submitReview.mutate()}
             activeOpacity={0.8}
           >
             <Text style={styles.submitText}>
-              {submitReview.isPending
-                ? "Đang gửi..."
-                : `Gửi đánh giá ${stars}★`}
+              {submitReview.isPending ? "Đang gửi..." : `Gửi đánh giá ${stars}★`}
             </Text>
           </TouchableOpacity>
-        </Card>
+        </View>
         {reviews.isLoading ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : reviews.isError ? (
@@ -684,15 +696,19 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
           </TouchableOpacity>
         ) : (reviews.data?.items ?? []).length === 0 ? (
-          <Text style={styles.emptyReviews}>Chưa có đánh giá nào.</Text>
+          <View style={styles.stateMini}>
+            <Text style={styles.stateMiniText}>
+              Chưa có đánh giá nào — hãy là người đầu tiên nhé! ✨
+            </Text>
+          </View>
         ) : (
           (reviews.data?.items ?? []).map((r) => {
-            const displayName =
-              r.user?.name || r.user?.email?.split("@")[0] || "Khách";
+            const displayName = r.user?.name || r.user?.email?.split("@")[0] || "Khách";
+            const avatarBg = avatarTile(displayName);
             return (
               <Card key={r.id}>
                 <View style={styles.reviewHead}>
-                  <View style={styles.reviewAvatar}>
+                  <View style={[styles.reviewAvatar, { backgroundColor: avatarBg }]}>
                     <Text style={styles.reviewAvatarText}>
                       {displayName.charAt(0).toUpperCase()}
                     </Text>
@@ -705,12 +721,19 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                       {r.created_at ? timeAgo(r.created_at) : "mới đây"}
                     </Text>
                   </View>
-                  <Text style={styles.reviewStars}>
-                    {"★".repeat(Math.max(1, Math.min(5, r.rating)))}
-                  </Text>
+                  <View style={styles.reviewRatingPill}>
+                    <Text style={styles.reviewStars}>
+                      ★ {Math.max(1, Math.min(5, r.rating))}
+                    </Text>
+                  </View>
                 </View>
+                {r.cleanliness != null && (
+                  <Text style={styles.cleanPill}>🧼 Sạch sẽ {r.cleanliness}/5</Text>
+                )}
                 {r.comment ? (
-                  <Text style={styles.line}>{r.comment}</Text>
+                  <Text style={styles.line} selectable>
+                    {r.comment}
+                  </Text>
                 ) : null}
                 {(r.photos ?? []).length > 0 ? (
                   <ScrollView
@@ -718,12 +741,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={styles.reviewPhotoStrip}
                   >
-                    {(r.photos ?? []).map((p) => (
-                      <CachedImage
+                    {(r.photos ?? []).map((p, i) => (
+                      <TouchableOpacity
                         key={p.id}
-                        source={{ uri: thumbUrl(p.url) }}
-                        style={styles.reviewPhotoThumb}
-                      />
+                        activeOpacity={0.85}
+                        onPress={() =>
+                          setLightbox({
+                            urls: (r.photos ?? []).map((x) => x.url),
+                            index: i,
+                          })
+                        }
+                        accessibilityLabel="Phóng to ảnh"
+                      >
+                        <CachedImage
+                          source={{ uri: thumbUrl(p.url) }}
+                          style={styles.reviewPhotoThumb}
+                        />
+                      </TouchableOpacity>
                     ))}
                   </ScrollView>
                 ) : null}
@@ -732,6 +766,36 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           })
         )}
       </ScrollView>
+
+      {/* Lightbox phóng to ảnh: full-res + pinch-zoom + chuyển ảnh. */}
+      <PhotoLightbox
+        visible={lightbox != null}
+        urls={lightbox?.urls ?? []}
+        index={lightbox?.index ?? 0}
+        onClose={() => setLightbox(null)}
+      />
+
+      {/* Sticky CTA thumb-zone: luôn với tới được, khỏi cuộn tìm. */}
+      <View
+        style={[
+          styles.footer,
+          {
+            paddingBottom: 12 + insets.bottom,
+            paddingLeft: 20 + insets.left,
+            paddingRight: 20 + insets.right,
+          },
+        ]}
+      >
+        <PillButton
+          title="🚶 Chỉ đường tới đây"
+          onPress={() => navigation.navigate("Directions", { id })}
+        />
+        {navigateUrl && (
+          <TouchableOpacity onPress={() => Linking.openURL(navigateUrl)}>
+            <Text style={styles.externalLink}>Mở bằng Google Maps ↗</Text>
+          </TouchableOpacity>
+        )}
+      </View>
     </View>
   );
 }
@@ -790,7 +854,55 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: "#FFFFFF",
   },
-  // Kawaii sheet: tràn lên map 24px, bo 28, pad 20, gap 16 (8pt grid).
+  // Trạng thái nổi cuối map (trên mép sheet tràn 24px): pill trắng
+  // viền sticker + bóng teal, cùng họ marker.
+  statusPill: {
+    position: "absolute",
+    bottom: 36,
+    alignSelf: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  statusDot: { fontSize: 12 },
+  statusPillText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  statusDiv: { width: 1, height: 16, backgroundColor: "#D9ECEA" },
+  statusStar: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    color: "#B25E09",
+  },
+  // Sticky CTA thumb-zone: thanh trắng viền aqua ôm đáy màn hình.
+  footer: {
+    backgroundColor: "#FFFFFF",
+    borderTopWidth: 1,
+    borderTopColor: "#D9ECEA",
+    paddingTop: 12,
+    gap: 8,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: -6 },
+    elevation: 8,
+  },
   sheet: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -818,15 +930,39 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.ink,
   },
+  // Form đánh giá: tint aqua + viền teal để tách khỏi review người khác.
+  formCard: {
+    backgroundColor: "#F4FCFB",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.3)",
+    borderRadius: 20,
+    padding: spacing.lg,
+    minWidth: 0,
+    flexShrink: 1,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
+  },
   formLabel: {
-    fontSize: 13,
-    fontWeight: "600",
-    fontFamily: fonts.semiBold,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  starRow: { flexDirection: "row", gap: 6, marginVertical: spacing.sm },
-  star: { fontSize: 34, color: colors.line },
+  starRow: { flexDirection: "row", gap: 8, marginTop: spacing.sm },
+  star: { fontSize: 36, lineHeight: 40, color: "#D9ECEA" },
   starOn: { color: colors.star },
+  // Nhãn cảm xúc theo sao đã chọn.
+  rateLabel: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
+    marginBottom: spacing.sm,
+  },
   commentInput: {
     includeFontPadding: false,
     borderWidth: 1,
@@ -909,7 +1045,22 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     fontSize: 12,
   },
-  emptyReviews: { fontSize: 12, color: colors.muted },
+  // Hộp mời đánh giá đầu tiên: empty state thành cơ hội (Peak-End).
+  stateMini: {
+    backgroundColor: "#F4FCFB",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 16,
+    padding: 16,
+    alignItems: "center",
+  },
+  stateMiniText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
   reviewRating: { fontSize: 12, color: colors.star, marginBottom: 4 },
   reviewHead: {
     flexDirection: "row",
@@ -918,33 +1069,74 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   reviewAvatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 44,
+    height: 44,
+    borderRadius: 16,
     backgroundColor: colors.chip,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
   },
   reviewAvatarText: {
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
-    color: colors.primary,
+    color: colors.primaryDark,
   },
-  reviewWho: { flex: 1, minWidth: 0, gap: 1 },
+  reviewWho: { flex: 1, minWidth: 0, gap: 2 },
   reviewName: {
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.ink,
   },
-  reviewDate: { fontSize: 12, color: colors.body, fontFamily: fonts.regular },
-  reviewStars: { fontSize: 12, color: colors.star, flexShrink: 0 },
+  reviewDate: {
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.body,
+    fontFamily: fonts.regular,
+  },
+  // Điểm sao dạng pill hổ phách: nổi bật, dễ quét hơn text trơn.
+  reviewRatingPill: {
+    backgroundColor: "#FFF6E3",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    flexShrink: 0,
+  },
+  reviewStars: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    color: "#B25E09",
+  },
+  // Điểm sạch sẽ riêng (nếu có): pill sky tách khỏi sao tổng.
+  cleanPill: {
+    alignSelf: "flex-start",
+    backgroundColor: "#DBF1FD",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: "#0369A1",
+    overflow: "hidden",
+  },
   reviewPhotoStrip: { gap: spacing.sm, marginTop: spacing.sm },
-  reviewPhotoThumb: { width: 120, height: 80, borderRadius: 12 },
+  reviewPhotoThumb: { width: 128, height: 88, borderRadius: 16 },
   header: { flexDirection: "row", alignItems: "center" },
-  back: { fontSize: 22, color: colors.ink },
   headerSpacer: { flex: 1 },
   heart: { fontSize: 20, color: colors.muted },
   heartOn: { color: colors.danger },
@@ -962,7 +1154,15 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
+    flex: 1,
+    minWidth: 0,
     flexShrink: 1,
+  },
+  // Hàng tên: glyph Kawaii + tên (thay emoji text lệch nền tảng).
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
     minWidth: 0,
   },
   typeLabel: {
@@ -977,7 +1177,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     alignSelf: "flex-start",
   },
-  address: { fontSize: 13, lineHeight: 18, color: colors.muted, fontFamily: fonts.regular, flexShrink: 1, minWidth: 0 },
+  address: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.muted,
+    fontFamily: fonts.regular,
+    flexShrink: 1,
+    minWidth: 0,
+  },
   ratingRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -985,7 +1192,17 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     minWidth: 0,
   },
-  rating: { fontSize: 13, lineHeight: 18, color: "#B25E09", fontFamily: fonts.bold, backgroundColor: "#FFF6E3", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, overflow: "hidden" },
+  rating: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: "#B25E09",
+    fontFamily: fonts.bold,
+    backgroundColor: "#FFF6E3",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    overflow: "hidden",
+  },
   status: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold },
   photoPlaceholder: {
     height: 120,
@@ -1009,8 +1226,20 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.line,
   },
   infoRowLast: { borderBottomWidth: 0 },
-  infoKey: { width: 90, flexShrink: 0, fontSize: 12, color: colors.muted, fontFamily: fonts.regular },
-  infoVal: { flex: 1, fontSize: 13, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
+  infoKey: {
+    width: 90,
+    flexShrink: 0,
+    fontSize: 12,
+    color: colors.muted,
+    fontFamily: fonts.regular,
+  },
+  infoVal: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
   overview: {
     backgroundColor: "#EFF8F7",
     borderWidth: 1,
@@ -1019,11 +1248,27 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     gap: 8,
   },
-  overviewTitle: { fontSize: 15, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  overviewText: { fontSize: 14, color: colors.body, fontFamily: fonts.regular, lineHeight: 21 },
+  overviewTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  overviewText: {
+    fontSize: 14,
+    color: colors.body,
+    fontFamily: fonts.regular,
+    lineHeight: 21,
+  },
   overviewLoading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   overviewError: { gap: 4 },
-  overviewRetry: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.primary },
+  overviewRetry: {
+    fontSize: 12,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primary,
+  },
   // Kawaii amenities: pastel pills thay cho text trơn.
   feats: {
     flexDirection: "row",

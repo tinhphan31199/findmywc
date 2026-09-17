@@ -16,7 +16,7 @@ import { useRoute } from "../hooks/useRoute";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
-import { ToiletGlyph } from "../components/icons";
+import { ToiletGlyph, BackButton } from "../components/icons";
 import { formatDistance, formatWalking } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
@@ -62,6 +62,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
     );
   };
 
+  // Dòng trạng thái lộ trình: dùng chung cho pill nổi trên map + summary.
+  const tripLine = !origin
+    ? "Bật GPS để xem đường đi"
+    : trip.isLoading || !trip.data
+      ? "Đang tính lộ trình..."
+      : !trip.data.fallback
+        ? `🚶 ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}${!userLocation ? " (từ tâm bản đồ)" : ""}`
+        : `Ngoại tuyến · đường chim bay${!userLocation ? " (từ tâm bản đồ)" : ""}`;
+
   return (
     <View
       style={[
@@ -74,19 +83,22 @@ export function DirectionsScreen({ navigation, route }: Props) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Text style={styles.back}>‹</Text>
-        </TouchableOpacity>
+        <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
           Chỉ đường
         </Text>
-        <View style={styles.back} />
+        <View style={styles.side} />
       </View>
 
       <View style={styles.mapWrap}>
         {detail.isLoading ? (
-          <ActivityIndicator color={colors.primary} style={styles.center} />
+          <View style={styles.loadingBox}>
+            <ToiletGlyph size={56} />
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.loadingText}>Đang tải địa điểm...</Text>
+          </View>
         ) : hasCoords ? (
+          <>
           <MapView
             ref={mapRef}
             style={styles.map}
@@ -148,8 +160,20 @@ export function DirectionsScreen({ navigation, route }: Props) {
               <View style={styles.ground} />
             </Marker>
           </MapView>
+          {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu. */}
+          <View style={styles.tripPill}>
+            <Text style={styles.tripPillText} numberOfLines={1}>{tripLine}</Text>
+          </View>
+          </>
         ) : (
-          <Text style={styles.error}>Không có tọa độ địa điểm.</Text>
+          <View style={styles.errorBox}>
+            <ToiletGlyph size={56} />
+            <Text style={styles.errorTitle}>Chưa có tọa độ 🗺️</Text>
+            <Text style={styles.errorDesc}>Địa điểm này thiếu vị trí nên không vẽ đường được.</Text>
+            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.errorBtn} activeOpacity={0.85}>
+              <Text style={styles.errorBtnText}>Quay lại</Text>
+            </TouchableOpacity>
+          </View>
         )}
       </View>
 
@@ -161,14 +185,22 @@ export function DirectionsScreen({ navigation, route }: Props) {
             {detail.data?.name ?? "Nhà vệ sinh công cộng"}
           </Text>
           <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
-            {!origin
-              ? "Bật GPS để xem đường đi"
-              : trip.isLoading || !trip.data
-                ? "Đang tính lộ trình..."
-                : !trip.data.fallback
-                  ? `${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}${!userLocation ? " (từ tâm bản đồ)" : ""}`
-                  : `Ngoại tuyến · đường chim bay${!userLocation ? " (từ tâm bản đồ)" : ""}`}
+            {tripLine}
           </Text>
+          {detail.data && (
+            <View style={styles.metaRow}>
+              <View style={[styles.metaPill, detail.data.is_free ? styles.metaFree : styles.metaPaid]}>
+                <Text style={[styles.metaText, detail.data.is_free ? styles.metaFreeText : styles.metaPaidText]}>
+                  {detail.data.is_free ? "💧 Miễn phí" : detail.data.is_free === false ? "💰 Có phí" : "💰 Chưa rõ giá"}
+                </Text>
+              </View>
+              <View style={styles.metaPill}>
+                <Text style={[styles.metaText, detail.data.open_now ? styles.metaOpenText : styles.metaMutedText]}>
+                  ● {detail.data.open_now ? "Đang mở" : "Chưa rõ giờ mở"}
+                </Text>
+              </View>
+            </View>
+          )}
         </View>
         <TouchableOpacity
           onPress={openExternal}
@@ -176,7 +208,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
           style={[styles.start, !hasCoords && styles.startDisabled]}
           disabled={!hasCoords}
         >
-          <Text style={styles.startText}>Bắt đầu</Text>
+          <Text style={styles.startText}>Bắt đầu đi thôi 🚶</Text>
         </TouchableOpacity>
       </View>
     </View>
@@ -192,12 +224,57 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     minWidth: 0,
   },
-  back: { fontSize: 22, lineHeight: 28, color: colors.primaryDark, width: 44, height: 44, textAlign: "center", textAlignVertical: "center", backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA", overflow: "hidden", flexShrink: 0 },
+  side: { width: 44, flexShrink: 0 },
   title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   mapWrap: { flex: 1, minWidth: 0, backgroundColor: "#D8EFF0" },
   map: { flex: 1 },
-  center: { flex: 1 },
-  error: { textAlign: "center", marginTop: spacing.xl, color: colors.danger },
+  // Loading giữa map: mascot + spinner + copy thân thiện.
+  loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  loadingText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  // Pill trạng thái nổi trên map: tự tin mở đầu (Order/Status pattern).
+  tripPill: {
+    position: "absolute",
+    top: 12,
+    alignSelf: "center",
+    maxWidth: "85%",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
+  },
+  tripPillText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
+  // Error không tọa độ: illustration + CTA quay lại.
+  errorBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
+  errorTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  errorDesc: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body, textAlign: "center" },
+  errorBtn: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    height: 52,
+    paddingHorizontal: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    marginTop: 4,
+  },
+  errorBtnText: { color: "#FFFFFF", fontSize: 15, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
   pin: {
     width: 48,
@@ -271,6 +348,23 @@ const styles = StyleSheet.create({
   trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
   dest: { fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
   details: {fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.body, flexShrink: 1 },
+  // Meta pills: giá + giờ mở — mùi thông tin trước khi đi.
+  metaRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  metaPill: {
+    backgroundColor: "#F4FCFB",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+  metaFree: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.35)" },
+  metaPaid: { backgroundColor: "#FFF6E3", borderColor: "#FFE3A3" },
+  metaText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.body },
+  metaFreeText: { color: colors.primaryDark },
+  metaPaidText: { color: "#B25E09" },
+  metaOpenText: { color: "#0E7A55" },
+  metaMutedText: { color: colors.body },
   start: {
     flexShrink: 0,
     backgroundColor: colors.primaryDark,

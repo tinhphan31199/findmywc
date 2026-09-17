@@ -1,4 +1,4 @@
-# WC Finder App (React Native + Expo + TypeScript)
+# Flushy App (React Native + Expo + TypeScript)
 
 Map-first, đúng spec: mở app → GPS → map → WC gần nhất → chi tiết → chỉ đường.
 Backend: `wc-finder-api` (chạy `docker compose up` trong đó trước).

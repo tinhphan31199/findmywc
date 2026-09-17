@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "WC Finder",
-    "slug": "wc-finder",
+    "name": "Flushy",
+    "slug": "flushy",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,9 +20,9 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.wcfinder.app",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "WC Finder can vi tri cua ban de tim WC gan nhat.",
-        "NSCameraUsageDescription": "WC Finder cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
-        "NSPhotoLibraryUsageDescription": "WC Finder cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
+        "NSLocationWhenInUseUsageDescription": "Flushy can vi tri cua ban de tim WC gan nhat.",
+        "NSCameraUsageDescription": "Flushy cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
+        "NSPhotoLibraryUsageDescription": "Flushy cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },
       "config": {
         "googleMapsApiKey": "$GOOGLE_MAPS_IOS_KEY"
@@ -41,7 +41,7 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#1E3A8A"
+        "backgroundColor": "#087F83"
       },
       "config": {
         "google": {
@@ -55,7 +55,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "WC Finder can vi tri cua ban de tim WC gan nhat."
+          "locationAlwaysAndWhenInUsePermission": "Flushy can vi tri cua ban de tim WC gan nhat."
         }
       ],
       "expo-image-picker",

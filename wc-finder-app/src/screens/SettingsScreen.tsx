@@ -31,6 +31,7 @@ import {
 import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
 import { colors, fonts, spacing } from "../theme";
+import { BackButton } from "../components/icons";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
@@ -41,7 +42,7 @@ const UNITS: { value: DistanceUnit; label: string }[] = [
   { value: "km", label: "Kilômét" },
 ];
 
-const TERMS = `1. WC Finder giúp bạn tìm nhà vệ sinh công cộng gần nhất dựa trên vị trí GPS và dữ liệu cộng đồng đóng góp.\n\n2. Thông tin địa điểm do cộng đồng cung cấp, có thể chưa chính xác tuyệt đối. Hãy kiểm tra thực tế và báo lỗi khi phát hiện sai lệch.\n\n3. Không sử dụng app khi đang lái xe. Nhà phát triển không chịu trách nhiệm với thiệt hại phát sinh từ việc dùng thông tin trong app.`;
+const TERMS = `1. Flushy giúp bạn tìm nhà vệ sinh công cộng gần nhất dựa trên vị trí GPS và dữ liệu cộng đồng đóng góp.\n\n2. Thông tin địa điểm do cộng đồng cung cấp, có thể chưa chính xác tuyệt đối. Hãy kiểm tra thực tế và báo lỗi khi phát hiện sai lệch.\n\n3. Không sử dụng app khi đang lái xe. Nhà phát triển không chịu trách nhiệm với thiệt hại phát sinh từ việc dùng thông tin trong app.`;
 
 const PRIVACY = `1. Vị trí GPS chỉ dùng để tìm WC quanh bạn, không lưu lịch sử di chuyển lên máy chủ.\n\n2. Khi đăng nhập, đánh giá / check-in / ảnh của bạn gắn với tài khoản để đồng bộ giữa các thiết bị.\n\n3. Yêu thích và lịch sử hoạt động lưu trên máy của bạn, tách riêng theo từng tài khoản. Bạn có thể xóa lịch sử bất cứ lúc nào.\n\n4. Chúng tôi không bán dữ liệu cá nhân cho bên thứ ba.`;
 
@@ -162,11 +163,9 @@ export function SettingsScreen({ navigation }: Props) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Text style={styles.back}>‹</Text>
-        </TouchableOpacity>
+        <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>Cài đặt</Text>
-        <View style={styles.back} />
+        <View style={{ width: 44 }} />
       </View>
 
       <ScrollView
@@ -370,7 +369,6 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  back: { fontSize: 22, lineHeight: 28, color: colors.primaryDark, width: 44, height: 44, textAlign: "center", textAlignVertical: "center", backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA", overflow: "hidden" },
   title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   list: { padding: 16, gap: 16, paddingBottom: spacing.xl, flexGrow: 1, minWidth: 0 },
   groupBox: { gap: 8, minWidth: 0, backgroundColor: "#FFFFFF", borderRadius: 20, borderWidth: 1, borderColor: "#D9ECEA", padding: 16 },

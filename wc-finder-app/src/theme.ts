@@ -1,4 +1,4 @@
-// WC Finder — "Kawaii 3D Clean Urban Adventure" (designspec.md).
+// Flushy — "Kawaii 3D Clean Urban Adventure" (designspec.md).
 // Hygiene palette: aqua teal primary, deep teal, soft aqua/mint/sky,
 // white surfaces, navy text. Pastel orange/yellow/pink/purple = accents only.
 //

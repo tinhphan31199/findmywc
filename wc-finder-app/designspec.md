@@ -1,4 +1,4 @@
-Design a premium mobile WC Finder app using a
+Design a premium mobile Flushy app using a
 "Kawaii 3D Clean Urban Adventure" visual language.
 
 Keep the visual characteristics of a cute fantasy theme

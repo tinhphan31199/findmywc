@@ -8,6 +8,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { BackButton } from "../components/icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory, type HistoryEntry } from "../stores/history";
@@ -58,9 +59,7 @@ export function HistoryScreen({ navigation }: Props) {
       ]}
     >
       <View style={styles.header}>
-        <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12}>
-          <Text style={styles.back}>‹</Text>
-        </TouchableOpacity>
+        <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>Lịch sử hoạt động</Text>
         <TouchableOpacity onPress={confirmClear} hitSlop={12}>
           <Text style={[styles.clear, items.length === 0 && styles.clearDisabled]}>
@@ -132,7 +131,6 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  back: { fontSize: 22, lineHeight: 28, color: colors.primaryDark, width: 44, height: 44, textAlign: "center", textAlignVertical: "center" },
   title: {
     flex: 1,
     fontSize: 18,

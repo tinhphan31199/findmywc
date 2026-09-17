@@ -1,4 +1,4 @@
-import { View } from "react-native";
+import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { colors } from "../theme";
 import type { PlaceKind } from "../utils/placeIcon";
 
@@ -255,3 +255,179 @@ export function PlaceGlyph({
       return <ToiletGlyph size={size} color={color} fill={fill} />;
   }
 }
+
+// Chevron vẽ tay bằng viền (nét L xoay 45°): crisp trên mọi font,
+// thay ký tự ‹ › vốn render lệch giữa iOS/Android.
+export function Chevron({
+  direction = "left",
+  size = 14,
+  color = colors.primaryDark,
+}: {
+  direction?: "left" | "right";
+  size?: number;
+  color?: string;
+}) {
+  const left = direction === "left";
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        borderColor: color,
+        ...(left
+          ? { borderLeftWidth: 3, borderBottomWidth: 3, borderBottomLeftRadius: 2 }
+          : { borderRightWidth: 3, borderTopWidth: 3, borderTopRightRadius: 2 }),
+        transform: [{ rotate: "45deg" }],
+        marginLeft: left ? size * 0.2 : 0,
+        marginRight: left ? 0 : size * 0.2,
+      }}
+    />
+  );
+}
+
+// Chuông thông báo: núm + vòm + đai + quả lắc.
+export function BellGlyph({
+  size = 24,
+  color = colors.primaryDark,
+  fill = "#FFFFFF",
+}: GlyphProps) {
+  const u = size / 24;
+  return (
+    <Frame size={size}>
+      {/* Núm */}
+      <View style={dot(10.5 * u, 1.2 * u, 3 * u, color)} />
+      {/* Vòm chuông */}
+      <View
+        style={{
+          position: "absolute",
+          left: 5 * u,
+          top: 4 * u,
+          width: 14 * u,
+          height: 12 * u,
+          borderTopLeftRadius: 7 * u,
+          borderTopRightRadius: 7 * u,
+          borderBottomLeftRadius: 2 * u,
+          borderBottomRightRadius: 2 * u,
+          backgroundColor: fill,
+          borderWidth: 2,
+          borderColor: color,
+        }}
+      />
+      {/* Đai */}
+      <View style={bar(4 * u, 15 * u, 16 * u, 3 * u, 1.5 * u, color)} />
+      {/* Quả lắc */}
+      <View style={dot(10 * u, 18.4 * u, 4 * u, color)} />
+    </Frame>
+  );
+}
+
+// Kính lúp vẽ tay: vòng tròn + cán chéo 45°, thay ký tự ⌕ lệch font.
+export function SearchGlyph({
+  size = 20,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const r = size * 0.62;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: r,
+          height: r,
+          borderRadius: r / 2,
+          borderWidth: 3,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          // Tâm thanh nằm trên đường chéo từ vòng tròn ra góc dưới-phải,
+          // đầu trong chạm mép vòng để liền mạch.
+          left: size * 0.45,
+          top: size * 0.66 - 1.5,
+          width: size * 0.42,
+          height: 3,
+          borderRadius: 2,
+          backgroundColor: color,
+          transform: [{ rotate: "45deg" }],
+        }}
+      />
+    </View>
+  );
+}
+
+// Chữ X vẽ tay (2 nét xoay ±45°): thay ký tự ✕ vốn render lệch font.
+export function XMark({
+  size = 16,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const bar = {
+    position: "absolute" as const,
+    width: size,
+    height: 3,
+    borderRadius: 2,
+    backgroundColor: color,
+  };
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View style={[bar, { transform: [{ rotate: "45deg" }] }]} />
+      <View style={[bar, { transform: [{ rotate: "-45deg" }] }]} />
+    </View>
+  );
+}
+
+// Nút back chuẩn toàn app: vòng tròn trắng 44 + chevron teal + bóng mềm.
+export function BackButton({
+  onPress,
+  label = "Quay lại",
+}: {
+  onPress: () => void;
+  label?: string;
+}) {
+  return (
+    <TouchableOpacity
+      onPress={onPress}
+      hitSlop={8}
+      style={backStyles.btn}
+      accessibilityLabel={label}
+      accessibilityRole="button"
+    >
+      <Chevron direction="left" size={15} color={colors.primaryDark} />
+    </TouchableOpacity>
+  );
+}
+
+const backStyles = StyleSheet.create({
+  btn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+});
