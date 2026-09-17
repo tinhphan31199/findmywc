@@ -10,6 +10,13 @@
       "distribution": "internal",
       "channel": "preview"
     },
+    "preview-apk": {
+      "distribution": "internal",
+      "channel": "preview",
+      "android": {
+        "buildType": "apk"
+      }
+    },
     "production": {
       "channel": "production",
       "env": { "EXPO_PUBLIC_ALLOW_CLEARTEXT": "0" }

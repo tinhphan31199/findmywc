@@ -1,5 +1,10 @@
-// WC Finder pen palette. Primary blue #2878F6, ink #17233C, muted #7D8AA5,
-// canvas #F5F8FC. Buttons are full-pill, cards radius 12-16, inputs 12.
+// WC Finder — "Kawaii 3D Clean Urban Adventure" (designspec.md).
+// Hygiene palette: aqua teal primary, deep teal, soft aqua/mint/sky,
+// white surfaces, navy text. Pastel orange/yellow/pink/purple = accents only.
+//
+// 60/30/10: 60% white + fresh canvas, 30% navy ink, 10% aqua teal CTA.
+// Radius: toy-like highly rounded (card 20, sheet 28, pill 999).
+// Shadows: soft + tinted teal, never pure gray/black.
 //
 // Fonts: Inter is bundled via @expo-google-fonts/inter and loaded in App.tsx.
 // Dùng fontFamily Inter cho cả iOS lẫn Android để hai nền tảng render
@@ -13,38 +18,150 @@ export const fonts = {
   extraBold: "Inter_800ExtraBold",
 } as const;
 export const colors = {
-  // Brand (also aliased to legacy accent keys used across the app).
-  primary: "#2878f6",
-  primaryDark: "#1e63ce",
-  accent: "#2878f6",
-  accentDark: "#2878f6",
-  accentSoft: "#eaf2ff",
-  chip: "#eaf2ff",
+  // Brand — hygiene aqua teal (also aliased to legacy keys used across app).
+  primary: "#19B8B0",
+  primaryDark: "#087F83",
+  primaryDeep: "#065F63",
+  accent: "#19B8B0",
+  accentDark: "#087F83",
+  accentSoft: "#DFF6F4",
+  chip: "#DFF6F4",
+  // Soft kawaii surfaces.
+  aqua: "#BFEDEA",
+  mint: "#BDEBD8",
+  sky: "#9DDCF2",
+  blush: "#FFD9E6",
+  peach: "#FFE3C2",
+  sunny: "#FFF1C4",
+  lilac: "#E2D9FD",
   // Neutrals.
-  ink: "#17233c",
-  body: "#3d4b63",
-  muted: "#7d8aa5",
-  line: "#e6ecf4",
-  surface: "#ffffff",
-  canvas: "#f5f8fc",
+  // muted #5F7A93: đủ contrast ~4.6:1 trên nền trắng cho chữ nhỏ 12-13px
+  // (mốc cũ #8AA0B8 chỉ ~3:1, fail WCAG). unknown giữ xám nhạt vì chỉ
+  // dùng cho dot trạng thái + text 13px semibold trên nền pill.
+  ink: "#263B55",
+  body: "#4A6572",
+  muted: "#5F7A93",
+  line: "#D9ECEA",
+  surface: "#FFFFFF",
+  canvas: "#EFF8F7",
   // Highlights.
-  star: "#ffb838",
-  ok: "#25b879",
-  // Xanh biển cho WC đang được focus (chọn từ kết quả AI / bản đồ).
-  seaBlue: "#0284c7",
+  star: "#FFB838",
+  ok: "#1FBF8F",
+  // Xanh teal đậm cho WC đang được focus (chọn từ kết quả AI / bản đồ).
+  seaBlue: "#087F83",
   // Semantic map/status colors (spec section 17). Real state only, one per marker.
-  open: "#25b879",
-  unknown: "#7d8aa5",
-  closed: "#f06464",
-  reported: "#ffb838",
-  danger: "#f06464",
+  open: "#1FBF8F",
+  unknown: "#93A7BC",
+  closed: "#FF7A7A",
+  reported: "#FFB838",
+  danger: "#FF7A7A",
+  // Distance bubbles: near = aqua, mid = pastel orange, far = soft red.
+  near: "#19B8B0",
+  mid: "#FF9E5E",
+  far: "#FF7A7A",
 };
 
 export const radius = {
-  card: 16,
-  sheet: 20,
-  input: 12,
+  card: 20,
+  sheet: 28,
+  input: 16,
+  pill: 999,
 };
+
+// Type scale chuẩn: mỗi màn hình chỉ dùng tối đa 4 cỡ trong bảng này
+// (12 body nhỏ / 14 body / 18 title / 22 display) + số liệu nổi bật.
+// Weights: regular 400 body, bold 700 headings/CTA, extraBold 800 số nổi bật.
+export const type = {
+  caption: 12,
+  body: 14,
+  title: 18,
+  display: 22,
+} as const;
+
+// Kawaii pastel map style: khử bão hòa Google Maps mặc định
+// (spec cấm Google Maps-like) — đường trắng bo mềm, nước aqua nhạt,
+// công viên mint, địa điểm pastel. Dùng cho mọi MapView qua prop
+// customMapStyle.
+export const kawaiiMapStyle: {
+  elementType?: string;
+  featureType?: string;
+  stylers: { color?: string; visibility?: string }[];
+}[] = [
+  { elementType: "geometry", stylers: [{ color: "#EAF5F4" }] },
+  { elementType: "labels.text.fill", stylers: [{ color: "#5F7A93" }] },
+  { elementType: "labels.text.stroke", stylers: [{ color: "#FFFFFF" }] },
+  {
+    featureType: "water",
+    elementType: "geometry",
+    stylers: [{ color: "#BFE3F2" }],
+  },
+  {
+    featureType: "landscape.natural",
+    elementType: "geometry",
+    stylers: [{ color: "#DFF3E7" }],
+  },
+  {
+    featureType: "park",
+    elementType: "geometry",
+    stylers: [{ color: "#BDEBD8" }],
+  },
+  {
+    featureType: "road",
+    elementType: "geometry",
+    stylers: [{ color: "#FFFFFF" }],
+  },
+  {
+    featureType: "road.arterial",
+    elementType: "geometry",
+    stylers: [{ color: "#FFF6E3" }],
+  },
+  {
+    featureType: "poi",
+    elementType: "geometry",
+    stylers: [{ color: "#DFF6F4" }],
+  },
+  // Ẩn POI business + nhãn transit: bớt cảm giác Google Maps,
+  // chừa sân khấu cho các toy WC landmark của app.
+  {
+    featureType: "poi.business",
+    stylers: [{ visibility: "off" }],
+  },
+  {
+    featureType: "transit",
+    elementType: "labels",
+    stylers: [{ visibility: "off" }],
+  },
+  {
+    featureType: "poi.park",
+    elementType: "geometry",
+    stylers: [{ color: "#BDEBD8" }],
+  },
+  {
+    featureType: "transit",
+    elementType: "geometry",
+    stylers: [{ color: "#E2D9FD" }],
+  },
+];
+
+// Soft tinted-teal shadow presets (8-point grid friendly).
+// Dùng thay cho shadow xám thuần: shadowColor luôn ăn theo background.
+export const shadow = {
+  color: "#087F83",
+  card: {
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  pop: {
+    shadowColor: "#087F83",
+    shadowOpacity: 0.18,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 5,
+  },
+} as const;
 
 // QUY ƯỚC BORDER CROSS-PLATFORM (iOS/Android):
 // - Chỉ dùng borderWidth nguyên (1/2/3). Width lẻ như 1.5 rasterize khác
@@ -63,4 +180,5 @@ export const spacing = {
   md: 12,
   lg: 16,
   xl: 24,
+  xxl: 32,
 };

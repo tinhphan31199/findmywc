@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useEffect, useMemo } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -13,10 +14,44 @@ import { useQuery } from "@tanstack/react-query";
 import type { RootStackParamList } from "../navigation/types";
 import { userApi } from "../services/user";
 import { useFavorites } from "../stores/favorites";
+import { useHistory, type HistoryEntry } from "../stores/history";
 import { useSession } from "../stores/session";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
+
+// Gamification nhẹ (designspec: "slightly gamified") — tính local từ
+// số liệu sẵn có, không cần backend: review 10đ, đóng góp 20đ, yêu thích 2đ.
+const LEVELS = [
+  { xp: 0, emoji: "🌱", name: "Mầm non sạch sẽ" },
+  { xp: 50, emoji: "🧭", name: "Người dẫn đường" },
+  { xp: 150, emoji: "🗺️", name: "Thổ địa WC" },
+  { xp: 300, emoji: "🏆", name: "Huyền thoại WC" },
+];
+
+// Chuỗi ngày liên tiếp có review/check-in (tính từ hôm nay, cho phép
+// hôm nay chưa có thì tính từ hôm qua).
+function dayStreak(items: HistoryEntry[]): number {
+  const days = new Set<string>();
+  for (const it of items) {
+    if (it.type !== "review" && it.type !== "checkin") continue;
+    const d = new Date(it.createdAt);
+    days.add(`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`);
+  }
+  if (days.size === 0) return 0;
+  const at = (offset: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - offset);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+  };
+  let streak = 0;
+  let off = days.has(at(0)) ? 0 : 1;
+  while (days.has(at(off))) {
+    streak += 1;
+    off += 1;
+  }
+  return streak;
+}
 
 export function ProfileScreen() {
   const insets = useSafeAreaInsets();
@@ -32,6 +67,30 @@ export function ProfileScreen() {
     queryFn: () => userApi.stats(),
     staleTime: 60_000,
   });
+  const historyItems = useHistory((s) => s.items);
+  const loadHistory = useHistory((s) => s.load);
+  useEffect(() => {
+    loadHistory();
+  }, [loadHistory]);
+
+  const xp = useMemo(() => {
+    const r = stats.data?.reviews ?? 0;
+    const c = stats.data?.contributions ?? 0;
+    return r * 10 + c * 20 + favCount * 2;
+  }, [stats.data, favCount]);
+  const levelIdx = useMemo(() => {
+    let idx = 0;
+    LEVELS.forEach((l, i) => {
+      if (xp >= l.xp) idx = i;
+    });
+    return idx;
+  }, [xp]);
+  const streak = useMemo(() => dayStreak(historyItems), [historyItems]);
+  const level = LEVELS[levelIdx];
+  const next = LEVELS[levelIdx + 1] ?? null;
+  const progress = next
+    ? Math.min(1, (xp - level.xp) / (next.xp - level.xp))
+    : 1;
 
   const logout = () => {
     Alert.alert("Đăng xuất", "Bạn có chắc muốn đăng xuất?", [
@@ -87,6 +146,32 @@ export function ProfileScreen() {
         <View style={styles.who}>
           <Text style={styles.name}>{name || "Khách"}</Text>
           {email ? <Text style={styles.email}>{email}</Text> : null}
+        </View>
+        {/* Thẻ level gamification: cấp độ + streak + thanh tiến trình. */}
+        <View style={styles.levelCard}>
+          <View style={styles.levelRow}>
+            <View style={styles.levelBadge}>
+              <Text style={styles.levelEmoji}>{level.emoji}</Text>
+            </View>
+            <View style={styles.levelInfo}>
+              <Text style={styles.levelName}>{level.name}</Text>
+              <Text style={styles.levelXp}>{xp} điểm sạch sẽ</Text>
+            </View>
+            {streak > 0 && (
+              <View style={styles.streak}>
+                <Text style={styles.streakText}>🔥 {streak}</Text>
+              </View>
+            )}
+          </View>
+          <View style={styles.track}>
+            <View style={[styles.fill, { flex: progress }]} />
+            <View style={{ flex: Math.max(1 - progress, 0.001) }} />
+          </View>
+          <Text style={styles.levelHint}>
+            {next
+              ? `Còn ${next.xp - xp} điểm nữa để lên ${next.emoji} ${next.name}!`
+              : "Bạn đã max level — cộng đồng cảm ơn bạn! 🎉"}
+          </Text>
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
@@ -146,7 +231,7 @@ function MenuItem({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1, backgroundColor: colors.canvas },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -157,80 +242,172 @@ const styles = StyleSheet.create({
   title: {
     flex: 1,
     fontSize: 18,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
     color: colors.ink,
     textAlign: "center",
   },
-  gear: { fontSize: 18, width: 18, textAlign: "center" },
-  // Pen: content pad18 gap18; avatar centered; stats packed left; items h39 no divider.
+  gear: { fontSize: 18, width: 44, height: 44, lineHeight: 42, textAlign: "center", backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA", overflow: "hidden" },
+  // Kawaii content: avatar teal-ring + stats là 3 toy cards pastel.
   scroll: { flex: 1, minWidth: 0 },
   content: {
-    paddingHorizontal: 18,
-    paddingTop: 18,
-    gap: 18,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    gap: 20,
     alignItems: "center",
     flexGrow: 1,
     minWidth: 0,
   },
   avatar: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    backgroundColor: colors.chip,
+    width: 88,
+    height: 88,
+    borderRadius: 32,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
   },
   avatarText: {
-    fontSize: 28,
+    fontSize: 32,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
-    color: colors.primary,
+    color: colors.primaryDark,
   },
   who: { gap: 4, alignItems: "center", minWidth: 0, alignSelf: "stretch" },
   name: {
-    fontSize: 18,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
     color: colors.ink,
     textAlign: "center",
     flexShrink: 1,
   },
   email: {
-    fontSize: 11,
-    color: colors.muted,
+    fontSize: 13,
+    color: colors.body,
+    fontFamily: fonts.regular,
     textAlign: "center",
     flexShrink: 1,
   },
+  // Thẻ level: tile mint + badge emoji + streak lửa + thanh tiến trình.
+  levelCard: {
+    alignSelf: "stretch",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    padding: 16,
+    gap: 12,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  levelRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  levelBadge: {
+    width: 52,
+    height: 52,
+    borderRadius: 18,
+    backgroundColor: "#DFF3E7",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  levelEmoji: { fontSize: 26 },
+  levelInfo: { flex: 1, minWidth: 0, gap: 2 },
+  levelName: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  levelXp: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  streak: {
+    backgroundColor: "#FFF1C4",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: "#FFE3A3",
+  },
+  streakText: { fontSize: 14, lineHeight: 18, fontWeight: "800", fontFamily: fonts.extraBold, color: "#B25E09" },
+  track: {
+    flexDirection: "row",
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: "#DFF6F4",
+    overflow: "hidden",
+  },
+  fill: { backgroundColor: colors.primary, borderRadius: 6 },
+  levelHint: { fontSize: 12, lineHeight: 16, fontFamily: fonts.regular, color: colors.body },
   stats: {
     flexDirection: "row",
     alignSelf: "stretch",
-    justifyContent: "space-around",
+    gap: 12,
     minWidth: 0,
   },
-  stat: { alignItems: "center", gap: 4, flex: 1, minWidth: 0 },
-  statValue: {
-    fontSize: 18,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.primary,
+  stat: {
+    alignItems: "center",
+    gap: 4,
+    flex: 1,
+    minWidth: 0,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    paddingVertical: 16,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
   },
-  statLabel: { fontSize: 10, color: colors.muted },
-  menu: { gap: 18, alignSelf: "stretch" },
+  statValue: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.primaryDark,
+  },
+  statLabel: { fontSize: 12, color: colors.body, fontFamily: fonts.medium },
+  menu: {
+    gap: 12,
+    alignSelf: "stretch",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    padding: 8,
+  },
   item: {
     flexDirection: "row",
     alignItems: "center",
     paddingVertical: 12,
+    paddingHorizontal: 12,
     minWidth: 0,
     gap: 8,
+    borderRadius: 14,
   },
   itemLabel: {
     flex: 1,
     minWidth: 0,
     flexShrink: 1,
-    fontSize: 12,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
     color: colors.ink,
   },
   itemDanger: { color: colors.danger },
-  chev: { fontSize: 14, color: colors.muted, width: 14, textAlign: "center" },
+  chev: { fontSize: 16, color: colors.primary, width: 16, textAlign: "center" },
 });

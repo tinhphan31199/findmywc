@@ -55,10 +55,12 @@ const styles = StyleSheet.create({
   title: { fontFamily: fonts.extraBold, fontSize: 18, color: colors.ink },
   body: { fontFamily: fonts.regular, fontSize: 14, color: colors.body, textAlign: "center" },
   btn: {
-    backgroundColor: colors.primary,
-    borderRadius: 12,
-    paddingHorizontal: 20,
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    paddingHorizontal: 24,
     paddingVertical: 12,
+    minHeight: 48,
+    justifyContent: "center",
   },
   btnText: { color: "#fff", fontFamily: fonts.bold },
 });

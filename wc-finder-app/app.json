@@ -60,7 +60,12 @@
       ],
       "expo-image-picker",
       "expo-web-browser",
-      "@sentry/react-native/expo",
+      [
+        "@sentry/react-native/expo",
+        {
+          "disableAutoUpload": true
+        }
+      ],
       "./plugins/withAndroidMapsKey"
     ],
     "extra": {

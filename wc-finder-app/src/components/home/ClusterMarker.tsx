@@ -2,6 +2,7 @@ import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { Marker } from "react-native-maps";
 import { colors, fonts } from "../../theme";
+import { ToiletGlyph } from "../icons";
 
 function sizeFor(count: number): number {
   if (count >= 50) return 56;
@@ -22,35 +23,57 @@ export const ClusterMarker = memo(function ClusterMarker({
   onPress: () => void;
 }) {
   const size = sizeFor(count);
+  const r = 18;
   return (
     <Marker coordinate={{ latitude, longitude }} anchor={{ x: 0.5, y: 0.5 }} onPress={onPress}>
-      <View style={[styles.bubble, { width: size, height: size, borderRadius: size / 2 }]}>
-        <Text style={styles.text} numberOfLines={1}>
-          {count > 99 ? "99+" : String(count)}
-        </Text>
+      {/* Toy blocks xếp chồng: khối aqua sau + khối trắng trước + số navy. */}
+      <View style={[styles.stack, { width: size + 6, height: size + 6 }]}>
+        <View style={[styles.back, { width: size, height: size, borderRadius: r }]} />
+        <View style={[styles.front, { width: size, height: size, borderRadius: r }]}>
+          <ToiletGlyph size={16} />
+          <Text style={styles.text} numberOfLines={1}>
+            {count > 99 ? "99+" : String(count)}
+          </Text>
+        </View>
       </View>
     </Marker>
   );
 });
 
 const styles = StyleSheet.create({
-  bubble: {
-    backgroundColor: colors.primary,
+  // Container đo cố định size+6 để khối sau (offset 6px) không bị cắt
+  // trên Android. Không dùng rotate/scale (tràn bounds là cắt ngay).
+  stack: {},
+  back: {
+    position: "absolute",
+    left: 6,
+    top: 6,
+    backgroundColor: "#BFEDEA",
     borderWidth: 3,
-    borderColor: "#ffffff",
+    borderColor: "#FFFFFF",
+  },
+  front: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 3,
+    borderColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#16345a",
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
+    gap: 2,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 5,
   },
   text: {
-    color: "#ffffff",
+    color: colors.primaryDark,
     fontFamily: fonts.extraBold,
     fontWeight: "800",
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 18,
     includeFontPadding: false,
     textAlignVertical: "center",
   },

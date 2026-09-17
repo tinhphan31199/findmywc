@@ -16,6 +16,7 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton } from "../components/ui";
+import { PlaceGlyph } from "../components/icons";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
 import { ApiError } from "../services/api";
@@ -26,8 +27,8 @@ import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
-import { colors, fonts, spacing } from "../theme";
-import { openLabel, timeAgo, verificationLabel } from "../utils/format";
+import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
+import { openLabel, statusColor, timeAgo, verificationLabel } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
@@ -274,11 +275,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         );
       if (photoCount > 0 && failedPhotos > 0) {
         Alert.alert(
-          "Đã gửi đánh giá",
-          `Đánh giá đã lưu, nhưng ${failedPhotos}/${photoCount} ảnh tải lên thất bại.`,
+          "Đã gửi đánh giá ✨",
+          `Cảm ơn bạn! Đánh giá đã lưu, nhưng ${failedPhotos}/${photoCount} ảnh tải lên thất bại.`,
         );
       } else {
-        Alert.alert("Cảm ơn!", "Đánh giá của bạn đã được ghi nhận.");
+        Alert.alert(
+          "🎉 Cảm ơn bạn!",
+          "Đánh giá của bạn giúp cộng đồng tìm được WC sạch hơn.",
+        );
       }
     },
     onError: (e) => {
@@ -378,6 +382,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <MapView
             style={styles.map}
             provider={PROVIDER_GOOGLE}
+            customMapStyle={kawaiiMapStyle}
             initialRegion={{
               latitude: dLat!,
               longitude: dLng!,
@@ -387,7 +392,18 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           >
             <Marker coordinate={{ latitude: dLat!, longitude: dLng! }}>
               <View style={styles.pin}>
-                <Text style={styles.pinEmoji}>{placeIcon.emoji}</Text>
+                <View
+                  style={[
+                    styles.pinCap,
+                    {
+                      backgroundColor: statusColor({
+                        open_now: t.open_now,
+                        verification_status: t.verification.status,
+                      }),
+                    },
+                  ]}
+                />
+                <PlaceGlyph kind={t.toilet_type} size={26} />
               </View>
             </Marker>
           </MapView>
@@ -573,7 +589,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </Card>
 
         <PillButton
-          title="Chỉ đường"
+          title="🚶 Chỉ đường tới đây"
           onPress={() => navigation.navigate("Directions", { id })}
         />
         {navigateUrl && (
@@ -721,11 +737,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
-  // Pen: Map area h255 full-bleed.
-  mapArea: { height: 255, backgroundColor: colors.canvas },
+  root: { flex: 1, backgroundColor: colors.canvas },
+  // Kawaii Map area: h280 full-bleed với sheet bo 28 tràn lên trên.
+  mapArea: { height: 280, backgroundColor: "#D8EFF0" },
   map: { flex: 1 },
-  mapFallback: { flex: 1, backgroundColor: colors.canvas },
+  mapFallback: { flex: 1, backgroundColor: "#D8EFF0" },
   mapHeader: {
     position: "absolute",
     top: 0,
@@ -736,33 +752,54 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   mapBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.surface,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   pin: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: colors.primary,
+    width: 52,
+    height: 52,
+    borderRadius: 19,
+    backgroundColor: "#DFF6F4",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "#ffffff",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 6,
   },
-  pinEmoji: { fontSize: 19 },
-  // Pen: sheet y283 directly below map area (no overlap), pad18 gap12, r22 top.
+  pinCap: {
+    position: "absolute",
+    top: -5,
+    width: 28,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  // Kawaii sheet: tràn lên map 24px, bo 28, pad 20, gap 16 (8pt grid).
   sheet: {
     flex: 1,
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    marginTop: -24,
     minWidth: 0,
   },
-  sheetPad: { padding: 18, gap: 12, flexGrow: 1, minWidth: 0 },
+  sheetPad: { padding: 20, gap: 16, flexGrow: 1, minWidth: 0 },
   center: {
     flex: 1,
     alignItems: "center",
@@ -793,9 +830,10 @@ const styles = StyleSheet.create({
   commentInput: {
     includeFontPadding: false,
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: spacing.md,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#F4FCFB",
+    borderRadius: 16,
+    padding: spacing.lg,
     fontSize: 13,
     fontFamily: fonts.regular,
     color: colors.ink,
@@ -804,11 +842,18 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   submitBtn: {
-    backgroundColor: colors.accentDark,
+    backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    height: 42,
+    height: 52,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   submitBtnDisabled: { opacity: 0.6 },
   submitText: {
@@ -818,24 +863,24 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontWeight: "700",
     fontFamily: fonts.bold,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 15,
+    lineHeight: 20,
   },
   attachRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   attachWrap: { position: "relative" },
-  attachThumb: { width: 72, height: 72, borderRadius: 12 },
+  attachThumb: { width: 72, height: 72, borderRadius: 16 },
   attachX: {
     position: "absolute",
     top: -8,
     right: -8,
-    width: 22,
-    height: 22,
-    borderRadius: 11,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: colors.ink,
     alignItems: "center",
     justifyContent: "center",
   },
-  attachXText: { color: "#ffffff", fontSize: 11, fontWeight: "700" },
+  attachXText: { color: "#ffffff", fontSize: 12, fontWeight: "700" },
   attachBtns: {
     flexDirection: "row",
     gap: spacing.sm,
@@ -844,9 +889,10 @@ const styles = StyleSheet.create({
   attachBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#F4FCFB",
     borderRadius: 999,
-    height: 40,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -872,9 +918,9 @@ const styles = StyleSheet.create({
     marginBottom: spacing.xs,
   },
   reviewAvatar: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: colors.chip,
     alignItems: "center",
     justifyContent: "center",
@@ -893,38 +939,45 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.ink,
   },
-  reviewDate: { fontSize: 11, color: colors.muted, fontFamily: fonts.regular },
+  reviewDate: { fontSize: 12, color: colors.body, fontFamily: fonts.regular },
   reviewStars: { fontSize: 12, color: colors.star, flexShrink: 0 },
   reviewPhotoStrip: { gap: spacing.sm, marginTop: spacing.sm },
-  reviewPhotoThumb: { width: 120, height: 80, borderRadius: 10 },
+  reviewPhotoThumb: { width: 120, height: 80, borderRadius: 12 },
   header: { flexDirection: "row", alignItems: "center" },
   back: { fontSize: 22, color: colors.ink },
   headerSpacer: { flex: 1 },
   heart: { fontSize: 20, color: colors.muted },
   heartOn: { color: colors.danger },
-  // Pen: handle left-aligned at padding edge (x18), not centered.
+  // Kawaii handle: căn giữa, aqua pill 48x5.
   handle: {
-    width: 38,
-    height: 4,
+    width: 48,
+    height: 5,
     borderRadius: 99,
-    backgroundColor: colors.line,
-    alignSelf: "flex-start",
+    backgroundColor: "#BFEDEA",
+    alignSelf: "center",
   },
   name: {
-    fontSize: 18,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
     color: colors.ink,
     flexShrink: 1,
     minWidth: 0,
   },
   typeLabel: {
-    fontSize: 12,
-    color: colors.primary,
-    fontWeight: "600",
-    fontFamily: fonts.semiBold,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.primaryDark,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    backgroundColor: "#DFF6F4",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    alignSelf: "flex-start",
   },
-  address: { fontSize: 11, color: colors.muted, flexShrink: 1, minWidth: 0 },
+  address: { fontSize: 13, lineHeight: 18, color: colors.muted, fontFamily: fonts.regular, flexShrink: 1, minWidth: 0 },
   ratingRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -932,16 +985,18 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     minWidth: 0,
   },
-  rating: { fontSize: 11, color: colors.star },
-  status: { fontSize: 11 },
+  rating: { fontSize: 13, lineHeight: 18, color: "#B25E09", fontFamily: fonts.bold, backgroundColor: "#FFF6E3", borderRadius: 999, paddingHorizontal: 12, paddingVertical: 4, overflow: "hidden" },
+  status: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold },
   photoPlaceholder: {
-    height: 100,
-    borderRadius: 12,
-    backgroundColor: colors.canvas,
+    height: 120,
+    borderRadius: 20,
+    backgroundColor: "#EFF8F7",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
     alignItems: "center",
     justifyContent: "center",
   },
-  photoPlaceholderText: { color: colors.muted, fontSize: 11 },
+  photoPlaceholderText: { color: colors.body, fontSize: 13, fontFamily: fonts.medium },
   open: { color: colors.ok },
   unknown: { color: colors.muted },
   line: { fontSize: 15, color: colors.ink, marginBottom: spacing.xs },
@@ -949,7 +1004,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    paddingVertical: 6,
+    paddingVertical: 8,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
   },
@@ -957,25 +1012,38 @@ const styles = StyleSheet.create({
   infoKey: { width: 90, flexShrink: 0, fontSize: 12, color: colors.muted, fontFamily: fonts.regular },
   infoVal: { flex: 1, fontSize: 13, fontWeight: "600", fontFamily: fonts.semiBold, color: colors.ink },
   overview: {
-    backgroundColor: colors.canvas,
-    borderRadius: 12,
-    padding: spacing.md,
-    gap: 4,
+    backgroundColor: "#EFF8F7",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.2)",
+    borderRadius: 20,
+    padding: spacing.lg,
+    gap: 8,
   },
-  overviewTitle: { fontSize: 13, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink },
-  overviewText: { fontSize: 12, color: colors.body, fontFamily: fonts.regular, lineHeight: 18 },
+  overviewTitle: { fontSize: 15, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  overviewText: { fontSize: 14, color: colors.body, fontFamily: fonts.regular, lineHeight: 21 },
   overviewLoading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   overviewError: { gap: 4 },
   overviewRetry: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.primary },
-  // Pen Amenities frame has no gap: items sit edge to edge.
+  // Kawaii amenities: pastel pills thay cho text trơn.
   feats: {
     flexDirection: "row",
     flexWrap: "wrap",
-    columnGap: 12,
-    rowGap: 6,
+    columnGap: 8,
+    rowGap: 8,
     minWidth: 0,
   },
-  amenity: { color: colors.muted, fontSize: 10, flexShrink: 1 },
+  amenity: {
+    color: colors.primaryDark,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.semiBold,
+    backgroundColor: "#DFF6F4",
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    overflow: "hidden",
+    flexShrink: 1,
+  },
   externalLink: {
     fontFamily: fonts.regular,
     color: colors.primary,
@@ -983,17 +1051,21 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   addPhoto: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: spacing.md,
+    borderWidth: 2,
+    borderColor: "rgba(25,184,176,0.3)",
+    borderStyle: "dashed",
+    borderRadius: 20,
+    padding: spacing.lg,
     alignItems: "center",
+    backgroundColor: "#F4FCFB",
   },
   addPhotoText: {
-    color: colors.primary,
+    color: colors.primaryDark,
     fontWeight: "700",
     fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
   },
   photoStrip: { gap: spacing.sm },
-  photoThumb: { width: 160, height: 100, borderRadius: 12 },
+  photoThumb: { width: 160, height: 112, borderRadius: 20 },
 });

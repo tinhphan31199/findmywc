@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Image,
-  ImageBackground,
+  KeyboardAvoidingView,
   Platform,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -29,6 +29,7 @@ import {
   validateEmail,
 } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
+import { ToiletGlyph } from "../components/icons";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -38,15 +39,16 @@ export function LoginScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(true);
   const [busy, setBusy] = useState<"login" | "google" | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   // Google hook throws when no client ID is set, so the button lives in
   // a child component rendered only after Client IDs are configured.
   const googleConfigured = Boolean(
     GOOGLE_WEB_CLIENT_ID && (GOOGLE_IOS_CLIENT_ID || GOOGLE_ANDROID_CLIENT_ID),
   );
+  const [error, setError] = useState<string | null>(null);
 
   const needFields = () => {
     const mailError = validateEmail(email);
@@ -83,117 +85,163 @@ export function LoginScreen({ navigation }: Props) {
   };
 
   return (
-    <ImageBackground
-      source={require("../../assets/login-bg.png")}
-      style={[
-        styles.root,
-        {
-          paddingTop: insets.top + 62,
-          paddingBottom: Math.max(insets.bottom, spacing.xl),
-          paddingLeft: spacing.xl + insets.left,
-          paddingRight: spacing.xl + insets.right,
-        },
-      ]}
-      resizeMode="cover"
-    >
-      <Image
-        source={require("../../assets/logo.png")}
-        style={styles.logo}
-        resizeMode="contain"
-      />
-      <Text style={styles.title}>Chào mừng trở lại</Text>
-      <Text style={styles.desc}>Đăng nhập để tiếp tục sử dụng WC Finder</Text>
+    <View style={styles.root}>
+      {/* Pastel blobs nền, cùng họ Splash. */}
+      <View style={[styles.blob, styles.blobAqua]} />
+      <View style={[styles.blob, styles.blobMint]} />
 
-      <View style={styles.form}>
-        <TextInput
-          style={styles.input}
-          placeholder="Email"
-          placeholderTextColor={colors.muted}
-          value={email}
-          onChangeText={setEmail}
-          keyboardType="email-address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          maxLength={EMAIL_MAX}
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Mật khẩu"
-          placeholderTextColor={colors.muted}
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          maxLength={PASSWORD_MAX}
-        />
-      </View>
-
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-
-      <View style={styles.row}>
-        <TouchableOpacity
-          onPress={() => setRemember((r) => !r)}
-          activeOpacity={0.7}
-          style={styles.remember}
-          accessibilityRole="checkbox"
-          accessibilityState={{ checked: remember }}
-          accessibilityLabel="Ghi nhớ đăng nhập"
-        >
-          <View style={[styles.box, remember && styles.boxOn]}>
-            {remember ? <Text style={styles.tick}>✓</Text> : null}
-          </View>
-          <Text style={styles.rememberText}>Ghi nhớ đăng nhập</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => navigation.navigate("Forgot")}>
-          <Text style={styles.forgot}>Quên mật khẩu?</Text>
-        </TouchableOpacity>
-      </View>
-
-      <TouchableOpacity
-        onPress={submitLogin}
-        activeOpacity={0.85}
-        style={styles.button}
-        disabled={busy !== null}
+      <KeyboardAvoidingView
+        style={styles.flex}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
-        <Text style={styles.buttonText}>
-          {busy === "login" ? "Đang đăng nhập..." : "Đăng nhập"}
-        </Text>
-      </TouchableOpacity>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scroll,
+            {
+              paddingTop: insets.top + 40,
+              paddingBottom: Math.max(insets.bottom, spacing.xl),
+              paddingLeft: spacing.xl + insets.left,
+              paddingRight: spacing.xl + insets.right,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          {/* Chào mừng: mascot mini + headline thân thiện. */}
+          <View style={styles.mascot}>
+            <ToiletGlyph size={52} />
+          </View>
+          <Text style={styles.title}>Chào mừng trở lại 👋</Text>
+          <Text style={styles.desc}>
+            Đăng nhập để tìm WC sạch gần bạn
+          </Text>
 
-      <Text style={styles.divider}>──────── hoặc ────────</Text>
+          <View style={styles.form}>
+            <View style={styles.field}>
+              <Text style={styles.label}>Email</Text>
+              <TextInput
+                style={styles.input}
+                placeholder="ban@example.com"
+                placeholderTextColor={colors.muted}
+                value={email}
+                onChangeText={setEmail}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={EMAIL_MAX}
+                returnKeyType="next"
+              />
+            </View>
+            <View style={styles.field}>
+              <Text style={styles.label}>Mật khẩu</Text>
+              <View style={styles.pwWrap}>
+                <TextInput
+                  style={styles.pwInput}
+                  placeholder="••••••••"
+                  placeholderTextColor={colors.muted}
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry={!showPw}
+                  maxLength={PASSWORD_MAX}
+                  returnKeyType="go"
+                  onSubmitEditing={submitLogin}
+                />
+                <TouchableOpacity
+                  onPress={() => setShowPw((s) => !s)}
+                  hitSlop={8}
+                  style={styles.peek}
+                  accessibilityLabel={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+                >
+                  <Text style={styles.peekText}>{showPw ? "Ẩn" : "Hiện"}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
 
-      {googleConfigured ? (
-        <GoogleSignInButton
-          disabled={busy !== null}
-          remember={remember}
-          onBusyChange={(b) => setBusy(b ? "google" : null)}
-          onError={setError}
-          onSuccess={() => navigation.replace("Main")}
-        />
-      ) : (
-        <>
+          {error ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.error}>⚠️ {error}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.row}>
+            <TouchableOpacity
+              onPress={() => setRemember((r) => !r)}
+              activeOpacity={0.7}
+              style={styles.remember}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: remember }}
+              accessibilityLabel="Ghi nhớ đăng nhập"
+            >
+              <View style={[styles.box, remember && styles.boxOn]}>
+                {remember ? <Text style={styles.tick}>✓</Text> : null}
+              </View>
+              <Text style={styles.rememberText}>Ghi nhớ tôi</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={() => navigation.navigate("Forgot")}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            >
+              <Text style={styles.forgot}>Quên mật khẩu?</Text>
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
-            onPress={googleUnconfigured}
+            onPress={submitLogin}
             activeOpacity={0.85}
-            style={[styles.google, styles.googleOff]}
+            style={styles.button}
             disabled={busy !== null}
           >
-            <Text style={styles.googleText}>Tiếp tục với Google</Text>
+            <Text style={styles.buttonText}>
+              {busy === "login" ? "Đang đăng nhập..." : "Đăng nhập"}
+            </Text>
           </TouchableOpacity>
-          <Text style={styles.hint}>
-            Nút Google sẽ bật sau khi cấu hình Client ID trong .env
-          </Text>
-        </>
-      )}
 
-      <TouchableOpacity
-        onPress={() => navigation.navigate("Register")}
-        disabled={busy !== null}
-      >
-        <Text style={styles.signup}>
-          Chưa có tài khoản? <Text style={styles.signupHot}>Đăng ký</Text>
-        </Text>
-      </TouchableOpacity>
-    </ImageBackground>
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.divider}>hoặc</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          {googleConfigured ? (
+            <GoogleSignInButton
+              disabled={busy !== null}
+              remember={remember}
+              onBusyChange={(b) => setBusy(b ? "google" : null)}
+              onError={setError}
+              onSuccess={() => navigation.replace("Main")}
+            />
+          ) : (
+            <>
+              <TouchableOpacity
+                onPress={googleUnconfigured}
+                activeOpacity={0.85}
+                style={[styles.google, styles.googleOff]}
+                disabled={busy !== null}
+              >
+                <View style={styles.gBadge}>
+                  <Text style={styles.gText}>G</Text>
+                </View>
+                <Text style={styles.googleText}>Tiếp tục với Google</Text>
+              </TouchableOpacity>
+              <Text style={styles.hint}>
+                Nút Google sẽ bật sau khi cấu hình Client ID trong .env
+              </Text>
+            </>
+          )}
+
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Register")}
+            disabled={busy !== null}
+            style={styles.signupWrap}
+          >
+            <Text style={styles.signup}>
+              Chưa có tài khoản? <Text style={styles.signupHot}>Đăng ký ngay</Text>
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -272,6 +320,9 @@ function GoogleSignInButton({
       style={styles.google}
       disabled={disabled || busy || !gRequest}
     >
+      <View style={styles.gBadge}>
+        <Text style={styles.gText}>G</Text>
+      </View>
       <Text style={styles.googleText}>
         {busy ? "Đang mở Google..." : "Tiếp tục với Google"}
       </Text>
@@ -280,83 +331,251 @@ function GoogleSignInButton({
 }
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.surface,
+  root: { flex: 1, backgroundColor: colors.canvas },
+  flex: { flex: 1 },
+  blob: { position: "absolute", opacity: 0.5 },
+  blobAqua: {
+    width: 240,
+    height: 240,
+    borderRadius: 120,
+    backgroundColor: "#BFEDEA",
+    top: -80,
+    right: -70,
+  },
+  blobMint: {
+    width: 200,
+    height: 200,
+    borderRadius: 100,
+    backgroundColor: "#BDEBD8",
+    bottom: -60,
+    left: -60,
+  },
+  scroll: { flexGrow: 1, gap: 16, minWidth: 0 },
+  // Mascot chào mừng: tile trắng + glyph mặt cười + bóng đổ.
+  mascot: {
+    width: 84,
+    height: 84,
+    borderRadius: 30,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
     alignItems: "center",
-    gap: 18,
-    minWidth: 0,
+    justifyContent: "center",
+    alignSelf: "center",
+    marginTop: 8,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.2,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
   },
-  // App logo art (rounded corners baked in), pen size 56.
-  logo: {
-    width: 56,
-    height: 56,
+  title: {
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
   },
-  title: { fontSize: 22, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center", flexShrink: 1 },
-  desc: { fontSize: 12, color: colors.muted, textAlign: "center", flexShrink: 1 },
-  form: { alignSelf: "stretch", gap: 12, minWidth: 0 },
+  desc: {
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.body,
+    fontFamily: fonts.regular,
+    textAlign: "center",
+    marginTop: -8,
+  },
+  form: { gap: 12, minWidth: 0, marginTop: 8 },
+  field: { gap: 8, minWidth: 0 },
+  label: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+    marginLeft: 4,
+  },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    backgroundColor: colors.canvas,
-    borderRadius: 12,
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 16,
     paddingHorizontal: spacing.lg,
-    height: 44,
-    fontSize: 12,
+    height: 52,
+    fontSize: 14,
+    fontFamily: fonts.regular,
     color: colors.ink,
   },
-  error: { color: colors.danger, fontSize: 12, textAlign: "center" },
+  pwWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    borderRadius: 16,
+    height: 52,
+    paddingLeft: spacing.lg,
+    paddingRight: 8,
+  },
+  pwInput: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontFamily: fonts.regular,
+    color: colors.ink,
+    height: 50,
+  },
+  peek: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  peekText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
+  errorBox: {
+    backgroundColor: "#FFE1E1",
+    borderWidth: 1,
+    borderColor: "rgba(255,122,122,0.45)",
+    borderRadius: 16,
+    padding: 12,
+  },
+  error: {
+    color: "#D64545",
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.semiBold,
+    textAlign: "center",
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    alignSelf: "stretch",
+    minHeight: 44,
   },
-  remember: { flexDirection: "row", alignItems: "center", gap: 8 },
+  remember: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
   box: {
-    width: 20,
-    height: 20,
-    borderRadius: 6,
-    borderWidth: 1.5,
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    borderWidth: 2,
     borderColor: colors.muted,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "transparent",
+    backgroundColor: "#FFFFFF",
   },
-  boxOn: { borderColor: colors.primary, backgroundColor: colors.primary },
+  boxOn: { borderColor: colors.primaryDark, backgroundColor: colors.primary },
   tick: {
     includeFontPadding: false,
     textAlignVertical: "center",
     color: "#ffffff",
-    fontSize: 13,
+    fontSize: 14,
+    lineHeight: 18,
     fontWeight: "700",
-    lineHeight: 16,
   },
-  rememberText: { color: colors.body, fontSize: 11 },
-  forgot: { color: colors.primary, fontSize: 11 },
+  rememberText: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular },
+  forgot: {
+    color: colors.primaryDark,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+  },
   button: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    height: 42,
+    height: 56,
     justifyContent: "center",
     alignSelf: "stretch",
     alignItems: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.25,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
   },
-  buttonText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
-  divider: { color: colors.muted, fontSize: 11 },
+  buttonText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    fontSize: 16,
+    lineHeight: 22,
+  },
+  dividerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  dividerLine: { flex: 1, height: 1, backgroundColor: "#D9ECEA" },
+  divider: {
+    color: colors.body,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+  },
   google: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.primary,
+    flexDirection: "row",
+    backgroundColor: "#FFFFFF",
+    borderWidth: 2,
+    borderColor: "rgba(25,184,176,0.35)",
     borderRadius: 999,
-    height: 42,
+    height: 56,
     justifyContent: "center",
     alignSelf: "stretch",
     alignItems: "center",
+    gap: 8,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
   },
-  googleOff: { opacity: 0.6 },
-  googleText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.primary, fontWeight: "700", fontFamily: fonts.bold, fontSize: 13, lineHeight: 18 },
-  hint: { color: colors.muted, fontSize: 10, textAlign: "center" },
-  signup: { color: colors.muted, fontSize: 11 },
-  signupHot: { color: colors.primary, fontWeight: "700", fontFamily: fonts.bold },
+  googleOff: { opacity: 0.7 },
+  gBadge: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#4285F4",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  gText: {
+    color: "#FFFFFF",
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+  },
+  googleText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: colors.primaryDark,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  hint: { color: colors.body, fontSize: 12, lineHeight: 16, textAlign: "center" },
+  signupWrap: { minHeight: 44, justifyContent: "center" },
+  signup: {
+    color: colors.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    textAlign: "center",
+  },
+  signupHot: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
 });

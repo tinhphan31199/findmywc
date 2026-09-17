@@ -5,8 +5,8 @@ import { colors, fonts } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
 
-// Pen bottom nav: 17px stroke outline icons, 9pt Inter labels,
-// active #2878F6 bold / inactive #7D8AA5. Monochrome text glyphs only.
+// Kawaii bottom nav: rounded-24 floating bar, pill active (aqua soft +
+// deep-teal glyph), toy-like center check-in button. 44pt+ tap targets.
 const TABS: { key: TabKey; label: string; glyph: string }[] = [
   { key: "home", label: "Trang chủ", glyph: "⌂" },
   { key: "favorites", label: "Yêu thích", glyph: "♥︎" },
@@ -42,7 +42,7 @@ export function BottomNav({
           style={[
             styles.tabBody,
             on && styles.tabBodyOn,
-            { borderRadius: 16 },
+            { borderRadius: 20 },
           ]}
         >
           <View style={styles.glyphWrap}>
@@ -122,13 +122,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: colors.line,
+    borderTopColor: "#D9ECEA",
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
     paddingTop: 8,
-    // Bóng nhẹ tách khỏi nội dung, giống tab bar native.
-    shadowColor: "#17233C",
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
+    // Bóng teal mềm tách khỏi nội dung, giống tab bar native.
+    shadowColor: "#087F83",
+    shadowOffset: { width: 0, height: -4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 16,
     elevation: 8,
   },
   // Mỗi tab chia đều 1/4 màn hình -> luôn fit mọi kích thước.
@@ -140,13 +142,13 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     minHeight: 56,
   },
-  // Khối tab: có border sẵn để không giật layout khi active/inactive.
+  // Khối tab: pill aqua khi active, trong suốt khi inactive.
   tabBody: {
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
-    paddingVertical: 6,
-    paddingHorizontal: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
     minWidth: 68,
     maxWidth: "100%",
     minHeight: 52,
@@ -156,14 +158,15 @@ const styles = StyleSheet.create({
     backgroundColor: "transparent",
   },
   tabBodyOn: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-    // Phát sáng cùng tông xanh.
+    backgroundColor: colors.accentSoft,
+    borderColor: "rgba(25,184,176,0.25)",
+    borderWidth: 1,
+    // Phát sáng cùng tông aqua nhẹ.
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.4,
+    shadowOpacity: 0.18,
     shadowRadius: 8,
-    elevation: 5,
+    elevation: 2,
   },
   glyph: {
     includeFontPadding: false,
@@ -172,7 +175,7 @@ const styles = StyleSheet.create({
     lineHeight: 26,
     color: colors.muted,
   },
-  glyphOn: { color: "#FFFFFF", fontWeight: "700" },
+  glyphOn: { color: colors.primaryDark, fontWeight: "700" },
   // Bọc glyph để gắn badge số chưa đọc ở góc trên-phải.
   glyphWrap: {
     position: "relative",
@@ -197,28 +200,28 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 9,
+    fontSize: 10,
     lineHeight: 12,
     color: "#FFFFFF",
     fontWeight: "700",
     fontFamily: fonts.bold,
   },
-  // Nút + trung tâm: vòng tròn primary nổi, chữ trắng.
+  // Nút + trung tâm: khối đồ chơi teal nổi, viền trắng dày.
   checkinWrap: { alignItems: "center", justifyContent: "center", gap: 3 },
   checkinBtn: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
     backgroundColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -22,
-    borderWidth: 3,
+    marginTop: -26,
+    borderWidth: 4,
     borderColor: "#FFFFFF",
-    shadowColor: colors.primary,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 8,
+    shadowColor: "#087F83",
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
     elevation: 6,
   },
   checkinGlyph: {
@@ -233,20 +236,16 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 11,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.muted,
     fontWeight: "500",
     fontFamily: fonts.medium,
     flexShrink: 0,
   },
   labelOn: {
-    color: "#FFFFFF",
+    color: colors.primaryDark,
     fontWeight: "700",
     fontFamily: fonts.bold,
-    // Glow nhẹ cho chữ trên nền xanh.
-    textShadowColor: "rgba(255,255,255,0.6)",
-    textShadowOffset: { width: 0, height: 0 },
-    textShadowRadius: 6,
   },
 });

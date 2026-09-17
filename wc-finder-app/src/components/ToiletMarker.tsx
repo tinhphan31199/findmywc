@@ -1,15 +1,20 @@
 import { memo } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "../theme";
-import { formatDistance } from "../utils/format";
 import { statusColor } from "../utils/format";
-import { getPlaceIcon } from "../utils/placeIcon";
+import { PlaceGlyph } from "./icons";
 import type { NearbyToilet } from "../types";
 
-// Spec section 17: custom marker with distance, color by real state.
-// Icon phân biệt loại điểm (🏪 tiện lợi, 🛒 siêu thị, 🏬 TTTM, 🏢 bách hóa, 🚻 WC).
-// Màu dot vẫn theo trạng thái mở/đóng/verify.
-// focused: WC đang được focus (từ kết quả AI) — icon to hơn + xanh biển.
+// Spec designspec: restroom locations appear as cute 3D WC objects instead
+// of conventional map pins. Distance bubbles "2 min / 5 min / 12 min"
+// with aqua, orange and red status colors.
+//
+// Họ marker "WC toy blocks": bóng đổ elip (nổi 3D) + thân tile pastel theo
+// loại điểm + mái hiên màu trạng thái thật (mở/xác minh/báo lỗi/đóng).
+// Glyph Kawaii vẽ bằng View (PlaceGlyph: toilet/store/cart/mall/dept),
+// thay emoji để iOS/Android render giống hệt nhau.
+// focused: WC đang được focus (từ kết quả AI) — to hơn + viền deep teal.
+// selected/focused: bubble đảo màu teal đậm = trạng thái "đang chọn".
 export const ToiletMarker = memo(function ToiletMarker({
   toilet,
   selected,
@@ -20,97 +25,161 @@ export const ToiletMarker = memo(function ToiletMarker({
   focused?: boolean;
 }) {
   const color = focused ? colors.seaBlue : statusColor(toilet);
-  const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
+  const bubble = bubbleStyle(toilet.walking_minutes, toilet.distance_meters);
+  const picked = selected || focused;
+  const glyphSize = focused ? 28 : 24;
   return (
     <View style={styles.wrap}>
+      {/* Toy house: mái hiên trạng thái + thân tile pastel + bóng đổ. */}
       <View
         style={[
-          styles.dot,
-          { backgroundColor: color },
+          styles.toy,
+          { backgroundColor: tileForGlyph(toilet.toilet_type) },
+          { borderColor: picked ? colors.primaryDark : "#FFFFFF" },
           selected && !focused && styles.selected,
           focused && styles.focused,
         ]}
       >
-        <Text style={[styles.icon, focused && styles.iconFocused]}>
-          {icon.emoji}
+        <View style={[styles.awning, { backgroundColor: color }]} />
+        <View style={[styles.glyph, { width: glyphSize, height: glyphSize }]}>
+          <PlaceGlyph kind={toilet.toilet_type} size={glyphSize} />
+        </View>
+      </View>
+      <View
+        style={[
+          styles.badge,
+          { backgroundColor: picked ? colors.primaryDark : bubble.bg },
+          picked && { borderColor: colors.primaryDark },
+        ]}
+      >
+        <Text
+          style={[styles.badgeText, { color: picked ? "#FFFFFF" : bubble.fg }]}
+          numberOfLines={1}
+        >
+          {bubble.label}
         </Text>
       </View>
-      <View style={[styles.badge, { borderColor: color }]}>
-        <Text style={[styles.badgeText, { color }]} numberOfLines={1}>
-          {formatDistance(toilet.distance_meters)}
-        </Text>
-      </View>
+      {/* Bóng đổ elip: cảm giác đồ chơi đặt trên mặt đường. */}
+      <View style={styles.ground} />
     </View>
   );
 });
 
+function bubbleStyle(walkingMinutes: number, distanceMeters: number): {
+  label: string;
+  bg: string;
+  fg: string;
+} {
+  const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
+  if (min <= 3) return { label: `${min} min`, bg: "#FFFFFF", fg: "#087F83" };
+  if (min <= 8) return { label: `${min} min`, bg: "#FFF6E3", fg: "#B25E09" };
+  return { label: `${min} min`, bg: "#FFE1E1", fg: "#D64545" };
+}
+
+// Tile pastel theo loại điểm — cùng bảng với PlaceCard để list
+// và bản đồ có rhythm đồng bộ.
+function tileForGlyph(kind: string | null | undefined): string {
+  switch (kind) {
+    case "CONVENIENCE_STORE":
+      return "#FFE3C2";
+    case "SUPERMARKET":
+      return "#DBF1FD";
+    case "MALL":
+      return "#E2D9FD";
+    case "DEPARTMENT_STORE":
+      return "#FFD9E6";
+    case "PRIVATE":
+      return "#DFF3E7";
+    case "PUBLIC":
+    default:
+      return "#DFF6F4";
+  }
+}
+
 const styles = StyleSheet.create({
-  // Android đo khổ view marker 1 lần: phải có width cố định + overflow
+  // Android đo khổ view marker 1 lần: wrap có width cố định 84 + overflow
   // visible, nếu không badge chữ dài sẽ làm view bị cắt nửa bên phải.
-  // Tuyệt đối không dùng transform scale ở dot (view scale tràn bounds
-  // là Android cắt ngay) — selected/focused đổi width/height thật.
-  wrap: { alignItems: "center" },
-  dot: {
-    width: 34,
-    height: 34,
-    // Android: radius phải = đúng 1/2 cạnh. Số quá lớn (99/999) kèm
-    // borderWidth sẽ bo méo thành bầu dục.
+  // Tuyệt đối không dùng transform scale/rotate (view tràn bounds là
+  // Android cắt ngay) — selected/focused đổi width/height thật, chi tiết
+  // trang trí chỉ nhô trong biên wrap đã đo.
+  wrap: { alignItems: "center", width: 84 },
+  // Thân nhà đồ chơi: tile pastel + viền trắng dày như viền sticker.
+  toy: {
+    width: 46,
+    height: 46,
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 5,
+  },
+  // Mái hiên trạng thái: thanh bo tròn gác lên mép trên (nhô 5px,
+  // cùng pattern với roof dot cũ nên không vỡ measure Android).
+  awning: {
+    position: "absolute",
+    top: -5,
+    width: 28,
+    height: 12,
+    borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#ffffff",
+    borderColor: "#FFFFFF",
   },
   selected: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 54,
+    height: 54,
+    borderRadius: 20,
+    borderWidth: 4,
   },
   focused: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 3,
-    shadowColor: "#0284c7",
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    width: 60,
+    height: 60,
+    borderRadius: 22,
+    borderWidth: 4,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 7,
   },
-  icon: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    // Khung cố định = lòng vòng tròn (34 - 2*border): emoji Android dùng
-    // font fallback nên số đo cao hơn iOS, không khung là tràn khỏi dot.
-    width: 30,
-    height: 30,
-    color: "#ffffff",
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    fontSize: 16,
-    lineHeight: 20,
-  },
-  iconFocused: { fontSize: 19, lineHeight: 24 },
+  // Khung glyph cố định để Android đo 1 lần, không tràn/chớp.
+  glyph: { alignItems: "center", justifyContent: "center" },
   badge: {
-    marginTop: 2,
-    backgroundColor: "#ffffff",
+    marginTop: 4,
     borderWidth: 2,
+    borderColor: "#FFFFFF",
     borderRadius: 999,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    maxWidth: 72,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    maxWidth: 76,
     alignSelf: "center",
     alignItems: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 4,
   },
   badgeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 12,
+    lineHeight: 16,
     fontWeight: "700",
     fontFamily: fonts.bold,
     flexShrink: 1,
+  },
+  // Bóng đổ elip dưới chân: đồ chơi "đặt" trên mặt đường.
+  ground: {
+    marginTop: 2,
+    width: 36,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "rgba(6,95,99,0.18)",
   },
 });

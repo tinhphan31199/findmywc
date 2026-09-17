@@ -1,20 +1,20 @@
-import { useState } from "react";
+import { forwardRef, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import BottomSheet, {
+  BottomSheetFlatList,
+  BottomSheetTextInput,
+} from "@gorhom/bottom-sheet";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
+import { ToiletGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
 export interface AddressPick {
@@ -41,23 +41,26 @@ export function parseAddressCoords(item: AiScannedToilet): AddressPick | null {
   };
 }
 
-export function AddressSearchSheet({
-  visible,
-  onClose,
-  onPick,
-}: {
-  visible: boolean;
-  onClose: () => void;
-  onPick: (pick: AddressPick) => void;
-}) {
+// Sheet tìm WC theo địa chỉ: Gorhom BottomSheet như FilterSheet —
+// nằm trong Home, nổi trên BottomNav, vuốt xuống để đóng.
+export const AddressSearchSheet = forwardRef<
+  BottomSheet,
+  { onClose: () => void; onPick: (pick: AddressPick) => void }
+>(function AddressSearchSheet({ onClose, onPick }, ref) {
+  const snapPoints = useMemo(() => ["85%"], []);
+  const insets = useSafeAreaInsets();
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<AiScannedToilet[]>([]);
   const [searched, setSearched] = useState(false);
+  const [inputFocused, setInputFocused] = useState(false);
 
-  const search = async () => {
-    const q = address.trim().slice(0, ADDRESS_SEARCH_MAX);
+  // Gợi ý chọn nhanh (Selection over manual input): chạm là quét luôn.
+  const search = async (preset?: string) => {
+    const raw = preset ?? address;
+    if (preset != null) setAddress(preset);
+    const q = raw.trim().slice(0, ADDRESS_SEARCH_MAX);
     if (q.length < 2) {
       setError(
         q ? "Địa chỉ quá ngắn, nhập chi tiết hơn." : "Vui lòng nhập địa chỉ.",
@@ -85,48 +88,70 @@ export function AddressSearchSheet({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
+    <BottomSheet
+      ref={ref}
+      index={-1}
+      snapPoints={snapPoints}
+      enablePanDownToClose
+      onClose={onClose}
+      backgroundStyle={styles.sheetBg}
+      handleIndicatorStyle={styles.sheetHandle}
     >
-      <View style={styles.overlay}>
-        <TouchableOpacity
-          style={styles.dismiss}
-          activeOpacity={1}
-          onPress={onClose}
-        />
-        <KeyboardAvoidingView
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-          keyboardVerticalOffset={0}
-        >
-          {/* SafeArea các cạnh dưới/trái/phải: ôm tai thỏ + thanh gesture,
-              kể cả khi bàn phím mở (Android Modal không tự co). */}
-          <SafeAreaView edges={["bottom", "left", "right"]} style={styles.sheet}>
+      <BottomSheetFlatList
+        data={items}
+        keyExtractor={(it, i) => `${it.id ?? it.name ?? "wc"}-${i}`}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={[
+          styles.listPad,
+          { paddingBottom: spacing.xl + insets.bottom },
+        ]}
+        ListHeaderComponent={
+          <View style={styles.header}>
             <View style={styles.head}>
+              <ToiletGlyph size={28} />
               <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
                 Tìm WC theo địa chỉ
               </Text>
-              <TouchableOpacity onPress={onClose} hitSlop={12}>
-                <Text style={styles.close}>✕</Text>
-              </TouchableOpacity>
             </View>
 
-            <TextInput
-              style={styles.input}
-              placeholder="VD: Chợ Bến Thành, Quận 1, TP.HCM"
-              placeholderTextColor={colors.muted}
-              value={address}
-              onChangeText={setAddress}
-              returnKeyType="search"
-              maxLength={ADDRESS_SEARCH_MAX}
-              onSubmitEditing={search}
-              autoFocus
-            />
+            <View style={[styles.inputRow, inputFocused && styles.inputRowFocused]}>
+              <Text style={styles.inputGlyph}>⌕</Text>
+              <BottomSheetTextInput
+                style={styles.input}
+                placeholder="VD: Chợ Bến Thành, Quận 1"
+                placeholderTextColor={colors.muted}
+                value={address}
+                onChangeText={setAddress}
+                returnKeyType="search"
+                maxLength={ADDRESS_SEARCH_MAX}
+                onSubmitEditing={() => search()}
+                onFocus={() => setInputFocused(true)}
+                onBlur={() => setInputFocused(false)}
+              />
+            </View>
+
+            {/* Chưa tìm: gợi ý chạm-nhanh thay vì ô trống. */}
+            {!searched && !loading && (
+              <View style={styles.suggest}>
+                <Text style={styles.suggestTitle}>Thử ngay ✨</Text>
+                <View style={styles.suggestChips}>
+                  {["Chợ Bến Thành", "Phố Nguyễn Huệ", "Bến xe Miền Đông"].map((s) => (
+                    <TouchableOpacity
+                      key={s}
+                      style={styles.suggestChip}
+                      onPress={() => search(s)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.suggestChipText} numberOfLines={1}>{s}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </View>
+            )}
 
             <TouchableOpacity
-              onPress={search}
+              onPress={() => search()}
               activeOpacity={0.85}
               style={[styles.find, loading && styles.findOff]}
               disabled={loading}
@@ -134,138 +159,236 @@ export function AddressSearchSheet({
               {loading ? (
                 <ActivityIndicator color="#ffffff" />
               ) : (
-                <Text style={styles.findText}>Tìm WC bằng AI</Text>
+                <Text style={styles.findText}>✨ Tìm WC bằng AI</Text>
               )}
             </TouchableOpacity>
 
-            {error ? <Text style={styles.error}>{error}</Text> : null}
+            {error ? (
+              <View style={styles.errorBox}>
+                <Text style={styles.error}>⚠️ {error}</Text>
+                <TouchableOpacity
+                  onPress={() => search()}
+                  style={styles.retryBtn}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.retryText}>Thử lại</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
             {searched && !loading && !error && items.length > 0 && (
               <Text style={styles.count}>
-                Tìm thấy {items.length} WC — chạm để xem trên bản đồ
+                ✨ Tìm thấy {items.length} WC — chạm để xem trên bản đồ
               </Text>
             )}
 
-            <FlatList
-              data={items}
-              keyExtractor={(it, i) => `${it.id ?? it.name ?? "wc"}-${i}`}
-              style={[styles.list, searched && styles.listTall]}
-              contentContainerStyle={styles.listPad}
-              keyboardShouldPersistTaps="handled"
-              showsVerticalScrollIndicator={false}
-              ListEmptyComponent={
-                searched && !loading && !error ? (
-                  <Text style={styles.empty}>
-                    Chưa có kết quả. Thử địa chỉ chi tiết hơn.
-                  </Text>
-                ) : null
-              }
-              renderItem={({ item }) => {
-                const target = parseAddressCoords(item);
-                return (
-                  <TouchableOpacity
-                    style={[styles.item, !target && styles.itemNoCoords]}
-                    activeOpacity={0.7}
-                    disabled={!target}
-                    onPress={() => target && onPick(target)}
-                  >
-                    <Text style={styles.name} numberOfLines={2}>
-                      🚻 {item.name ?? "WC"}
-                    </Text>
-                    {!!item.address && (
-                      <Text style={styles.line} numberOfLines={3}>
-                        📍 {item.address}
-                      </Text>
-                    )}
-                    {!!item.opening_hours && (
-                      <Text style={styles.line} numberOfLines={2}>
-                        🕐 {item.opening_hours}
-                      </Text>
-                    )}
-                    {!!item.description && (
-                      <Text style={styles.line} numberOfLines={4}>
-                        📝 {item.description}
-                      </Text>
-                    )}
-                    {target ? (
-                      <>
-                        <Text style={styles.coords}>
-                          {target.latitude.toFixed(6)},{" "}
-                          {target.longitude.toFixed(6)}
-                        </Text>
-                        <Text style={styles.go}>Xem trên bản đồ ›</Text>
-                      </>
-                    ) : (
-                      <Text style={styles.noCoords}>Chưa có tọa độ</Text>
-                    )}
-                  </TouchableOpacity>
-                );
-              }}
-            />
-          </SafeAreaView>
-        </KeyboardAvoidingView>
-      </View>
-    </Modal>
+            {loading && (
+              <Text style={styles.scanning}>🧹 AI đang quét quanh địa chỉ này...</Text>
+            )}
+
+            {searched && !loading && !error && items.length === 0 && (
+              <Text style={styles.empty}>
+                Chưa có kết quả. Thử địa chỉ chi tiết hơn.
+              </Text>
+            )}
+          </View>
+        }
+        renderItem={({ item, index }) => {
+          const target = parseAddressCoords(item);
+          return (
+            <TouchableOpacity
+              style={[styles.item, !target && styles.itemNoCoords]}
+              activeOpacity={0.7}
+              disabled={!target}
+              onPress={() => target && onPick(target)}
+            >
+              <View style={styles.itemHead}>
+                <View style={styles.rank}>
+                  <Text style={styles.rankText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.name} numberOfLines={2}>
+                  {item.name ?? "WC"}
+                </Text>
+              </View>
+              {!!item.address && (
+                <Text style={styles.line} numberOfLines={3}>
+                  📍 {item.address}
+                </Text>
+              )}
+              {!!item.opening_hours && (
+                <Text style={styles.line} numberOfLines={2}>
+                  🕐 {item.opening_hours}
+                </Text>
+              )}
+              {!!item.description && (
+                <Text style={styles.line} numberOfLines={4}>
+                  📝 {item.description}
+                </Text>
+              )}
+              {target ? (
+                <View style={styles.goPill}>
+                  <Text style={styles.go}>🗺️ Xem trên bản đồ</Text>
+                </View>
+              ) : (
+                <Text style={styles.noCoords}>Chưa có tọa độ</Text>
+              )}
+            </TouchableOpacity>
+          );
+        }}
+      />
+    </BottomSheet>
   );
-}
+});
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.4)" },
-  dismiss: { flex: 1, minHeight: 40 },
-  sheet: {
+  sheetBg: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    paddingTop: spacing.lg,
+    borderTopWidth: 3,
+    borderTopColor: "#BFEDEA",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
+  sheetHandle: {
+    backgroundColor: "#BFEDEA",
+    width: 48,
+    height: 5,
+  },
+  listPad: {
     paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.lg,
+    paddingTop: spacing.sm,
     gap: spacing.md,
-    maxHeight: "85%",
+  },
+  header: { gap: spacing.md, paddingBottom: spacing.sm },
+  head: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#F4FCFB",
+    borderRadius: 16,
+    paddingHorizontal: spacing.lg,
+    minHeight: 52,
     minWidth: 0,
   },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 17, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  close: {includeFontPadding: false, textAlignVertical: "center", fontSize: 16, lineHeight: 22, color: colors.muted, width: 24, textAlign: "center", flexShrink: 0 },
+  // Focus ring: viền teal đậm + nền trắng để user biết đang gõ ô này.
+  inputRowFocused: {
+    borderWidth: 2,
+    borderColor: colors.primary,
+    backgroundColor: "#FFFFFF",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.15,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  inputGlyph: {includeFontPadding: false, textAlignVertical: "center", fontSize: 18, lineHeight: 22, color: colors.primary, flexShrink: 0 },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.md,
-    fontSize: 14,
-    color: colors.ink,
+    flex: 1,
     minWidth: 0,
+    fontSize: 14,
+    fontFamily: fonts.regular,
+    color: colors.ink,
+    paddingVertical: spacing.md,
   },
-  find: {
-    backgroundColor: colors.primary,
+  // Gợi ý chạm-nhanh: không để sheet trống khi mới mở.
+  suggest: { gap: 8 },
+  suggestTitle: { fontSize: 14, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  suggestChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  suggestChip: {
+    backgroundColor: "#DFF6F4",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.3)",
     borderRadius: 999,
-    height: 44,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: "center",
+    maxWidth: "100%",
+  },
+  suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  find: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    height: 52,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  findOff: { opacity: 0.7 },
+  findText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  errorBox: {
+    backgroundColor: "#FFE1E1",
+    borderWidth: 1,
+    borderColor: "rgba(255,122,122,0.45)",
+    borderRadius: 16,
+    padding: 12,
+    gap: 8,
+  },
+  error: { color: "#D64545", fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold, textAlign: "center" },
+  retryBtn: {
+    backgroundColor: "#FFFFFF",
+    borderWidth: 1,
+    borderColor: "rgba(255,122,122,0.5)",
+    borderRadius: 999,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  findOff: { opacity: 0.7 },
-  findText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
-  error: { color: colors.danger, fontSize: 12 },
-  count: {includeFontPadding: false, textAlignVertical: "center", color: colors.muted, fontSize: 12, lineHeight: 16, fontWeight: "600", fontFamily: fonts.semiBold },
-  list: { minHeight: 40 },
-  listTall: { minHeight: 320 },
-  listPad: { gap: spacing.md, paddingBottom: spacing.sm },
-  empty: { color: colors.muted, fontSize: 12, textAlign: "center" },
+  retryText: { color: "#D64545", fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
+  count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
+  scanning: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
+  empty: { color: colors.body, fontSize: 14, lineHeight: 20, textAlign: "center" },
   item: {
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 16,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#FFFFFF",
+    borderRadius: 20,
     padding: spacing.lg,
-    gap: 6,
+    gap: 8,
     minWidth: 0,
-    minHeight: 148,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 2,
   },
   itemNoCoords: { opacity: 0.7 },
-  name: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, lineHeight: 22, flexShrink: 1 },
-  line: {includeFontPadding: false, color: colors.body, fontSize: 13, flexShrink: 1, lineHeight: 18 },
-  coords: {includeFontPadding: false, textAlignVertical: "center", color: colors.muted, fontSize: 11, lineHeight: 16, marginTop: 2, flexShrink: 1 },
-  go: {includeFontPadding: false, textAlignVertical: "center", color: colors.primary, fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.bold, marginTop: 6 },
-  noCoords: {includeFontPadding: false, textAlignVertical: "center", color: colors.muted, fontSize: 12, lineHeight: 16, marginTop: 6 },
+  itemHead: { flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
+  // Huy hiệu thứ hạng: kem vàng để tách khỏi chip aqua + pill teal.
+  rank: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: "#FFF6E3",
+    borderWidth: 1,
+    borderColor: "#FFE3A3",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  rankText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 14, lineHeight: 18, fontWeight: "800", fontFamily: fonts.extraBold, color: "#B25E09" },
+  name: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, lineHeight: 22, flexShrink: 1, flex: 1, minWidth: 0 },
+  line: {includeFontPadding: false, color: colors.body, fontSize: 14, flexShrink: 1, lineHeight: 20 },
+  goPill: {
+    marginTop: 4,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.35)",
+    borderRadius: 999,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  go: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
+  noCoords: {includeFontPadding: false, textAlignVertical: "center", color: colors.body, fontSize: 12, lineHeight: 16, marginTop: 8 },
 });

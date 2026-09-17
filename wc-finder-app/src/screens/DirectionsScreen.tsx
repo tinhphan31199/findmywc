@@ -15,7 +15,8 @@ import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
+import { ToiletGlyph } from "../components/icons";
 import { formatDistance, formatWalking } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
@@ -90,6 +91,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
             ref={mapRef}
             style={styles.map}
             provider={PROVIDER_GOOGLE}
+            customMapStyle={kawaiiMapStyle}
             zoomEnabled
             zoomControlEnabled
             scrollEnabled
@@ -131,13 +133,19 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 anchor={{ x: 0.5, y: 0.5 }}
                 tracksViewChanges={false}
               >
-                <View style={styles.you} />
+                <View style={styles.halo}>
+                  <View style={styles.ring}>
+                    <View style={styles.core} />
+                  </View>
+                </View>
               </Marker>
             )}
             <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
               <View style={styles.pin}>
-                <View style={styles.pinInner} />
+                <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
+                <ToiletGlyph size={24} />
               </View>
+              <View style={styles.ground} />
             </Marker>
           </MapView>
         ) : (
@@ -184,51 +192,96 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     minWidth: 0,
   },
-  back: { fontSize: 22, color: colors.ink, width: 18, textAlign: "center", flexShrink: 0 },
-  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
-  mapWrap: { flex: 1, minWidth: 0, backgroundColor: colors.canvas },
+  back: { fontSize: 22, lineHeight: 28, color: colors.primaryDark, width: 44, height: 44, textAlign: "center", textAlignVertical: "center", backgroundColor: "#FFFFFF", borderRadius: 22, borderWidth: 1, borderColor: "#D9ECEA", overflow: "hidden", flexShrink: 0 },
+  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
+  mapWrap: { flex: 1, minWidth: 0, backgroundColor: "#D8EFF0" },
   map: { flex: 1 },
   center: { flex: 1 },
   error: { textAlign: "center", marginTop: spacing.xl, color: colors.danger },
+  // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
   pin: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.primary,
+    width: 48,
+    height: 48,
+    borderRadius: 18,
+    backgroundColor: "#DFF6F4",
     alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "#ffffff",
-  },
-  pinInner: { width: 10, height: 10, borderRadius: 5, backgroundColor: "#ffffff" },
-  you: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
-    backgroundColor: colors.primary,
     borderWidth: 3,
-    borderColor: "#ffffff",
+    borderColor: "#FFFFFF",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.25,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 6,
+  },
+  pinCap: {
+    position: "absolute",
+    top: -5,
+    width: 26,
+    height: 12,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  ground: {
+    marginTop: 2,
+    width: 36,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "rgba(6,95,99,0.18)",
+    alignSelf: "center",
+  },
+  // GPS: halo aqua + nhân teal, cùng họ UserDot (bản nhỏ).
+  halo: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(25,184,176,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ring: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    elevation: 5,
+  },
+  core: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
   },
   summary: {
     flexDirection: "row",
     alignItems: "center",
-    paddingTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    gap: spacing.md,
+    padding: 16,
+    gap: 12,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: colors.line,
+    borderTopColor: "#D9ECEA",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
   },
-  trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 3 },
-  dest: { fontSize: 12, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
-  details: {fontFamily: fonts.regular,  fontSize: 10, color: colors.muted, flexShrink: 1 },
+  trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
+  dest: { fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
+  details: {fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.body, flexShrink: 1 },
   start: {
     flexShrink: 0,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    paddingVertical: 10,
-    paddingHorizontal: 18,
+    height: 52,
+    paddingHorizontal: 24,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
   },
   startDisabled: { opacity: 0.5 },
-  startText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 11, lineHeight: 16 },
+  startText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
 });

@@ -170,6 +170,13 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
           longitude: lng,
         });
         setCenter({ latitude: lat, longitude: lng });
+        // Focus map đúng tọa độ phường/xã vừa chọn: camera bay tới
+        // (zoom 16) + ghim điểm xanh kèm tên khu vực.
+        focusOn({
+          latitude: lat,
+          longitude: lng,
+          name: ward ? `${ward.name}, ${province!.name}` : province!.name,
+        });
         useHistory
           .getState()
           .log(
@@ -289,10 +296,19 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               data={results}
               keyExtractor={(item) => String(item.code)}
               keyboardShouldPersistTaps="handled"
+              style={styles.pickerList}
+              contentContainerStyle={styles.pickerListPad}
               initialNumToRender={20}
               maxToRenderPerBatch={20}
               windowSize={5}
               removeClippedSubviews
+              ListEmptyComponent={
+                !loading ? (
+                  <Text style={styles.pickerEmpty}>
+                    Không tìm thấy. Thử từ khóa khác.
+                  </Text>
+                ) : null
+              }
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={styles.row}
@@ -495,16 +511,17 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingBottom: spacing.xl * 2,
   },
-  title: { fontSize: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  group: { marginTop: spacing.md, fontSize: 14, fontWeight: "700", fontFamily: fonts.bold, color: colors.body },
+  title: { fontSize: 20, lineHeight: 26, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  group: { marginTop: spacing.md, fontSize: 15, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   select: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#F4FCFB",
+    borderRadius: 16,
+    paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
     minWidth: 0,
     gap: 8,
@@ -516,10 +533,17 @@ const styles = StyleSheet.create({
   clear: { color: colors.danger, marginTop: spacing.xs },
   scan: {
     marginTop: spacing.md,
-    backgroundColor: colors.primary,
-    borderRadius: 12,
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
     paddingVertical: spacing.md,
     alignItems: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   scanText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
   hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
@@ -528,10 +552,11 @@ const styles = StyleSheet.create({
   scanEmpty: { color: colors.body, fontSize: 13 },
   scanItem: {
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    padding: spacing.md,
-    gap: 2,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#F4FCFB",
+    borderRadius: 20,
+    padding: spacing.lg,
+    gap: 4,
     minWidth: 0,
   },
   scanName: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 14, lineHeight: 20, flexShrink: 1 },
@@ -545,24 +570,38 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 12,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    fontSize: 15,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#F4FCFB",
+    borderRadius: 16,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    fontSize: 14,
+    fontFamily: fonts.regular,
     color: colors.ink,
+    minHeight: 52,
   },
   row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line },
   rowText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 15, lineHeight: 22, color: colors.ink },
+  // Picker tỉnh/xã: list lấp đầy sheet (không để mảng trắng bên dưới),
+  // empty message thay cho khoảng trống khi không có kết quả.
+  pickerList: { flex: 1 },
+  pickerListPad: { flexGrow: 1, paddingBottom: spacing.xl },
+  pickerEmpty: {
+    color: colors.muted,
+    fontSize: 14,
+    textAlign: "center",
+    marginTop: spacing.xl,
+  },
   chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
   chip: {
     borderWidth: 1,
-    borderColor: colors.line,
+    borderColor: "#D9ECEA",
+    backgroundColor: "#FFFFFF",
     borderRadius: 999,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
-  chipOn: { backgroundColor: colors.accentDark, borderColor: colors.accentDark },
+  chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   chipText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, fontSize: 14, lineHeight: 20 },
   chipTextOn: { color: "#ffffff" },
   switchRow: {
@@ -570,15 +609,23 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     paddingVertical: spacing.xs,
+    minHeight: 48,
   },
   switchLabel: { fontSize: 15, color: colors.ink },
   error: { color: colors.danger, marginTop: spacing.sm },
   apply: {
     marginTop: spacing.lg,
-    backgroundColor: colors.accentDark,
+    backgroundColor: colors.primaryDark,
     borderRadius: 999,
     paddingVertical: spacing.md,
     alignItems: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
   },
   applyText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 16, lineHeight: 22 },
   clearAll: {

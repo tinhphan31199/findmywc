@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
+  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -18,6 +20,7 @@ import {
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
 import { ToiletPin, UserDot } from "../components/home/HomePins";
+import { ToiletGlyph } from "../components/icons";
 import { ClusterMarker } from "../components/home/ClusterMarker";
 import { useClusters } from "../hooks/useClusters";
 import { distanceMeters } from "../utils/distance";
@@ -28,7 +31,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
 import { formatDistance, formatWalking } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -73,6 +76,7 @@ export function HomeScreen() {
 
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
+  const addrRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
   const listSnaps = useMemo(() => ["25%", "55%"], []);
   const area = useMapStore((s) => s.area);
@@ -81,7 +85,24 @@ export function HomeScreen() {
   const focusSeq = useMapStore((s) => s.focusSeq);
   const clearFocus = useMapStore((s) => s.clearFocus);
   const focusOn = useMapStore((s) => s.focusOn);
-  const [addrOpen, setAddrOpen] = useState(false);
+
+  // Số bộ lọc đang bật: hiện badge trên nút Lọc để user luôn thấy state.
+  const activeFilterCount = useMemo(() => {
+    let n = 0;
+    if (filters.free_only) n += 1;
+    if (filters.open_now) n += 1;
+    if (filters.wheelchair) n += 1;
+    if (filters.gender) n += 1;
+    if (filters.sort !== "smart") n += 1;
+    if (filters.radius !== defaultRadius) n += 1;
+    if (area) n += 1;
+    return n;
+  }, [filters, area, defaultRadius]);
+
+  // Empty-state CTA: nới rộng bán kính tối đa thay vì bắt user mò Filter.
+  const widenSearch = useCallback(() => {
+    setFilters({ radius: 5000 });
+  }, [setFilters]);
 
   // Điểm bắt đầu lộ trình: GPS nếu có, không thì tâm bản đồ lúc bấm chọn.
   // Snapshot theo lần chọn (không bám center live) để fit camera
@@ -226,7 +247,7 @@ export function HomeScreen() {
     const coords = { latitude: pick.latitude, longitude: pick.longitude };
     setCenter(coords);
     focusOn({ ...coords, id: pick.id ?? undefined, name: pick.name ?? null });
-    setAddrOpen(false);
+    addrRef.current?.close();
     useHistory
       .getState()
       .log("search", `Tìm theo địa chỉ "${pick.name ?? "vị trí đã chọn"}"`);
@@ -264,8 +285,12 @@ export function HomeScreen() {
           },
         ]}
       >
+        <View style={styles.loadingTile}>
+          <ToiletGlyph size={72} />
+        </View>
         <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={styles.loadingText}>Đang lấy vị trí...</Text>
+        <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
+        <Text style={styles.loadingSub}>Chuẩn bị bản đồ toy 🗺️</Text>
       </View>
     );
   }
@@ -276,6 +301,7 @@ export function HomeScreen() {
         ref={mapRef}
         style={styles.map}
         provider={PROVIDER_GOOGLE}
+        customMapStyle={kawaiiMapStyle}
         zoomEnabled
         zoomControlEnabled
         scrollEnabled
@@ -350,8 +376,9 @@ export function HomeScreen() {
           >
             <View style={styles.focusWrap}>
               <View style={styles.focusPin}>
-                <Text style={styles.focusPinText}>WC</Text>
+                <ToiletGlyph size={32} color="#FFFFFF" fill="transparent" />
               </View>
+              <View style={styles.ground} />
               {!!focus.name && (
                 <View style={styles.focusLabel}>
                   <Text style={styles.focusLabelText} numberOfLines={1}>
@@ -385,81 +412,108 @@ export function HomeScreen() {
       </MapView>
 
       <View
-        style={[
-          styles.topbar,
-          {
-            paddingTop: insets.top + 14,
-            left: 14 + insets.left,
-            right: 14 + insets.right,
-          },
-        ]}
+          style={[
+            styles.topbar,
+            {
+              paddingTop: insets.top + 14,
+              left: 16 + insets.left,
+              right: 16 + insets.right,
+            },
+          ]}
       >
-        <TouchableOpacity
-          activeOpacity={0.85}
-          style={styles.search}
-          onPress={() => navigation.navigate("Search")}
-        >
-          <Text style={styles.searchGlyph}>⌕</Text>
-          <Text
-            style={styles.searchText}
-            numberOfLines={1}
-            ellipsizeMode="tail"
+        <View style={styles.search}>
+          <TouchableOpacity
+            activeOpacity={0.85}
+            style={styles.searchMain}
+            onPress={() => navigation.navigate("Search")}
+            accessibilityLabel="Tìm kiếm nhà vệ sinh"
           >
-            Tìm kiếm nhà vệ sinh gần bạn
-          </Text>
-        </TouchableOpacity>
-        <View style={styles.chips}>
-          {area && (
-            <Chip
-              label={`📍 ${area.wardName ?? area.provinceName}`}
-              on
-              onPress={() => filterRef.current?.snapToIndex(0)}
-            />
-          )}
-          <Chip
-            label="Gần nhất"
-            on={filters.sort === "distance"}
-            onPress={() =>
-              setFilters({
-                sort: filters.sort === "distance" ? "smart" : "distance",
-              })
-            }
-          />
-          <Chip
-            label="Miễn phí"
-            on={!!filters.free_only}
-            onPress={() =>
-              setFilters({ free_only: filters.free_only ? undefined : true })
-            }
-          />
-          <Chip
-            label="Đang mở"
-            on={!!filters.open_now}
-            onPress={() =>
-              setFilters({ open_now: filters.open_now ? undefined : true })
-            }
-          />
-          {(filters.free_only ||
-            filters.open_now ||
-            filters.wheelchair ||
-            filters.gender ||
-            filters.sort !== "smart" ||
-            filters.radius !== defaultRadius ||
-            area) && (
-            <TouchableOpacity
-              style={styles.clearChip}
-              onPress={() => resetFilters(defaultRadius)}
-              activeOpacity={0.8}
-              accessibilityLabel="Xóa bộ lọc"
+            <Text style={styles.searchGlyph}>⌕</Text>
+            <Text
+              style={styles.searchText}
+              numberOfLines={1}
+              ellipsizeMode="tail"
             >
-              <Text style={styles.clearChipText}>✕ Xóa lọc</Text>
-            </TouchableOpacity>
-          )}
+              Tìm WC sạch gần bạn 🚻
+            </Text>
+          </TouchableOpacity>
+          <View style={styles.searchDiv} />
+          <TouchableOpacity
+            style={styles.searchScan}
+            onPress={() => addrRef.current?.snapToIndex(0)}
+            activeOpacity={0.8}
+            accessibilityLabel="Tìm WC theo địa chỉ"
+          >
+            <Text style={styles.searchScanText}>⌖</Text>
+          </TouchableOpacity>
+        </View>
+        {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
+        <View style={styles.chipRow}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            keyboardShouldPersistTaps="handled"
+            style={styles.chipScroll}
+          >
+            {area && (
+              <Chip
+                label={`📍 ${area.wardName ?? area.provinceName}`}
+                on
+                onPress={() => filterRef.current?.snapToIndex(0)}
+              />
+            )}
+            <Chip
+              label="Gần nhất"
+              on={filters.sort === "distance"}
+              onPress={() =>
+                setFilters({
+                  sort: filters.sort === "distance" ? "smart" : "distance",
+                })
+              }
+            />
+            <Chip
+              label="Miễn phí"
+              on={!!filters.free_only}
+              onPress={() =>
+                setFilters({ free_only: filters.free_only ? undefined : true })
+              }
+            />
+            <Chip
+              label="Đang mở"
+              on={!!filters.open_now}
+              onPress={() =>
+                setFilters({ open_now: filters.open_now ? undefined : true })
+              }
+            />
+            {(filters.free_only ||
+              filters.open_now ||
+              filters.wheelchair ||
+              filters.gender ||
+              filters.sort !== "smart" ||
+              filters.radius !== defaultRadius ||
+              area) && (
+              <TouchableOpacity
+                style={styles.clearChip}
+                onPress={() => resetFilters(defaultRadius)}
+                activeOpacity={0.8}
+                accessibilityLabel="Xóa bộ lọc"
+              >
+                <Text style={styles.clearChipText}>✕ Xóa lọc</Text>
+              </TouchableOpacity>
+            )}
+          </ScrollView>
           <TouchableOpacity
             style={styles.filterBtn}
             onPress={() => filterRef.current?.snapToIndex(0)}
+            accessibilityLabel={`Lọc${activeFilterCount > 0 ? `, ${activeFilterCount} đang bật` : ""}`}
           >
-            <Text style={styles.filterBtnText}>Lọc</Text>
+            <Text style={styles.filterBtnText}>⚙</Text>
+            {activeFilterCount > 0 && (
+              <View style={styles.filterBadge}>
+                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+              </View>
+            )}
           </TouchableOpacity>
         </View>
       </View>
@@ -475,58 +529,58 @@ export function HomeScreen() {
             },
           ]}
         >
+          <Text style={styles.bannerEmoji}>📡</Text>
           <Text style={styles.bannerText}>
-            Không thể xác định vị trí. Bạn có thể di chuyển bản đồ để tìm WC.
+            Chưa có GPS — kéo bản đồ để khám phá, hoặc bật vị trí để tìm WC quanh bạn.
           </Text>
+          <TouchableOpacity
+            style={styles.bannerBtn}
+            onPress={() => Linking.openSettings()}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.bannerBtnText}>Bật GPS</Text>
+          </TouchableOpacity>
         </View>
       )}
 
-      <View style={[styles.zoomCol, { right: spacing.lg + insets.right }]}>
+      {/* Rail điều khiển bản đồ: gom zoom + GPS thành 1 cụm duy nhất. */}
+      <View style={[styles.rail, { right: spacing.lg + insets.right }]}>
         <TouchableOpacity
-          style={[styles.zoomBtn, styles.zoomTop]}
+          style={styles.railBtn}
           onPress={() => zoomBy(1)}
           activeOpacity={0.8}
           accessibilityLabel="Phóng to bản đồ"
         >
-          <Text style={styles.zoomText}>＋</Text>
+          <Text style={styles.railText}>＋</Text>
         </TouchableOpacity>
+        <View style={styles.railDiv} />
         <TouchableOpacity
-          style={[styles.zoomBtn, styles.zoomBottom]}
+          style={styles.railBtn}
           onPress={() => zoomBy(-1)}
           activeOpacity={0.8}
           accessibilityLabel="Thu nhỏ bản đồ"
         >
-          <Text style={styles.zoomText}>－</Text>
+          <Text style={styles.railText}>－</Text>
         </TouchableOpacity>
-      </View>
-
-      <View style={[styles.gpsCol, { right: spacing.lg + insets.right }]}>
+        <View style={styles.railDiv} />
         <TouchableOpacity
-          style={styles.fab}
-          onPress={() => setAddrOpen(true)}
-          activeOpacity={0.8}
-          accessibilityLabel="Tìm WC theo địa chỉ"
-        >
-          <Text style={styles.fabText}>⌖</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.fab}
+          style={[styles.railBtn, styles.railGps]}
           onPress={recenter}
           activeOpacity={0.8}
           accessibilityLabel="Về vị trí hiện tại"
         >
-          <Text style={styles.fabText}>◎</Text>
+          <Text style={styles.railGpsText}>◎</Text>
         </TouchableOpacity>
       </View>
 
-      <AddressSearchSheet
-        visible={addrOpen}
-        onClose={() => setAddrOpen(false)}
-        onPick={pickAddress}
-      />
-
       {SHOW_SHEETS && (
-        <BottomSheet ref={listRef} index={0} snapPoints={listSnaps}>
+        <BottomSheet
+          ref={listRef}
+          index={0}
+          snapPoints={listSnaps}
+          backgroundStyle={styles.sheetBg}
+          handleIndicatorStyle={styles.sheetHandle}
+        >
           {/* Tóm tắt đường đi tới marker đang chọn + nút xóa. */}
           {selected && (
             <View style={styles.routeBar}>
@@ -550,7 +604,7 @@ export function HomeScreen() {
               )}
               <TouchableOpacity
                 onPress={() => select(null)}
-                hitSlop={10}
+                style={styles.routeDismiss}
                 accessibilityLabel="Xóa đường đi"
               >
                 <Text style={styles.routeClose}>✕</Text>
@@ -558,14 +612,24 @@ export function HomeScreen() {
             </View>
           )}
           <View style={styles.sheetHead}>
-            <Text style={styles.sheetTitle}>WC gần nhất ({total})</Text>
+            <ToiletGlyph size={24} />
+            <Text style={styles.sheetTitle}>WC gần bạn</Text>
+            <View style={styles.countBubble}>
+              <Text style={styles.countText}>{total}</Text>
+            </View>
             {isLoading && <ActivityIndicator color={colors.primary} />}
           </View>
           {isError ? (
-            <View style={styles.centerBox}>
-              <Text style={styles.errorText}>Tải danh sách thất bại.</Text>
-              <TouchableOpacity onPress={() => refetch()}>
-                <Text style={styles.retryText}>Thử lại</Text>
+            <View style={styles.stateBox}>
+              <View style={styles.stateTile}>
+                <Text style={styles.stateEmoji}>🛠️</Text>
+              </View>
+              <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
+              <Text style={styles.stateDesc}>
+                Kiểm tra mạng rồi thử lại nhé.
+              </Text>
+              <TouchableOpacity onPress={() => refetch()} style={styles.stateBtn} activeOpacity={0.85}>
+                <Text style={styles.stateBtnText}>Thử lại</Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -599,10 +663,20 @@ export function HomeScreen() {
               ]}
               ListEmptyComponent={
                 !isLoading ? (
-                  <View style={styles.centerBox}>
-                    <Text style={styles.emptyText}>
-                      Không thấy WC quanh đây. Kéo bản đồ hoặc nới khoảng cách.
+                  <View style={styles.stateBox}>
+                    <View style={styles.stateTile}>
+                      <ToiletGlyph size={56} />
+                    </View>
+                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
+                    <Text style={styles.stateDesc}>
+                      Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                     </Text>
+                    <TouchableOpacity onPress={widenSearch} style={styles.stateBtn} activeOpacity={0.85}>
+                      <Text style={styles.stateBtnText}>Nới rộng 5km</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => resetFilters(defaultRadius)} hitSlop={8}>
+                      <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
+                    </TouchableOpacity>
                   </View>
                 ) : null
               }
@@ -618,6 +692,14 @@ export function HomeScreen() {
           onClose={() => filterRef.current?.close()}
         />
       )}
+
+      {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên,
+          nhưng vẫn trong Home nên BottomNav bên dưới còn thấy được. */}
+      <AddressSearchSheet
+        ref={addrRef}
+        onClose={() => addrRef.current?.close()}
+        onPick={pickAddress}
+      />
     </View>
   );
 }
@@ -645,38 +727,60 @@ const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   loading: {
     flex: 1,
-    backgroundColor: colors.surface,
+    backgroundColor: colors.canvas,
     alignItems: "center",
     justifyContent: "center",
-    gap: spacing.sm,
+    gap: 12,
   },
-  loadingText: { color: colors.body },
-  map: { flex: 1 },
-  focusWrap: { alignItems: "center", maxWidth: 200 },
-  focusPin: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-    backgroundColor: colors.seaBlue,
+  loadingTile: {
+    width: 104,
+    height: 104,
+    borderRadius: 36,
+    backgroundColor: "#FFFFFF",
     borderWidth: 3,
-    borderColor: "#ffffff",
+    borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#0284c7",
-    shadowOpacity: 0.45,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 6,
+    marginBottom: 4,
+    shadowColor: "#087F83",
+    shadowOpacity: 0.18,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 5,
   },
-  focusPinText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: "#ffffff",
+  loadingText: {
+    fontSize: 16,
+    lineHeight: 22,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
-    fontSize: 14,
-    lineHeight: 20,
+    color: colors.ink,
+  },
+  loadingSub: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body },
+  map: { flex: 1 },
+  focusWrap: { alignItems: "center", width: 200 },
+  // Focus toy: thân deep teal + emoji trắng + viền sticker + bóng đổ,
+  // cùng họ với ToiletMarker nhưng đảo màu để nổi bật nhất bản đồ.
+  focusPin: {
+    width: 60,
+    height: 60,
+    borderRadius: 22,
+    backgroundColor: colors.primaryDark,
+    borderWidth: 4,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.4,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 8,
+  },
+  ground: {
+    marginTop: 2,
+    width: 40,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "rgba(6,95,99,0.2)",
   },
   focusLabel: {
     marginTop: 4,
@@ -684,14 +788,15 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.seaBlue,
     borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    maxWidth: 200,
   },
   focusLabelText: {
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 11,
+    fontSize: 12,
     lineHeight: 16,
     fontWeight: "700",
     fontFamily: fonts.bold,
@@ -700,58 +805,110 @@ const styles = StyleSheet.create({
   topbar: {
     position: "absolute",
     top: 0,
-    left: 14,
-    right: 14,
-    gap: 10,
+    left: 16,
+    right: 16,
+    gap: 12,
   },
   search: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: colors.canvas,
-    borderRadius: 12,
-    height: 40,
-    paddingHorizontal: spacing.md,
+    backgroundColor: "#FFFFFF",
+    borderRadius: 999,
+    height: 52,
+    paddingLeft: spacing.lg,
+    paddingRight: 6,
     gap: spacing.sm,
     minWidth: 0,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.12,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  searchMain: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 44,
+  },
+  searchDiv: { width: 1, height: 24, backgroundColor: "#D9ECEA" },
+  // Nút quét địa chỉ ghim trong search: khám phá được, khỏi mò FAB.
+  searchScan: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.3)",
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  searchScanText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 18,
+    lineHeight: 22,
+    color: colors.primaryDark,
   },
   searchGlyph: {
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 16,
-    lineHeight: 20,
-    color: colors.muted,
+    fontSize: 18,
+    lineHeight: 22,
+    color: colors.primary,
     flexShrink: 0,
   },
   searchText: {
-    fontFamily: fonts.regular,
+    fontFamily: fonts.medium,
     includeFontPadding: false,
     textAlignVertical: "center",
     color: colors.muted,
-    fontSize: 12,
+    fontSize: 14,
     flex: 1,
     minWidth: 0,
     flexShrink: 1,
   },
-  chips: { flexDirection: "row", gap: 7, flexWrap: "wrap", minWidth: 0 },
-  chip: {
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    paddingVertical: 7,
-    paddingHorizontal: 12,
-    flexShrink: 0,
-    shadowColor: "#16345a",
-    shadowOpacity: 0.09,
-    shadowRadius: 15,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+  // Hàng lọc: scroll co giãn + nút Lọc ghim phải luôn thấy được.
+  chipRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  chipScroll: { flex: 1, minWidth: 0, flexShrink: 1 },
+  chips: {
+    flexDirection: "row",
+    gap: 8,
+    minWidth: 0,
+    paddingRight: 4,
+    alignItems: "center",
   },
-  chipOn: { backgroundColor: colors.primary },
+  chip: {
+    backgroundColor: "#FFFFFF",
+    borderRadius: 999,
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    minHeight: 44,
+    justifyContent: "center",
+    flexShrink: 0,
+    borderWidth: 1,
+    borderColor: "#D9ECEA",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+  },
+  chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   chipText: {
-    fontFamily: fonts.regular,
+    fontFamily: fonts.semiBold,
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 10,
+    fontSize: 13,
+    lineHeight: 18,
     color: colors.ink,
   },
   chipTextOn: {
@@ -762,38 +919,68 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
   },
   filterBtn: {
-    backgroundColor: colors.surface,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.primary,
     borderRadius: 999,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 8,
+    minHeight: 44,
     justifyContent: "center",
     flexShrink: 0,
-    shadowColor: "#16345a",
-    shadowOpacity: 0.09,
-    shadowRadius: 15,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    elevation: 4,
   },
   filterBtnText: {
     includeFontPadding: false,
     textAlignVertical: "center",
     fontWeight: "700",
     fontFamily: fonts.bold,
-    color: colors.ink,
-    fontSize: 10,
+    color: "#FFFFFF",
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  // Badge đếm filter đang bật: user luôn thấy state lọc.
+  filterBadge: {
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 4,
+  },
+  filterBadgeText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.primaryDark,
   },
   clearChip: {
     backgroundColor: colors.surface,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.danger,
-    paddingVertical: 7,
+    paddingVertical: 8,
     paddingHorizontal: 12,
+    minHeight: 44,
+    justifyContent: "center",
     flexShrink: 0,
   },
   clearChipText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 10,
+    fontSize: 12,
+    lineHeight: 16,
     color: colors.danger,
     fontWeight: "700",
     fontFamily: fonts.bold,
@@ -802,75 +989,77 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: spacing.lg,
     right: spacing.lg,
-    backgroundColor: "#fefce8",
-    borderRadius: 16,
+    backgroundColor: "#FFF6E3",
+    borderRadius: 20,
     padding: spacing.md,
     borderWidth: 1,
-    borderColor: "#fde68a",
+    borderColor: "#FFE3A3",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
   },
+  bannerEmoji: { fontSize: 28 },
   bannerText: {
     includeFontPadding: false,
+    flex: 1,
+    minWidth: 0,
     color: colors.body,
     fontSize: 13,
     lineHeight: 18,
-    textAlign: "center",
+    fontFamily: fonts.regular,
   },
-  // Cụm nút phải: nhập địa chỉ (⌖) + GPS (◎), safe-area right bọc ngoài.
-  gpsCol: {
-    position: "absolute",
-    right: spacing.lg,
-    bottom: "28%",
-    gap: 10,
-    alignItems: "center",
-  },
-  fab: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
+  bannerBtn: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    minHeight: 44,
     justifyContent: "center",
+    flexShrink: 0,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
   },
-  fabText: {
+  bannerBtnText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    textAlign: "center",
-    fontSize: 22,
-    lineHeight: 26,
-    color: colors.ink,
+    color: "#FFFFFF",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
   },
-  zoomCol: {
+  // Rail điều khiển bản đồ: 1 cụm duy nhất (zoom + GPS), bo từng
+  // nút con để không cắt bóng elevation trên Android.
+  rail: {
     position: "absolute",
     right: spacing.lg,
-    bottom: "45%",
-    borderRadius: 14,
-    backgroundColor: colors.surface,
+    bottom: "30%",
+    borderRadius: 20,
+    backgroundColor: "#FFFFFF",
     borderWidth: 1,
-    borderColor: colors.line,
-    // Không overflow hidden ở đây: Android cắt bóng elevation, iOS thì
-    // không có shadow* sẽ phẳng lì. Bo góc từng nút con thay vì clip cha.
-    shadowColor: "#16345a",
-    shadowOpacity: 0.09,
-    shadowRadius: 15,
+    borderColor: "#D9ECEA",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.14,
+    shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
+    elevation: 4,
   },
-  zoomBtn: {
-    width: 48,
-    height: 44,
+  railBtn: {
+    width: 52,
+    height: 48,
     alignItems: "center",
     justifyContent: "center",
   },
-  zoomTop: {
-    borderBottomWidth: 1,
-    borderBottomColor: colors.line,
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+  railDiv: {
+    height: 1,
+    marginHorizontal: 12,
+    backgroundColor: "#D9ECEA",
   },
-  zoomBottom: { borderBottomLeftRadius: 14, borderBottomRightRadius: 14 },
-  zoomText: {
+  railText: {
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
@@ -879,6 +1068,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.ink,
   },
+  railGps: {
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  railGpsText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 22,
+    lineHeight: 26,
+    color: colors.primaryDark,
+  },
   sheetHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -886,22 +1087,54 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
   },
+  sheetBg: {
+    backgroundColor: "#FFFFFF",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+  },
+  sheetHandle: {
+    backgroundColor: "#BFEDEA",
+    width: 48,
+    height: 5,
+  },
+  countBubble: {
+    backgroundColor: colors.accentSoft,
+    borderRadius: 999,
+    minWidth: 32,
+    height: 28,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.25)",
+  },
+  countText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.primaryDark,
+  },
   routeBar: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: spacing.sm,
-    backgroundColor: colors.accentSoft,
-    borderRadius: 12,
-    paddingVertical: 8,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 1,
+    borderColor: "rgba(25,184,176,0.25)",
+    borderRadius: 16,
+    paddingVertical: 12,
     paddingHorizontal: spacing.md,
   },
   routeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
     flex: 1,
-    fontSize: 12,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "600",
     fontFamily: fonts.semiBold,
     color: colors.primaryDark,
@@ -915,8 +1148,18 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
     fontWeight: "700",
   },
+  // Vùng bấm 44pt: ôm vào padding của routeBar nên không phình layout.
+  routeDismiss: {
+    minWidth: 44,
+    minHeight: 44,
+    marginVertical: -8,
+    marginRight: -8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   sheetTitle: {
-    fontSize: 17,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
@@ -924,16 +1167,73 @@ const styles = StyleSheet.create({
   listPad: {
     paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
-    gap: spacing.sm,
+    gap: spacing.md,
   },
-  centerBox: { padding: spacing.xl, alignItems: "center" },
-  emptyText: { color: colors.body, textAlign: "center" },
-  errorText: { color: colors.danger },
-  retryText: {
-    marginTop: spacing.sm,
-    color: colors.primary,
+  // Trạng thái trong sheet: illustration tile + CTA (empty/error).
+  stateBox: {
+    padding: spacing.xl,
+    alignItems: "center",
+    gap: 12,
+  },
+  stateTile: {
+    width: 96,
+    height: 96,
+    borderRadius: 34,
+    backgroundColor: "#DFF6F4",
+    borderWidth: 3,
+    borderColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.15,
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 4,
+  },
+  stateEmoji: { fontSize: 44 },
+  stateTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  stateDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
+  stateBtn: {
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    height: 52,
+    paddingHorizontal: 32,
+    alignItems: "center",
+    justifyContent: "center",
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    marginTop: 4,
+  },
+  stateBtnText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: "#FFFFFF",
+    fontSize: 15,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
+  },
+  stateGhost: {
+    color: colors.primaryDark,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    paddingVertical: 12,
+    minHeight: 44,
+    textAlignVertical: "center",
   },
   nextPage: { paddingVertical: spacing.md },
 });

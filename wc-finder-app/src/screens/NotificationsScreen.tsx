@@ -60,7 +60,7 @@ export function NotificationsScreen() {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1, backgroundColor: colors.canvas },
   header: {
     flexDirection: "row",
     alignItems: "center",
@@ -68,16 +68,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   side: { width: 18 },
-  title: { flex: 1, fontSize: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, textAlign: "center" },
+  title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   gear: { fontSize: 18, width: 18, textAlign: "center" },
-  readAll: { alignSelf: "flex-end", paddingHorizontal: spacing.lg, paddingVertical: 4 },
+  readAll: { alignSelf: "flex-end", paddingHorizontal: spacing.lg, paddingVertical: 12, minHeight: 44 },
   readAllText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 12,
-    lineHeight: 16,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
-    color: colors.primary,
+    color: colors.primaryDark,
   },
 });

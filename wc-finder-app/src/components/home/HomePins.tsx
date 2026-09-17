@@ -21,7 +21,14 @@ export const UserDot = memo(function UserDot({
       anchor={{ x: 0.5, y: 0.5 }}
       tracksViewChanges={false}
     >
-      <View style={styles.you} />
+      {/* Kawaii GPS: halo aqua + nhân teal bóng gloss như giọt nước. */}
+      <View style={styles.halo}>
+        <View style={styles.ring}>
+          <View style={styles.core}>
+            <View style={styles.gloss} />
+          </View>
+        </View>
+      </View>
     </Marker>
   );
 });
@@ -55,12 +62,44 @@ export const ToiletPin = memo(function ToiletPin({
 });
 
 const styles = StyleSheet.create({
-  you: {
-    width: 18,
-    height: 18,
-    borderRadius: 9,
+  // Kích thước cố định từng lớp để Android đo 1 lần, không nhấp nháy.
+  halo: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: "rgba(25,184,176,0.22)",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  ring: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: "#FFFFFF",
+    alignItems: "center",
+    justifyContent: "center",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 5,
+  },
+  core: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
     backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: "#ffffff",
+    borderWidth: 2,
+    borderColor: "#FFFFFF",
+  },
+  // Chấm bóng gloss góc trên-trái: hiệu ứng giọt nước 3D.
+  gloss: {
+    position: "absolute",
+    top: 2,
+    left: 2,
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.9)",
   },
 });

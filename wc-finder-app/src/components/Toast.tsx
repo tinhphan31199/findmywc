@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from "react-native";
 import { useToast } from "../stores/toast";
-import { fonts } from "../theme";
+import { colors, fonts } from "../theme";
 
 // Bong bóng nhỏ hiện giữa màn hình (pointerEvents none để không chặn thao tác).
 export function Toast() {
@@ -25,19 +25,26 @@ const styles = StyleSheet.create({
   },
   bubble: {
     maxWidth: "80%",
-    backgroundColor: "rgba(23,35,60,0.92)",
+    backgroundColor: colors.primaryDeep,
     borderRadius: 999,
-    paddingHorizontal: 18,
+    paddingHorizontal: 16,
     paddingVertical: 12,
+    borderWidth: 2,
+    borderColor: "rgba(255,255,255,0.65)",
+    shadowColor: "#087F83",
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 6,
   },
   text: {
     includeFontPadding: false,
     textAlignVertical: "center",
     color: "#FFFFFF",
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "600",
-    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
     textAlign: "center",
   },
 });
