@@ -207,19 +207,53 @@ function encodePNG(c) {
 }
 
 // ---------- Render ----------
+function renderIcon(S) {
+  const c = makeCanvas(S, S, DEEP);
+  const k = S / 1024;
+  const dot = (r) => Math.max(Math.round(r * k), 1);
+  fillCircle(c, 880 * k, 140 * k, 260 * k, [25, 184, 176, 70]);
+  fillCircle(c, 120 * k, 900 * k, 300 * k, [255, 255, 255, 22]);
+  fillCircle(c, 900 * k, 880 * k, 140 * k, [25, 184, 176, 50]);
+  drawMascot(c, 202 * k, 202 * k, 620 * k);
+  return c;
+}
+
 function main() {
   const dir = path.join(__dirname, "..", "assets");
 
   // icon.png 1024: nền deep teal + họa tiết tròn phẳng + mascot giữa.
-  {
-    const c = makeCanvas(1024, 1024, DEEP);
-    fillCircle(c, 880, 140, 260, [25, 184, 176, 70]);
-    fillCircle(c, 120, 900, 300, [255, 255, 255, 22]);
-    fillCircle(c, 900, 880, 140, [25, 184, 176, 50]);
-    drawMascot(c, 202, 202, 620);
-    fs.writeFileSync(path.join(dir, "icon.png"), encodePNG(c));
-    console.log("wrote assets/icon.png");
+  fs.writeFileSync(path.join(dir, "icon.png"), encodePNG(renderIcon(1024)));
+  console.log("wrote assets/icon.png");
+
+  // Android mipmap: vẽ trực tiếp từng density cho nét (thay file .webp cũ
+  // bằng .png cùng tên resource — Android tìm theo tên, không theo đuôi).
+  const densities = [
+    ["mdpi", 48],
+    ["hdpi", 72],
+    ["xhdpi", 96],
+    ["xxhdpi", 144],
+    ["xxxhdpi", 192],
+  ];
+  const resDir = path.join(__dirname, "..", "android", "app", "src", "main", "res");
+  for (const [d, px] of densities) {
+    const png = encodePNG(renderIcon(px));
+    for (const name of ["ic_launcher", "ic_launcher_round", "ic_launcher_foreground"]) {
+      fs.writeFileSync(path.join(resDir, `mipmap-${d}`, `${name}.png`), png);
+      for (const ext of [".webp"]) {
+        const old = path.join(resDir, `mipmap-${d}`, `${name}${ext}`);
+        if (fs.existsSync(old)) fs.unlinkSync(old);
+      }
+    }
+    console.log(`wrote mipmap-${d} (${px}px)`);
   }
+
+  // iOS AppIcon 1024.
+  const iosIcon = path.join(
+    __dirname, "..", "ios", "WCFinder", "Images.xcassets",
+    "AppIcon.appiconset", "App-Icon-1024x1024@1x.png",
+  );
+  fs.writeFileSync(iosIcon, encodePNG(renderIcon(1024)));
+  console.log("wrote iOS AppIcon");
 
   // logo.png 512: nền trong suốt, chỉ tile + mascot (dùng trong app).
   {
