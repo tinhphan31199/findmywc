@@ -232,6 +232,11 @@ def run_all(geocode: bool = True, geocode_wards: bool = False,
         except Exception:
             pass
     log.info("province sync done: %s", stats)
+    try:
+        from app.core.cache import invalidate_province_cache
+        invalidate_province_cache()
+    except Exception:
+        pass
     return stats
 
 
@@ -280,6 +285,11 @@ def run_one(province_code: int, geocode: bool = True,
             db.close()
         except Exception:
             pass
+    try:
+        from app.core.cache import invalidate_province_cache
+        invalidate_province_cache()
+    except Exception:
+        pass
     return stats
 
 

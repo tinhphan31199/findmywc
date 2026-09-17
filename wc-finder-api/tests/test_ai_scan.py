@@ -24,10 +24,21 @@ def test_ai_scan_ok_mocked(monkeypatch):
     )
     r = client.post("/api/v1/toilets/ai-scan",
                     json={"location": "Quận 1, TP. Hồ Chí Minh"})
-    assert r.status_code == 200
-    body = r.json()
+    # Async job: trả 202 + job_id ngay, worker chạy nền.
+    assert r.status_code == 202
+    job_id = r.json()["job_id"]
+    # TestClient chờ background task xong -> poll ra done.
+    j = client.get(f"/api/v1/toilets/ai-scan/jobs/{job_id}")
+    assert j.status_code == 200
+    body = j.json()
+    assert body["status"] == "done"
     assert body["total"] == 1
     assert body["items"][0]["name"] == "WC Test"
+
+
+def test_ai_scan_job_not_found():
+    r = client.get("/api/v1/toilets/ai-scan/jobs/no-such-job")
+    assert r.status_code == 404
 
 
 def test_ai_scan_no_key_returns_503(monkeypatch):
@@ -36,7 +47,11 @@ def test_ai_scan_no_key_returns_503(monkeypatch):
     monkeypatch.setattr(ai_scan_routes.gemini_service, "scan_toilets", boom)
     r = client.post("/api/v1/toilets/ai-scan",
                     json={"location": "Quận 1, TP. Hồ Chí Minh"})
-    assert r.status_code == 503
+    assert r.status_code == 202
+    j = client.get(f"/api/v1/toilets/ai-scan/jobs/{r.json()['job_id']}")
+    assert j.status_code == 200
+    assert j.json()["status"] == "failed"
+    assert "GEMINI_API_KEY" in (j.json()["error"] or "")
 
 
 def test_extract_json_handles_fences():

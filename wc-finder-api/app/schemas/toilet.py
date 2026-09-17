@@ -85,4 +85,24 @@ class AiScanResponse(BaseModel):
     saved: int = 0
     skipped: int = 0
     geocoded: int = 0
+    dropped_far: int = 0
     raw_text: str | None = None
+
+
+class AiScanJobAccepted(BaseModel):
+    job_id: str
+    status: str = "queued"
+
+
+class AiScanJob(BaseModel):
+    job_id: str
+    status: str  # queued | running | done | failed
+    location: str
+    model: str | None = None
+    items: list[AiScannedToilet] = []
+    total: int = 0
+    saved: int = 0
+    skipped: int = 0
+    geocoded: int = 0
+    dropped_far: int = 0
+    error: str | None = None

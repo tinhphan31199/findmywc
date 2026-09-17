@@ -58,6 +58,9 @@ def test_ward_detail_lazy_geocode_stores_coords(monkeypatch):
     from app.api.routes import provinces as pr
     db = _sqlite_session()
     monkeypatch.setattr(pr, "geocode_place", lambda q: (10.79, 106.67))
+    # Cô lập khỏi Redis thật: tránh cache test này rò sang test khác.
+    monkeypatch.setattr(pr, "cache_get", lambda k: None)
+    monkeypatch.setattr(pr, "cache_set", lambda *a, **k: None)
     client = _client_with_db(db)
     try:
         r = client.get("/api/v1/wards/26737")
@@ -89,6 +92,9 @@ def test_ward_detail_cached_skips_geocode(monkeypatch):
         raise AssertionError("geocode must not be called for cached ward")
 
     monkeypatch.setattr(pr, "geocode_place", _boom)
+    # Cô lập khỏi Redis thật.
+    monkeypatch.setattr(pr, "cache_get", lambda k: None)
+    monkeypatch.setattr(pr, "cache_set", lambda *a, **k: None)
     client = _client_with_db(db)
     try:
         r = client.get("/api/v1/wards/26737")

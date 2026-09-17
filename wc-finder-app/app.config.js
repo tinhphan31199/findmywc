@@ -6,6 +6,32 @@ const base = require("./app.json").expo;
 const projectId =
   process.env.EAS_PROJECT_ID || base.extra?.eas?.projectId || "";
 
+// Crown: key Maps mà rỗng hoặc còn dạng literal "$..." thì bản release sẽ
+// mất customMapStyle (Google SDK bỏ qua style khi auth fail) — warn thật to
+// ngay lúc prebuild để không ship APK lỗi im lặng.
+function resolveMapsKey(envName, fallback) {
+  const fromEnv = process.env[envName] || "";
+  const value = fromEnv || fallback || "";
+  if (!value || value.startsWith("$")) {
+    console.warn(
+      `[app.config] WARN: ${envName} thieu (fallback="${fallback}"). ` +
+        `APK build ra se MAT customMapStyle (map ve mau mac dinh). ` +
+        `Local: dien .env. EAS cloud: eas secret:create --name ${envName} --value ...`,
+    );
+    return "";
+  }
+  return value;
+}
+
+const androidMapsKey = resolveMapsKey(
+  "GOOGLE_MAPS_ANDROID_KEY",
+  base.android?.config?.google?.maps?.apiKey,
+);
+const iosMapsKey = resolveMapsKey(
+  "GOOGLE_MAPS_IOS_KEY",
+  base.ios?.config?.googleMapsApiKey,
+);
+
 module.exports = {
   expo: {
     ...base,
@@ -25,10 +51,7 @@ module.exports = {
         : base.ios?.scheme,
       config: {
         ...base.ios?.config,
-        googleMapsApiKey:
-          process.env.GOOGLE_MAPS_IOS_KEY ||
-          base.ios?.config?.googleMapsApiKey ||
-          "",
+        googleMapsApiKey: iosMapsKey,
       },
     },
     android: {
@@ -38,10 +61,7 @@ module.exports = {
         google: {
           ...base.android?.config?.google,
           maps: {
-            apiKey:
-              process.env.GOOGLE_MAPS_ANDROID_KEY ||
-              base.android?.config?.google?.maps?.apiKey ||
-              "",
+            apiKey: androidMapsKey,
           },
         },
       },

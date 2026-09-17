@@ -8,6 +8,8 @@ import {
   ASSET_BASE,
 } from "./api";
 import type {
+  AiScanAccepted,
+  AiScanJob,
   AiScanResponse,
   NearbyFilters,
   NearbyResponse,
@@ -87,13 +89,49 @@ export const toiletApi = {
     }>(`/toilets/${id}/fetch-images?${query({ asset_base: ASSET_BASE })}`, {}, true);
   },
 
+  /** Quét AI bất đồng bộ: POST nhận job ngay (202), rồi poll job mỗi 2s. */
   aiScan(location: string, latitude?: number, longitude?: number, limit = 10) {
-    return api.post<AiScanResponse>("/toilets/ai-scan", {
+    return api.post<AiScanAccepted>("/toilets/ai-scan", {
       location,
       latitude,
       longitude,
       limit,
     });
+  },
+
+  aiScanJob(jobId: string) {
+    return api.get<AiScanJob>(
+      `/toilets/ai-scan/jobs/${encodeURIComponent(jobId)}`,
+    );
+  },
+
+  /** Start job + poll mỗi 2s tới khi done/failed. onTick gọi mỗi lần poll
+   * để FE hiển thị "đang tìm kiếm trong khu vực này…". */
+  async aiScanAndWait(
+    location: string,
+    latitude?: number,
+    longitude?: number,
+    limit = 10,
+    opts?: {
+      intervalMs?: number;
+      timeoutMs?: number;
+      onTick?: (elapsedMs: number) => void;
+      cancelled?: () => boolean;
+    },
+  ): Promise<AiScanJob> {
+    const intervalMs = opts?.intervalMs ?? 2000;
+    const timeoutMs = opts?.timeoutMs ?? 180000;
+    const started = await this.aiScan(location, latitude, longitude, limit);
+    const t0 = Date.now();
+    for (;;) {
+      if (opts?.cancelled?.()) throw new Error("cancelled");
+      await new Promise((r) => setTimeout(r, intervalMs));
+      if (opts?.cancelled?.()) throw new Error("cancelled");
+      const job = await this.aiScanJob(started.job_id);
+      opts?.onTick?.(Date.now() - t0);
+      if (job.status === "done" || job.status === "failed") return job;
+      if (Date.now() - t0 > timeoutMs) throw new Error("timeout");
+    }
   },
 
   create(payload: {

@@ -1,6 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app.core.cache import (
+    PROVINCE_CACHE_TTL,
+    cache_get,
+    cache_set,
+    province_list_key,
+    ward_detail_key,
+    wards_list_key,
+)
 from app.core.database import get_db
 from app.core.rate_limit import limiter
 from app.models.province import Province, Ward
@@ -26,11 +34,17 @@ def _ward_out(w: Ward) -> dict:
 @limiter.limit("60/minute")
 def list_provinces(request: Request, search: str | None = Query(None, max_length=100),
                    db: Session = Depends(get_db)):
+    key = province_list_key(search)
+    hit = cache_get(key)
+    if hit is not None:
+        return hit
     stmt = select(Province).order_by(Province.name)
     if search:
         stmt = stmt.where(Province.name.ilike(f"%{search}%"))
     rows = db.execute(stmt).scalars().all()
-    return {"items": [_province_out(p) for p in rows], "total": len(rows)}
+    resp = {"items": [_province_out(p) for p in rows], "total": len(rows)}
+    cache_set(key, resp, ttl=PROVINCE_CACHE_TTL)
+    return resp
 
 
 @router.get("/{code}/wards")
@@ -38,18 +52,28 @@ def list_provinces(request: Request, search: str | None = Query(None, max_length
 def list_wards(request: Request, code: int, search: str | None = Query(None, max_length=100),
                limit: int = Query(200, ge=1, le=1000),
                db: Session = Depends(get_db)):
+    key = wards_list_key(code, search, limit)
+    hit = cache_get(key)
+    if hit is not None:
+        return hit
     stmt = select(Ward).where(Ward.province_code == code).order_by(Ward.name).limit(limit)
     if search:
         stmt = select(Ward).where(
             Ward.province_code == code, Ward.name.ilike(f"%{search}%")
         ).order_by(Ward.name).limit(limit)
     rows = db.execute(stmt).scalars().all()
-    return {"items": [_ward_out(w) for w in rows], "total": len(rows)}
+    resp = {"items": [_ward_out(w) for w in rows], "total": len(rows)}
+    cache_set(key, resp, ttl=PROVINCE_CACHE_TTL)
+    return resp
 
 
 @ward_router.get("/{code}")
 @limiter.limit("20/minute")
 def ward_detail(request: Request, code: int, db: Session = Depends(get_db)):
+    key = ward_detail_key(code)
+    hit = cache_get(key)
+    if hit is not None:
+        return hit
     w = db.get(Ward, code)
     if not w:
         raise HTTPException(404, "ward not found")
@@ -64,4 +88,5 @@ def ward_detail(request: Request, code: int, db: Session = Depends(get_db)):
     out = _ward_out(w)
     p = db.get(Province, w.province_code)
     out["province"] = {"code": p.code, "name": p.name} if p else None
+    cache_set(key, out, ttl=PROVINCE_CACHE_TTL)
     return out

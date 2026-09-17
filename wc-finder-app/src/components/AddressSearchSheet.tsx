@@ -51,12 +51,14 @@ export const AddressSearchSheet = forwardRef<
   const insets = useSafeAreaInsets();
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
+  const [searchStatus, setSearchStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<AiScannedToilet[]>([]);
   const [searched, setSearched] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
 
   // Gợi ý chọn nhanh (Selection over manual input): chạm là quét luôn.
+  // POST nhận job ngay rồi poll mỗi 2s, hiện "đang tìm kiếm…" tới khi có KQ.
   const search = async (preset?: string) => {
     const raw = preset ?? address;
     if (preset != null) setAddress(preset);
@@ -70,20 +72,45 @@ export const AddressSearchSheet = forwardRef<
     if (loading) return;
     setError(null);
     setLoading(true);
+    setSearchStatus(`Đang tìm kiếm WC trong khu vực ${q}…`);
+    let alive = true;
     try {
       // Gọi API Gemini qua BE: tìm WC quanh địa chỉ, mỗi item kèm tọa độ.
-      const res = await toiletApi.aiScan(q, undefined, undefined, 10);
-      setItems(res.items ?? []);
+      const job = await toiletApi.aiScanAndWait(q, undefined, undefined, 10, {
+        intervalMs: 2000,
+        onTick: (ms) => {
+          if (alive)
+            setSearchStatus(
+              `Đang tìm kiếm WC trong khu vực ${q}… (${Math.round(ms / 1000)}s)`,
+            );
+        },
+        cancelled: () => !alive,
+      });
+      if (!alive) return;
+      if (job.status === "failed") {
+        setSearched(true);
+        setItems([]);
+        setError(job.error || "Tìm WC thất bại. Thử lại.");
+        return;
+      }
+      setItems(job.items ?? []);
       setSearched(true);
-      if ((res.items ?? []).length === 0) {
+      if ((job.items ?? []).length === 0) {
         setError("Gemini không tìm thấy WC nào quanh địa chỉ này.");
       }
-    } catch {
+    } catch (e) {
+      if (!alive) return;
       setSearched(true);
       setItems([]);
-      setError("Tìm WC thất bại. Kiểm tra mạng/BE rồi thử lại.");
+      setError(
+        (e as Error)?.message === "timeout"
+          ? "Tìm WC quá lâu, thử lại sau."
+          : "Tìm WC thất bại. Kiểm tra mạng/BE rồi thử lại.",
+      );
     } finally {
+      alive = false;
       setLoading(false);
+      setSearchStatus(null);
     }
   };
 
@@ -183,7 +210,9 @@ export const AddressSearchSheet = forwardRef<
             )}
 
             {loading && (
-              <Text style={styles.scanning}>🧹 AI đang quét quanh địa chỉ này...</Text>
+              <Text style={styles.scanning}>
+                {searchStatus ?? "🧹 AI đang quét quanh địa chỉ này..."}
+              </Text>
             )}
 
             {searched && !loading && !error && items.length === 0 && (

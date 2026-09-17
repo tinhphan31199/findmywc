@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -400,19 +401,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             }}
           >
             <Marker coordinate={{ latitude: dLat!, longitude: dLng! }}>
-              <View style={styles.pin}>
-                <View
-                  style={[
-                    styles.pinCap,
-                    {
-                      backgroundColor: statusColor({
-                        open_now: t.open_now,
-                        verification_status: t.verification.status,
-                      }),
-                    },
-                  ]}
-                />
-                <PlaceGlyph kind={t.toilet_type} size={26} />
+              {/* pinPad chứa mái pinCap nhô lên (top -5): tràn bound đo
+                  là Android cắt nóc marker trên bản release. */}
+              <View style={styles.pinPad}>
+                <View style={styles.pin}>
+                  <View
+                    style={[
+                      styles.pinCap,
+                      {
+                        backgroundColor: statusColor({
+                          open_now: t.open_now,
+                          verification_status: t.verification.status,
+                        }),
+                      },
+                    ]}
+                  />
+                  <PlaceGlyph kind={t.toilet_type} size={26} />
+                </View>
               </View>
             </Marker>
           </MapView>
@@ -848,6 +853,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
+  pinPad: { paddingTop: 7, alignItems: "center" },
   pin: {
     width: 52,
     height: 52,
@@ -861,7 +867,8 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 5 },
-    elevation: 6,
+    // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
+    elevation: Platform.OS === "android" ? 0 : 6,
   },
   pinCap: {
     position: "absolute",

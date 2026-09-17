@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "../theme";
 import { statusColor } from "../utils/format";
 import { PlaceGlyph } from "./icons";
@@ -19,17 +19,19 @@ export const ToiletMarker = memo(function ToiletMarker({
   toilet,
   selected,
   focused = false,
+  onLayout,
 }: {
   toilet: NearbyToilet;
   selected: boolean;
   focused?: boolean;
+  onLayout?: () => void;
 }) {
   const color = focused ? colors.seaBlue : statusColor(toilet);
   const bubble = bubbleStyle(toilet.walking_minutes, toilet.distance_meters);
   const picked = selected || focused;
   const glyphSize = focused ? 28 : 24;
   return (
-    <View style={styles.wrap}>
+    <View style={styles.wrap} onLayout={onLayout}>
       {/* Toy house: mái hiên trạng thái + thân tile pastel + bóng đổ. */}
       <View
         style={[
@@ -99,11 +101,15 @@ function tileForGlyph(kind: string | null | undefined): string {
 const styles = StyleSheet.create({
   // Android đo khổ view marker 1 lần: wrap có width cố định 84 + overflow
   // visible, nếu không badge chữ dài sẽ làm view bị cắt nửa bên phải.
+  // paddingTop 7px chứa mái hiên nhô lên (top -5 + viền 2): absolute tràn
+  // khỏi bound đo là Android cắt ngay -> marker "khuyết" nóc trên release.
   // Tuyệt đối không dùng transform scale/rotate (view tràn bounds là
   // Android cắt ngay) — selected/focused đổi width/height thật, chi tiết
   // trang trí chỉ nhô trong biên wrap đã đo.
-  wrap: { alignItems: "center", width: 84 },
+  wrap: { alignItems: "center", width: 84, paddingTop: 7 },
   // Thân nhà đồ chơi: tile pastel + viền trắng dày như viền sticker.
+  // Render trong <Marker> nên Android snapshot thành bitmap: elevation
+  // gây cắt/vỡ bóng -> chỉ giữ shadow cho iOS, Android để 0.
   toy: {
     width: 46,
     height: 46,
@@ -116,7 +122,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.22,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
-    elevation: 5,
+    elevation: Platform.OS === "android" ? 0 : 5,
   },
   // Mái hiên trạng thái: thanh bo tròn gác lên mép trên (nhô 5px,
   // cùng pattern với roof dot cũ nên không vỡ measure Android).
@@ -144,7 +150,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.4,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 7,
+    elevation: Platform.OS === "android" ? 0 : 7,
   },
   // Khung glyph cố định để Android đo 1 lần, không tràn/chớp.
   glyph: { alignItems: "center", justifyContent: "center" },
@@ -162,7 +168,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.16,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 4,
+    elevation: Platform.OS === "android" ? 0 : 4,
   },
   badgeText: {
     includeFontPadding: false,

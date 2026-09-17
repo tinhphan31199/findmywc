@@ -119,7 +119,30 @@ export interface AiScanResponse {
   saved?: number;
   skipped?: number;
   geocoded?: number;
+  dropped_far?: number;
   raw_text?: string | null;
+}
+
+// Quét AI bất đồng bộ: POST trả job ngay, FE poll GET job mỗi 2s.
+export type AiScanJobStatus = "queued" | "running" | "done" | "failed";
+
+export interface AiScanAccepted {
+  job_id: string;
+  status: AiScanJobStatus;
+}
+
+export interface AiScanJob {
+  job_id: string;
+  status: AiScanJobStatus;
+  location: string;
+  model?: string | null;
+  items: AiScannedToilet[];
+  total: number;
+  saved?: number;
+  skipped?: number;
+  geocoded?: number;
+  dropped_far?: number;
+  error?: string | null;
 }
 
 export interface ReviewInput {

@@ -3,6 +3,7 @@
 BE gọi Gemini (google_search grounding) để tìm WC theo vị trí user chọn.
 FE gọi POST /toilets/ai-scan với location text + lat/lng optional.
 """
+from curses import flash
 import json
 import logging
 import os
@@ -12,7 +13,7 @@ from app.core.config import get_settings
 
 log = logging.getLogger(__name__)
 
-PROMPT_TEMPLATE = """Hãy tìm danh sách các nhà vệ sinh công cộng (WC) đang hoạt động tại hoặc gần khu vực: {location}.
+PROMPT_TEMPLATE = """Hãy tìm danh sách các nhà vệ sinh công cộng (WC) đang hoạt động tại khu vực: {location}.
 Với mỗi địa điểm, hãy trả về các thông tin sau dưới dạng cấu trúc rõ ràng:
 - Tên địa điểm / Nhà vệ sinh
 - Địa chỉ chính xác
@@ -21,6 +22,9 @@ Với mỗi địa điểm, hãy trả về các thông tin sau dưới dạng c
 - Mô tả ngắn / Điểm cần lưu ý (miễn phí, nằm trong công viên, cây xăng, v.v.)
 
 QUAN TRỌNG:
+- Chỉ tìm WC NẰM TRONG hoặc RẤT GẦN khu vực đã nêu (ưu tiên bán kính ~5km quanh vị trí/tọa độ trong câu hỏi).
+  KHÔNG trả về WC ở quận/huyện khác xa, KHÔNG trả về địa danh nổi tiếng sai khu vực.
+  Nếu tọa độ trong câu hỏi đã cho, mọi kết quả phải gần tọa độ đó.
 - Chỉ trả về JSON thuần, không markdown, không giải thích thêm.
 - MỖI địa điểm BẮT BUỘC có "coordinates" là mảng 2 số [latitude, longitude].
   Hãy tra cứu/xác định tọa độ thực của từng địa điểm (VD từ Google Maps).
@@ -49,9 +53,13 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 # Model dự phòng mặc định khi model chính hết quota / lỗi.
 # Có thể override qua env GEMINI_FALLBACK_MODELS="model-a,model-b".
 DEFAULT_FALLBACK_MODELS: list[str] = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
+    "gemini-3.0-flash",
+    "gemini-3.1-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-3.6-flash",
+    "gemini-3.7-flash",
+    "gemini-3.8-flash"
 ]
 
 _QUOTA_HINTS = (
@@ -133,7 +141,8 @@ MAX_COORD_FILL = 5
 
 
 def _fill_missing_coordinates(items: list[dict], location: str,
-                              max_fill: int = MAX_COORD_FILL) -> int:
+                               max_fill: int = MAX_COORD_FILL,
+                               req_id: str = "-") -> int:
     """Điền tọa độ cho item thiếu bằng Nominatim (fail-soft).
 
     Query theo "tên, địa chỉ", rớt xuống chỉ "địa chỉ". Mutate items tại chỗ.
@@ -173,8 +182,11 @@ def _fill_missing_coordinates(items: list[dict], location: str,
             filled += 1
             break
     if filled:
-        log.info("_fill_missing_coordinates: điền được %d/%d item thiếu tọa độ",
-                 filled, len(missing))
+        log.info("_fill_missing_coordinates req_id=%s: điền được %d/%d item thiếu tọa độ",
+                 req_id, filled, len(missing))
+    elif missing:
+        log.info("_fill_missing_coordinates req_id=%s: %d item thiếu tọa độ, điền được 0",
+                 req_id, len(missing))
     return filled
 
 
@@ -222,8 +234,59 @@ def _parse_coordinates(value) -> tuple[float, float] | None:
 # Bán kính (m) coi là trùng khi đã có toilet trong DB gần đó.
 DEDUP_RADIUS_M = 50
 
+# Item Gemini cách vị trí user yêu cầu quá xa thì loại (Gemini hay trả
+# địa danh nổi tiếng sai quận, VD quét An Hội Đông lại trả Q1).
+MAX_SCAN_DISTANCE_M = 10_000
 
-def persist_scanned_toilets(db, items: list[dict]) -> dict:
+
+def _haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    """Khoảng cách great-circle (m) giữa 2 điểm WGS84."""
+    import math
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lng2 - lng1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(a))
+
+
+def _filter_by_distance(items: list[dict], latitude: float | None,
+                        longitude: float | None,
+                        max_m: int = MAX_SCAN_DISTANCE_M,
+                        req_id: str = "-") -> int:
+    """Loại item cách (latitude, longitude) quá `max_m`. Trả về số item bị loại.
+
+    Không có lat/lng yêu cầu -> không lọc. Item thiếu tọa độ giữ lại để
+    bước sau xử lý (không tính là xa).
+    """
+    if latitude is None or longitude is None:
+        return 0
+    kept: list[dict] = []
+    dropped = 0
+    for it in items:
+        coords = _parse_coordinates(it.get("coordinates"))
+        if coords is None:
+            kept.append(it)
+            continue
+        d = _haversine_m(latitude, longitude, coords[0], coords[1])
+        if d <= max_m:
+            kept.append(it)
+        else:
+            dropped += 1
+            log.warning("scan_toilets req_id=%s: loại %r@%r cách %.0fm (>%dm)",
+                        req_id, it.get("name"), it.get("address"), d, max_m)
+    if dropped:
+        items[:] = kept
+    # Sắp xếp gần -> xa khi có tọa độ yêu cầu, để FE hiện kết quả gần nhất trước.
+    if latitude is not None and longitude is not None and len(items) > 1:
+        def _dist(it: dict) -> float:
+            c = _parse_coordinates(it.get("coordinates"))
+            return _haversine_m(latitude, longitude, c[0], c[1]) if c else float("inf")
+        items.sort(key=_dist)
+    return dropped
+
+
+def persist_scanned_toilets(db, items: list[dict], req_id: str = "-") -> dict:
     """Lưu kết quả Gemini vào bảng toilets. Best-effort: lỗi DB không raise.
 
     - Bỏ qua item thiếu/không hợp lệ tọa độ (cột location NOT NULL).
@@ -276,6 +339,8 @@ def persist_scanned_toilets(db, items: list[dict]) -> dict:
         to_add.append((t, it))
 
     if not to_add:
+        log.info("persist_scanned_toilets req_id=%s: saved=0 skipped=%s (toàn trùng/thiếu tọa độ)",
+                 req_id, skipped)
         return {"saved": 0, "skipped": skipped}
 
     try:
@@ -291,8 +356,10 @@ def persist_scanned_toilets(db, items: list[dict]) -> dict:
             db.rollback()
         except Exception:
             pass
-        log.warning("persist_scanned_toilets: lưu DB thất bại (%s)", e)
+        log.warning("persist_scanned_toilets req_id=%s: lưu DB thất bại (%s)", req_id, e)
         return {"saved": 0, "skipped": len(items)}
+    log.info("persist_scanned_toilets req_id=%s: saved=%d skipped=%d (dedup_radius=%dm)",
+             req_id, saved, skipped, DEDUP_RADIUS_M)
     return {"saved": saved, "skipped": skipped}
 
 
@@ -314,10 +381,18 @@ def _generate_text(prompt: str, *, use_search: bool = True) -> tuple[str, str]:
 
     client = genai.Client(api_key=api_key)
     tools = [{"google_search": {}}] if use_search else []
+    # Chỉ dùng google_search grounding, không dùng function calling
+    # -> tắt AFC để khỏi log "AFC is enabled..." + warning
+    # "Direct use of AFC in Models.generate_content is not recommended".
+    afc_off = types.AutomaticFunctionCallingConfig(disable=True)
     config = types.GenerateContentConfig(
         tools=tools,
         temperature=0.2,
-    ) if tools else types.GenerateContentConfig(temperature=0.2)
+        automatic_function_calling=afc_off,
+    ) if tools else types.GenerateContentConfig(
+        temperature=0.2,
+        automatic_function_calling=afc_off,
+    )
     candidates = _get_candidate_models(
         settings.GEMINI_MODEL,
         getattr(settings, "GEMINI_FALLBACK_MODELS", "") or os.getenv("GEMINI_FALLBACK_MODELS", ""),
@@ -428,7 +503,7 @@ def fetch_place_images(name: str | None, address: str | None,
 
 def scan_toilets(location: str, latitude: float | None = None,
                  longitude: float | None = None, limit: int = 10,
-                 db=None, auto_save: bool = True) -> dict:
+                 db=None, auto_save: bool = True, req_id: str = "-") -> dict:
     """Gọi Gemini, trả về {"location", "model", "items", "total",
     "saved", "skipped", "geocoded", "raw_text"}.
 
@@ -443,8 +518,11 @@ def scan_toilets(location: str, latitude: float | None = None,
     settings = get_settings()
     api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY")
     if not api_key:
+        log.warning("scan_toilets req_id=%s: thiếu GEMINI_API_KEY (location=%r)", req_id, location)
         raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
 
+    import time as _time
+    t0 = _time.perf_counter()
     loc = location.strip()
     if latitude is not None and longitude is not None:
         loc = f"{loc} (tọa độ {latitude},{longitude})"
@@ -459,16 +537,21 @@ def scan_toilets(location: str, latitude: float | None = None,
     config = types.GenerateContentConfig(
         tools=[{"google_search": {}}],
         temperature=0.2,
+        # Không dùng function calling -> tắt AFC để khỏi log/warning.
+        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
     )
     prompt = PROMPT_TEMPLATE.format(location=loc, limit=limit)
     candidates = _get_candidate_models(
         settings.GEMINI_MODEL,
         getattr(settings, "GEMINI_FALLBACK_MODELS", "") or os.getenv("GEMINI_FALLBACK_MODELS", ""),
     )
+    log.info("scan_toilets START req_id=%s location=%r lat=%s lng=%s limit=%s models=%s prompt_len=%d",
+             req_id, location, latitude, longitude, limit, candidates, len(prompt))
 
     errors: list[str] = []
     response = None
     used_model = candidates[0] if candidates else settings.GEMINI_MODEL
+    t_gemini = _time.perf_counter()
     for i, model in enumerate(candidates):
         try:
             response = client.models.generate_content(
@@ -478,38 +561,57 @@ def scan_toilets(location: str, latitude: float | None = None,
             )
             used_model = model
             if i > 0:
-                log.warning("Gemini ai-scan fallback OK với model %s (sau %d lỗi)", model, i)
+                log.warning("Gemini ai-scan req_id=%s fallback OK với model %s (sau %d lỗi)",
+                            req_id, model, i)
             break
         except Exception as e:
             errors.append(f"{model}: {e}")
             # Model cuối trong vòng xoay mà vẫn lỗi -> thoát vòng, raise bên dưới.
             is_last = i == len(candidates) - 1
             if _is_quota_error(e) and not is_last:
-                log.warning("Gemini model %s hết quota/quá tải (%s), xoay sang %s",
-                            model, e, candidates[i + 1])
+                log.warning("Gemini ai-scan req_id=%s model %s hết quota/quá tải (%s), xoay sang %s",
+                            req_id, model, e, candidates[i + 1])
                 continue
             if not is_last:
-                log.warning("Gemini model %s lỗi (%s), thử model tiếp theo %s",
-                            model, e, candidates[i + 1])
+                log.warning("Gemini ai-scan req_id=%s model %s lỗi (%s), thử model tiếp theo %s",
+                            req_id, model, e, candidates[i + 1])
                 continue
-            log.exception("Gemini ai-scan failed for %r sau khi thử %d model",
-                          location, len(candidates))
+            log.exception("Gemini ai-scan req_id=%s failed for %r sau khi thử %d model",
+                          req_id, location, len(candidates))
             raise RuntimeError(
                 f"Lỗi khi truy vấn Gemini (đã thử {len(candidates)} model): "
                 + " | ".join(errors)
             )
+    gemini_ms = (_time.perf_counter() - t_gemini) * 1000
 
     text = getattr(response, "text", "") or ""
     data = _extract_json(text)
     items = _normalize_items(data, limit)
-    geocoded = _fill_missing_coordinates(items, location)
+    n_no_coord = sum(1 for it in items if it.get("coordinates") is None)
+    log.info("scan_toilets GEMINI req_id=%s model=%s %.1fms raw_len=%d parsed=%d thiếu_tọa_độ=%d raw_preview=%r",
+             req_id, used_model, gemini_ms, len(text), len(items), n_no_coord, text[:500])
+    t_geo = _time.perf_counter()
+    geocoded = _fill_missing_coordinates(items, location, req_id=req_id)
+    geo_ms = (_time.perf_counter() - t_geo) * 1000
+    n_dropped_far = _filter_by_distance(items, latitude, longitude, req_id=req_id)
     saved, skipped = 0, 0
+    t_db = _time.perf_counter()
     if db is not None and auto_save:
         try:
-            stat = persist_scanned_toilets(db, items)
+            stat = persist_scanned_toilets(db, items, req_id=req_id)
             saved, skipped = stat["saved"], stat["skipped"]
         except Exception as e:
-            log.warning("auto-save toilets thất bại (%s)", e)
+            log.warning("scan_toilets req_id=%s auto-save toilets thất bại (%s)", req_id, e)
+    db_ms = (_time.perf_counter() - t_db) * 1000
+    total_ms = (_time.perf_counter() - t0) * 1000
+    items_preview = "; ".join(
+        f"{it.get('name')!r}@{it.get('address')!r}{it.get('coordinates')}"
+        for it in items[:10]
+    )[:2000]
+    log.info("scan_toilets DONE req_id=%s model=%s total=%d saved=%d skipped=%d geocoded=%d dropped_far=%d "
+             "gemini=%.1fms geocode=%.1fms db=%.1fms total=%.1fms items=[%s]",
+             req_id, used_model, len(items), saved, skipped, geocoded, n_dropped_far,
+             gemini_ms, geo_ms, db_ms, total_ms, items_preview)
     return {
         "location": location,
         "model": used_model,
@@ -518,5 +620,6 @@ def scan_toilets(location: str, latitude: float | None = None,
         "saved": saved,
         "skipped": skipped,
         "geocoded": geocoded,
+        "dropped_far": n_dropped_far,
         "raw_text": text,
     }

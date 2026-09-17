@@ -50,6 +50,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     const [applying, setApplying] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [scanning, setScanning] = useState(false);
+    const [scanStatus, setScanStatus] = useState<string | null>(null);
     const [scanError, setScanError] = useState<string | null>(null);
     const [scanItems, setScanItems] = useState<AiScannedToilet[]>([]);
     const [scannedFor, setScannedFor] = useState<string | null>(null);
@@ -67,14 +68,15 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               codename: null,
               division_type: null,
               phone_code: null,
-              latitude: null,
-              longitude: null,
+              // Giữ tọa độ area để Apply lại không lỗi khi province gốc thiếu coords.
+              latitude: area.wardCode == null ? area.latitude : (p?.latitude ?? null),
+              longitude: area.wardCode == null ? area.longitude : (p?.longitude ?? null),
             },
       );
       setWard((w) =>
         area.wardCode == null
           ? null
-          : (w?.code === area.wardCode
+          : w?.code === area.wardCode
             ? w
             : {
                 code: area.wardCode,
@@ -84,7 +86,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                 province_code: area.provinceCode,
                 latitude: area.latitude,
                 longitude: area.longitude,
-              }),
+              },
       );
     }, [area]);
 
@@ -199,6 +201,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       setError(null);
       setScanItems([]);
       setScannedFor(null);
+      setScanStatus(null);
       setScanError(null);
     };
 
@@ -238,12 +241,13 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       onClose();
     };
 
-    // Nút "Quét WC": gọi BE /toilets/ai-scan, BE gọi Gemini tìm WC
-    // theo vị trí user đã chọn (tỉnh/phường + tọa độ nếu có).
+    // Nút "Quét WC": POST nhận job ngay (202) rồi poll job mỗi 2s.
+    // Trong lúc chờ hiện "đang tìm kiếm trong khu vực này…", xong mới view.
     const scan = async () => {
       if (!province || scanning) return;
       setScanError(null);
       setScanning(true);
+      let alive = true;
       try {
         let lat = ward?.latitude ?? province?.latitude ?? null;
         let lng = ward?.longitude ?? province?.longitude ?? null;
@@ -253,17 +257,41 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
           lng = d.longitude;
         }
         const label = locationLabel();
-        const res = await toiletApi.aiScan(
+        setScanStatus(`Đang tìm kiếm WC trong khu vực ${label}…`);
+        const job = await toiletApi.aiScanAndWait(
           label,
           lat ?? undefined,
           lng ?? undefined,
+          10,
+          {
+            intervalMs: 2000,
+            onTick: (ms) => {
+              if (alive)
+                setScanStatus(
+                  `Đang tìm kiếm WC trong khu vực ${label}… (${Math.round(ms / 1000)}s)`,
+                );
+            },
+            cancelled: () => !alive,
+          },
         );
-        setScanItems(res.items);
-        setScannedFor(res.location);
-      } catch {
-        setScanError("Quét WC thất bại. Kiểm tra mạng/BE rồi thử lại.");
+        if (!alive) return;
+        if (job.status === "failed") {
+          setScanError(job.error || "Quét WC thất bại. Thử lại.");
+          return;
+        }
+        setScanItems(job.items);
+        setScannedFor(job.location);
+      } catch (e) {
+        if (!alive) return;
+        if ((e as Error)?.message === "timeout") {
+          setScanError("Quét WC quá lâu, thử lại sau.");
+        } else {
+          setScanError("Quét WC thất bại. Kiểm tra mạng/BE rồi thử lại.");
+        }
       } finally {
+        alive = false;
         setScanning(false);
+        setScanStatus(null);
       }
     };
 
@@ -271,10 +299,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       <BottomSheet ref={ref} index={-1} snapPoints={snapPoints} enablePanDownToClose>
         {picking ? (
           <BottomSheetView
-            style={[
-              styles.body,
-              { paddingBottom: spacing.xl + insets.bottom },
-            ]}
+            style={[styles.body, { paddingBottom: spacing.xl + insets.bottom }]}
           >
             <View style={styles.pickerHead}>
               <TouchableOpacity onPress={() => setPicking(null)} style={styles.backRow}>
@@ -341,7 +366,10 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             <Text style={styles.title}>Bộ lọc</Text>
 
             <Text style={styles.group}>Khu vực</Text>
-            <TouchableOpacity style={styles.select} onPress={() => openPicker("province")}>
+            <TouchableOpacity
+              style={styles.select}
+              onPress={() => openPicker("province")}
+            >
               <Text
                 style={province ? styles.selectText : styles.placeholder}
                 numberOfLines={1}
@@ -367,7 +395,9 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             </TouchableOpacity>
             {area && (
               <TouchableOpacity onPress={clearArea}>
-                <Text style={styles.clear}>✕ Xóa khu vực ({area.wardName ?? area.provinceName})</Text>
+                <Text style={styles.clear}>
+                  ✕ Xóa khu vực ({area.wardName ?? area.provinceName})
+                </Text>
               </TouchableOpacity>
             )}
 
@@ -384,6 +414,9 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             </TouchableOpacity>
             {!province && (
               <Text style={styles.hint}>Chọn tỉnh/thành để quét WC quanh khu vực.</Text>
+            )}
+            {scanning && !!scanStatus && (
+              <Text style={styles.hint}>{scanStatus}</Text>
             )}
             {scanError && <Text style={styles.error}>{scanError}</Text>}
             {scannedFor && !scanError && (
@@ -436,10 +469,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                   style={[styles.chip, filters.radius === r && styles.chipOn]}
                 >
                   <Text
-                    style={[
-                      styles.chipText,
-                      filters.radius === r && styles.chipTextOn,
-                    ]}
+                    style={[styles.chipText, filters.radius === r && styles.chipTextOn]}
                   >
                     {r >= 1000 ? `${r / 1000}km` : `${r}m`}
                   </Text>
@@ -470,14 +500,13 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               {["male", "female", "unisex"].map((g) => (
                 <TouchableOpacity
                   key={g}
-                  onPress={() => setFilters({ gender: filters.gender === g ? undefined : g })}
+                  onPress={() =>
+                    setFilters({ gender: filters.gender === g ? undefined : g })
+                  }
                   style={[styles.chip, filters.gender === g && styles.chipOn]}
                 >
                   <Text
-                    style={[
-                      styles.chipText,
-                      filters.gender === g && styles.chipTextOn,
-                    ]}
+                    style={[styles.chipText, filters.gender === g && styles.chipTextOn]}
                   >
                     {g === "male" ? "Nam" : g === "female" ? "Nữ" : "Unisex"}
                   </Text>
@@ -494,7 +523,11 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                 <Text style={styles.applyText}>Áp dụng</Text>
               )}
             </TouchableOpacity>
-            <TouchableOpacity onPress={clearAll} style={styles.clearAll} activeOpacity={0.8}>
+            <TouchableOpacity
+              onPress={clearAll}
+              style={styles.clearAll}
+              activeOpacity={0.8}
+            >
               <Text style={styles.clearAllText}>✕ Xóa bộ lọc</Text>
             </TouchableOpacity>
           </BottomSheetScrollView>
@@ -513,8 +546,21 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     paddingBottom: spacing.xl * 2,
   },
-  title: { fontSize: 20, lineHeight: 26, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  group: { marginTop: spacing.md, fontSize: 15, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  title: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  group: {
+    marginTop: spacing.md,
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
   select: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -529,9 +575,37 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   disabled: { opacity: 0.5 },
-  selectText: {includeFontPadding: false, textAlignVertical: "center", color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, fontSize: 14, lineHeight: 20, flex: 1, minWidth: 0, flexShrink: 1 },
-  placeholder: {includeFontPadding: false, textAlignVertical: "center", color: colors.muted, fontSize: 14, lineHeight: 20, flex: 1, minWidth: 0, flexShrink: 1 },
-  chev: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", fontSize: 18, lineHeight: 22, color: colors.muted, flexShrink: 0 },
+  selectText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: colors.ink,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+  },
+  placeholder: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+  },
+  chev: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    fontSize: 18,
+    lineHeight: 22,
+    color: colors.muted,
+    flexShrink: 0,
+  },
   clear: { color: colors.danger, marginTop: spacing.xs },
   scan: {
     marginTop: spacing.md,
@@ -547,10 +621,24 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
-  scanText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 22 },
+  scanText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    lineHeight: 22,
+  },
   hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   scanBox: { marginTop: spacing.sm, gap: spacing.sm },
-  scanTitle: { fontSize: 14, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  scanTitle: {
+    fontSize: 14,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
   scanEmpty: { color: colors.body, fontSize: 13 },
   scanItem: {
     borderWidth: 1,
@@ -561,12 +649,42 @@ const styles = StyleSheet.create({
     gap: 4,
     minWidth: 0,
   },
-  scanName: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, fontSize: 14, lineHeight: 20, flexShrink: 1 },
-  scanLine: {includeFontPadding: false, textAlignVertical: "center", color: colors.body, fontSize: 13, lineHeight: 18, flexShrink: 1 },
+  scanName: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    fontSize: 14,
+    lineHeight: 20,
+    flexShrink: 1,
+  },
+  scanLine: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: colors.body,
+    fontSize: 13,
+    lineHeight: 18,
+    flexShrink: 1,
+  },
   scanItemNoCoords: { opacity: 0.7 },
-  scanGo: {includeFontPadding: false, textAlignVertical: "center", color: colors.primary, fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.bold, marginTop: 4 },
+  scanGo: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: colors.primary,
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    marginTop: 4,
+  },
   scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
-  pickerHead: { flexDirection: "row", alignItems: "center", gap: spacing.md, minWidth: 0 },
+  pickerHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minWidth: 0,
+  },
   backRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -575,7 +693,13 @@ const styles = StyleSheet.create({
     paddingRight: 8,
     flexShrink: 0,
   },
-  back: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  back: {
+    color: colors.primaryDark,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 15,
+    lineHeight: 20,
+  },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -590,8 +714,18 @@ const styles = StyleSheet.create({
     color: colors.ink,
     minHeight: 52,
   },
-  row: { paddingVertical: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line },
-  rowText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 15, lineHeight: 22, color: colors.ink },
+  row: {
+    paddingVertical: spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+  },
+  rowText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.ink,
+  },
   // Picker tỉnh/xã: list lấp đầy sheet (không để mảng trắng bên dưới),
   // empty message thay cho khoảng trống khi không có kết quả.
   pickerList: { flex: 1 },
@@ -612,7 +746,16 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
-  chipText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.ink, fontWeight: "600", fontFamily: fonts.semiBold, fontSize: 14, lineHeight: 20 },
+  chipText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: colors.ink,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
   chipTextOn: { color: "#ffffff" },
   switchRow: {
     flexDirection: "row",
@@ -637,7 +780,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
-  applyText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 16, lineHeight: 22 },
+  applyText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    lineHeight: 22,
+  },
   clearAll: {
     marginTop: spacing.sm,
     borderWidth: 1,
@@ -646,5 +798,14 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
   },
-  clearAllText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.danger, fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
+  clearAllText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: colors.danger,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
 });

@@ -31,9 +31,9 @@ class Settings(BaseSettings):
     S3_SECRET_KEY: str = "minio12345"
     S3_PUBLIC_URL: str = "http://localhost:9000"
     GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.1-flash"
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. VD: "gemini-2.0-flash,gemini-1.5-flash"
-    GEMINI_FALLBACK_MODELS: str = "gemini-2.5-flash-lite,gemini-3.0-flash,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash"
+    GEMINI_FALLBACK_MODELS: str = "gemini-3.0-flash,gemini-3.1-flash-lite,gemini-3.5-flash,gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash"
 
     @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", mode="before")
     @classmethod

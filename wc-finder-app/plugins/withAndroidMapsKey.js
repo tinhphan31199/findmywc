@@ -6,6 +6,14 @@ const { withAndroidManifest } = require("@expo/config-plugins");
 module.exports = function withAndroidMapsKey(config) {
   return withAndroidManifest(config, (config) => {
     const apiKey = config.android?.config?.google?.maps?.apiKey;
+    if (!apiKey || String(apiKey).startsWith("$")) {
+      console.warn(
+        "[withAndroidMapsKey] WARN: google.maps.apiKey thieu/literal " +
+          `(${JSON.stringify(apiKey)}). APK se MAT customMapStyle. ` +
+          "Set GOOGLE_MAPS_ANDROID_KEY (.env local / eas secret cloud).",
+      );
+      return config;
+    }
     const app = config.modResults.manifest.application?.[0];
     if (!app) return config;
     // Mặc định chặn cleartext (HTTPS-only). Chỉ bật khi dev LAN:

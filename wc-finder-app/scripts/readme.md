@@ -1,0 +1,1 @@
+ ./scripts/build-apk-local.sh

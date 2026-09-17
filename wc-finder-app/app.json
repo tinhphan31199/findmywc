@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Flushy",
-    "slug": "flushy",
+    "slug": "wc-finder",
     "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -73,7 +73,8 @@
           "disableAutoUpload": true
         }
       ],
-      "./plugins/withAndroidMapsKey"
+      "./plugins/withAndroidMapsKey",
+      "./plugins/withIosMinDeploymentTarget"
     ],
     "extra": {
       "eas": {

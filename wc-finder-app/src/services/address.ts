@@ -20,7 +20,7 @@ export const addressApi = {
   wards(
     provinceCode: number,
     search?: string,
-    limit = 100,
+    limit = 500,
   ): Promise<{ items: Ward[]; total: number }> {
     return api.get<{ items: Ward[]; total: number }>(
       `/provinces/${provinceCode}/wards${qs({ search: search || undefined, limit })}`,

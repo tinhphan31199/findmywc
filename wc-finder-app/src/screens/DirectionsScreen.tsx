@@ -1,6 +1,7 @@
 import {
   ActivityIndicator,
   Linking,
+  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -17,6 +18,7 @@ import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
 import { ToiletGlyph, BackButton } from "../components/icons";
+import { useSettled } from "../components/home/HomePins";
 import { formatDistance, formatWalking } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
@@ -36,6 +38,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
   const mapRef = useRef<MapView>(null);
+  // Chấm GPS: live lúc mount để Android snapshot đúng (onLayout),
+  // rồi đóng băng. Freeze cứng từ frame đầu là nguyên nhân marker
+  // "khuyết" trên bản release.
+  const { settled: dotSettled, onLayout: dotLayout } = useSettled();
 
   // Đường đi tới WC này (OSRM, fallback đường thẳng).
   // Điểm đi: GPS nếu có, không thì tâm bản đồ (giống màn Home).
@@ -143,9 +149,9 @@ export function DirectionsScreen({ navigation, route }: Props) {
                   longitude: userLocation.longitude,
                 }}
                 anchor={{ x: 0.5, y: 0.5 }}
-                tracksViewChanges={false}
+                tracksViewChanges={!dotSettled}
               >
-                <View style={styles.halo}>
+                <View style={styles.halo} onLayout={dotLayout}>
                   <View style={styles.ring}>
                     <View style={styles.core} />
                   </View>
@@ -153,11 +159,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
               </Marker>
             )}
             <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
-              <View style={styles.pin}>
-                <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
-                <ToiletGlyph size={24} />
+              {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
+                  nhiều child / tràn bound đo là Android cắt marker. */}
+              <View style={styles.destWrap}>
+                <View style={styles.pin}>
+                  <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
+                  <ToiletGlyph size={24} />
+                </View>
+                <View style={styles.ground} />
               </View>
-              <View style={styles.ground} />
             </Marker>
           </MapView>
           {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu. */}
@@ -276,6 +286,8 @@ const styles = StyleSheet.create({
   },
   errorBtnText: { color: "#FFFFFF", fontSize: 15, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
+  // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
+  destWrap: { paddingTop: 7, alignItems: "center" },
   pin: {
     width: 48,
     height: 48,
@@ -289,7 +301,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.25,
     shadowRadius: 10,
     shadowOffset: { width: 0, height: 5 },
-    elevation: 6,
+    elevation: Platform.OS === "android" ? 0 : 6,
   },
   pinCap: {
     position: "absolute",
@@ -324,7 +336,8 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    elevation: 5,
+    // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
+    elevation: Platform.OS === "android" ? 0 : 5,
   },
   core: {
     width: 16,
