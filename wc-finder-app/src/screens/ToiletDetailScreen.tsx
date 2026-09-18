@@ -716,9 +716,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             style={[styles.submitBtn, submitReview.isPending && styles.submitBtnDisabled]}
             onPress={() => {
               if (submitReview.isPending) return;
-              if (
-                !requireLogin(() => navigation.navigate("Login"), "gửi đánh giá")
-              )
+              if (!requireLogin(() => navigation.navigate("Login"), "gửi đánh giá"))
                 return;
               submitReview.mutate();
             }}
@@ -732,7 +730,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         {reviews.isLoading ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : reviews.isError ? (
-          <TouchableOpacity onPress={() => reviews.refetch()} hitSlop={12} style={styles.retryBox}>
+          <TouchableOpacity
+            onPress={() => reviews.refetch()}
+            hitSlop={12}
+            style={styles.retryBox}
+          >
             <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
           </TouchableOpacity>
         ) : (reviews.data?.items ?? []).length === 0 ? (
@@ -906,10 +908,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 3,
     borderColor: "#FFFFFF",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.25,
+    // shadowRadius: 10,
+    // shadowOffset: { width: 0, height: 5 },
     // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
     elevation: Platform.OS === "android" ? 0 : 6,
   },
@@ -937,10 +939,10 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    shadowColor: "#087F83",
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.2,
+    // shadowRadius: 12,
+    // shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
   statusDot: { fontSize: 12 },
@@ -1291,7 +1293,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  photoPlaceholderText: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.medium },
+  photoPlaceholderText: {
+    color: colors.body,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.medium,
+  },
   open: { color: colors.ok },
   unknown: { color: colors.muted },
   line: { fontSize: 14, lineHeight: 20, color: colors.ink, marginBottom: spacing.xs },
@@ -1370,8 +1377,16 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     flexShrink: 1,
   },
-  amenityOn: { color: colors.primaryDark, backgroundColor: colors.chip, borderColor: "rgba(25,184,176,0.3)" },
-  amenityOff: { color: colors.muted, backgroundColor: colors.canvas, borderColor: colors.line },
+  amenityOn: {
+    color: colors.primaryDark,
+    backgroundColor: colors.chip,
+    borderColor: "rgba(25,184,176,0.3)",
+  },
+  amenityOff: {
+    color: colors.muted,
+    backgroundColor: colors.canvas,
+    borderColor: colors.line,
+  },
   addPhoto: {
     borderWidth: 2,
     borderColor: "rgba(25,184,176,0.3)",

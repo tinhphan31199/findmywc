@@ -48,8 +48,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const userLocation = useMapStore((s) => s.userLocation);
   const center = useMapStore((s) => s.center);
   const origin = userLocation ?? center;
-  const dest =
-    lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
+  const dest = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
   const trip = useRoute(origin, dest);
 
   useEffect(() => {
@@ -63,9 +62,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
 
   const openExternal = () => {
     if (!hasCoords) return;
-    Linking.openURL(
-      `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`,
-    );
+    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
   };
 
   // Dòng trạng thái lộ trình: dùng chung cho pill nổi trên map + summary.
@@ -109,102 +106,108 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </View>
         ) : hasCoords ? (
           <>
-          <MapView
-            ref={mapRef}
-            style={styles.map}
-            provider={PROVIDER_GOOGLE}
-            customMapStyle={kawaiiMapStyle}
-            zoomEnabled
-            zoomControlEnabled
-            scrollEnabled
-            pitchEnabled
-            rotateEnabled
-            minZoomLevel={10}
-            maxZoomLevel={20}
-            initialRegion={{
-              latitude: lat!,
-              longitude: lng!,
-              latitudeDelta: 0.012,
-              longitudeDelta: 0.012,
-            }}
-          >
-            {trip.data && trip.data.coords.length >= 2 && (
-              <>
-                <Polyline
-                  coordinates={trip.data.coords}
-                  strokeWidth={9}
-                  strokeColor="rgba(255,255,255,0.95)"
-                  lineCap="round"
-                  lineJoin="round"
-                />
-                <Polyline
-                  coordinates={trip.data.coords}
-                  strokeWidth={5}
-                  strokeColor={colors.primary}
-                  lineCap="round"
-                  lineJoin="round"
-                />
-              </>
-            )}
-            {userLocation && (
-              <Marker
-                coordinate={{
-                  latitude: userLocation.latitude,
-                  longitude: userLocation.longitude,
-                }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                tracksViewChanges={!dotSettled}
-              >
-                <View style={styles.halo} onLayout={dotLayout}>
-                  <View style={styles.ring}>
-                    <View style={styles.core} />
+            <MapView
+              ref={mapRef}
+              style={styles.map}
+              provider={PROVIDER_GOOGLE}
+              customMapStyle={kawaiiMapStyle}
+              zoomEnabled
+              zoomControlEnabled
+              scrollEnabled
+              pitchEnabled
+              rotateEnabled
+              minZoomLevel={10}
+              maxZoomLevel={20}
+              initialRegion={{
+                latitude: lat!,
+                longitude: lng!,
+                latitudeDelta: 0.012,
+                longitudeDelta: 0.012,
+              }}
+            >
+              {trip.data && trip.data.coords.length >= 2 && (
+                <>
+                  <Polyline
+                    coordinates={trip.data.coords}
+                    strokeWidth={9}
+                    strokeColor="rgba(255,255,255,0.95)"
+                    lineCap="round"
+                    lineJoin="round"
+                  />
+                  <Polyline
+                    coordinates={trip.data.coords}
+                    strokeWidth={5}
+                    strokeColor={colors.primary}
+                    lineCap="round"
+                    lineJoin="round"
+                  />
+                </>
+              )}
+              {userLocation && (
+                <Marker
+                  coordinate={{
+                    latitude: userLocation.latitude,
+                    longitude: userLocation.longitude,
+                  }}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  tracksViewChanges={!dotSettled}
+                >
+                  <View style={styles.halo} onLayout={dotLayout}>
+                    <View style={styles.ring}>
+                      <View style={styles.core} />
+                    </View>
                   </View>
+                </Marker>
+              )}
+              <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
+                {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
+                  nhiều child / tràn bound đo là Android cắt marker. */}
+                <View style={styles.destWrap}>
+                  <View style={styles.pin}>
+                    <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
+                    <ToiletGlyph size={24} />
+                  </View>
+                  <View style={styles.ground} />
                 </View>
               </Marker>
-            )}
-            <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
-              {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
-                  nhiều child / tràn bound đo là Android cắt marker. */}
-              <View style={styles.destWrap}>
-                <View style={styles.pin}>
-                  <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
-                  <ToiletGlyph size={24} />
-                </View>
-                <View style={styles.ground} />
-              </View>
-            </Marker>
-          </MapView>
-          {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu + thử lại
+            </MapView>
+            {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu + thử lại
               khi lỗi/ngoại tuyến. */}
-          <View style={styles.tripPill}>
-            <Text style={styles.tripPillText} numberOfLines={1}>{tripLine}</Text>
-            {showTripRetry && (
-              <TouchableOpacity
-                onPress={() => trip.refetch()}
-                hitSlop={12}
-                style={styles.tripRetry}
-                accessibilityLabel="Tính lại lộ trình"
-              >
-                <Text style={styles.tripRetryText}>Thử lại</Text>
-              </TouchableOpacity>
-            )}
-          </View>
+            <View style={styles.tripPill}>
+              <Text style={styles.tripPillText} numberOfLines={1}>
+                {tripLine}
+              </Text>
+              {showTripRetry && (
+                <TouchableOpacity
+                  onPress={() => trip.refetch()}
+                  hitSlop={12}
+                  style={styles.tripRetry}
+                  accessibilityLabel="Tính lại lộ trình"
+                >
+                  <Text style={styles.tripRetryText}>Thử lại</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </>
         ) : (
           <View style={styles.errorBox}>
             <ToiletGlyph size={56} />
             <Text style={styles.errorTitle}>Chưa có tọa độ 🗺️</Text>
-            <Text style={styles.errorDesc}>Địa điểm này thiếu vị trí nên không vẽ đường được.</Text>
-            <TouchableOpacity onPress={() => navigation.goBack()} style={styles.errorBtn} activeOpacity={0.85}>
+            <Text style={styles.errorDesc}>
+              Địa điểm này thiếu vị trí nên không vẽ đường được.
+            </Text>
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              style={styles.errorBtn}
+              activeOpacity={0.85}
+            >
               <Text style={styles.errorBtnText}>Quay lại</Text>
             </TouchableOpacity>
           </View>
         )}
       </View>
 
-      <View
-        style={[styles.summary, { paddingBottom: spacing.md + insets.bottom }]}
-      >
+      <View style={[styles.summary, { paddingBottom: spacing.md + insets.bottom }]}>
         <View style={styles.trip}>
           <Text style={styles.dest} numberOfLines={1} ellipsizeMode="tail">
             {detail.data?.name ?? "Nhà vệ sinh công cộng"}
@@ -214,13 +217,32 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </Text>
           {detail.data && (
             <View style={styles.metaRow}>
-              <View style={[styles.metaPill, detail.data.is_free ? styles.metaFree : styles.metaPaid]}>
-                <Text style={[styles.metaText, detail.data.is_free ? styles.metaFreeText : styles.metaPaidText]}>
-                  {detail.data.is_free ? "💧 Miễn phí" : detail.data.is_free === false ? "💰 Có phí" : "💰 Chưa rõ giá"}
+              <View
+                style={[
+                  styles.metaPill,
+                  detail.data.is_free ? styles.metaFree : styles.metaPaid,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.metaText,
+                    detail.data.is_free ? styles.metaFreeText : styles.metaPaidText,
+                  ]}
+                >
+                  {detail.data.is_free
+                    ? "💧 Miễn phí"
+                    : detail.data.is_free === false
+                      ? "💰 Có phí"
+                      : "💰 Chưa rõ giá"}
                 </Text>
               </View>
               <View style={styles.metaPill}>
-                <Text style={[styles.metaText, detail.data.open_now ? styles.metaOpenText : styles.metaMutedText]}>
+                <Text
+                  style={[
+                    styles.metaText,
+                    detail.data.open_now ? styles.metaOpenText : styles.metaMutedText,
+                  ]}
+                >
                   ● {detail.data.open_now ? "Đang mở" : "Chưa rõ giờ mở"}
                 </Text>
               </View>
@@ -250,12 +272,27 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   side: { width: 44, flexShrink: 0 },
-  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
+  title: {
+    flex: 1,
+    minWidth: 0,
+    flexShrink: 1,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
   mapWrap: { flex: 1, minWidth: 0, backgroundColor: "#D8EFF0" },
   map: { flex: 1 },
   // Loading giữa map: mascot + spinner + copy thân thiện.
   loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  loadingText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  loadingText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
+  },
   // Pill trạng thái nổi trên map: tự tin mở đầu (Order/Status pattern).
   tripPill: {
     position: "absolute",
@@ -272,10 +309,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    shadowColor: "#087F83",
-    shadowOpacity: 0.2,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.2,
+    // shadowRadius: 12,
+    // shadowOffset: { width: 0, height: 6 },
     elevation: 6,
   },
   tripPillText: {
@@ -305,9 +342,27 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   // Error không tọa độ: illustration + CTA quay lại.
-  errorBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: 24 },
-  errorTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  errorDesc: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body, textAlign: "center" },
+  errorBox: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    padding: 24,
+  },
+  errorTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  errorDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
   errorBtn: {
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
@@ -319,7 +374,13 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.65)",
     marginTop: 4,
   },
-  errorBtnText: { color: "#FFFFFF", fontSize: 15, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
+  errorBtnText: {
+    color: "#FFFFFF",
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
   // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
   destWrap: { paddingTop: 7, alignItems: "center" },
@@ -332,10 +393,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 3,
     borderColor: "#FFFFFF",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.25,
+    // shadowRadius: 10,
+    // shadowOffset: { width: 0, height: 5 },
     elevation: Platform.OS === "android" ? 0 : 6,
   },
   pinCap: {
@@ -394,8 +455,21 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 28,
   },
   trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
-  dest: { fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold, color: colors.ink, flexShrink: 1 },
-  details: {fontFamily: fonts.regular,  fontSize: 12, lineHeight: 16, color: colors.body, flexShrink: 1 },
+  dest: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    flexShrink: 1,
+  },
+  details: {
+    fontFamily: fonts.regular,
+    fontSize: 12,
+    lineHeight: 16,
+    color: colors.body,
+    flexShrink: 1,
+  },
   // Meta pills: giá + giờ mở — mùi thông tin trước khi đi.
   metaRow: { flexDirection: "row", gap: 8, marginTop: 4 },
   metaPill: {
@@ -408,7 +482,14 @@ const styles = StyleSheet.create({
   },
   metaFree: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.35)" },
   metaPaid: { backgroundColor: "#FFF6E3", borderColor: "#FFE3A3" },
-  metaText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.body },
+  metaText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+  },
   metaFreeText: { color: colors.primaryDark },
   metaPaidText: { color: "#B25E09" },
   metaOpenText: { color: "#0E7A55" },
@@ -425,5 +506,14 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.65)",
   },
   startDisabled: { opacity: 0.5 },
-  startText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
+  startText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    textAlign: "center",
+    color: "#ffffff",
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    fontSize: 14,
+    lineHeight: 20,
+  },
 });

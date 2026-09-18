@@ -107,10 +107,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 3 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.3,
+    // shadowRadius: 8,
+    // shadowOffset: { width: 0, height: 3 },
     // Nằm trong Marker: Android snapshot thành bitmap nên elevation gây
     // cắt/vỡ bóng — chỉ giữ shadow cho iOS, Android để 0.
     elevation: Platform.OS === "android" ? 0 : 5,

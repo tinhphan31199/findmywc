@@ -535,7 +535,11 @@ export function HomeScreen() {
                 setFilters({ open_now: filters.open_now ? undefined : true })
               }
             />
-            <Chip label="Đã xem" on={false} onPress={() => navigation.navigate("History")} />
+            <Chip
+              label="Đã xem"
+              on={false}
+              onPress={() => navigation.navigate("History")}
+            />
           </ScrollView>
           {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bao giờ bị
               cuộn khuất hay đè bởi nút Lọc. */}
@@ -564,41 +568,39 @@ export function HomeScreen() {
         </View>
       </View>
 
-      {locationState !== "GRANTED" &&
-        locationState !== "LOADING" &&
-        !bannerGone && (
-          <View
-            style={[
-              styles.locationBanner,
-              {
-                top: insets.top + 138,
-                left: spacing.lg + insets.left,
-                right: spacing.lg + insets.right,
-              },
-            ]}
+      {locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone && (
+        <View
+          style={[
+            styles.locationBanner,
+            {
+              top: insets.top + 138,
+              left: spacing.lg + insets.left,
+              right: spacing.lg + insets.right,
+            },
+          ]}
+        >
+          <Text style={styles.bannerEmoji}>📡</Text>
+          <Text style={styles.bannerText} numberOfLines={2}>
+            Chưa có GPS — kéo bản đồ để khám phá.
+          </Text>
+          <TouchableOpacity
+            style={styles.bannerBtn}
+            onPress={() => Linking.openSettings()}
+            activeOpacity={0.8}
+            accessibilityLabel="Bật GPS"
           >
-            <Text style={styles.bannerEmoji}>📡</Text>
-            <Text style={styles.bannerText} numberOfLines={2}>
-              Chưa có GPS — kéo bản đồ để khám phá.
-            </Text>
-            <TouchableOpacity
-              style={styles.bannerBtn}
-              onPress={() => Linking.openSettings()}
-              activeOpacity={0.8}
-              accessibilityLabel="Bật GPS"
-            >
-              <Text style={styles.bannerBtnText}>Bật GPS</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setBannerGone(true)}
-              hitSlop={12}
-              style={styles.bannerX}
-              accessibilityLabel="Ẩn thông báo GPS"
-            >
-              <XMark size={14} color={colors.body} />
-            </TouchableOpacity>
-          </View>
-        )}
+            <Text style={styles.bannerBtnText}>Bật GPS</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setBannerGone(true)}
+            hitSlop={12}
+            style={styles.bannerX}
+            accessibilityLabel="Ẩn thông báo GPS"
+          >
+            <XMark size={14} color={colors.body} />
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* Rail điều khiển bản đồ: gom zoom + GPS thành 1 cụm duy nhất. */}
       <View style={[styles.rail, { right: spacing.lg + insets.right }]}>
@@ -702,7 +704,12 @@ export function HomeScreen() {
               >
                 <Text style={styles.stateBtnText}>Thử lại</Text>
               </TouchableOpacity>
-              <PillButton title="Nới rộng 5km" onPress={widenSearch} variant="secondary" size="sm" />
+              <PillButton
+                title="Nới rộng 5km"
+                onPress={widenSearch}
+                variant="secondary"
+                size="sm"
+              />
             </View>
           ) : (
             <BottomSheetFlatList
@@ -736,7 +743,8 @@ export function HomeScreen() {
                     <View style={styles.stateTile}>
                       <ToiletGlyph size={56} />
                     </View>
-                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>                    <Text style={styles.stateDesc}>
+                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>{" "}
+                    <Text style={styles.stateDesc}>
                       Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                     </Text>
                     <TouchableOpacity
@@ -774,8 +782,6 @@ export function HomeScreen() {
         onClose={() => addrRef.current?.close()}
         onPick={pickAddress}
       />
-
-
     </View>
   );
 }
@@ -865,10 +871,10 @@ const styles = StyleSheet.create({
     borderColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.4,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 7 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.4,
+    // shadowRadius: 14,
+    // shadowOffset: { width: 0, height: 7 },
     elevation: 8,
   },
   ground: {
@@ -1303,8 +1309,18 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   skelLines: { flex: 1, gap: spacing.sm },
-  skelLineWide: { height: 14, borderRadius: 7, backgroundColor: colors.line, width: "60%" },
-  skelLineNarrow: { height: 12, borderRadius: 6, backgroundColor: colors.line, width: "40%" },
+  skelLineWide: {
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: colors.line,
+    width: "60%",
+  },
+  skelLineNarrow: {
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: colors.line,
+    width: "40%",
+  },
   stateTile: {
     width: 96,
     height: 96,

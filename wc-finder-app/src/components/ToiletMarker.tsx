@@ -67,7 +67,10 @@ export const ToiletMarker = memo(function ToiletMarker({
   );
 });
 
-function bubbleStyle(walkingMinutes: number, distanceMeters: number): {
+function bubbleStyle(
+  walkingMinutes: number,
+  distanceMeters: number,
+): {
   label: string;
   bg: string;
   fg: string;
@@ -118,10 +121,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 3,
     borderColor: "#FFFFFF",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.22,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.22,
+    // shadowRadius: 8,
+    // shadowOffset: { width: 0, height: 4 },
     elevation: Platform.OS === "android" ? 0 : 5,
   },
   // Mái hiên trạng thái: thanh bo tròn gác lên mép trên (nhô 5px,
@@ -146,10 +149,10 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 22,
     borderWidth: 4,
-    shadowColor: "#087F83",
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.4,
+    // shadowRadius: 12,
+    // shadowOffset: { width: 0, height: 6 },
     elevation: Platform.OS === "android" ? 0 : 7,
   },
   // Khung glyph cố định để Android đo 1 lần, không tràn/chớp.
@@ -164,10 +167,10 @@ const styles = StyleSheet.create({
     maxWidth: 76,
     alignSelf: "center",
     alignItems: "center",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.16,
-    shadowRadius: 6,
-    shadowOffset: { width: 0, height: 3 },
+    // shadowColor: "#087F83",
+    // shadowOpacity: 0.16,
+    // shadowRadius: 6,
+    // shadowOffset: { width: 0, height: 3 },
     elevation: Platform.OS === "android" ? 0 : 4,
   },
   badgeText: {

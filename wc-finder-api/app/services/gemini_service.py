@@ -51,14 +51,21 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 
 # Model dự phòng mặc định khi model chính hết quota / lỗi.
 # Có thể override qua env GEMINI_FALLBACK_MODELS="model-a,model-b".
+# LƯU Ý: chỉ dùng model có thật trên API v1beta (kiểm tra bằng
+# Client.models.list()). gemini-3.0-flash / gemini-3.1-flash KHÔNG tồn tại
+# -> 404 NOT_FOUND. Đã verify 2026-09-17: gemini-2.5-flash OK với
+# google_search grounding; gemini-2.5-pro / gemini-2.5-flash-lite đã
+# deprecated với user mới (dùng 3.1-pro-preview / 3.5-flash-lite thay thế).
 DEFAULT_FALLBACK_MODELS: list[str] = [
-    "gemini-3.0-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
+    "gemini-2.5-flash",
     "gemini-3.5-flash-lite",
+    "gemini-3.5-flash",
+    "gemini-3.1-flash-lite",
     "gemini-3.6-flash",
     "gemini-3.7-flash",
-    "gemini-3.8-flash"
+    "gemini-3.8-flash",
+    "gemini-3-flash-preview",
+    "gemini-flash-latest",
 ]
 
 _QUOTA_HINTS = (
