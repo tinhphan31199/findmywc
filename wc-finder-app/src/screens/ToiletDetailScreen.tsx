@@ -18,6 +18,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { PlaceGlyph, BackButton, XMark, ToiletGlyph } from "../components/icons";
+import { MarkerGlyph } from "../components/markerArt";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
 import { ApiError } from "../services/api";
@@ -416,7 +417,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                       },
                     ]}
                   />
-                  <PlaceGlyph kind={t.toilet_type} size={26} />
+                  <MarkerGlyph kind={t.toilet_type} size={26} />
                 </View>
               </View>
             </Marker>
@@ -898,7 +899,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
-  pinPad: { paddingTop: 7, alignItems: "center" },
+  pinPad: { paddingTop: 19, paddingHorizontal: 12, paddingBottom: 12, alignItems: "center" },
   pin: {
     width: 52,
     height: 52,

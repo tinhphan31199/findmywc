@@ -12,7 +12,6 @@ import MapView, {
   Marker,
   Polyline,
   PROVIDER_GOOGLE,
-  type Region,
 } from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,8 +23,7 @@ import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
 import { ToiletPin, UserDot } from "../components/home/HomePins";
 import { ToiletGlyph, SearchGlyph, XMark } from "../components/icons";
-import { ClusterMarker } from "../components/home/ClusterMarker";
-import { useClusters } from "../hooks/useClusters";
+import { ToiletArt } from "../components/markerArt";
 import { distanceMeters } from "../utils/distance";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
@@ -81,6 +79,10 @@ export function HomeScreen() {
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
+  // Marker chỉ mount khi map ready + JS calm (600ms): snapshot bitmap
+  // đầu trên Android mới đầy đủ. Mount cùng lúc storm khởi động là
+  // nguyên nhân marker "bể" cả dev lẫn release trên máy thật.
+  const [markersReady, setMarkersReady] = useState(false);
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
   // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / cao 55%.
@@ -130,22 +132,9 @@ export function HomeScreen() {
     : null;
   const route = useRoute(routeOrigin, dest);
 
-  // P2: clustering — map chỉ vẽ cluster/pin trong viewport.
-  // List vẫn đầy đủ (phân trang), map gom 500 gần nhất thành cụm.
+  // Map vẽ thẳng từng pin (không gom cụm): 500 gần nhất, memo theo
+  // (toilet, selected, focused) nên chỉ pin đổi trạng thái mới vẽ lại.
   const visiblePins = useMemo(() => toilets.slice(0, 500), [toilets]);
-  const [region, setRegion] = useState<Region | null>(null);
-  const { clusters, getExpansionZoom } = useClusters(visiblePins, region);
-  const handleClusterPress = useCallback(
-    (clusterId: number, latitude: number, longitude: number) => {
-      const zoom = getExpansionZoom(clusterId);
-      const delta = Math.max(360 / Math.pow(2, zoom), 0.002);
-      mapRef.current?.animateToRegion(
-        { latitude, longitude, latitudeDelta: delta, longitudeDelta: delta },
-        300,
-      );
-    },
-    [getExpansionZoom],
-  );
   // Route về là ôm cả đường đi vào khung hình (trừ hao topbar + sheet).
   // Guard selected: tránh fit theo data cũ của marker đã bỏ chọn.
   // Chỉ fit 1 lần mỗi lượt chọn: GPS trôi sẽ refetch route (key theo
@@ -366,6 +355,9 @@ export function HomeScreen() {
         style={styles.map}
         provider={PROVIDER_GOOGLE}
         customMapStyle={kawaiiMapStyle}
+        onMapReady={() => {
+          setTimeout(() => setMarkersReady(true), 600);
+        }}
         zoomEnabled
         zoomControlEnabled
         scrollEnabled
@@ -381,7 +373,6 @@ export function HomeScreen() {
           longitudeDelta: DELTA,
         }}
         onRegionChangeComplete={(r) => {
-          setRegion(r);
           const next = { latitude: r.latitude, longitude: r.longitude };
           // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
           // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
@@ -394,30 +385,21 @@ export function HomeScreen() {
           select(null);
         }}
       >
-        {SHOW_PINS && userLocation && (
+        {SHOW_PINS && markersReady && userLocation && (
           <UserDot latitude={userLocation.latitude} longitude={userLocation.longitude} />
         )}
         {SHOW_PINS &&
+          markersReady &&
           SHOW_TOILET_PINS &&
-          clusters.map((c) =>
-            c.kind === "cluster" ? (
-              <ClusterMarker
-                key={`c-${c.id}`}
-                latitude={c.latitude}
-                longitude={c.longitude}
-                count={c.count}
-                onPress={() => handleClusterPress(c.id, c.latitude, c.longitude)}
-              />
-            ) : (
-              <ToiletPin
-                key={c.toilet.id}
-                toilet={c.toilet}
-                selected={selected?.id === c.toilet.id}
-                focused={focusMatch?.id === c.toilet.id}
-                onSelect={handleMarkerPress}
-              />
-            ),
-          )}
+          visiblePins.map((t) => (
+            <ToiletPin
+              key={t.id}
+              toilet={t}
+              selected={selected?.id === t.id}
+              focused={focusMatch?.id === t.id}
+              onSelect={handleMarkerPress}
+            />
+          ))}
         {/* Pin focus riêng khi WC được focus không có trong list nearby:
             icon to + xanh biển, nổi trên cùng. */}
         {SHOW_PINS && focus && !focusMatch && (
@@ -436,7 +418,7 @@ export function HomeScreen() {
           >
             <View style={styles.focusWrap}>
               <View style={styles.focusPin}>
-                <ToiletGlyph size={32} color="#FFFFFF" fill="transparent" />
+                <ToiletArt size={32} color="#FFFFFF" />
               </View>
               <View style={styles.ground} />
               {!!focus.name && (
@@ -743,7 +725,7 @@ export function HomeScreen() {
                     <View style={styles.stateTile}>
                       <ToiletGlyph size={56} />
                     </View>
-                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>{" "}
+                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
                     <Text style={styles.stateDesc}>
                       Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                     </Text>

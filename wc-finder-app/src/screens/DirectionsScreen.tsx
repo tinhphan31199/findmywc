@@ -18,7 +18,7 @@ import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
 import { ToiletGlyph, BackButton } from "../components/icons";
-import { useSettled } from "../components/home/HomePins";
+import { ToiletArt } from "../components/markerArt";
 import { formatDistance, formatWalking } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
@@ -38,10 +38,6 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
   const mapRef = useRef<MapView>(null);
-  // Chấm GPS: live lúc mount để Android snapshot đúng (onLayout),
-  // rồi đóng băng. Freeze cứng từ frame đầu là nguyên nhân marker
-  // "khuyết" trên bản release.
-  const { settled: dotSettled, onLayout: dotLayout } = useSettled();
 
   // Đường đi tới WC này (OSRM, fallback đường thẳng).
   // Điểm đi: GPS nếu có, không thì tâm bản đồ (giống màn Home).
@@ -110,7 +106,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
               ref={mapRef}
               style={styles.map}
               provider={PROVIDER_GOOGLE}
-              customMapStyle={kawaiiMapStyle}
+              // customMapStyle={kawaiiMapStyle}
               zoomEnabled
               zoomControlEnabled
               scrollEnabled
@@ -149,10 +145,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
                     latitude: userLocation.latitude,
                     longitude: userLocation.longitude,
                   }}
-                  anchor={{ x: 0.5, y: 0.5 }}
-                  tracksViewChanges={!dotSettled}
-                >
-                  <View style={styles.halo} onLayout={dotLayout}>
+                anchor={{ x: 0.5, y: 0.5 }}
+                tracksViewChanges
+              >
+                  <View style={styles.halo}>
                     <View style={styles.ring}>
                       <View style={styles.core} />
                     </View>
@@ -165,7 +161,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 <View style={styles.destWrap}>
                   <View style={styles.pin}>
                     <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
-                    <ToiletGlyph size={24} />
+                  <ToiletArt size={24} />
                   </View>
                   <View style={styles.ground} />
                 </View>
@@ -383,7 +379,7 @@ const styles = StyleSheet.create({
   },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
   // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
-  destWrap: { paddingTop: 7, alignItems: "center" },
+  destWrap: { paddingTop: 19, paddingHorizontal: 12, paddingBottom: 12, alignItems: "center" },
   pin: {
     width: 48,
     height: 48,

@@ -30,16 +30,30 @@ export function useLocation() {
   const watchRef = useRef<LocationSubscription | null>(null);
 
   useEffect(() => {
+    let done = false;
+    // Lưới an toàn tuyệt đối: bất kỳ bước nào treo (kể cả native
+    // hasServicesEnabled/requestPermissions trên máy lạ) thì sau 15s
+    // vẫn vào map ở HCMC, không bao giờ kẹt màn hình loading.
+    const hardTimer = setTimeout(() => {
+      if (done) return;
+      done = true;
+      setCenter(HCMC);
+      setState("ERROR");
+    }, 15000);
     (async () => {
       try {
         const enabled = await Location.hasServicesEnabledAsync();
         if (!enabled) {
+          done = true;
+          clearTimeout(hardTimer);
           setCenter(HCMC);
           setState("DISABLED");
           return;
         }
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") {
+          done = true;
+          clearTimeout(hardTimer);
           setCenter(HCMC);
           setState("DENIED");
           return;
@@ -58,6 +72,8 @@ export function useLocation() {
         const pos = fresh ?? cached;
         if (!pos) {
           // GPS treo/không có: vẫn cho vào map ở HCMC để dùng được.
+          done = true;
+          clearTimeout(hardTimer);
           setCenter(HCMC);
           setState("ERROR");
           return;
@@ -69,7 +85,8 @@ export function useLocation() {
         setUserLocation(coords);
         setCenter(coords);
         setState("GRANTED");
-        // Specbuild §4: theo dõi dịch chuyển >75m để cập nhật chấm GPS
+        done = true;
+        clearTimeout(hardTimer);        // Specbuild §4: theo dõi dịch chuyển >75m để cập nhật chấm GPS
         // + lộ trình đi bộ. Chỉ set userLocation (không set center) nên
         // không trigger fetch nearby — map không giật khi đang đi bộ.
         try {
@@ -89,11 +106,14 @@ export function useLocation() {
           // Thiết bị không hỗ trợ watch: giữ vị trí 1 lần, app vẫn dùng được.
         }
       } catch {
+        done = true;
+        clearTimeout(hardTimer);
         setCenter(HCMC);
         setState("ERROR");
       }
     })();
     return () => {
+      clearTimeout(hardTimer);
       watchRef.current?.remove();
       watchRef.current = null;
     };

@@ -2,7 +2,7 @@ import { memo } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { colors, fonts } from "../theme";
 import { statusColor } from "../utils/format";
-import { PlaceGlyph } from "./icons";
+import { MarkerGlyph } from "./markerArt";
 import type { NearbyToilet } from "../types";
 
 // Spec designspec: restroom locations appear as cute 3D WC objects instead
@@ -19,19 +19,17 @@ export const ToiletMarker = memo(function ToiletMarker({
   toilet,
   selected,
   focused = false,
-  onLayout,
 }: {
   toilet: NearbyToilet;
   selected: boolean;
   focused?: boolean;
-  onLayout?: () => void;
 }) {
   const color = focused ? colors.seaBlue : statusColor(toilet);
   const bubble = bubbleStyle(toilet.walking_minutes, toilet.distance_meters);
   const picked = selected || focused;
   const glyphSize = focused ? 28 : 24;
   return (
-    <View style={styles.wrap} onLayout={onLayout}>
+    <View style={styles.wrap}>
       {/* Toy house: mái hiên trạng thái + thân tile pastel + bóng đổ. */}
       <View
         style={[
@@ -44,7 +42,7 @@ export const ToiletMarker = memo(function ToiletMarker({
       >
         <View style={[styles.awning, { backgroundColor: color }]} />
         <View style={[styles.glyph, { width: glyphSize, height: glyphSize }]}>
-          <PlaceGlyph kind={toilet.toilet_type} size={glyphSize} />
+          <MarkerGlyph kind={toilet.toilet_type} size={glyphSize} />
         </View>
       </View>
       <View
@@ -104,12 +102,13 @@ function tileForGlyph(kind: string | null | undefined): string {
 const styles = StyleSheet.create({
   // Android đo khổ view marker 1 lần: wrap có width cố định 84 + overflow
   // visible, nếu không badge chữ dài sẽ làm view bị cắt nửa bên phải.
-  // paddingTop 7px chứa mái hiên nhô lên (top -5 + viền 2): absolute tràn
-  // khỏi bound đo là Android cắt ngay -> marker "khuyết" nóc trên release.
-  // Tuyệt đối không dùng transform scale/rotate (view tràn bounds là
-  // Android cắt ngay) — selected/focused đổi width/height thật, chi tiết
-  // trang trí chỉ nhô trong biên wrap đã đo.
-  wrap: { alignItems: "center", width: 84, paddingTop: 7 },
+  // paddingTop 7px chứa mái hiên nhô lên (top -5 + viền 2).
+  // padding trong suốt đối xứng 12px: native đo hụt N px (biểu hiện:
+  // khuyết góc phải + góc dưới trên một số máy) thì chỉ ăn pixel trong
+  // suốt, không ăn nội dung. Đối xứng nên anchor 0.5 vẫn trúng tâm visual.
+  // Tuyệt đối không dùng transform scale/rotate — selected/focused đổi
+  // width/height thật, chi tiết trang trí chỉ nhô trong biên wrap đã đo.
+  wrap: { alignItems: "center", width: 84, paddingTop: 7 + 12, paddingHorizontal: 12, paddingBottom: 12 },
   // Thân nhà đồ chơi: tile pastel + viền trắng dày như viền sticker.
   // Render trong <Marker> nên Android snapshot thành bitmap: elevation
   // gây cắt/vỡ bóng -> chỉ giữ shadow cho iOS, Android để 0.
@@ -121,10 +120,10 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 3,
     borderColor: "#FFFFFF",
-    // shadowColor: "#087F83",
-    // shadowOpacity: 0.22,
-    // shadowRadius: 8,
-    // shadowOffset: { width: 0, height: 4 },
+    shadowColor: "#087F83",
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
     elevation: Platform.OS === "android" ? 0 : 5,
   },
   // Mái hiên trạng thái: thanh bo tròn gác lên mép trên (nhô 5px,
@@ -149,10 +148,10 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 22,
     borderWidth: 4,
-    // shadowColor: "#087F83",
-    // shadowOpacity: 0.4,
-    // shadowRadius: 12,
-    // shadowOffset: { width: 0, height: 6 },
+    shadowColor: "#087F83",
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
     elevation: Platform.OS === "android" ? 0 : 7,
   },
   // Khung glyph cố định để Android đo 1 lần, không tràn/chớp.
@@ -167,10 +166,10 @@ const styles = StyleSheet.create({
     maxWidth: 76,
     alignSelf: "center",
     alignItems: "center",
-    // shadowColor: "#087F83",
-    // shadowOpacity: 0.16,
-    // shadowRadius: 6,
-    // shadowOffset: { width: 0, height: 3 },
+    shadowColor: "#087F83",
+    shadowOpacity: 0.16,
+    shadowRadius: 6,
+    shadowOffset: { width: 0, height: 3 },
     elevation: Platform.OS === "android" ? 0 : 4,
   },
   badgeText: {

@@ -92,6 +92,12 @@ def _get_candidate_models(primary: str, extra: str | None = None) -> list[str]:
     return candidates
 
 
+def _is_not_found_error(e: Exception) -> bool:
+    """Nhận diện lỗi model không tồn tại / không hỗ trợ generateContent (404)."""
+    msg = f"{type(e).__name__}: {e}".lower()
+    return "404" in msg or "not_found" in msg or "not found" in msg
+
+
 def _is_quota_error(e: Exception) -> bool:
     """Nhận diện lỗi hết quota / rate-limit / quá tải để xoay vòng."""
     status = getattr(e, "status_code", None) or getattr(e, "code", None)
@@ -573,6 +579,10 @@ def scan_toilets(location: str, latitude: float | None = None,
             errors.append(f"{model}: {e}")
             # Model cuối trong vòng xoay mà vẫn lỗi -> thoát vòng, raise bên dưới.
             is_last = i == len(candidates) - 1
+            if _is_not_found_error(e) and not is_last:
+                log.warning("Gemini ai-scan req_id=%s model %s không tồn tại/không hỗ trợ (%s), xoay sang %s",
+                            req_id, model, e, candidates[i + 1])
+                continue
             if _is_quota_error(e) and not is_last:
                 log.warning("Gemini ai-scan req_id=%s model %s hết quota/quá tải (%s), xoay sang %s",
                             req_id, model, e, candidates[i + 1])

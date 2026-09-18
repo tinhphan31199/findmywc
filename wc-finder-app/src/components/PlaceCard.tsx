@@ -3,7 +3,7 @@ import { colors, fonts, spacing } from "../theme";
 import type { NearbyToilet } from "../types";
 import { formatDistance } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
-import { PlaceGlyph } from "./icons";
+import { MarkerGlyph } from "./markerArt";
 
 // Kawaii place card: rounded-20 white toy card, soft teal shadow,
 // pastel icon tile, distance bubble (aqua/orange/red theo phút đi bộ).
@@ -23,7 +23,7 @@ export function PlaceCard({
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.card}>
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
-        <PlaceGlyph kind={toilet.toilet_type} size={40} />
+        <MarkerGlyph kind={toilet.toilet_type} size={40} />
         {onToggleFavorite && (
           <TouchableOpacity onPress={onToggleFavorite} hitSlop={12} style={styles.heart}>
             <Text style={[styles.heartText, isFavorite && styles.heartOn]}>

@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { Marker } from "react-native-maps";
 import { ToiletMarker } from "../ToiletMarker";
@@ -6,25 +6,13 @@ import { useMapStore } from "../../stores/mapStore";
 import { colors } from "../../theme";
 import type { NearbyToilet } from "../../types";
 
-// Android snapshot nội dung Marker thành bitmap 1 lần. Nếu đóng băng
-// (tracksViewChanges={false}) trước khi native đo xong — text/badge chưa
-// có kích thước, chi tiết absolute chưa chốt — bitmap đông cứng ở trạng
-// thái "khuyết", bản release dính nhiều hơn dev.
-// -> live-then-freeze theo onLayout: native báo đo xong mới bắt đầu đếm
-// 400ms cho text settle rồi freeze (fallback 2500ms nếu onLayout không
-// bao giờ nổ). Pin đang chọn/focus luôn giữ live để đổi kích thước/màu sắc.
-export function useSettled(): { settled: boolean; onLayout: () => void } {
-  const [laidOut, setLaidOut] = useState(false);
-  const [settled, setSettled] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setSettled(true), laidOut ? 400 : 2500);
-    return () => clearTimeout(t);
-  }, [laidOut]);
-  return { settled, onLayout: () => setLaidOut(true) };
-}
+// Android snapshot nội dung Marker thành bitmap. Trên một số máy,
+// bitmap frozen (tracksViewChanges=false) bị corrupt -> marker méo/khuyết
+// dù snapshot đúng lúc. Chiến lược hiện tại: live vĩnh viễn
+// (tracksViewChanges) + mount khi mapReady calm để snapshot đầu sạch.
+// Nếu máy yếu lag vì re-snapshot, tối ưu sau bằng remount-key.
 
-// Chấm GPS: live lúc mount rồi đóng băng để đứng yên tuyệt đối,
-// không nhấp nháy khi state khác (select marker, mở sheet...) re-render.
+// Chấm GPS: live vĩnh viễn (xem chú thích trên, không freeze).
 export const UserDot = memo(function UserDot({
   latitude,
   longitude,
@@ -32,20 +20,24 @@ export const UserDot = memo(function UserDot({
   latitude: number;
   longitude: number;
 }) {
-  const { settled, onLayout } = useSettled();
   return (
     <Marker
       coordinate={{ latitude, longitude }}
       anchor={{ x: 0.5, y: 0.5 }}
-      tracksViewChanges={!settled}
+      // TEST bisect: live vĩnh viễn (không freeze). Nếu hết bể -> bitmap
+      // frozen bị corrupt trên máy này, giữ live luôn (đánh đổi perf).
+      tracksViewChanges
       // Chấm GPS luôn nổi trên pin toilet (không là bị che "khuyết").
       zIndex={100}
     >
-      {/* Kawaii GPS: halo aqua + nhân teal bóng gloss như giọt nước. */}
-      <View style={styles.halo} onLayout={onLayout}>
-        <View style={styles.ring}>
-          <View style={styles.core}>
-            <View style={styles.gloss} />
+      {/* Padding trong suốt: native đo hụt thì ăn pixel trong suốt,
+          không khuyết chấm GPS (đối xứng nên anchor vẫn trúng tâm). */}
+      <View style={styles.dotPad}>
+        <View style={styles.halo}>
+          <View style={styles.ring}>
+            <View style={styles.core}>
+              <View style={styles.gloss} />
+            </View>
           </View>
         </View>
       </View>
@@ -66,32 +58,25 @@ export const ToiletPin = memo(function ToiletPin({
   focused: boolean;
   onSelect: (t: NearbyToilet) => void;
 }) {
-  const { settled, onLayout } = useSettled();
   return (
     <Marker
       coordinate={{ latitude: t.latitude, longitude: t.longitude }}
       anchor={{ x: 0.5, y: 0.5 }}
-      // Đóng băng view native khi layout đã ổn định và pin không ở trạng
-      // thái live (chọn/focus giữ live để đổi màu). Freeze ngay từ đầu
-      // là nguyên nhân marker bể trên bản release.
-      tracksViewChanges={selected || focused || !settled}
+      // TEST bisect: live vĩnh viễn, bỏ freeze (xem UserDot test).
+      tracksViewChanges
       // Pin đang chọn/focus nổi lên trên cụm pin thường.
       zIndex={selected || focused ? 200 : 2}
       onPress={() => onSelect(t)}
       onDeselect={() => useMapStore.getState().select(null)}
     >
-      <ToiletMarker
-        toilet={t}
-        selected={selected}
-        focused={focused}
-        onLayout={onLayout}
-      />
+      <ToiletMarker toilet={t} selected={selected} focused={focused} />
     </Marker>
   );
 });
 
 const styles = StyleSheet.create({
   // Kích thước cố định từng lớp để Android đo 1 lần, không nhấp nháy.
+  dotPad: { padding: 12 },
   halo: {
     width: 52,
     height: 52,
@@ -107,10 +92,10 @@ const styles = StyleSheet.create({
     backgroundColor: "#FFFFFF",
     alignItems: "center",
     justifyContent: "center",
-    // shadowColor: "#087F83",
-    // shadowOpacity: 0.3,
-    // shadowRadius: 8,
-    // shadowOffset: { width: 0, height: 3 },
+    shadowColor: "#087F83",
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 3 },
     // Nằm trong Marker: Android snapshot thành bitmap nên elevation gây
     // cắt/vỡ bóng — chỉ giữ shadow cho iOS, Android để 0.
     elevation: Platform.OS === "android" ? 0 : 5,
