@@ -37,6 +37,9 @@ export function BottomNav({
         activeOpacity={0.7}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={styles.item}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
+        accessibilityLabel={t.label}
       >
         <View style={[styles.tabBody, on && styles.tabBodyOn, { borderRadius: 20 }]}>
           <View style={styles.glyphWrap}>
@@ -82,6 +85,7 @@ export function BottomNav({
         activeOpacity={0.8}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         style={styles.item}
+        accessibilityRole="button"
         accessibilityLabel="Check-in toilet mới"
       >
         <View style={styles.checkinWrap}>
@@ -201,7 +205,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
     alignItems: "center",
     justifyContent: "center",
     marginTop: -26,

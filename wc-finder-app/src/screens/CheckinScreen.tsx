@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -284,7 +286,10 @@ export function CheckinScreen({ onClose }: Props) {
   }
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top }]}>
+    <KeyboardAvoidingView
+      style={[styles.root, { paddingTop: insets.top }]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
+    >
       <View style={styles.header}>
         <TouchableOpacity
           onPress={onClose}
@@ -524,7 +529,7 @@ export function CheckinScreen({ onClose }: Props) {
           onClose={() => setPreviewOpen(false)}
         />
       ) : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

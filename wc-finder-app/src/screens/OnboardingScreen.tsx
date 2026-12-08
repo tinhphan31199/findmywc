@@ -143,14 +143,7 @@ export function OnboardingScreen({ navigation }: Props) {
             {page + 1}/{SLIDES.length}
           </Text>
         </View>
-        <TouchableOpacity
-          onPress={next}
-          activeOpacity={0.85}
-          style={[
-            styles.button,
-            page >= SLIDES.length - 1 && styles.buttonLast,
-          ]}
-        >
+        <TouchableOpacity onPress={next} activeOpacity={0.85} style={styles.button}>
           <Text style={styles.buttonText}>
             {page >= SLIDES.length - 1 ? "Bắt đầu ngay 🚀" : "Tiếp theo"}
           </Text>
@@ -287,6 +280,4 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  // Slide cuối: nút sáng hẳn (accent) để phân biệt "Bắt đầu".
-  buttonLast: { backgroundColor: colors.primary },
 });

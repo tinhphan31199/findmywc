@@ -359,7 +359,6 @@ export function HomeScreen() {
           setTimeout(() => setMarkersReady(true), 600);
         }}
         zoomEnabled
-        zoomControlEnabled
         scrollEnabled
         pitchEnabled
         rotateEnabled
@@ -997,7 +996,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: colors.primary,
+    backgroundColor: colors.primaryDark,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,

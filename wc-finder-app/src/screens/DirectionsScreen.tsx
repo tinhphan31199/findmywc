@@ -106,9 +106,8 @@ export function DirectionsScreen({ navigation, route }: Props) {
               ref={mapRef}
               style={styles.map}
               provider={PROVIDER_GOOGLE}
-              // customMapStyle={kawaiiMapStyle}
+              customMapStyle={kawaiiMapStyle}
               zoomEnabled
-              zoomControlEnabled
               scrollEnabled
               pitchEnabled
               rotateEnabled

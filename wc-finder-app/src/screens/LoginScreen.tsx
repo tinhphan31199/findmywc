@@ -30,7 +30,7 @@ import {
   validateEmail,
 } from "../utils/validation";
 import { colors, fonts, spacing } from "../theme";
-import { ToiletGlyph } from "../components/icons";
+import { BackButton, ToiletGlyph } from "../components/icons";
 import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
@@ -110,6 +110,17 @@ export function LoginScreen({ navigation }: Props) {
       <View style={[styles.blob, styles.blobAqua]} />
       <View style={[styles.blob, styles.blobMint]} />
 
+      {navigation.canGoBack() ? (
+        <View
+          style={[
+            styles.backWrap,
+            { top: insets.top + spacing.sm, left: insets.left + spacing.md },
+          ]}
+        >
+          <BackButton onPress={() => navigation.goBack()} />
+        </View>
+      ) : null}
+
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -148,6 +159,8 @@ export function LoginScreen({ navigation }: Props) {
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                textContentType="emailAddress"
+                autoComplete="email"
                 maxLength={EMAIL_MAX}
                 returnKeyType="next"
               />
@@ -162,6 +175,8 @@ export function LoginScreen({ navigation }: Props) {
                   value={password}
                   onChangeText={setPassword}
                   secureTextEntry={!showPw}
+                  textContentType="password"
+                  autoComplete="password"
                   maxLength={PASSWORD_MAX}
                   returnKeyType="go"
                   onSubmitEditing={submitLogin}
@@ -231,7 +246,7 @@ export function LoginScreen({ navigation }: Props) {
               onError={setError}
               onSuccess={() => navigation.replace("Main")}
             />
-          ) : (
+          ) : __DEV__ ? (
             <>
               <TouchableOpacity
                 onPress={googleUnconfigured}
@@ -248,7 +263,7 @@ export function LoginScreen({ navigation }: Props) {
                 Nút Google sẽ bật sau khi cấu hình Client ID trong .env
               </Text>
             </>
-          )}
+          ) : null}
 
           <TouchableOpacity
             onPress={() => navigation.navigate("Register")}
@@ -369,6 +384,7 @@ function GoogleSignInButton({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
+  backWrap: { position: "absolute", zIndex: 10 },
   blob: { position: "absolute", opacity: 0.5 },
   blobAqua: {
     width: 240,

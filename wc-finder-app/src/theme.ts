@@ -107,11 +107,6 @@ export const kawaiiMapStyle: {
     stylers: [{ color: "#DFF3E7" }],
   },
   {
-    featureType: "park",
-    elementType: "geometry",
-    stylers: [{ color: "#BDEBD8" }],
-  },
-  {
     featureType: "road",
     elementType: "geometry",
     stylers: [{ color: "#FFFFFF" }],

@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
@@ -32,6 +33,7 @@ const TYPE_META: Record<HistoryEntry["type"], { glyph: string; label: string }> 
 export function HistoryScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const items = useHistory((s) => s.items);
+  const loaded = useHistory((s) => s.loaded);
   const load = useHistory((s) => s.load);
   const clear = useHistory((s) => s.clear);
   const removeOne = useHistory((s) => s.remove);
@@ -92,7 +94,11 @@ export function HistoryScreen({ navigation }: Props) {
         </TouchableOpacity>
       </View>
 
-      {items.length === 0 ? (
+      {!loaded ? (
+        <View style={styles.empty}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      ) : items.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyGlyph}>◷</Text>
           <Text style={styles.emptyText}>Chưa có hoạt động nào.</Text>
@@ -159,7 +165,7 @@ export function HistoryScreen({ navigation }: Props) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.surface },
+  root: { flex: 1, backgroundColor: colors.canvas },
   header: {
     flexDirection: "row",
     alignItems: "center",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from "react";
 import {
+  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
@@ -23,6 +24,7 @@ export function FavoritesScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const items = useFavorites((s) => s.items);
+  const loaded = useFavorites((s) => s.loaded);
   const load = useFavorites((s) => s.load);
   const setTab = useSession((s) => s.setTab);
 
@@ -67,7 +69,11 @@ export function FavoritesScreen() {
         </TouchableOpacity>
       </View>
 
-      {items.length === 0 ? (
+      {!loaded ? (
+        <View style={styles.empty}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
+      ) : items.length === 0 ? (
         <View style={styles.empty}>
           <View style={styles.illustration}>
             <ToiletGlyph size={64} />

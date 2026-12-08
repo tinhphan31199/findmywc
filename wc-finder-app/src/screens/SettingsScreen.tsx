@@ -1,5 +1,7 @@
 import { useState } from "react";
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StyleSheet,
   Switch,
@@ -156,7 +158,7 @@ export function SettingsScreen({ navigation }: Props) {
   };
 
   return (
-    <View
+    <KeyboardAvoidingView
       style={[
         styles.root,
         {
@@ -166,6 +168,7 @@ export function SettingsScreen({ navigation }: Props) {
           paddingBottom: insets.bottom,
         },
       ]}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
@@ -184,7 +187,7 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.groupBox}>
           <Text style={styles.group}>Tài khoản</Text>
 
-          <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row}>
+          <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "profile" }}>
             <Text style={styles.rowLabel}>Thông tin cá nhân</Text>
             <Text style={styles.rowValue} numberOfLines={1}>{name}</Text>
             <Text style={styles.chev}>›</Text>
@@ -208,7 +211,7 @@ export function SettingsScreen({ navigation }: Props) {
             </View>
           ) : null}
 
-          <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row}>
+          <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "password" }}>
             <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
             <Text style={styles.chev}>›</Text>
           </TouchableOpacity>
@@ -288,6 +291,9 @@ export function SettingsScreen({ navigation }: Props) {
                 key={u.value}
                 onPress={() => setDistanceUnit(u.value)}
                 activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: distanceUnit === u.value }}
+                accessibilityLabel={u.label}
                 style={[styles.chip, distanceUnit === u.value && styles.chipOn]}
               >
                 <Text style={[styles.chipText, distanceUnit === u.value && styles.chipTextOn]}>
@@ -306,6 +312,9 @@ export function SettingsScreen({ navigation }: Props) {
                 key={r}
                 onPress={() => setDefaultRadius(r)}
                 activeOpacity={0.8}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: defaultRadius === r }}
+                accessibilityLabel={r >= 1000 ? `${r / 1000} km` : `${r} mét`}
                 style={[styles.chip, defaultRadius === r && styles.chipOn]}
               >
                 <Text style={[styles.chipText, defaultRadius === r && styles.chipTextOn]}>
@@ -322,7 +331,7 @@ export function SettingsScreen({ navigation }: Props) {
 
         <View style={styles.groupBox}>
           <Text style={styles.group}>Khác</Text>
-          <TouchableOpacity onPress={() => toggle("terms")} activeOpacity={0.7} style={styles.row}>
+          <TouchableOpacity onPress={() => toggle("terms")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "terms" }}>
             <Text style={styles.rowLabel}>Điều khoản sử dụng</Text>
             <Text style={styles.chev}>›</Text>
           </TouchableOpacity>
@@ -331,7 +340,7 @@ export function SettingsScreen({ navigation }: Props) {
               <Text style={styles.longText}>{TERMS}</Text>
             </View>
           ) : null}
-          <TouchableOpacity onPress={() => toggle("privacy")} activeOpacity={0.7} style={styles.row}>
+          <TouchableOpacity onPress={() => toggle("privacy")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "privacy" }}>
             <Text style={styles.rowLabel}>Chính sách bảo mật</Text>
             <Text style={styles.chev}>›</Text>
           </TouchableOpacity>
@@ -346,7 +355,7 @@ export function SettingsScreen({ navigation }: Props) {
           </View>
         </View>
       </ScrollView>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
