@@ -65,6 +65,19 @@ export const colors = {
   amberBg: "#FFF6E3",
   roseBg: "#FFE1E1",
   google: "#4285F4",
+  // Nền/border phụ trợ lặp trong nhiều màn (input, chip, tile, banner).
+  surfaceTint: "#F4FCFB",
+  mintBg: "#DFF3E7",
+  skySoft: "#DBF1FD",
+  amberLine: "#FFE3A3",
+  mapBg: "#D8EFF0",
+  // Chữ đậm trên nền pastel tương ứng (ok/mint, star, berry, pink, sky).
+  okDark: "#0E7A55",
+  starDeep: "#E8A100",
+  berry: "#C2437A",
+  blushDeep: "#FF9EBB",
+  pinkDeep: "#FF7A9E",
+  skyDark: "#0369A1",
 };
 
 export const radius = {

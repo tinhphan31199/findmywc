@@ -17,6 +17,7 @@ import { useRoute } from "../hooks/useRoute";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
+import { PillButton } from "../components/ui";
 import { ToiletGlyph, BackButton } from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
 import { formatDistance, formatWalking } from "../utils/format";
@@ -70,8 +71,12 @@ export function DirectionsScreen({ navigation, route }: Props) {
       : trip.isLoading || !trip.data
         ? "Đang tính lộ trình..."
         : !trip.data.fallback
-          ? `🚶 ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}${!userLocation ? " (từ tâm bản đồ)" : ""}`
-          : `Ngoại tuyến · đường chim bay (ước tính)${!userLocation ? " (từ tâm bản đồ)" : ""}`;
+          ? `🚶 ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`
+          : "Ngoại tuyến · đường chim bay (ước tính)";
+  // Hậu tố "từ tâm bản đồ" chỉ gắn ở pill nổi (rộng theo nội dung); dòng
+  // summary bị giới hạn bề ngang nên bỏ để khỏi ellipsis.
+  const fromCenter = !userLocation && !!trip.data && !trip.data.fallback;
+  const tripPillLine = fromCenter ? `${tripLine} (từ tâm bản đồ)` : tripLine;
   const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
 
   return (
@@ -170,7 +175,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
               khi lỗi/ngoại tuyến. */}
             <View style={styles.tripPill}>
               <Text style={styles.tripPillText} numberOfLines={1}>
-                {tripLine}
+                {tripPillLine}
               </Text>
               {showTripRetry && (
                 <TouchableOpacity
@@ -191,13 +196,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
             <Text style={styles.errorDesc}>
               Địa điểm này thiếu vị trí nên không vẽ đường được.
             </Text>
-            <TouchableOpacity
+            <PillButton
+              title="Quay lại"
               onPress={() => navigation.goBack()}
-              style={styles.errorBtn}
-              activeOpacity={0.85}
-            >
-              <Text style={styles.errorBtnText}>Quay lại</Text>
-            </TouchableOpacity>
+            />
           </View>
         )}
       </View>
@@ -244,14 +246,12 @@ export function DirectionsScreen({ navigation, route }: Props) {
             </View>
           )}
         </View>
-        <TouchableOpacity
+        <PillButton
+          title="Bắt đầu đi thôi 🚶"
           onPress={openExternal}
-          activeOpacity={0.85}
-          style={[styles.start, !hasCoords && styles.startDisabled]}
           disabled={!hasCoords}
-        >
-          <Text style={styles.startText}>Bắt đầu đi thôi 🚶</Text>
-        </TouchableOpacity>
+          style={[styles.start, !hasCoords && styles.startDisabled]}
+        />
       </View>
     </View>
   );
@@ -278,7 +278,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
   },
-  mapWrap: { flex: 1, minWidth: 0, backgroundColor: "#D8EFF0" },
+  mapWrap: { flex: 1, minWidth: 0, backgroundColor: colors.mapBg },
   map: { flex: 1 },
   // Loading giữa map: mascot + spinner + copy thân thiện.
   loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
@@ -294,9 +294,9 @@ const styles = StyleSheet.create({
     top: 12,
     alignSelf: "center",
     maxWidth: "85%",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -304,7 +304,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    // shadowColor: "#087F83",
+    // shadowColor: colors.primaryDark,
     // shadowOpacity: 0.2,
     // shadowRadius: 12,
     // shadowOffset: { width: 0, height: 6 },
@@ -358,24 +358,6 @@ const styles = StyleSheet.create({
     color: colors.body,
     textAlign: "center",
   },
-  errorBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    paddingHorizontal: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    marginTop: 4,
-  },
-  errorBtnText: {
-    color: "#FFFFFF",
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-  },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
   // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
   destWrap: { paddingTop: 19, paddingHorizontal: 12, paddingBottom: 12, alignItems: "center" },
@@ -383,12 +365,12 @@ const styles = StyleSheet.create({
     width: 48,
     height: 48,
     borderRadius: 18,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 3,
-    borderColor: "#FFFFFF",
-    // shadowColor: "#087F83",
+    borderColor: colors.surface,
+    // shadowColor: colors.primaryDark,
     // shadowOpacity: 0.25,
     // shadowRadius: 10,
     // shadowOffset: { width: 0, height: 5 },
@@ -401,7 +383,7 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
   },
   ground: {
     marginTop: 2,
@@ -424,7 +406,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
@@ -436,7 +418,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     backgroundColor: colors.primary,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
   },
   summary: {
     flexDirection: "row",
@@ -445,7 +427,7 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: "#D9ECEA",
+    borderTopColor: colors.line,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
@@ -468,15 +450,15 @@ const styles = StyleSheet.create({
   // Meta pills: giá + giờ mở — mùi thông tin trước khi đi.
   metaRow: { flexDirection: "row", gap: 8, marginTop: 4 },
   metaPill: {
-    backgroundColor: "#F4FCFB",
+    backgroundColor: colors.surfaceTint,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 4,
   },
-  metaFree: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.35)" },
-  metaPaid: { backgroundColor: "#FFF6E3", borderColor: "#FFE3A3" },
+  metaFree: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.35)" },
+  metaPaid: { backgroundColor: colors.amberBg, borderColor: colors.amberLine },
   metaText: {
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -486,29 +468,9 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   metaFreeText: { color: colors.primaryDark },
-  metaPaidText: { color: "#B25E09" },
-  metaOpenText: { color: "#0E7A55" },
+  metaPaidText: { color: colors.amber },
+  metaOpenText: { color: colors.okDark },
   metaMutedText: { color: colors.body },
-  start: {
-    flexShrink: 0,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    paddingHorizontal: 24,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-  },
+  start: { flexShrink: 0 },
   startDisabled: { opacity: 0.5 },
-  startText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: "#ffffff",
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
 });

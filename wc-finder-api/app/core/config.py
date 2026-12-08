@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import field_validator
+from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -7,6 +7,8 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ENVIRONMENT: str = "development"
+    # Auto-seed provinces + sample toilets khi app start (idempotent).
+    SEED_ON_STARTUP: bool = True
     DATABASE_URL: str = "postgresql+psycopg2://wc:wc@localhost:5433/wcfinder"
     REDIS_URL: str = "redis://localhost:6380/0"
     # P0: không hardcode secret. Dev dùng giá trị mặc định yếu,
@@ -23,13 +25,34 @@ class Settings(BaseSettings):
     SMTP_USER: str | None = None
     SMTP_PASS: str | None = None
     SMTP_FROM: str | None = None
-    S3_ENDPOINT: str = "http://localhost:9000"
-    S3_BUCKET: str = "wc-finder"
-    S3_ACCESS_KEY: str = "minio"
+    # S3 / AWS S3-compatible (Neon, MinIO...). Nhận cả tên chuẩn AWS_*.
+    # Ưu tiên AWS_* trước; empty string trong env coi như chưa set.
+    S3_ENDPOINT: str = Field(
+        default="http://localhost:9000",
+        validation_alias=AliasChoices("AWS_ENDPOINT_URL_S3", "AWS_ENDPOINT_URL", "S3_ENDPOINT"),
+    )
+    S3_BUCKET: str = Field(
+        default="wc-finder",
+        validation_alias=AliasChoices("AWS_S3_BUCKET", "S3_BUCKET"),
+    )
+    S3_ACCESS_KEY: str = Field(
+        default="minio",
+        validation_alias=AliasChoices("AWS_ACCESS_KEY_ID", "S3_ACCESS_KEY"),
+    )
     # Giá trị mặc định chỉ dùng cho MinIO local (docker-compose).
     # Production bắt buộc override bằng secret thật.
-    S3_SECRET_KEY: str = "minio12345"
-    S3_PUBLIC_URL: str = "http://localhost:9000"
+    S3_SECRET_KEY: str = Field(
+        default="minio12345",
+        validation_alias=AliasChoices("AWS_SECRET_ACCESS_KEY", "S3_SECRET_KEY"),
+    )
+    S3_REGION: str = Field(
+        default="",
+        validation_alias=AliasChoices("AWS_REGION", "AWS_DEFAULT_REGION", "S3_REGION"),
+    )
+    S3_PUBLIC_URL: str = Field(
+        default="http://localhost:9000",
+        validation_alias=AliasChoices("AWS_S3_PUBLIC_URL", "S3_PUBLIC_URL"),
+    )
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-2.5-flash"
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. Chỉ dùng model có thật trên API v1beta.

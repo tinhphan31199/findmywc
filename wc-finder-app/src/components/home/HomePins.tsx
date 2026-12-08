@@ -89,10 +89,10 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.3,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
@@ -106,7 +106,7 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     backgroundColor: colors.primary,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
   },
   // Chấm bóng gloss góc trên-trái: hiệu ứng giọt nước 3D.
   gloss: {

@@ -417,7 +417,7 @@ export function HomeScreen() {
           >
             <View style={styles.focusWrap}>
               <View style={styles.focusPin}>
-                <ToiletArt size={32} color="#FFFFFF" />
+                <ToiletArt size={32} color={colors.surface} />
               </View>
               <View style={styles.ground} />
               {!!focus.name && (
@@ -632,7 +632,6 @@ export function HomeScreen() {
                     🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
                     {formatDistance(route.data.distanceMeters)} tới{" "}
                     {selected.name ?? "WC đã chọn"}
-                    {!userLocation ? " (từ tâm bản đồ)" : ""}
                   </Text>
                 ) : route.data ? (
                   <Text style={styles.routeText} numberOfLines={1}>
@@ -651,14 +650,14 @@ export function HomeScreen() {
                   <XMark size={14} color={colors.primaryDark} />
                 </TouchableOpacity>
               </View>
-              <TouchableOpacity
+              {!userLocation && route.data && !route.data.fallback ? (
+                <Text style={styles.routeHint}>Bắt đầu từ tâm bản đồ vì GPS đang tắt</Text>
+              ) : null}
+              <PillButton
+                title="Bắt đầu đi thôi 🚶"
                 onPress={openExternal}
-                activeOpacity={0.85}
-                style={styles.routeStart}
                 accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
-              >
-                <Text style={styles.routeStartText}>Bắt đầu đi thôi 🚶</Text>
-              </TouchableOpacity>
+              />
             </View>
           )}
           <View style={styles.sheetHead}>
@@ -678,13 +677,7 @@ export function HomeScreen() {
               <Text style={styles.stateDesc}>
                 Kiểm tra mạng rồi thử lại nhé.{"\n"}Bạn vẫn xem được WC đã lưu.
               </Text>
-              <TouchableOpacity
-                onPress={() => refetch()}
-                style={styles.stateBtn}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.stateBtnText}>Thử lại</Text>
-              </TouchableOpacity>
+              <PillButton title="Thử lại" onPress={() => refetch()} />
               <PillButton
                 title="Nới rộng 5km"
                 onPress={widenSearch}
@@ -728,13 +721,7 @@ export function HomeScreen() {
                     <Text style={styles.stateDesc}>
                       Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                     </Text>
-                    <TouchableOpacity
-                      onPress={widenSearch}
-                      style={styles.stateBtn}
-                      activeOpacity={0.85}
-                    >
-                      <Text style={styles.stateBtnText}>Nới rộng 5km</Text>
-                    </TouchableOpacity>
+                    <PillButton title="Nới rộng 5km" onPress={widenSearch} />
                     <TouchableOpacity
                       onPress={() => resetFilters(defaultRadius)}
                       hitSlop={8}
@@ -814,13 +801,13 @@ const styles = StyleSheet.create({
     width: 104,
     height: 104,
     borderRadius: 36,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 3,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.18,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -849,10 +836,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: colors.primaryDark,
     borderWidth: 4,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    // shadowColor: "#087F83",
+    // shadowColor: colors.primaryDark,
     // shadowOpacity: 0.4,
     // shadowRadius: 14,
     // shadowOffset: { width: 0, height: 7 },
@@ -867,7 +854,7 @@ const styles = StyleSheet.create({
   },
   focusLabel: {
     marginTop: 4,
-    backgroundColor: "#ffffff",
+    backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: colors.seaBlue,
     borderRadius: 999,
@@ -895,7 +882,7 @@ const styles = StyleSheet.create({
   search: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 999,
     height: 52,
     paddingLeft: spacing.lg,
@@ -903,8 +890,8 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minWidth: 0,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    shadowColor: "#087F83",
+    borderColor: colors.line,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -919,7 +906,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minHeight: 44,
   },
-  searchDiv: { width: 1, height: 24, backgroundColor: "#D9ECEA" },
+  searchDiv: { width: 1, height: 24, backgroundColor: colors.line },
   // Nút quét địa chỉ ghim trong search: khám phá được, khỏi mò FAB.
   searchScan: {
     width: 44,
@@ -961,7 +948,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   chip: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 999,
     paddingVertical: 6,
     paddingHorizontal: 12,
@@ -969,8 +956,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    shadowColor: "#087F83",
+    borderColor: colors.line,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
@@ -988,7 +975,7 @@ const styles = StyleSheet.create({
   chipTextOn: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#ffffff",
+    color: colors.surface,
     fontWeight: "700",
     fontFamily: fonts.bold,
   },
@@ -1005,7 +992,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -1016,7 +1003,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
     fontWeight: "700",
     fontFamily: fonts.bold,
-    color: "#FFFFFF",
+    color: colors.surface,
     fontSize: 12,
     lineHeight: 16,
   },
@@ -1025,7 +1012,7 @@ const styles = StyleSheet.create({
     minWidth: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
@@ -1055,13 +1042,13 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: spacing.lg,
     right: spacing.lg,
-    backgroundColor: "#FFF6E3",
+    backgroundColor: colors.amberBg,
     borderRadius: 20,
     padding: spacing.sm,
     minHeight: 44,
     borderWidth: 1,
-    borderColor: "#FFE3A3",
-    shadowColor: "#087F83",
+    borderColor: colors.amberLine,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 4 },
@@ -1101,7 +1088,7 @@ const styles = StyleSheet.create({
   bannerBtnText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#FFFFFF",
+    color: colors.surface,
     fontSize: 13,
     lineHeight: 18,
     fontWeight: "700",
@@ -1115,10 +1102,10 @@ const styles = StyleSheet.create({
     right: spacing.lg,
     bottom: 230,
     borderRadius: 20,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    shadowColor: "#087F83",
+    borderColor: colors.line,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.14,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -1133,7 +1120,7 @@ const styles = StyleSheet.create({
   railDiv: {
     height: 1,
     marginHorizontal: 12,
-    backgroundColor: "#D9ECEA",
+    backgroundColor: colors.line,
   },
   railText: {
     includeFontPadding: false,
@@ -1164,12 +1151,12 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.sm,
   },
   sheetBg: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
   sheetHandle: {
-    backgroundColor: "#BFEDEA",
+    backgroundColor: colors.aqua,
     width: 48,
     height: 5,
   },
@@ -1196,7 +1183,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: spacing.sm,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: "rgba(25,184,176,0.25)",
     borderRadius: 16,
@@ -1218,6 +1205,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
+  // Ghi chú nguồn điểm đi khi GPS tắt — tách dòng để tiêu đề không bị cắt.
+  routeHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
   // Vùng bấm 44pt: ôm vào padding của routeBar nên không phình layout.
   routeDismiss: {
     minWidth: 44,
@@ -1226,31 +1220,6 @@ const styles = StyleSheet.create({
     marginRight: -8,
     alignItems: "center",
     justifyContent: "center",
-  },
-  // Nút Bắt đầu: cùng kiểu nút chính màn Chỉ đường (teal đậm, pill).
-  routeStart: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    minHeight: 48,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  routeStartText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: "#ffffff",
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
   },
   sheetTitle: {
     fontSize: 18,
@@ -1306,12 +1275,12 @@ const styles = StyleSheet.create({
     width: 96,
     height: 96,
     borderRadius: 34,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.accentSoft,
     borderWidth: 3,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.15,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -1332,26 +1301,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.body,
     textAlign: "center",
-  },
-  stateBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    paddingHorizontal: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    marginTop: 4,
-  },
-  stateBtnText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: "#FFFFFF",
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
   },
   stateGhost: {
     color: colors.primaryDark,

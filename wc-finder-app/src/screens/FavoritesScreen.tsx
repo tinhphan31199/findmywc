@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
+import { PillButton } from "../components/ui";
 import { SearchGlyph, ToiletGlyph } from "../components/icons";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
@@ -85,13 +86,11 @@ export function FavoritesScreen() {
           <Text style={styles.emptyDesc}>
             Lưu những WC sạch, tiện để tìm lại trong tích tắc.
           </Text>
-          <TouchableOpacity
+          <PillButton
+            title="Khám phá ngay 🗺️"
             onPress={() => setTab("home")}
-            activeOpacity={0.85}
-            style={styles.button}
-          >
-            <Text style={styles.buttonText}>Khám phá ngay 🗺️</Text>
-          </TouchableOpacity>
+            style={styles.ctaStretch}
+          />
           <Text style={styles.tip}>
             Mẹo: chạm ♡ ở bất kỳ WC nào để lưu vào đây
           </Text>
@@ -126,7 +125,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center", flexShrink: 1 },
   titleRow: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, minWidth: 0 },
   countBubble: {
-    backgroundColor: "#FFD9E6",
+    backgroundColor: colors.blush,
     borderWidth: 1,
     borderColor: "rgba(255,158,187,0.5)",
     borderRadius: 999,
@@ -143,19 +142,19 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
-    color: "#C2437A",
+    color: colors.berry,
   },
   searchBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.1,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -175,12 +174,12 @@ const styles = StyleSheet.create({
     width: 132,
     height: 132,
     borderRadius: 46,
-    backgroundColor: "#FFD9E6",
+    backgroundColor: colors.blush,
     borderWidth: 3,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.15,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -194,12 +193,12 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: "#FF7A9E",
+    backgroundColor: colors.pinkDeep,
     borderWidth: 3,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#C2437A",
+    shadowColor: colors.berry,
     shadowOpacity: 0.3,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -208,28 +207,13 @@ const styles = StyleSheet.create({
   heartBadgeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#FFFFFF",
+    color: colors.surface,
     fontSize: 18,
     lineHeight: 22,
   },
   emptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   emptyDesc: { fontSize: 14, lineHeight: 20, color: colors.body, textAlign: "center", fontFamily: fonts.regular },
-  button: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    justifyContent: "center",
-    alignItems: "center",
-    alignSelf: "stretch",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  buttonText: { color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
+  ctaStretch: { alignSelf: "stretch" },
   tip: {
     fontSize: 12,
     lineHeight: 16,

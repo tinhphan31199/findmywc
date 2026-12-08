@@ -200,7 +200,7 @@ const styles = StyleSheet.create({
     gap: 12,
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 20,
     padding: 12,
   },

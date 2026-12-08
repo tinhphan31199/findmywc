@@ -23,12 +23,19 @@ from app.core.rate_limit import limiter
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.core.config import get_settings, validate_production_settings
-    validate_production_settings(get_settings())
+    settings = get_settings()
+    validate_production_settings(settings)
     try:
         from app.api.routes.uploads import ensure_bucket
         ensure_bucket()
     except Exception:
         pass
+    if settings.SEED_ON_STARTUP:
+        try:
+            from app.seeds.runner import run_seed
+            run_seed()
+        except Exception:
+            log.exception("startup seed failed (fail-soft)")
     yield
 
 

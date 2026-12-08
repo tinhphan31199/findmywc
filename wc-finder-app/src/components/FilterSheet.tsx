@@ -428,7 +428,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               disabled={!province || scanning}
             >
               {scanning ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.surface} />
               ) : (
                 <Text style={styles.scanText}>🧹 Quét WC bằng AI</Text>
               )}
@@ -566,7 +566,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
 
             <TouchableOpacity onPress={apply} style={styles.apply} disabled={applying}>
               {applying ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.surface} />
               ) : (
                 <Text style={styles.applyText}>Áp dụng</Text>
               )}
@@ -621,8 +621,8 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#F4FCFB",
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
     borderRadius: 16,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -670,7 +670,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -680,7 +680,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    color: "#ffffff",
+    color: colors.surface,
     fontWeight: "700",
     fontFamily: fonts.bold,
     fontSize: 14,
@@ -697,8 +697,8 @@ const styles = StyleSheet.create({
   scanEmpty: { color: colors.body, fontSize: 14, lineHeight: 20 },
   scanItem: {
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#F4FCFB",
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
     borderRadius: 20,
     padding: spacing.lg,
     gap: 4,
@@ -759,8 +759,8 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#F4FCFB",
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
     borderRadius: 16,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.md,
@@ -797,8 +797,8 @@ const styles = StyleSheet.create({
   chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
   chip: {
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
     borderRadius: 999,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
@@ -816,7 +816,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
   },
-  chipTextOn: { color: "#ffffff" },
+  chipTextOn: { color: colors.surface },
   switchRow: {
     flexDirection: "row",
     justifyContent: "space-between",
@@ -834,7 +834,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -844,7 +844,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    color: "#ffffff",
+    color: colors.surface,
     fontWeight: "700",
     fontFamily: fonts.bold,
     fontSize: 14,

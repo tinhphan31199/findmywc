@@ -50,7 +50,7 @@ const RATING_LABELS = [
 
 // Avatar pastel theo tên: humanize + rhythm, thay vì một màu đơn điệu.
 function avatarTile(name: string): string {
-  const tiles = ["#DFF6F4", "#DFF3E7", "#DBF1FD", "#FFE3C2", "#FFD9E6", "#E2D9FD"];
+  const tiles = [colors.accentSoft, colors.mintBg, colors.skySoft, colors.peach, colors.blush, colors.lilac];
   let h = 0;
   for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
   return tiles[h % tiles.length];
@@ -363,6 +363,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   const t = detail.data;
   const placeIcon = getPlaceIcon(t.toilet_type, t.name);
+  const displayName = t.name ?? "Nhà vệ sinh công cộng";
+  // Brand label trùng tên điểm (vd "Circle K") thì bỏ để khỏi lặp tiêu đề.
+  const showTypeLabel =
+    placeIcon.label.trim().toLowerCase() !== displayName.trim().toLowerCase();
   const feats: [string, boolean | null][] = [
     ["Miễn phí", t.is_free],
     ["Xe lăn", t.features.wheelchair],
@@ -506,9 +510,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         <View style={styles.handle} />
         <View style={styles.nameRow}>
           <PlaceGlyph kind={t.toilet_type} size={28} />
-          <Text style={styles.name}>{t.name ?? "Nhà vệ sinh công cộng"}</Text>
+          <Text style={styles.name}>{displayName}</Text>
         </View>
-        <Text style={styles.typeLabel}>{placeIcon.label}</Text>
+        {showTypeLabel ? <Text style={styles.typeLabel}>{placeIcon.label}</Text> : null}
         <Text style={styles.address}>{t.address ?? "Chưa cập nhật địa chỉ"}</Text>
         <View style={styles.ratingRow}>
           <Text style={styles.rating}>
@@ -691,7 +695,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     style={styles.attachX}
                     accessibilityLabel="Xóa ảnh này"
                   >
-                    <XMark size={12} color="#FFFFFF" />
+                    <XMark size={12} color={colors.surface} />
                   </TouchableOpacity>
                 </View>
               ))}
@@ -713,20 +717,17 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               <Text style={styles.attachBtnGhostText}>🖼 Thư viện</Text>
             </TouchableOpacity>
           </View>
-          <TouchableOpacity
-            style={[styles.submitBtn, submitReview.isPending && styles.submitBtnDisabled]}
+          <PillButton
+            title={submitReview.isPending ? "Đang gửi..." : `Gửi đánh giá ${stars}★`}
             onPress={() => {
               if (submitReview.isPending) return;
               if (!requireLogin(() => navigation.navigate("Login"), "gửi đánh giá"))
                 return;
               submitReview.mutate();
             }}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.submitText}>
-              {submitReview.isPending ? "Đang gửi..." : `Gửi đánh giá ${stars}★`}
-            </Text>
-          </TouchableOpacity>
+            disabled={submitReview.isPending}
+            style={submitReview.isPending && styles.submitBtnDisabled}
+          />
         </View>
         {reviews.isLoading ? (
           <ActivityIndicator size="small" color={colors.primary} />
@@ -831,7 +832,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       >
         <View style={styles.footerMain}>
           <PillButton
-            title="🚶 Chỉ đường tới đây"
+            title="Chỉ đường"
             onPress={() => navigation.navigate("Directions", { id })}
           />
         </View>
@@ -839,7 +840,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <PillButton
             title="Google Maps ↗"
             variant="secondary"
-            size="sm"
             onPress={() => Linking.openURL(navigateUrl)}
           />
         )}
@@ -851,11 +851,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   // Kawaii Map area: h280 full-bleed với sheet bo 28 tràn lên trên.
-  mapArea: { height: 280, backgroundColor: "#D8EFF0" },
+  mapArea: { height: 280, backgroundColor: colors.mapBg },
   map: { flex: 1 },
   mapFallback: {
     flex: 1,
-    backgroundColor: "#D8EFF0",
+    backgroundColor: colors.mapBg,
     alignItems: "center",
     justifyContent: "center",
     gap: spacing.sm,
@@ -888,12 +888,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.14,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -904,12 +904,12 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 19,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 3,
-    borderColor: "#FFFFFF",
-    // shadowColor: "#087F83",
+    borderColor: colors.surface,
+    // shadowColor: colors.primaryDark,
     // shadowOpacity: 0.25,
     // shadowRadius: 10,
     // shadowOffset: { width: 0, height: 5 },
@@ -923,7 +923,7 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
   },
   // Trạng thái nổi cuối map (trên mép sheet tràn 24px): pill trắng
   // viền sticker + bóng teal, cùng họ marker.
@@ -934,13 +934,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 8,
-    // shadowColor: "#087F83",
+    // shadowColor: colors.primaryDark,
     // shadowOpacity: 0.2,
     // shadowRadius: 12,
     // shadowOffset: { width: 0, height: 6 },
@@ -954,7 +954,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.ink,
   },
-  statusDiv: { width: 1, height: 16, backgroundColor: "#D9ECEA" },
+  statusDiv: { width: 1, height: 16, backgroundColor: colors.line },
   statusStar: {
     fontSize: 14,
     lineHeight: 20,
@@ -963,14 +963,14 @@ const styles = StyleSheet.create({
   },
   // Sticky CTA thumb-zone: thanh trắng viền aqua ôm đáy màn hình.
   footer: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: "#D9ECEA",
+    borderTopColor: colors.line,
     paddingTop: 12,
     gap: 8,
     flexDirection: "row",
     alignItems: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: -6 },
@@ -1010,14 +1010,14 @@ const styles = StyleSheet.create({
   },
   // Form đánh giá: tint aqua + viền teal để tách khỏi review người khác.
   formCard: {
-    backgroundColor: "#F4FCFB",
+    backgroundColor: colors.surfaceTint,
     borderWidth: 1,
     borderColor: "rgba(25,184,176,0.3)",
     borderRadius: 20,
     padding: spacing.lg,
     minWidth: 0,
     flexShrink: 1,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -1031,7 +1031,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   starRow: { flexDirection: "row", gap: 8, marginTop: spacing.sm },
-  star: { fontSize: 36, lineHeight: 40, color: "#D9ECEA" },
+  star: { fontSize: 36, lineHeight: 40, color: colors.line },
   starOn: { color: colors.star },
   // Nhãn cảm xúc theo sao đã chọn.
   rateLabel: {
@@ -1044,8 +1044,8 @@ const styles = StyleSheet.create({
   commentInput: {
     includeFontPadding: false,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#F4FCFB",
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
     borderRadius: 16,
     padding: spacing.lg,
     fontSize: 14,
@@ -1056,31 +1056,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
     marginBottom: spacing.sm,
   },
-  submitBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
   submitBtnDisabled: { opacity: 0.6 },
-  submitText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: "#ffffff",
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
   attachRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   attachWrap: { position: "relative" },
   attachThumb: { width: 72, height: 72, borderRadius: 16 },
@@ -1103,8 +1079,8 @@ const styles = StyleSheet.create({
   attachBtn: {
     flex: 1,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#F4FCFB",
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
     borderRadius: 999,
     height: 48,
     alignItems: "center",
@@ -1125,9 +1101,9 @@ const styles = StyleSheet.create({
   },
   // Hộp mời đánh giá đầu tiên: empty state thành cơ hội (Peak-End).
   stateMini: {
-    backgroundColor: "#F4FCFB",
+    backgroundColor: colors.surfaceTint,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 16,
     padding: 16,
     alignItems: "center",
@@ -1152,11 +1128,11 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     backgroundColor: colors.chip,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.12,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -1202,14 +1178,14 @@ const styles = StyleSheet.create({
   // Điểm sạch sẽ riêng (nếu có): pill sky tách khỏi sao tổng.
   cleanPill: {
     alignSelf: "flex-start",
-    backgroundColor: "#DBF1FD",
+    backgroundColor: colors.skySoft,
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 4,
     fontSize: 12,
     lineHeight: 16,
     fontFamily: fonts.semiBold,
-    color: "#0369A1",
+    color: colors.skyDark,
     overflow: "hidden",
   },
   reviewPhotoStrip: { gap: spacing.sm, marginTop: spacing.sm },
@@ -1223,7 +1199,7 @@ const styles = StyleSheet.create({
     width: 48,
     height: 5,
     borderRadius: 99,
-    backgroundColor: "#BFEDEA",
+    backgroundColor: colors.aqua,
     alignSelf: "center",
   },
   name: {
@@ -1288,9 +1264,9 @@ const styles = StyleSheet.create({
   photoPlaceholder: {
     height: 120,
     borderRadius: 20,
-    backgroundColor: "#EFF8F7",
+    backgroundColor: colors.canvas,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -1328,7 +1304,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   overview: {
-    backgroundColor: "#EFF8F7",
+    backgroundColor: colors.canvas,
     borderWidth: 1,
     borderColor: "rgba(25,184,176,0.2)",
     borderRadius: 20,
@@ -1395,7 +1371,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     padding: spacing.lg,
     alignItems: "center",
-    backgroundColor: "#F4FCFB",
+    backgroundColor: colors.surfaceTint,
   },
   addPhotoText: {
     color: colors.primaryDark,

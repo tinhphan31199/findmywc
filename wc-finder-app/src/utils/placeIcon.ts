@@ -51,6 +51,20 @@ function brandOf(name: string | null | undefined, table: { match: string[]; shor
   return null;
 }
 
+const CATEGORY_LABELS: Record<string, string> = {
+  CONVENIENCE_STORE: "Cửa hàng tiện lợi",
+  SUPERMARKET: "Siêu thị",
+  MALL: "Trung tâm thương mại",
+  DEPARTMENT_STORE: "Cửa hàng bách hóa",
+  PRIVATE: "WC nội bộ",
+  PUBLIC: "WC công cộng",
+};
+
+// Nhãn danh mục trơn (không brand) — dùng khi brand label trùng tên điểm.
+export function placeCategoryLabel(kind: PlaceKind): string {
+  return CATEGORY_LABELS[kind ?? ""] ?? "WC công cộng";
+}
+
 export function getPlaceIcon(
   toilet_type: PlaceKind,
   name?: string | null,
@@ -58,22 +72,22 @@ export function getPlaceIcon(
   switch (toilet_type) {
     case "CONVENIENCE_STORE": {
       const brand = brandOf(name, CONVENIENCE_BRANDS);
-      return { emoji: "🏪", label: brand ?? "Cửa hàng tiện lợi" };
+      return { emoji: "🏪", label: brand ?? placeCategoryLabel(toilet_type) };
     }
     case "SUPERMARKET": {
       const brand = brandOf(name, MALL_BRANDS);
-      return { emoji: "🛒", label: brand ?? "Siêu thị" };
+      return { emoji: "🛒", label: brand ?? placeCategoryLabel(toilet_type) };
     }
     case "MALL": {
       const brand = brandOf(name, MALL_BRANDS);
-      return { emoji: "🏬", label: brand ?? "Trung tâm thương mại" };
+      return { emoji: "🏬", label: brand ?? placeCategoryLabel(toilet_type) };
     }
     case "DEPARTMENT_STORE":
-      return { emoji: "🏢", label: "Cửa hàng bách hóa" };
+      return { emoji: "🏢", label: placeCategoryLabel(toilet_type) };
     case "PRIVATE":
-      return { emoji: "🚻", label: "WC nội bộ" };
+      return { emoji: "🚻", label: placeCategoryLabel(toilet_type) };
     case "PUBLIC":
     default:
-      return { emoji: "🚻", label: "WC công cộng" };
+      return { emoji: "🚻", label: placeCategoryLabel(toilet_type) };
   }
 }

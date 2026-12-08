@@ -184,7 +184,7 @@ export const AddressSearchSheet = forwardRef<
               disabled={loading}
             >
               {loading ? (
-                <ActivityIndicator color="#ffffff" />
+                <ActivityIndicator color={colors.surface} />
               ) : (
                 <Text style={styles.findText}>✨ Tìm WC bằng AI</Text>
               )}
@@ -273,12 +273,12 @@ const styles = StyleSheet.create({
   sheetBg: {
     backgroundColor: colors.surface,
     borderTopWidth: 3,
-    borderTopColor: "#BFEDEA",
+    borderTopColor: colors.aqua,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
   sheetHandle: {
-    backgroundColor: "#BFEDEA",
+    backgroundColor: colors.aqua,
     width: 48,
     height: 5,
   },
@@ -295,8 +295,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#F4FCFB",
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
     borderRadius: 16,
     paddingHorizontal: spacing.lg,
     minHeight: 52,
@@ -306,8 +306,8 @@ const styles = StyleSheet.create({
   inputRowFocused: {
     borderWidth: 2,
     borderColor: colors.primary,
-    backgroundColor: "#FFFFFF",
-    shadowColor: "#087F83",
+    backgroundColor: colors.surface,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.15,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -328,7 +328,7 @@ const styles = StyleSheet.create({
   suggestTitle: { fontSize: 14, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   suggestChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   suggestChip: {
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: "rgba(25,184,176,0.3)",
     borderRadius: 999,
@@ -346,16 +346,16 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
   },
   findOff: { opacity: 0.7 },
-  findText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
+  findText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.surface, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
   errorBox: {
-    backgroundColor: "#FFE1E1",
+    backgroundColor: colors.roseBg,
     borderWidth: 1,
     borderColor: "rgba(255,122,122,0.45)",
     borderRadius: 16,
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
   },
   error: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
   retryBtn: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "rgba(255,122,122,0.5)",
     borderRadius: 999,
@@ -384,13 +384,13 @@ const styles = StyleSheet.create({
   empty: { color: colors.body, fontSize: 14, lineHeight: 20, textAlign: "center" },
   item: {
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
     borderRadius: 20,
     padding: spacing.lg,
     gap: 8,
     minWidth: 0,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -403,19 +403,19 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#FFF6E3",
+    backgroundColor: colors.amberBg,
     borderWidth: 1,
-    borderColor: "#FFE3A3",
+    borderColor: colors.amberLine,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
-  rankText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 14, lineHeight: 18, fontWeight: "800", fontFamily: fonts.extraBold, color: "#B25E09" },
+  rankText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 14, lineHeight: 18, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.amber },
   name: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, lineHeight: 22, flexShrink: 1, flex: 1, minWidth: 0 },
   line: {includeFontPadding: false, color: colors.body, fontSize: 14, flexShrink: 1, lineHeight: 20 },
   goPill: {
     marginTop: 4,
-    backgroundColor: "#DFF6F4",
+    backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: "rgba(25,184,176,0.35)",
     borderRadius: 999,

@@ -201,7 +201,7 @@ export function PhotoLightbox({
               style={[styles.arrow, styles.arrowLeft, page <= 0 && styles.arrowOff]}
               accessibilityLabel="Ảnh trước"
             >
-              <Chevron direction="left" size={15} color="#FFFFFF" />
+              <Chevron direction="left" size={15} color={colors.surface} />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => go(1)}
@@ -209,7 +209,7 @@ export function PhotoLightbox({
               style={[styles.arrow, styles.arrowRight, page >= urls.length - 1 && styles.arrowOff]}
               accessibilityLabel="Ảnh tiếp"
             >
-              <Chevron direction="right" size={15} color="#FFFFFF" />
+              <Chevron direction="right" size={15} color={colors.surface} />
             </TouchableOpacity>
           </>
         )}
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   counterText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#FFFFFF",
+    color: colors.surface,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "700",
@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
   closeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: "#FFFFFF",
+    color: colors.surface,
     fontSize: 18,
     lineHeight: 22,
   },

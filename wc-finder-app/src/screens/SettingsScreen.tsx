@@ -32,6 +32,7 @@ import {
 import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
 import { colors, fonts, spacing } from "../theme";
+import { PillButton } from "../components/ui";
 import { BackButton } from "../components/icons";
 import { noti } from "../utils/noti";
 import { useNotiDialog } from "../stores/dialog";
@@ -205,9 +206,7 @@ export function SettingsScreen({ navigation }: Props) {
               />
               <Text style={styles.fieldLabel}>Email (gắn với tài khoản)</Text>
               <Text style={styles.email}>{email}</Text>
-              <TouchableOpacity onPress={saveName} activeOpacity={0.85} style={styles.primaryBtn}>
-                <Text style={styles.primaryText}>Lưu tên</Text>
-              </TouchableOpacity>
+              <PillButton title="Lưu tên" onPress={saveName} />
             </View>
           ) : null}
 
@@ -224,16 +223,12 @@ export function SettingsScreen({ navigation }: Props) {
                       ? `Mã xác nhận sẽ gửi tới ${email}.`
                       : "Đăng nhập để đổi mật khẩu tài khoản."}
                   </Text>
-                  <TouchableOpacity
+                  <PillButton
+                    title={passBusy ? "Đang gửi..." : "Gửi mã xác nhận"}
                     onPress={sendCode}
                     disabled={passBusy}
-                    activeOpacity={0.85}
-                    style={[styles.primaryBtn, passBusy && styles.btnDisabled]}
-                  >
-                    <Text style={styles.primaryText}>
-                      {passBusy ? "Đang gửi..." : "Gửi mã xác nhận"}
-                    </Text>
-                  </TouchableOpacity>
+                    style={passBusy && styles.btnDisabled}
+                  />
                 </>
               ) : (
                 <>
@@ -257,16 +252,12 @@ export function SettingsScreen({ navigation }: Props) {
                     placeholder="••••••"
                     placeholderTextColor={colors.muted}
                   />
-                  <TouchableOpacity
+                  <PillButton
+                    title={passBusy ? "Đang đổi..." : "Đổi mật khẩu"}
                     onPress={submitNewPass}
                     disabled={passBusy}
-                    activeOpacity={0.85}
-                    style={[styles.primaryBtn, passBusy && styles.btnDisabled]}
-                  >
-                    <Text style={styles.primaryText}>
-                      {passBusy ? "Đang đổi..." : "Đổi mật khẩu"}
-                    </Text>
-                  </TouchableOpacity>
+                    style={passBusy && styles.btnDisabled}
+                  />
                 </>
               )}
             </View>
@@ -391,7 +382,7 @@ const styles = StyleSheet.create({
   },
   title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   list: { padding: 16, gap: 16, paddingBottom: spacing.xl, flexGrow: 1, minWidth: 0 },
-  groupBox: { gap: 8, minWidth: 0, backgroundColor: "#FFFFFF", borderRadius: 20, borderWidth: 1, borderColor: "#D9ECEA", padding: 16 },
+  groupBox: { gap: 8, minWidth: 0, backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16 },
   group: {
     fontSize: 14,
     lineHeight: 20,
@@ -411,9 +402,9 @@ const styles = StyleSheet.create({
   toggle: { transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] },
   chev: { fontSize: 16, color: colors.primary, width: 16, textAlign: "center" },
   panel: {
-    backgroundColor: "#F4FCFB",
+    backgroundColor: colors.surfaceTint,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 16,
     padding: spacing.md,
     gap: spacing.sm,
@@ -425,7 +416,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 16,
     paddingHorizontal: spacing.lg,
     height: 52,
@@ -435,29 +426,14 @@ const styles = StyleSheet.create({
   },
   email: { fontSize: 14, color: colors.body, fontFamily: fonts.regular },
   hint: { fontSize: 12, color: colors.body, fontFamily: fonts.regular },
-  primaryBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
   btnDisabled: { opacity: 0.6 },
-  primaryText: { color: "#fff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
   subLabel: { fontSize: 14, lineHeight: 20, color: colors.ink, fontFamily: fonts.semiBold, marginTop: spacing.sm },
   subHint: { fontSize: 12, lineHeight: 16, color: colors.muted, fontFamily: fonts.regular, marginTop: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    backgroundColor: "#FFFFFF",
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
     borderRadius: 999,
     paddingHorizontal: 16,
     height: 44,
@@ -466,6 +442,6 @@ const styles = StyleSheet.create({
   },
   chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   chipText: { fontSize: 14, lineHeight: 20, color: colors.body, fontFamily: fonts.semiBold },
-  chipTextOn: { color: "#FFFFFF", fontWeight: "700", fontFamily: fonts.bold },
+  chipTextOn: { color: colors.surface, fontWeight: "700", fontFamily: fonts.bold },
   longText: { fontSize: 14, color: colors.body, fontFamily: fonts.regular, lineHeight: 20 },
 });

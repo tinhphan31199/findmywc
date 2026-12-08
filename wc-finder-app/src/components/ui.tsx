@@ -1,4 +1,11 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import {
+  StyleProp,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  ViewStyle,
+} from "react-native";
 import { colors, fonts, radius, spacing } from "../theme";
 
 export function PillButton({
@@ -6,24 +13,34 @@ export function PillButton({
   onPress,
   variant = "primary",
   size = "md",
+  style,
+  disabled = false,
+  accessibilityLabel,
 }: {
   title: string;
   onPress: () => void;
   variant?: "primary" | "secondary" | "ghost";
   size?: "md" | "sm";
+  style?: StyleProp<ViewStyle>;
+  disabled?: boolean;
+  accessibilityLabel?: string;
 }) {
   return (
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.85}
+      disabled={disabled}
       style={[
         styles.base,
         variant === "primary" && styles.primary,
         variant === "secondary" && styles.secondary,
         variant === "ghost" && styles.ghost,
         size === "sm" && styles.sm,
+        style,
       ]}
       accessibilityRole="button"
+      accessibilityState={disabled ? { disabled: true } : undefined}
+      accessibilityLabel={accessibilityLabel}
     >
       <Text
         style={[
@@ -49,7 +66,7 @@ const styles = StyleSheet.create({
     // Trắng viền mỏng tạo cảm giác bóng đồ chơi 3D trên nền teal.
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -57,13 +74,13 @@ const styles = StyleSheet.create({
   },
   primary: { backgroundColor: colors.primaryDark },
   // CTA chữ dùng cỡ body 14 (đúng thang type 12/14/18/22).
-  primaryText: {includeFontPadding: false, textAlignVertical: "center",  color: "#ffffff", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
+  primaryText: {includeFontPadding: false, textAlignVertical: "center",  color: colors.surface, fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
   // Secondary: nút trắng viền aqua cho hành động phụ (mở Google Maps...).
   secondary: {
     backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: colors.line,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -73,7 +90,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentSoft,
     borderWidth: 2,
     borderColor: "rgba(25,184,176,0.25)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.06,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -96,10 +113,10 @@ const cardStyles = StyleSheet.create({
     padding: spacing.lg,
     // Viền aqua 5% + bóng teal mềm — nổi trên canvas mà vẫn clean.
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     minWidth: 0,
     flexShrink: 1,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },

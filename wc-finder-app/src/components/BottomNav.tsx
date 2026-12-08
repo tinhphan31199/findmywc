@@ -1,17 +1,74 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Circle, Path } from "react-native-svg";
 import { useUnreadCount } from "../stores/notifications";
 import { colors, fonts } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
 
+type IconName = "home" | "heart" | "bell" | "user" | "plus";
+
+// Bộ icon menu vẽ cùng một hệ: stroke 2, đầu nét bo tròn, viewBox 24 —
+// thay glyph Unicode (⌂ ♥︎ ◎ ○) vì mỗi font cho một độ đậm/kích thước khác nhau.
+function NavIcon({
+  name,
+  size = 22,
+  color = colors.muted,
+  strokeWidth = 2,
+}: {
+  name: IconName;
+  size?: number;
+  color?: string;
+  strokeWidth?: number;
+}) {
+  const stroke = {
+    stroke: color,
+    strokeWidth,
+    strokeLinecap: "round" as const,
+    strokeLinejoin: "round" as const,
+    fill: "none",
+  };
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      {name === "home" && (
+        <>
+          <Path d="M3 10.2 12 3l9 7.2" {...stroke} />
+          <Path d="M5.5 8.8V19a1.6 1.6 0 0 0 1.6 1.6h9.8A1.6 1.6 0 0 0 18.5 19V8.8" {...stroke} />
+          <Path d="M10 20.6v-4.8h4v4.8" {...stroke} />
+        </>
+      )}
+      {name === "heart" && (
+        <Path
+          d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"
+          {...stroke}
+        />
+      )}
+      {name === "bell" && (
+        <>
+          <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" {...stroke} />
+          <Path d="M13.73 21a2 2 0 0 1-3.46 0" {...stroke} />
+        </>
+      )}
+      {name === "user" && (
+        <>
+          <Circle cx={12} cy={7} r={4} {...stroke} />
+          <Path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" {...stroke} />
+        </>
+      )}
+      {name === "plus" && (
+        <Path d="M12 5v14M5 12h14" {...stroke} strokeWidth={strokeWidth} />
+      )}
+    </Svg>
+  );
+}
+
 // Kawaii bottom nav: rounded-24 floating bar, pill active (aqua soft +
 // deep-teal glyph), toy-like center check-in button. 44pt+ tap targets.
-const TABS: { key: TabKey; label: string; glyph: string }[] = [
-  { key: "home", label: "Trang chủ", glyph: "⌂" },
-  { key: "favorites", label: "Yêu thích", glyph: "♥︎" },
-  { key: "notifications", label: "Thông báo", glyph: "◎" },
-  { key: "profile", label: "Cá nhân", glyph: "○" },
+const TABS: { key: TabKey; label: string; icon: IconName }[] = [
+  { key: "home", label: "Trang chủ", icon: "home" },
+  { key: "favorites", label: "Yêu thích", icon: "heart" },
+  { key: "notifications", label: "Thông báo", icon: "bell" },
+  { key: "profile", label: "Cá nhân", icon: "user" },
 ];
 
 export function BottomNav({
@@ -43,7 +100,11 @@ export function BottomNav({
       >
         <View style={[styles.tabBody, on && styles.tabBodyOn, { borderRadius: 20 }]}>
           <View style={styles.glyphWrap}>
-            <Text style={[styles.glyph, on && styles.glyphOn]}>{t.glyph}</Text>
+            <NavIcon
+              name={t.icon}
+              size={22}
+              color={on ? colors.primaryDark : colors.muted}
+            />
             {showBadge && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText} numberOfLines={1} ellipsizeMode="clip">
@@ -90,7 +151,7 @@ export function BottomNav({
       >
         <View style={styles.checkinWrap}>
           <View style={styles.checkinBtn}>
-            <Text style={styles.checkinGlyph}>+</Text>
+            <NavIcon name="plus" size={26} color={colors.surface} strokeWidth={2.5} />
           </View>
           <Text
             numberOfLines={1}
@@ -114,12 +175,12 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: colors.surface,
     borderTopWidth: 1,
-    borderTopColor: "#D9ECEA",
+    borderTopColor: colors.line,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     paddingTop: 8,
     // Bóng teal mềm tách khỏi nội dung, giống tab bar native.
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOffset: { width: 0, height: -4 },
     shadowOpacity: 0.1,
     shadowRadius: 16,
@@ -160,31 +221,25 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     elevation: 2,
   },
-  glyph: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontSize: 22,
-    lineHeight: 26,
-    color: colors.muted,
-  },
-  glyphOn: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
-  // Bọc glyph để gắn badge số chưa đọc ở góc trên-phải.
+  // Bọc icon để gắn badge số chưa đọc ở góc trên-phải.
   glyphWrap: {
     position: "relative",
     alignItems: "center",
     justifyContent: "center",
+    width: 26,
+    height: 26,
   },
   // Badge deep-teal để chữ trắng 11px đủ tương phản.
   badge: {
     position: "absolute",
-    top: -6,
-    right: -16,
+    top: -7,
+    right: -13,
     minWidth: 18,
     height: 18,
     borderRadius: 9,
     backgroundColor: colors.primaryDeep,
     borderWidth: 1,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: 4,
@@ -195,7 +250,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontSize: 11,
     lineHeight: 14,
-    color: "#FFFFFF",
+    color: colors.surface,
     fontWeight: "700",
     fontFamily: fonts.bold,
   },
@@ -210,21 +265,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: -26,
     borderWidth: 4,
-    borderColor: "#FFFFFF",
-    shadowColor: "#087F83",
+    borderColor: colors.surface,
+    shadowColor: colors.primaryDark,
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 6,
-  },
-  checkinGlyph: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontSize: 30,
-    lineHeight: 32,
-    color: "#FFFFFF",
-    fontWeight: "700",
-    fontFamily: fonts.bold,
   },
   label: {
     includeFontPadding: false,

@@ -19,9 +19,14 @@ def _s3():
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")
     import boto3
-    return boto3.client("s3", endpoint_url=s.S3_ENDPOINT,
-                        aws_access_key_id=s.S3_ACCESS_KEY,
-                        aws_secret_access_key=s.S3_SECRET_KEY)
+    kwargs = dict(
+        endpoint_url=s.S3_ENDPOINT,
+        aws_access_key_id=s.S3_ACCESS_KEY,
+        aws_secret_access_key=s.S3_SECRET_KEY,
+    )
+    if s.S3_REGION:
+        kwargs["region_name"] = s.S3_REGION
+    return boto3.client("s3", **kwargs)
 
 
 def _public_base(request: Request) -> str | None:

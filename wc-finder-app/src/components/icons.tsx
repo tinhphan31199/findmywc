@@ -9,7 +9,7 @@ import type { PlaceKind } from "../utils/placeIcon";
 // Props:
 // - size: cạnh khung vuông (mọi tọa độ scale theo size/24).
 // - color: màu nét + mắt (mặc định deep teal; focus pin trên nền teal
-//   thì truyền "#FFFFFF").
+//   thì truyền colors.surface).
 // - fill: màu thân đồ vật (mặc định trắng; nền teal thì "transparent").
 export interface GlyphProps {
   size?: number;
@@ -17,11 +17,11 @@ export interface GlyphProps {
   fill?: string;
 }
 
-const BLUSH = "#FF9EBB";
-const SKY = "#9DDCF2";
-const AQUA = "#BFEDEA";
-const MINT = "#BDEBD8";
-const PEACH = "#FFE3C2";
+const BLUSH = colors.blushDeep;
+const SKY = colors.sky;
+const AQUA = colors.aqua;
+const MINT = colors.mint;
+const PEACH = colors.peach;
 
 function Frame({ size, children }: { size: number; children: React.ReactNode }) {
   return <View style={{ width: size, height: size }}>{children}</View>;
@@ -63,7 +63,7 @@ function bar(
 }
 
 // Bồn cầu mặt cười: két nước + mắt + má hồng + nắp teal + thân + chân đế.
-export function ToiletGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFFFF" }: GlyphProps) {
+export function ToiletGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
   const u = size / 24;
   const B = { w: 2, color };
   return (
@@ -115,7 +115,7 @@ export function ToiletGlyph({ size = 24, color = colors.primaryDark, fill = "#FF
 }
 
 // Cửa hàng tiện lợi: mái hiên đào + viền festoon + cửa vòm mint.
-export function StoreGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFFFF" }: GlyphProps) {
+export function StoreGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
   const u = size / 24;
   const B = { w: 2, color };
   return (
@@ -153,7 +153,7 @@ export function StoreGlyph({ size = 24, color = colors.primaryDark, fill = "#FFF
 }
 
 // Siêu thị: xe đẩy (tay cầm + giỏ nan + bánh xe).
-export function CartGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFFFF" }: GlyphProps) {
+export function CartGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
   const u = size / 24;
   const B = { w: 2, color };
   return (
@@ -174,7 +174,7 @@ export function CartGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFF
 }
 
 // Trung tâm thương mại: tòa nhà + cửa sổ sky + cửa vòm.
-export function MallGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFFFF" }: GlyphProps) {
+export function MallGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
   const u = size / 24;
   const B = { w: 2, color };
   return (
@@ -202,7 +202,7 @@ export function MallGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFF
 }
 
 // Bách hóa: tháp + cánh bên đào.
-export function DeptGlyph({ size = 24, color = colors.primaryDark, fill = "#FFFFFF" }: GlyphProps) {
+export function DeptGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
   const u = size / 24;
   const B = { w: 2, color };
   return (
@@ -238,7 +238,7 @@ export function PlaceGlyph({
   kind,
   size = 24,
   color = colors.primaryDark,
-  fill = "#FFFFFF",
+  fill = colors.surface,
 }: GlyphProps & { kind: PlaceKind }) {
   switch (kind) {
     case "CONVENIENCE_STORE":
@@ -289,7 +289,7 @@ export function Chevron({
 export function BellGlyph({
   size = 24,
   color = colors.primaryDark,
-  fill = "#FFFFFF",
+  fill = colors.surface,
 }: GlyphProps) {
   const u = size / 24;
   return (
@@ -418,13 +418,13 @@ const backStyles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.1,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },

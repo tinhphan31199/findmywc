@@ -21,7 +21,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
 // 3 bước cho new user: tìm → đánh giá → đóng góp (minimal, swipe được).
 const slidesArt = StyleSheet.create({
-  star: { fontSize: 72, lineHeight: 88, color: "#E8A100" },
+  star: { fontSize: 72, lineHeight: 88, color: colors.starDeep },
   plus: {
     fontSize: 72,
     lineHeight: 88,
@@ -34,13 +34,13 @@ const slidesArt = StyleSheet.create({
 
 const SLIDES = [
   {
-    tile: "#DFF6F4",
+    tile: colors.accentSoft,
     art: <ToiletGlyph size={88} />,
     title: "Tìm WC gần bạn\ntrong tích tắc 🚻",
     desc: "Bản đồ toy với bubble phút đi bộ: gần thì xanh, xa dần cam đỏ.",
   },
   {
-    tile: "#FFF6E3",
+    tile: colors.amberBg,
     art: (
       <Text style={slidesArt.star}>★</Text>
     ),
@@ -48,7 +48,7 @@ const SLIDES = [
     desc: "Đánh giá thật từ cộng đồng: sạch sẽ, miễn phí, có vòi xịt...",
   },
   {
-    tile: "#DFF3E7",
+    tile: colors.mintBg,
     art: <Text style={slidesArt.plus}>＋</Text>,
     title: "Check-in, lên level\nthành Thổ địa 🏆",
     desc: "Chia sẻ WC mới, gom điểm sạch sẽ và giữ streak mỗi ngày!",
@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     width: 260,
     height: 260,
     borderRadius: 130,
-    backgroundColor: "#BFEDEA",
+    backgroundColor: colors.aqua,
     top: -90,
     left: -80,
   },
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     width: 220,
     height: 220,
     borderRadius: 110,
-    backgroundColor: "#BDEBD8",
+    backgroundColor: colors.mint,
     bottom: -70,
     right: -70,
   },
@@ -201,10 +201,10 @@ const styles = StyleSheet.create({
     height: 160,
     borderRadius: 56,
     borderWidth: 4,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 20,
     shadowOffset: { width: 0, height: 12 },
@@ -253,7 +253,7 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: "#BFEDEA",
+    backgroundColor: colors.aqua,
   },
   dotOn: { width: 32, backgroundColor: colors.primary },
   button: {
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 2,
     borderColor: "rgba(255,255,255,0.65)",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.3,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -274,7 +274,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    color: "#ffffff",
+    color: colors.surface,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     fontSize: 14,

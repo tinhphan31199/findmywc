@@ -35,7 +35,7 @@ export const ToiletMarker = memo(function ToiletMarker({
         style={[
           styles.toy,
           { backgroundColor: tileForGlyph(toilet.toilet_type) },
-          { borderColor: picked ? colors.primaryDark : "#FFFFFF" },
+          { borderColor: picked ? colors.primaryDark : colors.surface },
           selected && !focused && styles.selected,
           focused && styles.focused,
         ]}
@@ -53,7 +53,7 @@ export const ToiletMarker = memo(function ToiletMarker({
         ]}
       >
         <Text
-          style={[styles.badgeText, { color: picked ? "#FFFFFF" : bubble.fg }]}
+          style={[styles.badgeText, { color: picked ? colors.surface : bubble.fg }]}
           numberOfLines={1}
         >
           {bubble.label}
@@ -74,7 +74,7 @@ function bubbleStyle(
   fg: string;
 } {
   const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
-  if (min <= 3) return { label: `${min} min`, bg: "#FFFFFF", fg: colors.primaryDark };
+  if (min <= 3) return { label: `${min} min`, bg: colors.surface, fg: colors.primaryDark };
   if (min <= 8) return { label: `${min} min`, bg: colors.amberBg, fg: colors.amber };
   return { label: `${min} min`, bg: colors.roseBg, fg: colors.error };
 }
@@ -84,18 +84,18 @@ function bubbleStyle(
 function tileForGlyph(kind: string | null | undefined): string {
   switch (kind) {
     case "CONVENIENCE_STORE":
-      return "#FFE3C2";
+      return colors.peach;
     case "SUPERMARKET":
-      return "#DBF1FD";
+      return colors.skySoft;
     case "MALL":
-      return "#E2D9FD";
+      return colors.lilac;
     case "DEPARTMENT_STORE":
-      return "#FFD9E6";
+      return colors.blush;
     case "PRIVATE":
-      return "#DFF3E7";
+      return colors.mintBg;
     case "PUBLIC":
     default:
-      return "#DFF6F4";
+      return colors.accentSoft;
   }
 }
 
@@ -119,8 +119,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 3,
-    borderColor: "#FFFFFF",
-    shadowColor: "#087F83",
+    borderColor: colors.surface,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
     height: 12,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
   },
   selected: {
     width: 54,
@@ -148,7 +148,7 @@ const styles = StyleSheet.create({
     height: 60,
     borderRadius: 22,
     borderWidth: 4,
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.4,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
@@ -159,14 +159,14 @@ const styles = StyleSheet.create({
   badge: {
     marginTop: 4,
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: colors.surface,
     borderRadius: 999,
     paddingHorizontal: 8,
     paddingVertical: 2,
     maxWidth: 76,
     alignSelf: "center",
     alignItems: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.16,
     shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },

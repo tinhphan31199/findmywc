@@ -25,7 +25,7 @@ function usable(file: unknown): SvgComp | null {
 // mật độ điểm ảnh, đo kích thước chính xác (width/height cố định) nên
 // Android snapshot bitmap không lệch như View absolute thập phân.
 // - color: màu nét + chi tiết chính (currentColor trong file svg).
-//   Mặc định deep teal; pin focus nền teal thì truyền "#FFFFFF".
+//   Mặc định deep teal; pin focus nền teal thì truyền colors.surface.
 export function MarkerGlyph({
   kind,
   size = 24,

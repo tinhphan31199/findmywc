@@ -87,7 +87,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     justifyContent: "center",
   },
-  btnText: { color: "#fff", fontFamily: fonts.bold },
+  btnText: { color: colors.surface, fontFamily: fonts.bold },
   btnGhost: { backgroundColor: colors.accentSoft, marginTop: 4 },
   btnGhostText: { color: colors.primaryDark },
 });

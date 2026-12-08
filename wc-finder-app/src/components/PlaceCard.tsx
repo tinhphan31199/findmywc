@@ -2,7 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors, fonts, spacing } from "../theme";
 import type { NearbyToilet } from "../types";
 import { formatDistance } from "../utils/format";
-import { getPlaceIcon } from "../utils/placeIcon";
+import { getPlaceIcon, placeCategoryLabel } from "../utils/placeIcon";
 import { MarkerGlyph } from "./markerArt";
 
 // Kawaii place card: rounded-20 white toy card, soft teal shadow,
@@ -20,6 +20,16 @@ export function PlaceCard({
 }) {
   const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
   const bubble = bubbleFor(toilet.walking_minutes, toilet.distance_meters);
+  const displayName = toilet.name ?? "Nhà vệ sinh công cộng";
+  // OSM hay trả address = tên chuỗi (vd "Circle K"); đừng lặp lại dưới tiêu đề.
+  const showAddress =
+    !!toilet.address &&
+    toilet.address.trim().toLowerCase() !== displayName.trim().toLowerCase();
+  // Brand label trùng tên điểm (vd "Circle K") thì hiện danh mục trơn.
+  const subLabel =
+    icon.label.trim().toLowerCase() === displayName.trim().toLowerCase()
+      ? placeCategoryLabel(toilet.toilet_type)
+      : icon.label;
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.card}>
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
@@ -34,16 +44,16 @@ export function PlaceCard({
       </View>
       <View style={styles.info}>
         <Text style={styles.name} numberOfLines={1}>
-          {toilet.name ?? "Nhà vệ sinh công cộng"}
+          {displayName}
         </Text>
-        {toilet.address ? (
+        {showAddress ? (
           <Text style={styles.address} numberOfLines={1}>
             {toilet.address}
           </Text>
         ) : null}
         <Text style={styles.sub} numberOfLines={1}>
           {toilet.is_free ? "Miễn phí · " : ""}
-          {icon.label}
+          {subLabel}
         </Text>
         <View style={styles.meta}>
           <View style={styles.ratingPill}>
@@ -99,18 +109,18 @@ function bubbleFor(
 function tileFor(kind: string | null | undefined): string {
   switch (kind) {
     case "CONVENIENCE_STORE":
-      return "#FFE3C2";
+      return colors.peach;
     case "SUPERMARKET":
-      return "#DBF1FD";
+      return colors.skySoft;
     case "MALL":
-      return "#E2D9FD";
+      return colors.lilac;
     case "DEPARTMENT_STORE":
-      return "#FFD9E6";
+      return colors.blush;
     case "PRIVATE":
-      return "#DFF3E7";
+      return colors.mintBg;
     case "PUBLIC":
     default:
-      return "#DFF6F4";
+      return colors.accentSoft;
   }
 }
 
@@ -122,8 +132,8 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 12,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    shadowColor: "#087F83",
+    borderColor: colors.line,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.08,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -146,12 +156,12 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: "#087F83",
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.12,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 4 },

@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
+import { PillButton } from "../components/ui";
 import { BackButton, SearchGlyph } from "../components/icons";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
@@ -175,14 +176,11 @@ export function SearchScreen() {
           <Text style={styles.noResultDesc}>
             Kiểm tra mạng rồi thử lại nhé.
           </Text>
-          <TouchableOpacity
-            style={styles.noResultBtn}
+          <PillButton
+            title="Thử lại"
             onPress={() => refetch()}
-            activeOpacity={0.85}
             accessibilityLabel="Thử tải lại"
-          >
-            <Text style={styles.noResultBtnText}>Thử lại</Text>
-          </TouchableOpacity>
+          />
         </View>
       ) : (
         <FlatList
@@ -206,13 +204,7 @@ export function SearchScreen() {
               <Text style={styles.noResultDesc}>
                 Thử từ khóa ngắn hơn, xóa bộ lọc, hoặc kéo bản đồ ra xa hơn.
               </Text>
-              <TouchableOpacity
-                style={styles.noResultBtn}
-                onPress={() => setQ("")}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.noResultBtnText}>Xóa tìm kiếm</Text>
-              </TouchableOpacity>
+              <PillButton title="Xóa tìm kiếm" onPress={() => setQ("")} />
             </View>
           }
         />
@@ -233,15 +225,15 @@ const styles = StyleSheet.create({
   search: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 999,
     height: 52,
     marginHorizontal: 16,
     paddingHorizontal: 16,
     gap: 8,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
-    shadowColor: "#087F83",
+    borderColor: colors.line,
+    shadowColor: colors.primaryDark,
     shadowOpacity: 0.12,
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
@@ -261,9 +253,9 @@ const styles = StyleSheet.create({
   suggestTitle: { fontSize: 14, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   suggestChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   suggestChip: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 12,
@@ -271,7 +263,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  suggestChipHot: { backgroundColor: "#DFF6F4", borderColor: "rgba(25,184,176,0.25)" },
+  suggestChipHot: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.25)" },
   suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
   popularList: { gap: spacing.md },
   list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },
@@ -280,25 +272,13 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 24,
     marginTop: 24,
-    backgroundColor: "#FFFFFF",
+    backgroundColor: colors.surface,
     borderRadius: 20,
     borderWidth: 1,
-    borderColor: "#D9ECEA",
+    borderColor: colors.line,
   },
   noResultEmoji: { fontSize: 40 },
   noResultTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   noResultDesc: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body, textAlign: "center" },
-  noResultBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    paddingHorizontal: 32,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
-    marginTop: 4,
-  },
-  noResultBtnText: { color: "#FFFFFF", fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
   center: { marginTop: spacing.xl, alignItems: "center" },
 });
