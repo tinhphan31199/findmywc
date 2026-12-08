@@ -4,6 +4,7 @@ import type { NearbyToilet } from "../types";
 import { formatDistance } from "../utils/format";
 import { getPlaceIcon, placeCategoryLabel } from "../utils/placeIcon";
 import { MarkerGlyph } from "./markerArt";
+import { PopHeart } from "./ui";
 
 // Kawaii place card: rounded-20 white toy card, soft teal shadow,
 // pastel icon tile, distance bubble (aqua/orange/red theo phút đi bộ).
@@ -36,9 +37,10 @@ export function PlaceCard({
         <MarkerGlyph kind={toilet.toilet_type} size={40} />
         {onToggleFavorite && (
           <TouchableOpacity onPress={onToggleFavorite} hitSlop={12} style={styles.heart}>
-            <Text style={[styles.heartText, isFavorite && styles.heartOn]}>
-              {isFavorite ? "♥︎" : "♡︎"}
-            </Text>
+            <PopHeart
+              active={!!isFavorite}
+              style={[styles.heartText, isFavorite && styles.heartOn]}
+            />
           </TouchableOpacity>
         )}
       </View>

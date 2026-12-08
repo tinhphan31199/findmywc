@@ -196,3 +196,11 @@ export const spacing = {
   xl: 24,
   xxl: 32,
 };
+
+// Motion: thời lượng micro-interaction (ms) — đủ thấy "pop" nhưng không
+// làm chậm thao tác. Mọi animation phải check useReducedMotion trước.
+export const motion = {
+  tab: 180,
+  pop: 220,
+  pulse: 420,
+} as const;

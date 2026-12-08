@@ -1,11 +1,15 @@
+import { useEffect, useRef } from "react";
 import {
+  Animated,
   StyleProp,
   StyleSheet,
   Text,
+  TextStyle,
   TouchableOpacity,
   View,
   ViewStyle,
 } from "react-native";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import { colors, fonts, radius, spacing } from "../theme";
 
 export function PillButton({
@@ -104,6 +108,39 @@ const styles = StyleSheet.create({
 
 export function Card({ children }: { children: React.ReactNode }) {
   return <View style={cardStyles.card}>{children}</View>;
+}
+
+// Tim yêu thích: nảy nhẹ mỗi lần bật (không nảy lúc mount list, không
+// nảy khi bỏ chọn) — micro-feedback cho thao tác "đổi state".
+export function PopHeart({
+  active,
+  style,
+}: {
+  active: boolean;
+  style?: StyleProp<TextStyle>;
+}) {
+  const reducedMotion = useReducedMotion();
+  const scale = useRef(new Animated.Value(1)).current;
+  const prevActive = useRef(active);
+
+  useEffect(() => {
+    const was = prevActive.current;
+    prevActive.current = active;
+    if (was === active || !active || reducedMotion) return;
+    scale.setValue(0.7);
+    Animated.spring(scale, {
+      toValue: 1,
+      speed: 20,
+      bounciness: 12,
+      useNativeDriver: true,
+    }).start();
+  }, [active, reducedMotion, scale]);
+
+  return (
+    <Animated.Text style={[style, { transform: [{ scale }] }]}>
+      {active ? "♥︎" : "♡︎"}
+    </Animated.Text>
+  );
 }
 
 const cardStyles = StyleSheet.create({

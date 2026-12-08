@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Animated,
+  Easing,
   Linking,
   ScrollView,
   StyleSheet,
@@ -28,11 +30,12 @@ import { distanceMeters } from "../utils/distance";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
+import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, kawaiiMapStyle, radius, spacing } from "../theme";
+import { colors, fonts, kawaiiMapStyle, motion, radius, spacing } from "../theme";
 import { formatDistance, formatWalking, openLabel } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -116,6 +119,29 @@ export function HomeScreen() {
   // Snapshot theo lần chọn (không bám center live) để fit camera
   // không làm đổi origin -> refetch vòng lặp.
   const selectedId = selected?.id;
+  // Pop nhẹ cho panel tóm tắt khi user chọn marker mới: phản hồi trực quan
+  // cho thao tác chọn (marker trên map không animate scale được — Android
+  // snapshot bitmap, xem chú thích ToiletMarker).
+  const reducedMotion = useReducedMotion();
+  const routePop = useRef(new Animated.Value(1)).current;
+  const prevSelectedId = useRef<string | null>(selectedId ?? null);
+  useEffect(() => {
+    const id = selectedId ?? null;
+    if (id === prevSelectedId.current) return;
+    prevSelectedId.current = id;
+    if (!id) return;
+    if (reducedMotion) {
+      routePop.setValue(1);
+      return;
+    }
+    routePop.setValue(0);
+    Animated.timing(routePop, {
+      toValue: 1,
+      duration: motion.pop,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  }, [selectedId, reducedMotion, routePop]);
   // Specbuild §1: renderItem ổn định + row memo — bấm marker,
   // kéo route, đổi filter UI không render lại hàng trăm row.
   const renderPlaceRow = useCallback(
@@ -623,7 +649,22 @@ export function HomeScreen() {
         >
           {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
           {selected && (
-            <View style={styles.routeBar}>
+            <Animated.View
+              style={[
+                styles.routeBar,
+                {
+                  opacity: routePop,
+                  transform: [
+                    {
+                      translateY: routePop.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [10, 0],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
               <View style={styles.routeRow}>
                 {route.isLoading ? (
                   <ActivityIndicator size="small" color={colors.primary} />
@@ -658,7 +699,7 @@ export function HomeScreen() {
                 onPress={openExternal}
                 accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
               />
-            </View>
+            </Animated.View>
           )}
           <View style={styles.sheetHead}>
             <ToiletGlyph size={24} />

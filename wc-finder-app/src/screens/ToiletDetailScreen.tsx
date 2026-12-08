@@ -15,7 +15,7 @@ import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
-import { Card, PillButton } from "../components/ui";
+import { Card, PillButton, PopHeart } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { PlaceGlyph, BackButton, XMark, ToiletGlyph } from "../components/icons";
 import { MarkerGlyph } from "../components/markerArt";
@@ -475,9 +475,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             hitSlop={12}
             style={styles.mapBtn}
           >
-            <Text style={[styles.heart, hasFav && styles.heartOn]}>
-              {hasFav ? "♥︎" : "♡︎"}
-            </Text>
+            <PopHeart active={hasFav} style={[styles.heart, hasFav && styles.heartOn]} />
           </TouchableOpacity>
         </View>
         {/* Trạng thái nổi trên map: mở/đóng + điểm sao, nhìn là biết. */}
