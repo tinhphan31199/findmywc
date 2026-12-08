@@ -24,16 +24,14 @@ interface AuthResponse {
   user: AuthUser;
 }
 
-// Google OAuth client IDs (Google Cloud Console → Credentials).
-// Paste real values into .env and restart Metro; Google button stays
-// disabled until the iOS/Android ID for this platform is set.
+// Google OAuth client IDs (Google Cloud Console → Google Auth Platform).
 //
-// QUAN TRỌNG — 3 Client ID phải đúng LOẠI (Google không chấp nhận lẫn lộn,
-// sai loại là lỗi 400 invalid_request / redirect_uri_mismatch):
-// - iOS: loại "iOS", Bundle ID = com.wcfinder.app.
-// - Android: loại "Android", Package = com.wcfinder.app + SHA-1
-//   (debug local + EAS build — 2 dấu vân tay khác nhau).
-// - Web: loại "Web application" (BE dùng để verify id_token).
+// QUAN TRỌNG — flow browser (PKCE) của expo-auth-session chỉ chạy được với
+// client loại "iOS": Google từ chối custom URI scheme với client loại
+// Android ("Custom URI scheme is not enabled for your Android client").
+// Vì vậy Android dùng chung client iOS (Bundle ID com.wcfinder.app).
+// Client Android (Package + SHA-1) chỉ dùng được với Google Sign-In SDK
+// (chưa tích hợp); client Web chỉ dùng cho web platform.
 export const GOOGLE_IOS_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID ?? "";
 export const GOOGLE_ANDROID_CLIENT_ID =
@@ -41,18 +39,18 @@ export const GOOGLE_ANDROID_CLIENT_ID =
 export const GOOGLE_WEB_CLIENT_ID =
   process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID ?? "";
 
-// Native redirect URI gửi cho Google (phải khớp quy tắc của Google):
-// - iOS: BẮT BUỘC là reversed client ID ("com.googleusercontent.apps.<prefix>"),
-//   trùng với app.json ios.scheme — Google chỉ redirect về đúng scheme này.
-// - Android: BẮT BUỘC dạng "<package>:/oauthredirect", tức là
-//   "com.wcfinder.app:/oauthredirect" (quy định của OAuth client loại Android).
-//   Gửi scheme trần "wcfinder" là Google trả 400 invalid_request ngay.
-//   Ghi đè khi xoay key: EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME.
+// Native redirect URI gửi cho Google, dùng chung cho cả iOS lẫn Android:
+// reversed client ID + ":/oauthredirect" (đúng định dạng Google yêu cầu cho
+// client loại iOS). Scheme phải trùng với app.json ios.scheme và
+// android.intentFilters để browser mở lại được app.
+// Ghi đè khi xoay key: EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME.
 export function googleNativeScheme(platform: "ios" | "android"): string {
   const override = process.env.EXPO_PUBLIC_GOOGLE_NATIVE_SCHEME;
   if (override) return override;
-  if (platform === "ios" && GOOGLE_IOS_CLIENT_ID) {
-    return `com.googleusercontent.apps.${GOOGLE_IOS_CLIENT_ID.split(".")[0]}`;
+  const clientId =
+    platform === "ios" ? GOOGLE_IOS_CLIENT_ID : GOOGLE_ANDROID_CLIENT_ID;
+  if (clientId) {
+    return `com.googleusercontent.apps.${clientId.split(".")[0]}:/oauthredirect`;
   }
   return "com.wcfinder.app:/oauthredirect";
 }

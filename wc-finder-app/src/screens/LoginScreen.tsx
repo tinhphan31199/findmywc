@@ -52,7 +52,11 @@ export function LoginScreen({ navigation }: Props) {
   // Google hook throws when no client ID is set, so the button lives in
   // a child component rendered only after Client IDs are configured.
   const googleConfigured = Boolean(
-    GOOGLE_WEB_CLIENT_ID && (GOOGLE_IOS_CLIENT_ID || GOOGLE_ANDROID_CLIENT_ID),
+    Platform.OS === "ios"
+      ? GOOGLE_IOS_CLIENT_ID
+      : Platform.OS === "android"
+        ? GOOGLE_ANDROID_CLIENT_ID
+        : GOOGLE_WEB_CLIENT_ID,
   );
   const [error, setError] = useState<string | null>(null);
 
