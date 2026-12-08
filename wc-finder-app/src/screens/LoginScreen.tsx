@@ -29,7 +29,7 @@ import {
   PASSWORD_MAX,
   validateEmail,
 } from "../utils/validation";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 import { BackButton, ToiletGlyph } from "../components/icons";
 import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
@@ -498,7 +498,7 @@ const styles = StyleSheet.create({
   errorBox: {
     backgroundColor: colors.roseBg,
     borderWidth: 1,
-    borderColor: "rgba(255,122,122,0.45)",
+    borderColor: outline.danger45,
     borderRadius: 16,
     padding: 12,
   },
@@ -534,6 +534,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 18,
     fontWeight: "700",
+    fontFamily: fonts.bold,
   },
   rememberText: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular },
   forgot: {
@@ -550,7 +551,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.25,
     shadowRadius: 14,
@@ -579,7 +580,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: colors.surface,
     borderWidth: 2,
-    borderColor: "rgba(25,184,176,0.35)",
+    borderColor: outline.aqua35,
     borderRadius: 999,
     height: 56,
     justifyContent: "center",
@@ -620,7 +621,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     lineHeight: 20,
   },
-  hint: { color: colors.body, fontSize: 12, lineHeight: 16, textAlign: "center" },
+  hint: { color: colors.body, fontSize: 12, lineHeight: 16, textAlign: "center", fontFamily: fonts.regular },
   signupWrap: { minHeight: 44, justifyContent: "center" },
   signup: {
     color: colors.body,

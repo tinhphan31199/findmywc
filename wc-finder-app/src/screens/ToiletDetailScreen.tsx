@@ -32,7 +32,7 @@ import { useHistory } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
-import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
+import { colors, fonts, kawaiiMapStyle, outline, spacing } from "../theme";
 import { openLabel, statusColor, timeAgo, verificationLabel } from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
 
@@ -491,15 +491,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </View>
       </View>
 
-      {/* Pen Bottom sheet: pad18 gap12, radius 22 top, overlaps map */}
+      {/* Bottom sheet: gutter 16, gap 16, radius 22 top, overlaps map */}
       <ScrollView
         style={styles.sheet}
         contentContainerStyle={[
           styles.sheetPad,
           {
-            paddingBottom: 20,
-            paddingLeft: 18 + insets.left,
-            paddingRight: 18 + insets.right,
+            paddingBottom: spacing.xl,
+            paddingLeft: spacing.lg + insets.left,
+            paddingRight: spacing.lg + insets.right,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -512,14 +512,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </View>
         {showTypeLabel ? <Text style={styles.typeLabel}>{placeIcon.label}</Text> : null}
         <Text style={styles.address}>{t.address ?? "Chưa cập nhật địa chỉ"}</Text>
+        {/* Mở/đóng đã có pill nổi trên map — hàng này chỉ còn điểm + số đánh giá. */}
         <View style={styles.ratingRow}>
           <Text style={styles.rating}>
             {t.rating != null
               ? `★ ${t.rating.toFixed(1)} (${t.review_count} đánh giá)`
               : "★ Mới · chưa có đánh giá"}
-          </Text>
-          <Text style={[styles.status, t.open_now ? styles.open : styles.unknown]}>
-            ● {openLabel(t.open_now)}
           </Text>
         </View>
 
@@ -983,7 +981,7 @@ const styles = StyleSheet.create({
     marginTop: -24,
     minWidth: 0,
   },
-  sheetPad: { padding: 20, gap: 16, flexGrow: 1, minWidth: 0 },
+  sheetPad: { padding: spacing.lg, gap: spacing.lg, flexGrow: 1, minWidth: 0 },
   center: {
     flex: 1,
     alignItems: "center",
@@ -1010,7 +1008,7 @@ const styles = StyleSheet.create({
   formCard: {
     backgroundColor: colors.surfaceTint,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.3)",
+    borderColor: outline.aqua30,
     borderRadius: 20,
     padding: spacing.lg,
     minWidth: 0,
@@ -1113,7 +1111,6 @@ const styles = StyleSheet.create({
     color: colors.body,
     textAlign: "center",
   },
-  reviewRating: { fontSize: 12, color: colors.star, marginBottom: 4 },
   reviewHead: {
     flexDirection: "row",
     alignItems: "center",
@@ -1188,7 +1185,6 @@ const styles = StyleSheet.create({
   },
   reviewPhotoStrip: { gap: spacing.sm, marginTop: spacing.sm },
   reviewPhotoThumb: { width: 128, height: 88, borderRadius: 16 },
-  header: { flexDirection: "row", alignItems: "center" },
   headerSpacer: { flex: 1 },
   heart: { fontSize: 20, color: colors.muted },
   heartOn: { color: colors.danger },
@@ -1258,7 +1254,6 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     overflow: "hidden",
   },
-  status: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
   photoPlaceholder: {
     height: 120,
     borderRadius: 20,
@@ -1304,7 +1299,7 @@ const styles = StyleSheet.create({
   overview: {
     backgroundColor: colors.canvas,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.2)",
+    borderColor: outline.aqua20,
     borderRadius: 20,
     padding: spacing.lg,
     gap: 8,
@@ -1355,7 +1350,7 @@ const styles = StyleSheet.create({
   amenityOn: {
     color: colors.primaryDark,
     backgroundColor: colors.chip,
-    borderColor: "rgba(25,184,176,0.3)",
+    borderColor: outline.aqua30,
   },
   amenityOff: {
     color: colors.muted,
@@ -1364,7 +1359,7 @@ const styles = StyleSheet.create({
   },
   addPhoto: {
     borderWidth: 2,
-    borderColor: "rgba(25,184,176,0.3)",
+    borderColor: outline.aqua30,
     borderStyle: "dashed",
     borderRadius: 20,
     padding: spacing.lg,

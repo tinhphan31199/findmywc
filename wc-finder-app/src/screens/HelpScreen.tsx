@@ -11,7 +11,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, spacing } from "../theme";
-import { BackButton } from "../components/icons";
+import { BackButton, Chevron, FlagGlyph, MailGlyph, MinusGlyph, PlusGlyph } from "../components/icons";
 import { noti } from "../utils/noti";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Help">;
@@ -91,11 +91,17 @@ export function HelpScreen({ navigation }: Props) {
                 onPress={() => setOpen(isOpen ? null : i)}
                 activeOpacity={0.7}
                 style={styles.faqHead}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: isOpen }}
               >
                 <Text style={styles.faqQ} numberOfLines={2}>
                   {f.q}
                 </Text>
-                <Text style={styles.faqToggle}>{isOpen ? "−" : "+"}</Text>
+                {isOpen ? (
+                  <MinusGlyph size={16} color={colors.primaryDark} />
+                ) : (
+                  <PlusGlyph size={16} color={colors.primaryDark} />
+                )}
               </TouchableOpacity>
               {isOpen ? <Text style={styles.faqA}>{f.a}</Text> : null}
             </View>
@@ -103,9 +109,16 @@ export function HelpScreen({ navigation }: Props) {
         })}
 
         <Text style={styles.section}>Liên hệ</Text>
-        <TouchableOpacity onPress={contact} activeOpacity={0.7} style={styles.item}>
-          <Text style={styles.itemLabel}>✉  {SUPPORT_EMAIL}</Text>
-          <Text style={styles.chev}>›</Text>
+        <TouchableOpacity
+          onPress={contact}
+          activeOpacity={0.7}
+          style={styles.item}
+          accessibilityRole="button"
+          accessibilityLabel={`Gửi email tới ${SUPPORT_EMAIL}`}
+        >
+          <MailGlyph size={18} color={colors.primaryDark} />
+          <Text style={styles.itemLabel}>{SUPPORT_EMAIL}</Text>
+          <Chevron direction="right" size={13} color={colors.primary} />
         </TouchableOpacity>
         <TouchableOpacity
             onPress={() =>
@@ -116,9 +129,11 @@ export function HelpScreen({ navigation }: Props) {
             }
           activeOpacity={0.7}
           style={styles.item}
+          accessibilityRole="button"
         >
-          <Text style={styles.itemLabel}>⚑  Báo thông tin toilet sai</Text>
-          <Text style={styles.chev}>›</Text>
+          <FlagGlyph size={18} color={colors.primaryDark} />
+          <Text style={styles.itemLabel}>Báo thông tin toilet sai</Text>
+          <Chevron direction="right" size={13} color={colors.primary} />
         </TouchableOpacity>
 
         <Text style={styles.version}>Flushy · phiên bản 0.1.0</Text>
@@ -144,7 +159,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
   },
-  body: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: 12 },
   section: {
     fontSize: 14,
     lineHeight: 20,
@@ -158,7 +173,7 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
     borderRadius: 20,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.lg,
     paddingVertical: 4,
   },
   faqHead: {
@@ -176,7 +191,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.ink,
   },
-  faqToggle: { fontSize: 18, color: colors.primaryDark, width: 24, textAlign: "center" },
   faqA: {
     fontSize: 14,
     color: colors.body,
@@ -191,12 +205,11 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
     borderRadius: 20,
-    padding: 16,
+    padding: spacing.lg,
     gap: 8,
     minHeight: 48,
   },
   itemLabel: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.ink, fontFamily: fonts.semiBold },
-  chev: { fontSize: 18, color: colors.primary },
   version: {
     fontSize: 12,
     color: colors.body,

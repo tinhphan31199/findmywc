@@ -3,7 +3,8 @@ import { Platform, StyleSheet, View } from "react-native";
 import { Marker } from "react-native-maps";
 import { ToiletMarker } from "../ToiletMarker";
 import { useMapStore } from "../../stores/mapStore";
-import { colors } from "../../theme";
+import { colors, outline } from "../../theme";
+import { formatDistance, openLabel } from "../../utils/format";
 import type { NearbyToilet } from "../../types";
 
 // Android snapshot nội dung Marker thành bitmap. Trên một số máy,
@@ -64,6 +65,9 @@ export const ToiletPin = memo(function ToiletPin({
       anchor={{ x: 0.5, y: 0.5 }}
       // TEST bisect: live vĩnh viễn, bỏ freeze (xem UserDot test).
       tracksViewChanges
+      // Tên + mô tả cho TalkBack và callout native khi chạm pin.
+      title={t.name ?? "Nhà vệ sinh công cộng"}
+      description={`${openLabel(t.open_now)} · ${formatDistance(t.distance_meters)}`}
       // Pin đang chọn/focus nổi lên trên cụm pin thường.
       zIndex={selected || focused ? 200 : 2}
       onPress={() => onSelect(t)}
@@ -116,6 +120,6 @@ const styles = StyleSheet.create({
     width: 6,
     height: 6,
     borderRadius: 3,
-    backgroundColor: "rgba(255,255,255,0.9)",
+    backgroundColor: outline.white90,
   },
 });

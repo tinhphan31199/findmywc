@@ -23,7 +23,6 @@ export const colors = {
   primaryDark: "#087F83",
   primaryDeep: "#065F63",
   accent: "#19B8B0",
-  accentDark: "#087F83",
   accentSoft: "#DFF6F4",
   chip: "#DFF6F4",
   // Soft kawaii surfaces.
@@ -55,13 +54,10 @@ export const colors = {
   closed: "#FF7A7A",
   reported: "#FFB838",
   danger: "#FF7A7A",
-  // Distance bubbles: near = aqua, mid = pastel orange, far = soft red.
-  near: "#19B8B0",
-  mid: "#FF9E5E",
-  far: "#FF7A7A",
   // Semantic tokens (thay mọi hardcode rải rác trong app).
   error: "#D64545",
-  amber: "#B25E09",
+  // #9C5208 thay #B25E09: đạt 4.5:1 trên amberBg/sunny (bản cũ chỉ 4.14:1).
+  amber: "#9C5208",
   amberBg: "#FFF6E3",
   roseBg: "#FFE1E1",
   google: "#4285F4",
@@ -74,11 +70,34 @@ export const colors = {
   // Chữ đậm trên nền pastel tương ứng (ok/mint, star, berry, pink, sky).
   okDark: "#0E7A55",
   starDeep: "#E8A100",
-  berry: "#C2437A",
+  // #A63463 thay #C2437A: 4.9:1 trên blush (bản cũ 3.73:1, fail WCAG).
+  berry: "#A63463",
   blushDeep: "#FF9EBB",
   pinkDeep: "#FF7A9E",
   skyDark: "#0369A1",
 };
+
+// Viền mờ lặp lại trên pill/chip/card nổi: thay rgba inline rải rác.
+export const outline = {
+  aqua20: "rgba(25,184,176,0.2)",
+  aqua25: "rgba(25,184,176,0.25)",
+  aqua30: "rgba(25,184,176,0.3)",
+  aqua35: "rgba(25,184,176,0.35)",
+  white65: "rgba(255,255,255,0.65)",
+  white90: "rgba(255,255,255,0.9)",
+  white95: "rgba(255,255,255,0.95)",
+  danger40: "rgba(255,122,122,0.4)",
+  danger45: "rgba(255,122,122,0.45)",
+  danger50: "rgba(255,122,122,0.5)",
+} as const;
+
+// Scrim/bóng đổ tối teal (overlay, bóng elip dưới marker).
+export const scrim = {
+  deep15: "rgba(6,95,99,0.15)",
+  deep18: "rgba(6,95,99,0.18)",
+  deep20: "rgba(6,95,99,0.2)",
+  ink45: "rgba(9,60,62,0.45)",
+} as const;
 
 export const radius = {
   card: 20,

@@ -28,7 +28,7 @@ import { XMark } from "../components/icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { noti } from "../utils/noti";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
@@ -566,6 +566,8 @@ function StepPills({
               i === currentIdx && stepStyles.pillCurrent,
             ]}
             accessibilityLabel={`Tới bước ${s.label}`}
+            accessibilityRole="button"
+            accessibilityState={{ selected: i === currentIdx }}
           >
             <Text
               style={[
@@ -604,7 +606,7 @@ const stepStyles = StyleSheet.create({
     flexShrink: 1,
     minWidth: 0,
   },
-  pillDone: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.35)" },
+  pillDone: { backgroundColor: colors.accentSoft, borderColor: outline.aqua35 },
   pillCurrent: { borderWidth: 2, borderColor: colors.primaryDark },
   text: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.body },
   textDone: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
@@ -675,7 +677,7 @@ const styles = StyleSheet.create({
   photoEmpty: {
     borderWidth: 2,
     borderStyle: "dashed",
-    borderColor: "rgba(25,184,176,0.35)",
+    borderColor: outline.aqua35,
     borderRadius: 20,
     backgroundColor: colors.surfaceTint,
     padding: spacing.lg,
@@ -693,7 +695,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
   },
   photoBtnText: {
     color: colors.surface,
@@ -705,7 +707,7 @@ const styles = StyleSheet.create({
   photoBtnGhost: {
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.3)",
+    borderColor: outline.aqua30,
   },
   photoBtnGhostText: {
     color: colors.primaryDark,
@@ -789,7 +791,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.25,
     shadowRadius: 14,
@@ -836,7 +838,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  locPillOk: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.35)" },
+  locPillOk: { backgroundColor: colors.accentSoft, borderColor: outline.aqua35 },
   locHint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold, color: colors.body },
   locRefreshBtn: {
     minWidth: 44,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
@@ -20,7 +21,7 @@ import { useHistory } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
 import type { NearbyToilet } from "../types";
 import { SEARCH_MAX, sanitizeText } from "../utils/validation";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -36,7 +37,7 @@ export function SearchScreen() {
     const t = setTimeout(() => setDebouncedQ(q), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const { items: all, isLoading, isError, refetch } = useNearbyToilets();
+  const { items: all, isLoading, isError, refetch, isRefetching } = useNearbyToilets();
   const historyItems = useHistory((s) => s.items);
 
   const renderPlaceRow = useCallback(
@@ -168,7 +169,9 @@ export function SearchScreen() {
       )}
 
       {isLoading ? (
-        <ActivityIndicator color={colors.primary} style={styles.center} />
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.primary} />
+        </View>
       ) : isError ? (
         <View style={styles.noResult}>
           <Text style={styles.noResultEmoji}>🛠️</Text>
@@ -191,6 +194,14 @@ export function SearchScreen() {
           maxToRenderPerBatch={10}
           windowSize={5}
           removeClippedSubviews
+          refreshControl={
+            <RefreshControl
+              refreshing={isRefetching}
+              onRefresh={refetch}
+              tintColor={colors.primary}
+              colors={[colors.primary]}
+            />
+          }
           contentContainerStyle={[
             styles.list,
             { paddingBottom: spacing.xl + insets.bottom },
@@ -199,7 +210,9 @@ export function SearchScreen() {
             <View style={styles.noResult}>
               <Text style={styles.noResultEmoji}>🔍</Text>
               <Text style={styles.noResultTitle}>
-                Không tìm thấy “{debouncedQ.trim().slice(0, 30)}”
+                {debouncedQ.trim()
+                  ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`
+                  : "Chưa có WC quanh đây"}
               </Text>
               <Text style={styles.noResultDesc}>
                 Thử từ khóa ngắn hơn, xóa bộ lọc, hoặc kéo bản đồ ra xa hơn.
@@ -263,7 +276,7 @@ const styles = StyleSheet.create({
     minHeight: 44,
     justifyContent: "center",
   },
-  suggestChipHot: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.25)" },
+  suggestChipHot: { backgroundColor: colors.accentSoft, borderColor: outline.aqua25 },
   suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
   popularList: { gap: spacing.md },
   list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },

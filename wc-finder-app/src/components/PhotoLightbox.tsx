@@ -9,7 +9,7 @@ import {
   useWindowDimensions,
 } from "react-native";
 import { CachedImage } from "./CachedImage";
-import { Chevron } from "./icons";
+import { Chevron, XMark } from "./icons";
 import { colors, fonts } from "../theme";
 
 const MIN_SCALE = 1;
@@ -165,7 +165,7 @@ export function PhotoLightbox({
             hitSlop={8}
             accessibilityLabel="Đóng xem ảnh"
           >
-            <Text style={styles.closeText}>✕</Text>
+            <XMark size={14} color={colors.surface} />
           </TouchableOpacity>
         </View>
 
@@ -256,13 +256,6 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255,255,255,0.35)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  closeText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: colors.surface,
-    fontSize: 18,
-    lineHeight: 22,
   },
   stage: { flex: 1, alignItems: "center", justifyContent: "center" },
   frame: { height: "100%" },

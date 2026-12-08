@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { useNotifications } from "./notifications";
 
 export interface NotiAction {
   label: string;
@@ -14,8 +13,7 @@ interface NotiDialogState {
   title: string;
   body?: string;
   actions: NotiAction[];
-  // Mở popup thay Alert.alert có nút bấm. Mọi popup đều lưu vào
-  // trung tâm thông báo để hiển thị trong NotiList.
+  // Mở popup thay Alert.alert có nút bấm.
   show: (opts: { title: string; body?: string; actions: NotiAction[] }) => void;
   hide: () => void;
   press: (index: number) => void;
@@ -28,12 +26,10 @@ export const useNotiDialog = create<NotiDialogState>((set, get) => ({
   title: "",
   body: undefined,
   actions: [],
+  // Popup là phản hồi tạm thời của UI, không phải sự kiện trong hộp thư.
+  // Mirror vào notifications sẽ đẩy "Cần đăng nhập"... vào NotiList và
+  // tăng badge chưa đọc mỗi lần khách bấm vào tab bị chặn.
   show: ({ title, body, actions }) => {
-    try {
-      useNotifications.getState().notify(title, body ?? title, "bell");
-    } catch {
-      // fail-soft: dialog vẫn hiện dù store noti chưa sẵn sàng
-    }
     set({ visible: true, title, body, actions });
   },
   hide: () => set({ visible: false, title: "", body: undefined, actions: [] }),

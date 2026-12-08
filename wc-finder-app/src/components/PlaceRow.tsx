@@ -1,5 +1,4 @@
 import { memo } from "react";
-import { View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceCard } from "./PlaceCard";
@@ -28,13 +27,11 @@ export const PlaceRow = memo(function PlaceRow({
     toggleFav(toilet);
   };
   return (
-    <View>
-      <PlaceCard
-        toilet={toilet}
-        onPress={() => navigation.navigate("Detail", { id: toilet.id })}
-        isFavorite={isFavorite}
-        onToggleFavorite={guardFav}
-      />
-    </View>
+    <PlaceCard
+      toilet={toilet}
+      onPress={() => navigation.navigate("Detail", { id: toilet.id })}
+      isFavorite={isFavorite}
+      onToggleFavorite={guardFav}
+    />
   );
 });

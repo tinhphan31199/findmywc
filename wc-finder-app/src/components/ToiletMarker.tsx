@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
-import { colors, fonts } from "../theme";
-import { statusColor } from "../utils/format";
+import { colors, fonts, scrim, type } from "../theme";
+import { distanceBubble, statusColor } from "../utils/format";
 import { MarkerGlyph } from "./markerArt";
 import type { NearbyToilet } from "../types";
 
@@ -25,7 +25,7 @@ export const ToiletMarker = memo(function ToiletMarker({
   focused?: boolean;
 }) {
   const color = focused ? colors.seaBlue : statusColor(toilet);
-  const bubble = bubbleStyle(toilet.walking_minutes, toilet.distance_meters);
+  const bubble = distanceBubble(toilet.walking_minutes, toilet.distance_meters);
   const picked = selected || focused;
   const glyphSize = focused ? 28 : 24;
   return (
@@ -64,20 +64,6 @@ export const ToiletMarker = memo(function ToiletMarker({
     </View>
   );
 });
-
-function bubbleStyle(
-  walkingMinutes: number,
-  distanceMeters: number,
-): {
-  label: string;
-  bg: string;
-  fg: string;
-} {
-  const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
-  if (min <= 3) return { label: `${min} min`, bg: colors.surface, fg: colors.primaryDark };
-  if (min <= 8) return { label: `${min} min`, bg: colors.amberBg, fg: colors.amber };
-  return { label: `${min} min`, bg: colors.roseBg, fg: colors.error };
-}
 
 // Tile pastel theo loại điểm — cùng bảng với PlaceCard để list
 // và bản đồ có rhythm đồng bộ.
@@ -176,7 +162,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 12,
+    fontSize: type.caption,
     lineHeight: 16,
     fontWeight: "700",
     fontFamily: fonts.bold,
@@ -188,6 +174,6 @@ const styles = StyleSheet.create({
     width: 36,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "rgba(6,95,99,0.18)",
+    backgroundColor: scrim.deep18,
   },
 });

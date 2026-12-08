@@ -13,7 +13,7 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 import { SearchGlyph, ToiletGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
@@ -330,7 +330,7 @@ const styles = StyleSheet.create({
   suggestChip: {
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.3)",
+    borderColor: outline.aqua30,
     borderRadius: 999,
     paddingHorizontal: 16,
     minHeight: 44,
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
@@ -357,7 +357,7 @@ const styles = StyleSheet.create({
   errorBox: {
     backgroundColor: colors.roseBg,
     borderWidth: 1,
-    borderColor: "rgba(255,122,122,0.45)",
+    borderColor: outline.danger45,
     borderRadius: 16,
     padding: 12,
     gap: 8,
@@ -366,7 +366,7 @@ const styles = StyleSheet.create({
   retryBtn: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "rgba(255,122,122,0.5)",
+    borderColor: outline.danger50,
     borderRadius: 999,
     minHeight: 44,
     alignItems: "center",
@@ -417,7 +417,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.35)",
+    borderColor: outline.aqua35,
     borderRadius: 999,
     minHeight: 44,
     alignItems: "center",

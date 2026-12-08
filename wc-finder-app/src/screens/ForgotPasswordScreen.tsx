@@ -26,7 +26,7 @@ import {
   validatePassword,
   validatePasswordConfirm,
 } from "../utils/validation";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 import { ToiletGlyph, BackButton } from "../components/icons";
 import { useNotiDialog } from "../stores/dialog";
 
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     alignItems: "center",
   },
-  stepDone: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.3)" },
+  stepDone: { backgroundColor: colors.accentSoft, borderColor: outline.aqua30 },
   stepLine: { width: 16, height: 2, borderRadius: 1, backgroundColor: colors.aqua },
   stepText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.body },
   stepTextDone: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
@@ -414,7 +414,7 @@ const styles = StyleSheet.create({
   errorBox: {
     backgroundColor: colors.roseBg,
     borderWidth: 1,
-    borderColor: "rgba(255,122,122,0.45)",
+    borderColor: outline.danger45,
     borderRadius: 16,
     padding: 12,
   },
@@ -433,7 +433,7 @@ const styles = StyleSheet.create({
     alignSelf: "stretch",
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.25,
     shadowRadius: 14,

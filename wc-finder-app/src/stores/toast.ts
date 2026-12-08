@@ -1,5 +1,4 @@
 import { create } from "zustand";
-import { useNotifications } from "./notifications";
 
 interface ToastAction {
   label: string;
@@ -17,6 +16,8 @@ interface ToastState {
 let timer: ReturnType<typeof setTimeout> | null = null;
 
 // Toast nổi trên tab bar, tự ẩn sau 3s (có action thì 5s để kịp bấm).
+// Toast là phản hồi tạm thời của UI ("Đã lưu..."), không phải sự kiện hộp
+// thư — không đẩy vào notifications để badge chưa đọc không tăng sai.
 export const useToast = create<ToastState>((set) => ({
   message: null,
   action: null,
@@ -28,12 +29,6 @@ export const useToast = create<ToastState>((set) => ({
       () => set({ message: null, action: null }),
       action ? 5000 : 3000,
     );
-    // Mọi toast đều lưu vào trung tâm thông báo để hiển thị trong NotiList.
-    try {
-      useNotifications.getState().notify(message, message, "bell");
-    } catch {
-      // fail-soft: toast vẫn hiện dù store noti chưa sẵn sàng
-    }
   },
   hide: () => {
     if (timer) clearTimeout(timer);

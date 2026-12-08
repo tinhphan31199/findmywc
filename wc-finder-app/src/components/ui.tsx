@@ -10,7 +10,7 @@ import {
   ViewStyle,
 } from "react-native";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { colors, fonts, radius, spacing } from "../theme";
+import { colors, fonts, outline, radius, spacing } from "../theme";
 
 export function PillButton({
   title,
@@ -69,7 +69,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     // Trắng viền mỏng tạo cảm giác bóng đồ chơi 3D trên nền teal.
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
   ghost: {
     backgroundColor: colors.accentSoft,
     borderWidth: 2,
-    borderColor: "rgba(25,184,176,0.25)",
+    borderColor: outline.aqua25,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.06,
     shadowRadius: 8,

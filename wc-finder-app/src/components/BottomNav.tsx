@@ -2,7 +2,7 @@ import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useUnreadCount } from "../stores/notifications";
-import { colors, fonts } from "../theme";
+import { colors, fonts, outline } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
 
@@ -212,7 +212,7 @@ const styles = StyleSheet.create({
   },
   tabBodyOn: {
     backgroundColor: colors.accentSoft,
-    borderColor: "rgba(25,184,176,0.25)",
+    borderColor: outline.aqua25,
     borderWidth: 1,
     // Phát sáng cùng tông aqua nhẹ.
     shadowColor: colors.primary,

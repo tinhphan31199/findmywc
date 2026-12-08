@@ -8,7 +8,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BackButton, Chevron, XMark } from "../components/icons";
+import { BackButton, Chevron, ClockGlyph, FunnelGlyph, PlusGlyph, SearchGlyph, XMark } from "../components/icons";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory, type HistoryEntry } from "../stores/history";
@@ -19,15 +19,33 @@ import { timeAgo } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "History">;
 
-const TYPE_META: Record<HistoryEntry["type"], { glyph: string; label: string }> =
-  {
-    search: { glyph: "⌕", label: "Tìm kiếm" },
-    filter: { glyph: "⧩", label: "Lọc" },
-    favorite: { glyph: "♥︎", label: "Yêu thích" },
-    unfavorite: { glyph: "♡︎", label: "Bỏ yêu thích" },
-    review: { glyph: "★", label: "Đánh giá" },
-    checkin: { glyph: "＋", label: "Check-in" },
-  };
+const TYPE_META: Record<HistoryEntry["type"], { label: string }> = {
+  search: { label: "Tìm kiếm" },
+  filter: { label: "Lọc" },
+  favorite: { label: "Yêu thích" },
+  unfavorite: { label: "Bỏ yêu thích" },
+  review: { label: "Đánh giá" },
+  checkin: { label: "Check-in" },
+};
+
+// Icon chrome vẽ tay; ♥︎/♡︎/★ giữ dạng ký tự vì là biểu tượng
+// đánh giá/yêu thích dùng xuyên suốt app (cùng font Inter hiển thị ổn định).
+function TypeIcon({ type }: { type: HistoryEntry["type"] }) {
+  switch (type) {
+    case "search":
+      return <SearchGlyph size={18} color={colors.primaryDark} />;
+    case "filter":
+      return <FunnelGlyph size={16} color={colors.primaryDark} />;
+    case "checkin":
+      return <PlusGlyph size={18} color={colors.primaryDark} />;
+    default:
+      return (
+        <Text style={styles.iconGlyph}>
+          {type === "review" ? "★" : type === "favorite" ? "♥︎" : "♡︎"}
+        </Text>
+      );
+  }
+}
 
 // Màn Lịch sử hoạt động: tìm kiếm / lọc / yêu thích / đánh giá / check-in.
 export function HistoryScreen({ navigation }: Props) {
@@ -100,7 +118,7 @@ export function HistoryScreen({ navigation }: Props) {
         </View>
       ) : items.length === 0 ? (
         <View style={styles.empty}>
-          <Text style={styles.emptyGlyph}>◷</Text>
+          <ClockGlyph size={44} color={colors.primary} />
           <Text style={styles.emptyText}>Chưa có hoạt động nào.</Text>
           <Text style={styles.emptySub}>
             Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây.
@@ -125,7 +143,7 @@ export function HistoryScreen({ navigation }: Props) {
             const body = (
               <View style={styles.row}>
                 <View style={styles.icon}>
-                  <Text style={styles.iconGlyph}>{meta.glyph}</Text>
+                  <TypeIcon type={item.type} />
                 </View>
                 <View style={styles.info}>
                   <Text style={styles.itemTitle} numberOfLines={1}>
@@ -151,7 +169,11 @@ export function HistoryScreen({ navigation }: Props) {
               </View>
             );
             return tappable(item) ? (
-              <TouchableOpacity onPress={() => rerun(item)} activeOpacity={0.7}>
+              <TouchableOpacity
+                onPress={() => rerun(item)}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+              >
                 {body}
               </TouchableOpacity>
             ) : (
@@ -193,7 +215,7 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
   },
   clearDisabled: { color: colors.muted, opacity: 0.5 },
-  list: { paddingHorizontal: 16, gap: 12, paddingTop: spacing.sm },
+  list: { paddingHorizontal: spacing.lg, gap: 12, paddingTop: spacing.sm },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -233,7 +255,6 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: spacing.xl },
-  emptyGlyph: { fontSize: 44, color: colors.primary },
   emptyText: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   emptySub: { fontSize: 14, lineHeight: 20, color: colors.body, textAlign: "center", fontFamily: fonts.regular },
 });

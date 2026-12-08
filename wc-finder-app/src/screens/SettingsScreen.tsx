@@ -33,7 +33,7 @@ import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
 import { colors, fonts, spacing } from "../theme";
 import { PillButton } from "../components/ui";
-import { BackButton } from "../components/icons";
+import { BackButton, Chevron } from "../components/icons";
 import { noti } from "../utils/noti";
 import { useNotiDialog } from "../stores/dialog";
 
@@ -191,7 +191,7 @@ export function SettingsScreen({ navigation }: Props) {
           <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "profile" }}>
             <Text style={styles.rowLabel}>Thông tin cá nhân</Text>
             <Text style={styles.rowValue} numberOfLines={1}>{name}</Text>
-            <Text style={styles.chev}>›</Text>
+            <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
           {open === "profile" ? (
             <View style={styles.panel}>
@@ -212,7 +212,7 @@ export function SettingsScreen({ navigation }: Props) {
 
           <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "password" }}>
             <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
-            <Text style={styles.chev}>›</Text>
+            <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
           {open === "password" ? (
             <View style={styles.panel}>
@@ -314,9 +314,9 @@ export function SettingsScreen({ navigation }: Props) {
               </TouchableOpacity>
             ))}
           </View>
-          <TouchableOpacity onPress={clearCache} activeOpacity={0.7} style={styles.row}>
+          <TouchableOpacity onPress={clearCache} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
             <Text style={styles.rowLabel}>Xóa bộ nhớ đệm</Text>
-            <Text style={styles.chev}>›</Text>
+            <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
         </View>
 
@@ -324,7 +324,7 @@ export function SettingsScreen({ navigation }: Props) {
           <Text style={styles.group}>Khác</Text>
           <TouchableOpacity onPress={() => toggle("terms")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "terms" }}>
             <Text style={styles.rowLabel}>Điều khoản sử dụng</Text>
-            <Text style={styles.chev}>›</Text>
+            <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
           {open === "terms" ? (
             <View style={styles.panel}>
@@ -333,7 +333,7 @@ export function SettingsScreen({ navigation }: Props) {
           ) : null}
           <TouchableOpacity onPress={() => toggle("privacy")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "privacy" }}>
             <Text style={styles.rowLabel}>Chính sách bảo mật</Text>
-            <Text style={styles.chev}>›</Text>
+            <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
           {open === "privacy" ? (
             <View style={styles.panel}>
@@ -400,7 +400,6 @@ const styles = StyleSheet.create({
   rowLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
   rowValue: { fontSize: 12, color: colors.body, maxWidth: 140, fontFamily: fonts.regular },
   toggle: { transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] },
-  chev: { fontSize: 16, color: colors.primary, width: 16, textAlign: "center" },
   panel: {
     backgroundColor: colors.surfaceTint,
     borderWidth: 1,

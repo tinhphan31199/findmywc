@@ -1,6 +1,6 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNotiDialog } from "../stores/dialog";
-import { colors, fonts } from "../theme";
+import { colors, fonts, outline, scrim } from "../theme";
 import { BellGlyph } from "./icons";
 
 // Popup xác nhận dùng chung (thay Alert.alert nhiều nút):
@@ -67,7 +67,7 @@ export function NotiDialog() {
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: "rgba(9,60,62,0.45)",
+    backgroundColor: scrim.ink45,
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -124,7 +124,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     paddingHorizontal: 16,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.2,
     shadowRadius: 10,
@@ -140,13 +140,13 @@ const styles = StyleSheet.create({
   },
   btnCancel: {
     backgroundColor: colors.accentSoft,
-    borderColor: "rgba(25,184,176,0.25)",
+    borderColor: outline.aqua25,
     shadowOpacity: 0.05,
     elevation: 1,
   },
   btnCancelText: { color: colors.primaryDark },
   btnDanger: {
     backgroundColor: colors.danger,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
   },
 });

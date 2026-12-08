@@ -24,7 +24,15 @@ import { PillButton } from "../components/ui";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
 import { ToiletPin, UserDot } from "../components/home/HomePins";
-import { ToiletGlyph, SearchGlyph, XMark } from "../components/icons";
+import {
+  FunnelGlyph,
+  GpsGlyph,
+  MinusGlyph,
+  PlusGlyph,
+  SearchGlyph,
+  ToiletGlyph,
+  XMark,
+} from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
 import { distanceMeters } from "../utils/distance";
 import { useLocation } from "../hooks/useLocation";
@@ -35,7 +43,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, kawaiiMapStyle, motion, radius, spacing } from "../theme";
+import { colors, fonts, kawaiiMapStyle, motion, outline, radius, scrim, spacing, type } from "../theme";
 import { formatDistance, formatWalking, openLabel } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -48,11 +56,6 @@ const MAX_ZOOM = 20;
 // Kéo map dưới ngưỡng này thì giữ nguyên query center -> không fetch.
 // Tránh fetch liên tục khi dịch chuyển nhẹ; chỉ fetch khi kéo xa hẳn.
 const MIN_FETCH_DISTANCE_M = 500;
-
-// Pen Home: map + search controls + bottom sheet list + toilet pins.
-const SHOW_SHEETS = true;
-const SHOW_PINS = true;
-const SHOW_TOILET_PINS = true;
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -410,12 +413,10 @@ export function HomeScreen() {
           select(null);
         }}
       >
-        {SHOW_PINS && markersReady && userLocation && (
+        {markersReady && userLocation && (
           <UserDot latitude={userLocation.latitude} longitude={userLocation.longitude} />
         )}
-        {SHOW_PINS &&
-          markersReady &&
-          SHOW_TOILET_PINS &&
+        {markersReady &&
           visiblePins.map((t) => (
             <ToiletPin
               key={t.id}
@@ -427,13 +428,15 @@ export function HomeScreen() {
           ))}
         {/* Pin focus riêng khi WC được focus không có trong list nearby:
             icon to + xanh biển, nổi trên cùng. */}
-        {SHOW_PINS && focus && !focusMatch && (
+        {focus && !focusMatch && (
           <Marker
             coordinate={{
               latitude: focus.latitude,
               longitude: focus.longitude,
             }}
             zIndex={1000}
+            title={focus.name ?? "Vị trí đã chọn"}
+            description="Điểm đang xem trên bản đồ"
             // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
             // không thì chạm để tắt focus (fallback MapView onPress).
             onPress={() => {
@@ -463,7 +466,7 @@ export function HomeScreen() {
             <Polyline
               coordinates={route.data.coords}
               strokeWidth={9}
-              strokeColor="rgba(255,255,255,0.95)"
+              strokeColor={outline.white95}
               lineCap="round"
               lineJoin="round"
             />
@@ -507,7 +510,7 @@ export function HomeScreen() {
             activeOpacity={0.8}
             accessibilityLabel="Tìm WC theo địa chỉ"
           >
-            <Text style={styles.searchScanText}>⌖</Text>
+            <GpsGlyph size={18} color={colors.primary} />
           </TouchableOpacity>
         </View>
         {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
@@ -565,7 +568,7 @@ export function HomeScreen() {
             onPress={() => filterRef.current?.snapToIndex(0)}
             accessibilityLabel={`Lọc${activeFilterCount > 0 ? `, ${activeFilterCount} đang bật` : ""}`}
           >
-            <Text style={styles.filterBtnText}>⚙</Text>
+            <FunnelGlyph size={15} color={colors.surface} />
             {activeFilterCount > 0 && (
               <View style={styles.filterBadge}>
                 <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
@@ -617,7 +620,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Phóng to bản đồ"
         >
-          <Text style={styles.railText}>＋</Text>
+          <PlusGlyph size={18} color={colors.ink} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -626,7 +629,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Thu nhỏ bản đồ"
         >
-          <Text style={styles.railText}>－</Text>
+          <MinusGlyph size={18} color={colors.ink} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -635,18 +638,17 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Về vị trí hiện tại"
         >
-          <Text style={styles.railGpsText}>◎</Text>
+          <GpsGlyph size={20} color={colors.primaryDark} />
         </TouchableOpacity>
       </View>
 
-      {SHOW_SHEETS && (
-        <BottomSheet
-          ref={listRef}
-          index={1}
-          snapPoints={listSnaps}
-          backgroundStyle={styles.sheetBg}
-          handleIndicatorStyle={styles.sheetHandle}
-        >
+      <BottomSheet
+        ref={listRef}
+        index={1}
+        snapPoints={listSnaps}
+        backgroundStyle={styles.sheetBg}
+        handleIndicatorStyle={styles.sheetHandle}
+      >
           {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
           {selected && (
             <Animated.View
@@ -778,11 +780,8 @@ export function HomeScreen() {
             />
           )}
         </BottomSheet>
-      )}
 
-      {SHOW_SHEETS && (
-        <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
-      )}
+      <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
 
       {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên,
           nhưng vẫn trong Home nên BottomNav bên dưới còn thấy được. */}
@@ -862,7 +861,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   loadingSub: {
-    fontSize: 14,
+    fontSize: type.body,
     lineHeight: 20,
     fontFamily: fonts.regular,
     color: colors.body,
@@ -891,7 +890,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "rgba(6,95,99,0.2)",
+    backgroundColor: scrim.deep20,
   },
   focusLabel: {
     marginTop: 4,
@@ -907,7 +906,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     textAlign: "center",
-    fontSize: 12,
+    fontSize: type.caption,
     lineHeight: 16,
     fontWeight: "700",
     fontFamily: fonts.bold,
@@ -955,18 +954,10 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.3)",
+    borderColor: outline.aqua30,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
-  },
-  searchScanText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    fontSize: 18,
-    lineHeight: 22,
-    color: colors.primaryDark,
   },
   searchText: {
     fontFamily: fonts.medium,
@@ -1032,21 +1023,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 6 },
     elevation: 4,
-  },
-  filterBtnText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.surface,
-    fontSize: 12,
-    lineHeight: 16,
   },
   // Badge đếm filter đang bật: user luôn thấy state lọc.
   filterBadge: {
@@ -1061,7 +1043,7 @@ const styles = StyleSheet.create({
   filterBadgeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 11,
+    fontSize: type.caption,
     lineHeight: 14,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
@@ -1104,7 +1086,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     color: colors.body,
-    fontSize: 12,
+    fontSize: type.caption,
     lineHeight: 16,
     fontFamily: fonts.regular,
   },
@@ -1124,14 +1106,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
   },
   bannerBtnText: {
     includeFontPadding: false,
     textAlignVertical: "center",
     color: colors.surface,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: type.body,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
   },
@@ -1163,26 +1145,9 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     backgroundColor: colors.line,
   },
-  railText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    fontSize: 20,
-    lineHeight: 24,
-    fontWeight: "700",
-    color: colors.ink,
-  },
   railGps: {
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
-  },
-  railGpsText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    fontSize: 22,
-    lineHeight: 26,
-    color: colors.primaryDark,
   },
   sheetHead: {
     flexDirection: "row",
@@ -1210,12 +1175,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.25)",
+    borderColor: outline.aqua25,
   },
   countText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 13,
+    fontSize: type.body,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.primaryDark,
@@ -1226,7 +1191,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.25)",
+    borderColor: outline.aqua25,
     borderRadius: 16,
     paddingVertical: 12,
     paddingHorizontal: spacing.md,
@@ -1240,15 +1205,15 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
     flex: 1,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: type.body,
+    lineHeight: 20,
     fontWeight: "600",
     fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
   // Ghi chú nguồn điểm đi khi GPS tắt — tách dòng để tiêu đề không bị cắt.
   routeHint: {
-    fontSize: 12,
+    fontSize: type.caption,
     lineHeight: 16,
     fontFamily: fonts.regular,
     color: colors.body,
@@ -1263,7 +1228,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sheetTitle: {
-    fontSize: 18,
+    fontSize: type.title,
     lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
@@ -1329,7 +1294,7 @@ const styles = StyleSheet.create({
   },
   stateEmoji: { fontSize: 44 },
   stateTitle: {
-    fontSize: 18,
+    fontSize: type.title,
     lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
@@ -1337,7 +1302,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   stateDesc: {
-    fontSize: 14,
+    fontSize: type.body,
     lineHeight: 20,
     fontFamily: fonts.regular,
     color: colors.body,
@@ -1345,7 +1310,7 @@ const styles = StyleSheet.create({
   },
   stateGhost: {
     color: colors.primaryDark,
-    fontSize: 14,
+    fontSize: type.body,
     lineHeight: 20,
     fontFamily: fonts.semiBold,
     paddingVertical: 12,

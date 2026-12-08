@@ -16,7 +16,7 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 import { Chevron, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
@@ -471,7 +471,10 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                         <Text style={styles.scanLine}>📝 {it.description}</Text>
                       )}
                       {target ? (
-                        <Text style={styles.scanGo}>🗺️ Chạm để xem trên bản đồ ›</Text>
+                        <View style={styles.scanGoRow}>
+                          <Text style={styles.scanGo}>Chạm để xem trên bản đồ</Text>
+                          <Chevron direction="right" size={11} color={colors.primary} />
+                        </View>
                       ) : (
                         <Text style={styles.scanNoCoords}>Chưa có tọa độ</Text>
                       )}
@@ -669,7 +672,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,
@@ -723,6 +726,12 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   scanItemNoCoords: { opacity: 0.7 },
+  scanGoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 4,
+  },
   scanGo: {
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -731,7 +740,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
-    marginTop: 4,
   },
   scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
   pickerHead: {
@@ -833,7 +841,7 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.md,
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.22,
     shadowRadius: 12,

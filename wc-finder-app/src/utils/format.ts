@@ -15,6 +15,19 @@ export function formatWalking(minutes: number): string {
   return `${Math.round(minutes)} phút`;
 }
 
+// Bubble khoảng cách dùng chung cho marker và thẻ list: một nguồn nhãn +
+// màu cho cả hai bề mặt, không lệch state giữa pin và card.
+export function distanceBubble(
+  walkingMinutes: number,
+  distanceMeters: number,
+): { label: string; bg: string; fg: string } {
+  const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
+  const label = `${min} min`;
+  if (min <= 3) return { label, bg: colors.chip, fg: colors.primaryDark };
+  if (min <= 8) return { label, bg: colors.amberBg, fg: colors.amber };
+  return { label, bg: colors.roseBg, fg: colors.error };
+}
+
 export function statusColor(t: {
   open_now: boolean | null;
   verification_status: VerificationStatus;

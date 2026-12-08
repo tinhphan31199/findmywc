@@ -12,7 +12,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { healthCheck } from "../services/api";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, scrim, spacing } from "../theme";
 import { CartGlyph, StoreGlyph, ToiletGlyph } from "../components/icons";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
     width: 96,
     height: 12,
     borderRadius: 6,
-    backgroundColor: "rgba(6,95,99,0.15)",
+    backgroundColor: scrim.deep15,
   },
   // Chip đồ chơi bay hai bên mascot (cùng họ marker).
   chip: {
@@ -315,7 +315,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.3,
     shadowRadius: 16,
@@ -349,7 +349,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   apiOk: { backgroundColor: colors.mintBg, borderColor: "rgba(31,191,143,0.35)" },
-  apiDown: { backgroundColor: colors.roseBg, borderColor: "rgba(255,122,122,0.4)" },
+  apiDown: { backgroundColor: colors.roseBg, borderColor: outline.danger40 },
   apiText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold },
   apiDownHint: {
     fontSize: 12,

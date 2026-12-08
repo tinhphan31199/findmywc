@@ -1,6 +1,6 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useToast } from "../stores/toast";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 
 // Toast nổi ngay trên tab bar (không che map/nội dung giữa màn hình),
 // có action phụ (vd. Hoàn tác) thì bubble bấm được.
@@ -54,7 +54,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     gap: spacing.sm,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.65)",
+    borderColor: outline.white65,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.3,
     shadowRadius: 12,

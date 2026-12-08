@@ -16,7 +16,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, kawaiiMapStyle, spacing } from "../theme";
+import { colors, fonts, kawaiiMapStyle, outline, scrim, spacing } from "../theme";
 import { PillButton } from "../components/ui";
 import { ToiletGlyph, BackButton } from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
@@ -130,7 +130,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                   <Polyline
                     coordinates={trip.data.coords}
                     strokeWidth={9}
-                    strokeColor="rgba(255,255,255,0.95)"
+                    strokeColor={outline.white95}
                     lineCap="round"
                     lineJoin="round"
                   />
@@ -390,7 +390,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "rgba(6,95,99,0.18)",
+    backgroundColor: scrim.deep18,
     alignSelf: "center",
   },
   // GPS: halo aqua + nhân teal, cùng họ UserDot (bản nhỏ).
@@ -457,7 +457,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 4,
   },
-  metaFree: { backgroundColor: colors.accentSoft, borderColor: "rgba(25,184,176,0.35)" },
+  metaFree: { backgroundColor: colors.accentSoft, borderColor: outline.aqua35 },
   metaPaid: { backgroundColor: colors.amberBg, borderColor: colors.amberLine },
   metaText: {
     includeFontPadding: false,

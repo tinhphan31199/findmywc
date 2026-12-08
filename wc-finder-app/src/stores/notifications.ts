@@ -2,8 +2,9 @@ import { create } from "zustand";
 import { type Notice } from "../data/mock";
 
 interface NotificationsState {
-  // Nguồn sự thật duy nhất cho mọi thông báo: màn hình Thông báo,
-  // badge tab, toast đều đọc/ghi qua store này.
+  // Nguồn sự thật duy nhất cho thông báo thật (server/push sau này):
+  // màn hình Thông báo + badge tab đọc/ghi qua store này. Toast/dialog
+  // KHÔNG ghi vào đây — chúng là phản hồi tạm thời, không phải tin nhắn.
   items: Notice[];
   // Đẩy 1 thông báo mới lên đầu list (tối đa 50).
   notify: (title: string, body?: string, kind?: Notice["kind"], toiletId?: string) => void;

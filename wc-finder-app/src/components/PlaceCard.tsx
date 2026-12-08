@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, shadow, spacing, type } from "../theme";
 import type { NearbyToilet } from "../types";
-import { formatDistance } from "../utils/format";
+import { distanceBubble, formatDistance } from "../utils/format";
 import { getPlaceIcon, placeCategoryLabel } from "../utils/placeIcon";
 import { MarkerGlyph } from "./markerArt";
 import { PopHeart } from "./ui";
@@ -20,7 +20,7 @@ export function PlaceCard({
   onToggleFavorite?: () => void;
 }) {
   const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
-  const bubble = bubbleFor(toilet.walking_minutes, toilet.distance_meters);
+  const bubble = distanceBubble(toilet.walking_minutes, toilet.distance_meters);
   const displayName = toilet.name ?? "Nhà vệ sinh công cộng";
   // OSM hay trả address = tên chuỗi (vd "Circle K"); đừng lặp lại dưới tiêu đề.
   const showAddress =
@@ -91,21 +91,6 @@ export function PlaceCard({
   );
 }
 
-// Distance bubble theo spec: "2 min" aqua, "5 min" cam, "12 min" đỏ.
-function bubbleFor(
-  walkingMinutes: number,
-  distanceMeters: number,
-): {
-  label: string;
-  bg: string;
-  fg: string;
-} {
-  const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
-  if (min <= 3) return { label: `${min} min`, bg: colors.chip, fg: colors.primaryDark };
-  if (min <= 8) return { label: `${min} min`, bg: colors.amberBg, fg: colors.amber };
-  return { label: `${min} min`, bg: colors.roseBg, fg: colors.error };
-}
-
 // Tile pastel cố định theo loại điểm — cùng bảng với ToiletMarker
 // để card trong list và pin trên bản đồ luôn đồng màu.
 function tileFor(kind: string | null | undefined): string {
@@ -135,11 +120,7 @@ const styles = StyleSheet.create({
     gap: 12,
     borderWidth: 1,
     borderColor: colors.line,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.08,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 2,
+    ...shadow.card,
   },
   photo: {
     width: 72,
@@ -149,7 +130,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
     borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.9)",
+    borderColor: outline.white90,
   },
   heart: {
     position: "absolute",
@@ -180,7 +161,7 @@ const styles = StyleSheet.create({
   name: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 14,
+    fontSize: type.body,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.ink,
@@ -188,11 +169,11 @@ const styles = StyleSheet.create({
   },
   address: {
     fontFamily: fonts.regular,
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.muted,
     flexShrink: 1,
   },
-  sub: { fontFamily: fonts.regular, fontSize: 12, color: colors.body, flexShrink: 1 },
+  sub: { fontFamily: fonts.regular, fontSize: type.caption, color: colors.body, flexShrink: 1 },
   meta: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
   ratingPill: {
     backgroundColor: colors.amberBg,
@@ -205,7 +186,7 @@ const styles = StyleSheet.create({
   rating: {
     fontFamily: fonts.bold,
     color: colors.amber,
-    fontSize: 12,
+    fontSize: type.caption,
     flexShrink: 1,
     minWidth: 0,
     includeFontPadding: false,
@@ -227,7 +208,7 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4 },
   statusText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: type.caption,
     color: colors.body,
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -240,7 +221,7 @@ const styles = StyleSheet.create({
   },
   bubbleText: {
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: type.caption,
     flexShrink: 0,
     includeFontPadding: false,
     textAlignVertical: "center",

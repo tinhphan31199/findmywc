@@ -48,21 +48,34 @@ export function MainTabs(_props: Props) {
   const fade = useRef(new Animated.Value(1)).current;
   const prevTab = useRef<TabKey>(activeTab);
   // Tab chỉ mount từ lần đầu được mở; sau đó giữ nguyên (giữ state/map).
+  // Lần mount đầu KHÔNG fade: màn mới còn dựng UI, animate từ 0 dễ bị
+  // "trống" nếu JS thread bận.
   const visited = useRef<Partial<Record<TabKey, boolean>>>({ home: true });
-  visited.current[activeTab] = true;
+  const fadeOnSwitch = useRef(false);
+  if (!visited.current[activeTab]) {
+    visited.current[activeTab] = true;
+    fadeOnSwitch.current = false;
+  } else if (prevTab.current !== activeTab) {
+    fadeOnSwitch.current = true;
+  }
 
   useEffect(() => {
     if (prevTab.current === activeTab) return;
     prevTab.current = activeTab;
-    if (reducedMotion) {
+    fade.stopAnimation();
+    // Fade từ 0.4 (không từ 0): tab mới nhìn thấy ngay cả khi animation
+    // phải chờ JS thread rảnh.
+    if (reducedMotion || !fadeOnSwitch.current) {
       fade.setValue(1);
       return;
     }
-    fade.setValue(0);
+    fade.setValue(0.4);
     Animated.timing(fade, {
       toValue: 1,
       duration: motion.tab,
-      useNativeDriver: true,
+      // JS driver: native driver không tiến trên dev build New Architecture
+      // (kẹt ở giá trị khởi tạo); opacity 1 view 180ms thì JS driver ổn.
+      useNativeDriver: false,
     }).start();
   }, [activeTab, reducedMotion, fade]);
 

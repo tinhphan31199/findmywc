@@ -392,6 +392,311 @@ export function XMark({
   );
 }
 
+// Dấu + vẽ tay: thay ký tự ＋ (zoom rail, FAQ, check-in).
+export function PlusGlyph({
+  size = 18,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const t = Math.max(2, Math.round(size / 7));
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{ position: "absolute", width: size, height: t, borderRadius: t / 2, backgroundColor: color }}
+      />
+      <View
+        style={{ position: "absolute", width: t, height: size, borderRadius: t / 2, backgroundColor: color }}
+      />
+    </View>
+  );
+}
+
+// Dấu − vẽ tay: một thanh ngang, cùng độ dày nét với PlusGlyph.
+export function MinusGlyph({
+  size = 18,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const t = Math.max(2, Math.round(size / 7));
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: size, height: t, borderRadius: t / 2, backgroundColor: color }} />
+    </View>
+  );
+}
+
+// Kính ngắm GPS: vòng tròn + chấm tâm + 4 vạch chuẩn (thay ◎/⌖).
+export function GpsGlyph({
+  size = 18,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const ring = size * 0.8;
+  const tick = size * 0.16;
+  const t = Math.max(2, Math.round(size / 9));
+  const tickStyle = (extra: object) => ({
+    position: "absolute" as const,
+    width: t,
+    height: tick,
+    borderRadius: t / 2,
+    backgroundColor: color,
+    ...extra,
+  });
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: "absolute",
+          left: (size - ring) / 2,
+          top: (size - ring) / 2,
+          width: ring,
+          height: ring,
+          borderRadius: ring / 2,
+          borderWidth: t,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: size / 2 - size * 0.09,
+          top: size / 2 - size * 0.09,
+          width: size * 0.18,
+          height: size * 0.18,
+          borderRadius: size * 0.09,
+          backgroundColor: color,
+        }}
+      />
+      <View style={tickStyle({ left: size / 2 - t / 2, top: 0 })} />
+      <View style={tickStyle({ left: size / 2 - t / 2, bottom: 0 })} />
+      <View style={tickStyle({ left: 0, top: size / 2 - t / 2, width: tick, height: t })} />
+      <View style={tickStyle({ right: 0, top: size / 2 - t / 2, width: tick, height: t })} />
+    </View>
+  );
+}
+
+// Phễu lọc: 3 thanh ngắn dần (thay ⚙/⧩ — biểu tượng "Lọc" quen thuộc).
+export function FunnelGlyph({
+  size = 16,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const t = Math.max(2, Math.round(size / 6));
+  const bar = (w: number, top: number) => (
+    <View
+      style={{
+        position: "absolute",
+        left: (size - w) / 2,
+        top,
+        width: w,
+        height: t,
+        borderRadius: t / 2,
+        backgroundColor: color,
+      }}
+    />
+  );
+  return (
+    <View style={{ width: size, height: size }}>
+      {bar(size, 0)}
+      {bar(size * 0.64, size * 0.38)}
+      {bar(size * 0.3, size * 0.76)}
+    </View>
+  );
+}
+
+// Đồng hồ: vòng tròn + kim giờ/phút (thay ◷).
+export function ClockGlyph({
+  size = 22,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const t = Math.max(2, Math.round(size / 9));
+  const hand = (extra: object) => ({
+    position: "absolute" as const,
+    borderRadius: t / 2,
+    backgroundColor: color,
+    ...extra,
+  });
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: "absolute",
+          left: 0,
+          top: 0,
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: t,
+          borderColor: color,
+        }}
+      />
+      <View style={hand({ left: size / 2 - t / 2, top: size * 0.24, width: t, height: size * 0.28 })} />
+      <View
+        style={hand({
+          left: size / 2 - t / 2,
+          top: size / 2 - t / 2,
+          width: size * 0.24,
+          height: t,
+        })}
+      />
+    </View>
+  );
+}
+
+// Phong bì: khung thư + nắp chữ V (thay ✉).
+export function MailGlyph({
+  size = 20,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const t = Math.max(2, Math.round(size / 9));
+  const w = size;
+  const h = size * 0.72;
+  const flap = w * 0.58;
+  return (
+    <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>
+      <View
+        style={{
+          width: w,
+          height: h,
+          borderRadius: size * 0.14,
+          borderWidth: t,
+          borderColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          top: size / 2 - h / 2 + h * 0.12,
+          width: flap,
+          height: t,
+          borderRadius: t / 2,
+          backgroundColor: color,
+          transform: [{ rotate: "30deg" }],
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          top: size / 2 - h / 2 + h * 0.12,
+          width: flap,
+          height: t,
+          borderRadius: t / 2,
+          backgroundColor: color,
+          transform: [{ rotate: "-30deg" }],
+        }}
+      />
+    </View>
+  );
+}
+
+// Cờ báo lỗi: cột + lá cờ tam giác (thay ⚑).
+export function FlagGlyph({
+  size = 20,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const t = Math.max(2, Math.round(size / 9));
+  return (
+    <View style={{ width: size, height: size }}>
+      <View
+        style={{
+          position: "absolute",
+          left: size * 0.18,
+          top: 0,
+          width: t,
+          height: size,
+          borderRadius: t / 2,
+          backgroundColor: color,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: size * 0.18,
+          top: size * 0.08,
+          width: 0,
+          height: 0,
+          borderTopWidth: size * 0.18,
+          borderBottomWidth: size * 0.18,
+          borderLeftWidth: size * 0.58,
+          borderTopColor: "transparent",
+          borderBottomColor: "transparent",
+          borderLeftColor: color,
+        }}
+      />
+    </View>
+  );
+}
+// Bánh răng cài đặt: 4 nanh chéo + vành rỗng giữa (thay ⚙).
+export function GearGlyph({
+  size = 18,
+  color = colors.primaryDark,
+  fill = colors.surface,
+}: GlyphProps) {
+  const t = Math.max(2, Math.round(size / 7));
+  const tooth = (deg: number) => (
+    <View
+      style={{
+        position: "absolute",
+        left: 0,
+        top: (size - t) / 2,
+        width: size,
+        height: t,
+        borderRadius: t / 2,
+        backgroundColor: color,
+        transform: [{ rotate: `${deg}deg` }],
+      }}
+    />
+  );
+  return (
+    <View style={{ width: size, height: size }}>
+      {tooth(0)}
+      {tooth(45)}
+      {tooth(90)}
+      {tooth(135)}
+      <View
+        style={{
+          position: "absolute",
+          left: size * 0.16,
+          top: size * 0.16,
+          width: size * 0.68,
+          height: size * 0.68,
+          borderRadius: size * 0.34,
+          backgroundColor: fill,
+        }}
+      />
+      <View
+        style={{
+          position: "absolute",
+          left: size * 0.34,
+          top: size * 0.34,
+          width: size * 0.32,
+          height: size * 0.32,
+          borderRadius: size * 0.16,
+          borderWidth: t,
+          borderColor: color,
+        }}
+      />
+    </View>
+  );
+}
+
 // Nút back chuẩn toàn app: vòng tròn trắng 44 + chevron teal + bóng mềm.
 export function BackButton({
   onPress,

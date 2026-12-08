@@ -39,7 +39,7 @@ services:
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
       S3_BUCKET: ${S3_BUCKET:-wc-finder}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GOOGLE_CLIENT_SECRET_FILE: /code/secrets/client_secret_web.json,/code/secrets/client_secret_android.json,/code/secrets/client_ios.plist
+      GOOGLE_CLIENT_SECRET_FILE: ${GOOGLE_CLIENT_SECRET_FILE:-/code/secrets/google_client_secret.json}
     volumes:
       - ./secrets:/code/secrets:ro
     depends_on:

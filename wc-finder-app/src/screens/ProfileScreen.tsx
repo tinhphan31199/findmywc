@@ -17,6 +17,7 @@ import { useHistory, type HistoryEntry } from "../stores/history";
 import { useSession } from "../stores/session";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
+import { Chevron, GearGlyph } from "../components/icons";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -150,7 +151,7 @@ export function ProfileScreen() {
           style={styles.gearBtn}
           accessibilityLabel="Mở cài đặt"
         >
-          <Text style={styles.gear}>⚙</Text>
+          <GearGlyph size={18} color={colors.primaryDark} />
         </TouchableOpacity>
       </View>
 
@@ -254,7 +255,7 @@ function MenuItem({
       <Text style={[styles.itemLabel, danger && styles.itemDanger]}>
         {label}
       </Text>
-      <Text style={styles.chev}>›</Text>
+      <Chevron direction="right" size={13} color={colors.primary} />
     </TouchableOpacity>
   );
 }
@@ -288,13 +289,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  gear: { fontSize: 18, lineHeight: 22, textAlign: "center", color: colors.primaryDark },
   // Kawaii content: avatar teal-ring + stats là 3 toy cards pastel.
   scroll: { flex: 1, minWidth: 0 },
   content: {
-    paddingHorizontal: 20,
-    paddingTop: 20,
-    gap: 20,
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.lg,
+    gap: spacing.lg,
     alignItems: "center",
     flexGrow: 1,
     minWidth: 0,
@@ -372,7 +372,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  levelXp: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  levelXp: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.primaryDeep },
   streak: {
     backgroundColor: colors.sunny,
     borderRadius: 999,
@@ -450,5 +450,4 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   itemDanger: { color: colors.danger },
-  chev: { fontSize: 16, color: colors.primary, width: 16, textAlign: "center" },
 });

@@ -6,14 +6,14 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { NotiList } from "../components/Noti";
 import { useNotifications } from "../stores/notifications";
 import type { RootStackParamList } from "../navigation/types";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function NotificationsScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
-  // Mọi thông báo (mock seed + toast live) đều đọc từ store trung tâm.
+  // Mọi thông báo thật đều đọc từ store trung tâm.
   const items = useNotifications((s) => s.items);
   const markRead = useNotifications((s) => s.markRead);
   const markAllRead = useNotifications((s) => s.markAllRead);
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     marginTop: 4,
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.35)",
+    borderColor: outline.aqua35,
     borderRadius: 16,
     paddingHorizontal: 16,
     minHeight: 52,
@@ -182,7 +182,7 @@ const styles = StyleSheet.create({
   readAll: {
     backgroundColor: colors.surface,
     borderWidth: 1,
-    borderColor: "rgba(25,184,176,0.35)",
+    borderColor: outline.aqua35,
     borderRadius: 999,
     paddingHorizontal: 16,
     minHeight: 44,
