@@ -2,6 +2,8 @@
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+# CAST rõ ràng cho mọi filter nullable: psycopg3 truyền None không rõ type,
+# Postgres báo AmbiguousParameter khi so sánh trực tiếp (vd $3 IS NULL OR is_free = $3).
 NEARBY_SQL = text("""
 SELECT id, name, toilet_type, address,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
@@ -10,14 +12,11 @@ SELECT id, name, toilet_type, address,
   is_open_24h, opening_hours, last_verified_at
 FROM toilets
 WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
-  AND (
-    CAST(:free_only AS BOOLEAN) IS NULL
-    OR is_free = CAST(:free_only AS BOOLEAN)
-)
-  AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
-  AND (:gender IS NULL OR gender = :gender)
-  AND (:open_now IS NULL OR is_open_24h = :open_now
-       OR (:open_now = true AND opening_hours IS NOT NULL))
+  AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
+  AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
+  AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
+  AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
+       OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
 """)
 
@@ -30,14 +29,11 @@ SELECT id, name, toilet_type, address,
   COUNT(*) OVER() AS total
 FROM toilets
 WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
-  AND (
-    CAST(:free_only AS BOOLEAN) IS NULL
-    OR is_free = CAST(:free_only AS BOOLEAN)
-)
-  AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
-  AND (:gender IS NULL OR gender = :gender)
-  AND (:open_now IS NULL OR is_open_24h = :open_now
-       OR (:open_now = true AND opening_hours IS NOT NULL))
+  AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
+  AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
+  AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
+  AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
+       OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
 """)
 
@@ -95,14 +91,11 @@ COUNT_NEARBY_SQL = text("""
 SELECT COUNT(*) AS total
 FROM toilets
 WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
-  AND (
-    CAST(:free_only AS BOOLEAN) IS NULL
-    OR is_free = CAST(:free_only AS BOOLEAN)
-)
-  AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
-  AND (:gender IS NULL OR gender = :gender)
-  AND (:open_now IS NULL OR is_open_24h = :open_now
-       OR (:open_now = true AND opening_hours IS NOT NULL))
+  AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
+  AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
+  AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
+  AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
+       OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 """)
 
 def count_nearby(db: Session, lat: float, lng: float, radius_m: int,
