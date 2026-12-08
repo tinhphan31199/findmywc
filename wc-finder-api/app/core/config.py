@@ -54,7 +54,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("AWS_S3_PUBLIC_URL", "S3_PUBLIC_URL"),
     )
     GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-2.5-flash"
+    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. Chỉ dùng model có thật trên API v1beta.
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.7-flash,gemini-3.8-flash,gemini-3-flash-preview,gemini-flash-latest"
 
