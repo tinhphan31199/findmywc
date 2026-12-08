@@ -10,7 +10,10 @@ SELECT id, name, toilet_type, address,
   is_open_24h, opening_hours, last_verified_at
 FROM toilets
 WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
-  AND (:free_only IS NULL OR is_free = :free_only)
+  AND (
+    CAST(:free_only AS BOOLEAN) IS NULL
+    OR is_free = CAST(:free_only AS BOOLEAN)
+)
   AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
   AND (:gender IS NULL OR gender = :gender)
   AND (:open_now IS NULL OR is_open_24h = :open_now
@@ -27,7 +30,10 @@ SELECT id, name, toilet_type, address,
   COUNT(*) OVER() AS total
 FROM toilets
 WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
-  AND (:free_only IS NULL OR is_free = :free_only)
+  AND (
+    CAST(:free_only AS BOOLEAN) IS NULL
+    OR is_free = CAST(:free_only AS BOOLEAN)
+)
   AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
   AND (:gender IS NULL OR gender = :gender)
   AND (:open_now IS NULL OR is_open_24h = :open_now
@@ -89,7 +95,10 @@ COUNT_NEARBY_SQL = text("""
 SELECT COUNT(*) AS total
 FROM toilets
 WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
-  AND (:free_only IS NULL OR is_free = :free_only)
+  AND (
+    CAST(:free_only AS BOOLEAN) IS NULL
+    OR is_free = CAST(:free_only AS BOOLEAN)
+)
   AND (:wheelchair IS NULL OR wheelchair = :wheelchair)
   AND (:gender IS NULL OR gender = :gender)
   AND (:open_now IS NULL OR is_open_24h = :open_now
