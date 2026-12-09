@@ -7,8 +7,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ENVIRONMENT: str = "development"
-    # Auto-seed provinces + sample toilets khi app start (idempotent).
+    # Auto-seed sample data khi app start (idempotent).
     SEED_ON_STARTUP: bool = True
+    # Chạy worker sync (province_sync + osm_import) khi app start — chạy nền,
+    # idempotent. Tắt nếu không muốn gọi open-api.vn/Overpass mỗi lần boot.
+    SEED_SYNC_ON_STARTUP: bool = True
+    # Bbox cho OSM import khi sync startup. Rỗng = DEFAULT_BBOX (TP.HCM).
+    SEED_OSM_BBOX: str = ""
     DATABASE_URL: str = "postgresql+psycopg2://wc:wc@localhost:5433/wcfinder"
     REDIS_URL: str = "redis://localhost:6380/0"
     # P0: không hardcode secret. Dev dùng giá trị mặc định yếu,

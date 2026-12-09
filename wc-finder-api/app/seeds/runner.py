@@ -1,20 +1,24 @@
-"""Startup seed runner: idempotent, fail-soft.
+"""Startup seed + sync runner: idempotent, fail-soft, chạy nền.
 
-- Provinces/wards: first boot only (when provinces table empty) via province_sync.
-- Sample toilets: first boot only (when no SEED toilets) from sample_toilets.
+- Sample toilets: insert khi chưa có source=SEED.
+- Sync workers (khi SEED_SYNC_ON_STARTUP=true):
+    - province_sync.run_all  — upsert tỉnh/thành + phường/xã (open-api.vn)
+    - osm_import.run         — import WC từ Overpass (dedup 30m)
+
+Tất cả chạy trong daemon thread nên app start không bị block (sync mất
+vài chục giây do network). Dưới pytest: không start thread (tránh network
+nhân trong lúc chạy test).
 """
 import logging
+import threading
 from datetime import datetime, timezone
 
 log = logging.getLogger("wc-finder.seed")
 
 
-def _provinces_empty(db) -> bool:
-    from sqlalchemy import select, func
-    from app.models.province import Province
-
-    count = db.execute(select(func.count()).select_from(Province)).scalar()
-    return not count
+def _under_pytest() -> bool:
+    import sys
+    return "pytest" in sys.modules
 
 
 def _seed_toilets_exist(db) -> bool:
@@ -25,16 +29,6 @@ def _seed_toilets_exist(db) -> bool:
         select(func.count()).select_from(Toilet).where(Toilet.source == "SEED")
     ).scalar()
     return bool(count)
-
-
-def seed_provinces(db) -> dict:
-    """Sync provinces/wards if table empty. No geocode (fast, no Nominatim)."""
-    if not _provinces_empty(db):
-        return {"skipped": True, "reason": "already seeded"}
-    from app.workers.province_sync import run_all
-
-    log.info("seed: provinces empty -> syncing from open-api.vn")
-    return run_all(geocode=False, geocode_wards=False)
 
 
 def seed_sample_toilets(db) -> dict:
@@ -65,32 +59,75 @@ def seed_sample_toilets(db) -> dict:
     return {"created": created}
 
 
-def run_seed() -> dict:
-    """Run all seed steps. Fail-soft: never raise to crash startup."""
-    from app.core.database import SessionLocal
+def run_sync_workers() -> dict:
+    """Chạy worker sync như CLI: province_sync + osm_import. Fail-soft."""
+    from app.core.config import get_settings
 
-    stats: dict = {"provinces": None, "toilets": None}
+    stats: dict = {}
     try:
+        from app.workers.province_sync import run_all
+        log.info("sync: province_sync starting (geocode off)")
+        stats["province_sync"] = run_all(geocode=False, geocode_wards=False)
+        log.info("sync: province_sync done: %s", stats["province_sync"])
+    except Exception as e:
+        log.warning("sync: province_sync failed (fail-soft): %s", e)
+        stats["province_sync"] = {"error": str(e)}
+    try:
+        from app.workers.osm_import import run as osm_run, DEFAULT_BBOX
+        bbox = (get_settings().SEED_OSM_BBOX or "").strip() or DEFAULT_BBOX
+        log.info("sync: osm_import starting bbox=%s", bbox)
+        stats["osm_import"] = osm_run(bbox)
+        log.info("sync: osm_import done: %s", stats["osm_import"])
+    except Exception as e:
+        log.warning("sync: osm_import failed (fail-soft): %s", e)
+        stats["osm_import"] = {"error": str(e)}
+    return stats
+
+
+def run_seed(sync: bool = True) -> dict:
+    """Seed sample + (optional) sync workers. Fail-soft: never raise."""
+    from app.core.config import get_settings
+
+    if sync is True:
+        sync = get_settings().SEED_SYNC_ON_STARTUP
+    stats: dict = {"toilets": None, "sync": None}
+    try:
+        from app.core.database import SessionLocal
         db = SessionLocal()
     except Exception as e:
-        log.warning("seed: DB unreachable, skip (fail-soft): %s", e)
-        return {**stats, "error": "db unreachable"}
-    try:
-        try:
-            stats["provinces"] = seed_provinces(db)
-        except Exception as e:
-            log.warning("seed: provinces failed (fail-soft): %s", e)
-            stats["provinces"] = {"error": str(e)}
+        log.warning("seed: DB unreachable, skip sample seed (fail-soft): %s", e)
+        db = None
+    if db is not None:
         try:
             stats["toilets"] = seed_sample_toilets(db)
         except Exception as e:
-            db.rollback()
+            try:
+                db.rollback()
+            except Exception:
+                pass
             log.warning("seed: sample toilets failed (fail-soft): %s", e)
             stats["toilets"] = {"error": str(e)}
-    finally:
-        try:
-            db.close()
-        except Exception:
-            pass
+        finally:
+            try:
+                db.close()
+            except Exception:
+                pass
+    if sync:
+        stats["sync"] = run_sync_workers()
     log.info("seed done: %s", stats)
     return stats
+
+
+def start_seed_background() -> None:
+    """Start seed + sync trong daemon thread. Không block app startup."""
+    if _under_pytest():
+        return
+
+    def _bg() -> None:
+        try:
+            run_seed()
+        except Exception:
+            log.exception("startup seed/sync failed (fail-soft)")
+
+    threading.Thread(target=_bg, daemon=True, name="startup-seed").start()
+    log.info("seed: background job started (sample + sync workers)")

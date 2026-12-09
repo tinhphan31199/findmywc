@@ -28,6 +28,9 @@ services:
     ports: ["8000:8000"]
     environment:
       ENVIRONMENT: development
+      SEED_ON_STARTUP: ${SEED_ON_STARTUP:-true}
+      SEED_SYNC_ON_STARTUP: ${SEED_SYNC_ON_STARTUP:-true}
+      SEED_OSM_BBOX: ${SEED_OSM_BBOX:-}
       DATABASE_URL: postgresql+psycopg2://wc:wc@db:5432/wcfinder
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}

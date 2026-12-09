@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
+import { distanceMeters } from "../utils/distance";
 import type { NearbyToilet } from "../types";
 
 function useDebounced<T>(value: T, delayMs: number): T {
@@ -60,10 +61,28 @@ export function useNearbyToilets() {
     retry: 2,
   });
 
-  const items: NearbyToilet[] = useMemo(
-    () => query.data?.pages.flatMap((p) => p.items) ?? [],
-    [query.data],
-  );
+  // Khoảng cách/thời gian đi bộ hiển thị luôn tính từ vị trí GPS của
+  // người dùng (không phải tâm bản đồ) — kéo map không làm số này đổi.
+  // Backend trả distance theo điểm truy vấn (map center) nên override
+  // lại, đồng thời sắp xếp lại để "WC gần bạn" đúng thứ tự gần -> xa.
+  const userLocation = useMapStore((s) => s.userLocation);
+  const items: NearbyToilet[] = useMemo(() => {
+    const raw = query.data?.pages.flatMap((p) => p.items) ?? [];
+    if (!userLocation) return raw;
+    return raw
+      .map((t) => {
+        const d = distanceMeters(userLocation, {
+          latitude: t.latitude,
+          longitude: t.longitude,
+        });
+        return {
+          ...t,
+          distance_meters: d,
+          walking_minutes: Math.round((d / 80) * 10) / 10,
+        };
+      })
+      .sort((a, b) => a.distance_meters - b.distance_meters);
+  }, [query.data, userLocation]);
   const total = query.data?.pages[0]?.total ?? 0;
 
   return { ...query, items, total };

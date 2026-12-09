@@ -29,6 +29,11 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, spacing } from "../theme";
+import {
+  autocomplete as placesAutocomplete,
+  placeDetails as fetchPlaceDetails,
+  type PlaceSuggestion,
+} from "../../modules/flushy-places";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
@@ -65,6 +70,17 @@ export function CheckinScreen({ onClose }: Props) {
   const [compressing, setCompressing] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
+  // Autocomplete địa chỉ (Google Places): gợi ý khi gõ, chọn gợi ý thì lấy
+  // toạ độ của địa điểm đó làm vị trí check-in (thay GPS).
+  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  const [suggLoading, setSuggLoading] = useState(false);
+  const [pickingId, setPickingId] = useState<string | null>(null);
+  const [picked, setPicked] = useState<{
+    latitude: number;
+    longitude: number;
+  } | null>(null);
+  const pickedTextRef = useRef<string | null>(null);
+  const searchSeq = useRef(0);
   const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
   const [isFree, setIsFree] = useState<boolean | null>(null);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
@@ -109,6 +125,8 @@ export function CheckinScreen({ onClose }: Props) {
         longitude: pos.coords.longitude,
       };
       setGps(coords);
+      // Đo lại GPS nghĩa là bỏ ghim vị trí theo địa chỉ autocomplete.
+      setPicked(null);
       // Đồng bộ vào store để bản đồ cũng biết vị trí mới.
       useMapStore.getState().setUserLocation(coords);
     } catch {
@@ -122,6 +140,66 @@ export function CheckinScreen({ onClose }: Props) {
     locateGps();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Gõ địa chỉ -> gọi Places autocomplete (debounce 350ms, bỏ kết quả cũ).
+  // Text trùng địa chỉ vừa chọn thì không gọi lại.
+  useEffect(() => {
+    const q = address.trim();
+    if (pickedTextRef.current !== null && q === pickedTextRef.current) {
+      setSuggestions([]);
+      setSuggLoading(false);
+      return;
+    }
+    if (q.length < 2) {
+      setSuggestions([]);
+      setSuggLoading(false);
+      return;
+    }
+    const seq = ++searchSeq.current;
+    setSuggLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const st = useMapStore.getState();
+        const bias = gps ?? st.userLocation ?? st.center;
+        const list = await placesAutocomplete(q, bias?.latitude, bias?.longitude);
+        if (searchSeq.current === seq) setSuggestions(list.slice(0, 5));
+      } catch {
+        if (searchSeq.current === seq) setSuggestions([]);
+      } finally {
+        if (searchSeq.current === seq) setSuggLoading(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [address, gps]);
+
+  // Sửa text sau khi đã chọn gợi ý -> bỏ toạ độ đã ghim (quay về GPS).
+  const onAddressChange = (t: string) => {
+    if (picked) setPicked(null);
+    setAddress(t);
+  };
+
+  // Chọn gợi ý: điền địa chỉ đầy đủ + ghim toạ độ địa điểm đó cho check-in.
+  const pickSuggestion = async (s: PlaceSuggestion) => {
+    setSuggestions([]);
+    setPickingId(s.placeId);
+    try {
+      const d = await fetchPlaceDetails(s.placeId);
+      if (d.latitude == null || d.longitude == null) throw new Error("NO_COORDS");
+      const text = d.address || s.description;
+      pickedTextRef.current = text;
+      setAddress(text);
+      setPicked({ latitude: d.latitude, longitude: d.longitude });
+    } catch {
+      pickedTextRef.current = s.description;
+      setAddress(s.description);
+      noti(
+        "Chưa lấy được toạ độ",
+        "Địa chỉ đã điền, vị trí check-in sẽ dùng GPS hiện tại.",
+      );
+    } finally {
+      setPickingId(null);
+    }
+  };
 
   // Bấm là mở thẳng camera / thư viện của thiết bị, không qua dialog trung gian.
   const pickPhoto = async (source: "camera" | "library") => {
@@ -180,8 +258,9 @@ export function CheckinScreen({ onClose }: Props) {
   const save = useMutation({
     mutationFn: async () => {
       // API lưu: POST /toilets với tọa độ GPS đang dùng.
-      // Ưu tiên: GPS tươi vừa đo > vị trí đã lưu trong store > tâm bản đồ.
-      let coords = gps ?? userLocation ?? center;
+      // Ưu tiên: toạ độ địa chỉ chọn từ autocomplete > GPS tươi vừa đo >
+      // vị trí đã lưu trong store > tâm bản đồ.
+      let coords = picked ?? gps ?? userLocation ?? center;
       if (!coords) {
         // Chưa có tọa độ nào: đo GPS ngay lúc bấm Lưu.
         const { status } = await Location.requestForegroundPermissionsAsync();
@@ -307,7 +386,7 @@ export function CheckinScreen({ onClose }: Props) {
       {/* Tiến trình 3 bước: bấm vào là nhảy tới section tương ứng. */}
       <StepPills
         photo={!!photoUri}
-        location={!!(gps ?? userLocation ?? center)}
+        location={!!(picked ?? gps ?? userLocation ?? center)}
         info={
           name.trim() !== "" ||
           address.trim() !== "" ||

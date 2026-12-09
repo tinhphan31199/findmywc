@@ -32,8 +32,8 @@ async def lifespan(app: FastAPI):
         pass
     if settings.SEED_ON_STARTUP:
         try:
-            from app.seeds.runner import run_seed
-            run_seed()
+            from app.seeds.runner import start_seed_background
+            start_seed_background()
         except Exception:
             log.exception("startup seed failed (fail-soft)")
     yield

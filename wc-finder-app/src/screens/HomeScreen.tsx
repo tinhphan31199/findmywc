@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Animated,
   Easing,
   Linking,
+  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -49,6 +51,17 @@ import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
+// Mở thẳng trang bật định vị của hệ thống (openSettings chỉ mở App Info).
+function openLocationSettings() {
+  if (Platform.OS === "android") {
+    Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS").catch(() =>
+      Linking.openSettings(),
+    );
+  } else {
+    Linking.openSettings();
+  }
+}
+
 // ~zoom 15 Google Maps.
 const DELTA = 0.012;
 const MIN_ZOOM = 10;
@@ -91,6 +104,29 @@ export function HomeScreen() {
   const [markersReady, setMarkersReady] = useState(false);
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
+  // Mới vào map mà định vị đang tắt: hỏi bật đúng 1 lần mỗi lượt vào.
+  const askedEnableRef = useRef(false);
+  useEffect(() => {
+    if (locationState !== "DISABLED" || askedEnableRef.current) return;
+    askedEnableRef.current = true;
+    Alert.alert(
+      "Bật định vị",
+      "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường. Bật định vị ngay?",
+      [
+        { text: "Để sau", style: "cancel" },
+        { text: "Mở cài đặt", onPress: openLocationSettings },
+      ],
+    );
+  }, [locationState]);
+  // Tắt định vị giữa chừng: banner phải hiện lại dù user từng đóng tay.
+  const prevLocState = useRef(locationState);
+  useEffect(() => {
+    const prev = prevLocState.current;
+    prevLocState.current = locationState;
+    if (locationState === "DISABLED" && prev === "GRANTED") {
+      setBannerGone(false);
+    }
+  }, [locationState]);
   // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / cao 55%.
   const listSnaps = useMemo(() => ["12%", "25%", "55%"], []);
   const area = useMapStore((s) => s.area);
@@ -195,13 +231,27 @@ export function HomeScreen() {
   // (tìm theo địa chỉ...) thì tôn trọng, không giật lại.
   // KHÔNG tự bật modal (che map, ép đóng mới khám phá được): pin đã
   // highlight + routeBar trong sheet lộ thông tin, user chủ động mở.
+  // Lưu ý: chờ GPS xong mới chọn (đang LOADING mà list về trước thì
+  // "gần nhất" tính từ tâm bản đồ fallback -> sai). Nếu lần chọn đầu
+  // lỡ dùng tâm bản đồ (GPS về muộn / user bật GPS sau) thì tính lại
+  // khi có GPS, miễn user chưa tự chọn điểm khác.
   const didAutoFocus = useRef(false);
+  const autoFocusedId = useRef<string | null>(null);
+  const autoUsedGps = useRef(false);
   useEffect(() => {
-    if (didAutoFocus.current) return;
-    if (selected || focus) {
+    const canRefocus =
+      didAutoFocus.current &&
+      !autoUsedGps.current &&
+      userLocation != null &&
+      (!selected || selected.id === autoFocusedId.current) &&
+      (!focus || focus.id === autoFocusedId.current);
+    if (didAutoFocus.current && !canRefocus) return;
+    if (!didAutoFocus.current && (selected || focus)) {
       didAutoFocus.current = true;
       return;
     }
+    // GPS đang lấy lần đầu: đợi, đừng chốt "gần nhất" theo tâm fallback.
+    if (!userLocation && locationState === "LOADING") return;
     const origin = userLocation ?? center;
     if (__DEV__) {
       console.log(
@@ -227,6 +277,8 @@ export function HomeScreen() {
       }
     }
     didAutoFocus.current = true;
+    autoFocusedId.current = nearest.id;
+    autoUsedGps.current = userLocation != null;
     select(nearest);
     focusOn({
       latitude: nearest.latitude,
@@ -238,7 +290,7 @@ export function HomeScreen() {
       console.log(`[home] auto-focus: nearest=${nearest.id}`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toilets, userLocation, center, selectedId, focusSeq]);
+  }, [toilets, userLocation, center, selectedId, focusSeq, locationState]);
 
   // Fly to picked area: animate camera + move query center (nearby reloads).
   useEffect(() => {
@@ -591,11 +643,19 @@ export function HomeScreen() {
         >
           <Text style={styles.bannerEmoji}>📡</Text>
           <Text style={styles.bannerText} numberOfLines={2}>
-            Chưa có GPS — kéo bản đồ để khám phá.
+            {locationState === "DISABLED"
+              ? "GPS đang tắt — bật GPS để xem vị trí của bạn."
+              : locationState === "DENIED"
+                ? "Chưa cấp quyền vị trí — bật để tìm WC gần bạn."
+                : "Chưa có GPS — kéo bản đồ để khám phá."}
           </Text>
           <TouchableOpacity
             style={styles.bannerBtn}
-            onPress={() => Linking.openSettings()}
+            onPress={() =>
+              locationState === "DENIED"
+                ? Linking.openSettings()
+                : openLocationSettings()
+            }
             activeOpacity={0.8}
             accessibilityLabel="Bật GPS"
           >
