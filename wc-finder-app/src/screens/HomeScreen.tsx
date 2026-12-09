@@ -551,8 +551,8 @@ export function HomeScreen() {
               longitude: focus.longitude,
             }}
             zIndex={1000}
-            title={focus.name ?? "Vị trí đã chọn"}
-            description="Điểm đang xem trên bản đồ"
+            // Không set title/description: bỏ callout native; tên đã hiện
+            // qua focusLabel ngay dưới pin.
             // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
             // không thì chạm để tắt focus (fallback MapView onPress).
             onPress={() => {

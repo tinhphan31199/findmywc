@@ -4,7 +4,6 @@ import { Marker } from "react-native-maps";
 import { ToiletMarker } from "../ToiletMarker";
 import { useMapStore } from "../../stores/mapStore";
 import { colors, outline } from "../../theme";
-import { formatDistance, openLabel } from "../../utils/format";
 import type { NearbyToilet } from "../../types";
 
 // Android snapshot nội dung Marker thành bitmap. Trên một số máy,
@@ -65,9 +64,8 @@ export const ToiletPin = memo(function ToiletPin({
       anchor={{ x: 0.5, y: 0.5 }}
       // TEST bisect: live vĩnh viễn, bỏ freeze (xem UserDot test).
       tracksViewChanges
-      // Tên + mô tả cho TalkBack và callout native khi chạm pin.
-      title={t.name ?? "Nhà vệ sinh công cộng"}
-      description={`${openLabel(t.open_now)} · ${formatDistance(t.distance_meters)}`}
+      // Không set title/description: bỏ callout native của marker.
+      // Tên WC đã hiện qua tooltip overlay riêng trong HomeScreen.
       // Pin đang chọn/focus nổi lên trên cụm pin thường.
       zIndex={selected || focused ? 200 : 2}
       onPress={() => onSelect(t)}
