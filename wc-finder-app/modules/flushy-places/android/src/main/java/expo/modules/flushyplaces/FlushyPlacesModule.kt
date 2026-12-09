@@ -108,9 +108,9 @@ class FlushyPlacesModule : Module() {
     AsyncFunction("placeDetails") { placeId: String, promise: Promise ->
       val fields = listOf(
         Place.Field.ID,
-        Place.Field.DISPLAY_NAME,
-        Place.Field.FORMATTED_ADDRESS,
-        Place.Field.LOCATION
+        Place.Field.NAME,
+        Place.Field.ADDRESS,
+        Place.Field.LAT_LNG
       )
       val request = FetchPlaceRequest.newInstance(placeId, fields)
       run<FetchPlaceResponse>(
@@ -120,10 +120,10 @@ class FlushyPlacesModule : Module() {
           val place = response.place
           mapOf(
             "placeId" to place.id,
-            "name" to place.displayName,
-            "address" to place.formattedAddress,
-            "latitude" to place.location?.latitude,
-            "longitude" to place.location?.longitude
+            "name" to place.name,
+            "address" to place.address,
+            "latitude" to place.latLng?.latitude,
+            "longitude" to place.latLng?.longitude
           )
         }
       )

@@ -10,6 +10,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import MapView, {
@@ -69,6 +70,9 @@ const MAX_ZOOM = 20;
 // Kéo map dưới ngưỡng này thì giữ nguyên query center -> không fetch.
 // Tránh fetch liên tục khi dịch chuyển nhẹ; chỉ fetch khi kéo xa hẳn.
 const MIN_FETCH_DISTANCE_M = 500;
+// Tooltip tiêu đề pin gần tâm: nửa chiều cao marker (wrap ~115dp / 2)
+// + khe hở phía trên pin.
+const TIP_LIFT = 64;
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -102,6 +106,13 @@ export function HomeScreen() {
   // đầu trên Android mới đầy đủ. Mount cùng lúc storm khởi động là
   // nguyên nhân marker "bể" cả dev lẫn release trên máy thật.
   const [markersReady, setMarkersReady] = useState(false);
+  // Tooltip tiêu đề WC gần tâm map nhất sau khi kéo map dừng (x/y là toạ độ
+  // dp của marker trong MapView, lấy từ pointForCoordinate).
+  const [tip, setTip] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+  const [tipSize, setTipSize] = useState({ w: 0, h: 0 });
+  // Chống race: pointForCoordinate là async, kéo tiếp thì bỏ kết quả cũ.
+  const tipSeq = useRef(0);
+  const windowW = useWindowDimensions().width;
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
   // Mới vào map mà định vị đang tắt: hỏi bật đúng 1 lần mỗi lượt vào.
@@ -200,6 +211,53 @@ export function HomeScreen() {
   // Map vẽ thẳng từng pin (không gom cụm): 500 gần nhất, memo theo
   // (toilet, selected, focused) nên chỉ pin đổi trạng thái mới vẽ lại.
   const visiblePins = useMemo(() => toilets.slice(0, 500), [toilets]);
+
+  // Kéo map dừng: tìm WC gần tâm nhất, đủ gần thì hiện tooltip tiêu đề.
+  // Ngưỡng theo khung nhìn (~20% chiều cao màn, sàn 30m) để zoom nào cũng
+  // tự nhiên: kéo tâm sát pin nào thì pin đó lên tên.
+  const showNearestTip = useCallback(
+    async (r: { latitude: number; longitude: number; latitudeDelta: number }) => {
+      const seq = ++tipSeq.current;
+      if (!markersReady || visiblePins.length === 0) {
+        setTip(null);
+        return;
+      }
+      let best: NearbyToilet | null = null;
+      let bestD = Infinity;
+      for (const t of visiblePins) {
+        const d = distanceMeters(r, { latitude: t.latitude, longitude: t.longitude });
+        if (d < bestD) {
+          bestD = d;
+          best = t;
+        }
+      }
+      const thresholdM = Math.max(30, r.latitudeDelta * 111320 * 0.2);
+      if (!best || bestD > thresholdM) {
+        setTip(null);
+        return;
+      }
+      try {
+        const pt = await mapRef.current?.pointForCoordinate({
+          latitude: best.latitude,
+          longitude: best.longitude,
+        });
+        if (seq !== tipSeq.current) return;
+        if (!pt) {
+          setTip(null);
+          return;
+        }
+        setTip({
+          id: best.id,
+          name: best.name?.trim() || "Nhà vệ sinh công cộng",
+          x: pt.x,
+          y: pt.y,
+        });
+      } catch {
+        if (seq === tipSeq.current) setTip(null);
+      }
+    },
+    [markersReady, visiblePins],
+  );
   // Route về là ôm cả đường đi vào khung hình (trừ hao topbar + sheet).
   // Guard selected: tránh fit theo data cũ của marker đã bỏ chọn.
   // Chỉ fit 1 lần mỗi lượt chọn: GPS trôi sẽ refetch route (key theo
@@ -453,12 +511,18 @@ export function HomeScreen() {
           longitudeDelta: DELTA,
         }}
         onRegionChangeComplete={(r) => {
+          showNearestTip(r);
           const next = { latitude: r.latitude, longitude: r.longitude };
           // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
           // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
           const prev = useMapStore.getState().center;
           if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M) return;
           setCenter(next);
+        }}
+        onPanDrag={() => {
+          // Đang kéo: ẩn tooltip ngay, thả tay sẽ tính lại theo tâm mới.
+          tipSeq.current += 1;
+          setTip(null);
         }}
         onPress={() => {
           clearFocus();
@@ -532,6 +596,33 @@ export function HomeScreen() {
           </>
         )}
       </MapView>
+
+      {/* Tooltip tên WC gần tâm map (hiện khi kéo map dừng gần một pin):
+          bubble kawaii nổi phía trên pin, pointerEvents none để không chặn
+          thao tác bản đồ. Kích thước đo qua onLayout để căn giữa theo trục
+          dọc của pin. */}
+      {tip && (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <View
+            onLayout={(e) => {
+              const { width, height } = e.nativeEvent.layout;
+              if (width !== tipSize.w || height !== tipSize.h) setTipSize({ w: width, h: height });
+            }}
+            style={[
+              styles.tipBubble,
+              {
+                left: Math.min(Math.max(tip.x - tipSize.w / 2, 8), windowW - tipSize.w - 8),
+                top: Math.max(insets.top + 8, tip.y - TIP_LIFT - tipSize.h),
+                opacity: tipSize.w > 0 ? 1 : 0,
+              },
+            ]}
+          >
+            <Text numberOfLines={1} style={styles.tipText}>
+              {tip.name}
+            </Text>
+          </View>
+        </View>
+      )}
 
       <View
         style={[
@@ -927,6 +1018,30 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   map: { flex: 1 },
+  // Bubble tên pin gần tâm map: pill trắng viền aqua, shadow teal mềm.
+  tipBubble: {
+    position: "absolute",
+    maxWidth: 230,
+    backgroundColor: colors.surface,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: colors.primary,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.18,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
+  },
+  tipText: {
+    includeFontPadding: false,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    fontWeight: "700",
+    color: colors.ink,
+  },
   focusWrap: { alignItems: "center", width: 200 },
   // Focus toy: thân deep teal + emoji trắng + viền sticker + bóng đổ,
   // cùng họ với ToiletMarker nhưng đảo màu để nổi bật nhất bản đồ.

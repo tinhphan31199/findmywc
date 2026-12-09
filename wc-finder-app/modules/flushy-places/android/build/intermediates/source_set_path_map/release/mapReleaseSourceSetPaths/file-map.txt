@@ -1,0 +1,16 @@
+expo.modules.flushyplaces.flushy-places-cardview-1.0.0-0 /Users/phantrongtinh/.gradle/caches/8.13/transforms/46c72cc6031229bfab0b453db6387ed2/transformed/cardview-1.0.0/res
+expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1 /Users/phantrongtinh/.gradle/caches/8.13/transforms/523b6ac7d3f86df035db878752569957/transformed/appcompat-1.0.0/res
+expo.modules.flushyplaces.flushy-places-core-1.2.0-2 /Users/phantrongtinh/.gradle/caches/8.13/transforms/5ab342d4d6ea9de946bfa2d15ff4a48c/transformed/core-1.2.0/res
+expo.modules.flushyplaces.flushy-places-play-services-base-18.3.0-3 /Users/phantrongtinh/.gradle/caches/8.13/transforms/627f763ee40238eb54289cffd51600ee/transformed/play-services-base-18.3.0/res
+expo.modules.flushyplaces.flushy-places-recyclerview-1.0.0-4 /Users/phantrongtinh/.gradle/caches/8.13/transforms/7e0817adf9ea4a3bf69ac70eb69d7482/transformed/recyclerview-1.0.0/res
+expo.modules.flushyplaces.flushy-places-play-services-maps-17.0.0-5 /Users/phantrongtinh/.gradle/caches/8.13/transforms/ab6d2b5b39aee0125cd612e11ef343a6/transformed/play-services-maps-17.0.0/res
+expo.modules.flushyplaces.flushy-places-play-services-basement-18.3.0-6 /Users/phantrongtinh/.gradle/caches/8.13/transforms/b1571629aec32922df07bc751a2bb44b/transformed/play-services-basement-18.3.0/res
+expo.modules.flushyplaces.flushy-places-coordinatorlayout-1.0.0-7 /Users/phantrongtinh/.gradle/caches/8.13/transforms/b624587de50237c84ce3226f0fc6ff2c/transformed/coordinatorlayout-1.0.0/res
+expo.modules.flushyplaces.flushy-places-places-3.5.0-8 /Users/phantrongtinh/.gradle/caches/8.13/transforms/bdcdf202ca4eb40918bcbdcde9887473/transformed/places-3.5.0/res
+expo.modules.flushyplaces.flushy-places-pngs-9 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/generated/res/pngs/release
+expo.modules.flushyplaces.flushy-places-resValues-10 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/generated/res/resValues/release
+expo.modules.flushyplaces.flushy-places-mergeReleaseResources-11 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+expo.modules.flushyplaces.flushy-places-mergeReleaseResources-12 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+expo.modules.flushyplaces.flushy-places-release-13 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/merged_res/release/mergeReleaseResources
+expo.modules.flushyplaces.flushy-places-main-14 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/src/main/res
+expo.modules.flushyplaces.flushy-places-release-15 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/src/release/res

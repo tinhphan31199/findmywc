@@ -1,0 +1,16 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml:2:13-83
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml:2:13-83
+	package
+		INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml
+	xmlns:android
+		ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml:2:23-81
+uses-sdk
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml reason: use-sdk injection requested
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml
+	android:targetSdkVersion
+		INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml
+	android:minSdkVersion
+		INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/flushy-places/android/build/intermediates/tmp/ProcessLibraryManifest/release/tempAndroidManifest11005021878066010402.xml

@@ -6,6 +6,7 @@ import httpx
 OVERPASS = "https://overpass-api.de/api/interpreter"
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
+    "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     "https://overpass.kumi.systems/api/interpreter",
     "https://overpass.nchc.org.tw/api/interpreter",
 ]
@@ -98,6 +99,9 @@ def map_tags(tags: dict) -> dict:
     shop = (tags.get("shop") or "").strip().lower()
     if shop in SHOP_TOILET_TYPE_MAP:
         toilet_type = SHOP_TOILET_TYPE_MAP[shop]
+    # Trạm xăng (amenity=fuel) gần như luôn có WC cho khách.
+    if (tags.get("amenity") or "").strip().lower() == "fuel":
+        toilet_type = "GAS_STATION"
     return {
         "is_free": tags.get("fee") == "no" if "fee" in tags else None,
         "wheelchair": _yn(tags.get("wheelchair")) if "wheelchair" in tags else None,
@@ -190,19 +194,31 @@ def geocode_city(city: str) -> dict:
     }
 
 
-def build_area_query(area_id: int) -> str:
-    shop_filters = "".join(
-        f'node["shop"="{v}"](area.a);'
-        f'way["shop"="{v}"](area.a);'
-        f'relation["shop"="{v}"](area.a);'
-        for v in SHOP_VALUES
-    )
+def build_area_query(area_id: int, only: str = "all") -> str:
+    """Overpass area query. only: all | fuel | toilets."""
+    parts: list[str] = []
+    if only in ("all", "toilets"):
+        parts += [
+            'node["amenity"="toilets"](area.a);',
+            'way["amenity"="toilets"](area.a);',
+            'relation["amenity"="toilets"](area.a);',
+        ]
+    if only in ("all", "fuel"):
+        parts += [
+            'node["amenity"="fuel"](area.a);',
+            'way["amenity"="fuel"](area.a);',
+            'relation["amenity"="fuel"](area.a);',
+        ]
+    if only == "all":
+        parts += [
+            f'node["shop"="{v}"](area.a);'
+            f'way["shop"="{v}"](area.a);'
+            f'relation["shop"="{v}"](area.a);'
+            for v in SHOP_VALUES
+        ]
     return (
         f"[out:json][timeout:90];area({area_id})->.a;"
-        '(node["amenity"="toilets"](area.a);'
-        'way["amenity"="toilets"](area.a);'
-        'relation["amenity"="toilets"](area.a);'
-        f"{shop_filters});out center;"
+        f"({''.join(parts)});out center;"
     )
 
 
@@ -218,7 +234,12 @@ def _post_overpass(query: str, timeout: int) -> dict:
                 last_err = RuntimeError(f"Overpass HTTP {resp.status_code}: {resp.text[:300]}")
                 log.warning("%s (mirror %s, fail-soft retry)", last_err, url)
                 continue
-            return resp.json()
+            data = resp.json()
+            if not isinstance(data, dict) or "elements" not in data:
+                last_err = RuntimeError(f"Overpass bad payload from {url}: {str(data)[:200]}")
+                log.warning("%s (fail-soft retry)", last_err)
+                continue
+            return data
         except Exception as e:
             last_err = e
             log.warning("Overpass request failed (%s, fail-soft retry): %s", url, e)
@@ -227,24 +248,37 @@ def _post_overpass(query: str, timeout: int) -> dict:
     raise RuntimeError(f"All Overpass mirrors failed: {last_err}")
 
 
-def fetch(bbox: str):
-    shop_filters = "".join(
-        f"node[shop={v}]({bbox});"
-        f"way[shop={v}]({bbox});"
-        f"relation[shop={v}]({bbox});"
-        for v in SHOP_VALUES
-    )
-    q = (
-        f"[out:json];(node[amenity=toilets]({bbox});"
-        f"way[amenity=toilets]({bbox});"
-        f"relation[amenity=toilets]({bbox});"
-        f"{shop_filters});out center;"
-    )
-    return _post_overpass(q, 60)
+def build_bbox_query(bbox: str, only: str = "all") -> str:
+    """Overpass bbox query. only: all | fuel | toilets."""
+    parts: list[str] = []
+    if only in ("all", "toilets"):
+        parts += [
+            f"node[amenity=toilets]({bbox});",
+            f"way[amenity=toilets]({bbox});",
+            f"relation[amenity=toilets]({bbox});",
+        ]
+    if only in ("all", "fuel"):
+        parts += [
+            f"node[amenity=fuel]({bbox});",
+            f"way[amenity=fuel]({bbox});",
+            f"relation[amenity=fuel]({bbox});",
+        ]
+    if only == "all":
+        parts += [
+            f"node[shop={v}]({bbox});"
+            f"way[shop={v}]({bbox});"
+            f"relation[shop={v}]({bbox});"
+            for v in SHOP_VALUES
+        ]
+    return f"[out:json][timeout:180];({''.join(parts)});out center;"
 
 
-def fetch_by_area(area_id: int):
-    q = build_area_query(area_id)
+def fetch(bbox: str, only: str = "all"):
+    return _post_overpass(build_bbox_query(bbox, only=only), 180)
+
+
+def fetch_by_area(area_id: int, only: str = "all"):
+    q = build_area_query(area_id, only=only)
     return _post_overpass(q, 90)
 
 
@@ -309,9 +343,9 @@ def _upsert_elements(elements: list) -> dict:
     return stats
 
 
-def run(bbox: str) -> dict:
+def run(bbox: str, only: str = "all") -> dict:
     try:
-        data = fetch(bbox)
+        data = fetch(bbox, only=only)
     except Exception as e:
         log.warning("OSM fetch failed (fail-soft): %s", e)
         return {"fetched": 0, "error": str(e)}
@@ -319,14 +353,14 @@ def run(bbox: str) -> dict:
     return _upsert_elements(elements)
 
 
-def run_by_city(city: str) -> dict:
+def run_by_city(city: str, only: str = "all") -> dict:
     try:
         geo = geocode_city(city)
     except Exception as e:
         log.warning("Geocode failed for %r (fail-soft): %s", city, e)
         return {"fetched": 0, "error": str(e)}
     try:
-        data = fetch_by_area(geo["area_id"])
+        data = fetch_by_area(geo["area_id"], only=only)
     except Exception as e:
         log.warning("OSM fetch by area failed (fail-soft): %s", e)
         return {"fetched": 0, "error": str(e), "city": city, "area_id": geo["area_id"]}
@@ -343,8 +377,10 @@ if __name__ == "__main__":
                     help="Overpass bbox as south,west,north,east (lat_min,lon_min,lat_max,lon_max)")
     g.add_argument("--city", default=None,
                     help='City name, e.g. --city "Ho Chi Minh City" (Overpass area filter)')
+    ap.add_argument("--only", choices=["all", "fuel", "toilets"], default="all",
+                    help="Chỉ sync 1 loại: fuel (trạm xăng), toilets, hoặc all (mặc định)")
     args = ap.parse_args()
     if args.city:
-        print(run_by_city(args.city))
+        print(run_by_city(args.city, only=args.only))
     else:
-        print(run(args.bbox or DEFAULT_BBOX))
+        print(run(args.bbox or DEFAULT_BBOX, only=args.only))

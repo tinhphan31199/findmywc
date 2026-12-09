@@ -1,0 +1,36 @@
+{
+    "logs": [
+        {
+            "outputFile": "expo.modules.flushyplaces.flushy-places-release-12:/values-watch-v20/values-watch-v20.xml",
+            "map": [
+                {
+                    "source": "/Users/phantrongtinh/.gradle/caches/8.13/transforms/523b6ac7d3f86df035db878752569957/transformed/appcompat-1.0.0/res/values-watch-v20/values-watch-v20.xml",
+                    "from": {
+                        "startLines": "2,5,8",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,214,385",
+                        "endLines": "4,7,10",
+                        "endColumns": "12,12,12",
+                        "endOffsets": "209,380,553"
+                    }
+                }
+            ]
+        },
+        {
+            "outputFile": "expo.modules.flushyplaces.flushy-places-mergeReleaseResources-10:/values-watch-v20/values-watch-v20.xml",
+            "map": [
+                {
+                    "source": "/Users/phantrongtinh/.gradle/caches/8.13/transforms/523b6ac7d3f86df035db878752569957/transformed/appcompat-1.0.0/res/values-watch-v20/values-watch-v20.xml",
+                    "from": {
+                        "startLines": "2,5,8",
+                        "startColumns": "4,4,4",
+                        "startOffsets": "55,214,385",
+                        "endLines": "4,7,10",
+                        "endColumns": "12,12,12",
+                        "endOffsets": "209,380,553"
+                    }
+                }
+            ]
+        }
+    ]
+}

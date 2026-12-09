@@ -74,6 +74,7 @@ export function CheckinScreen({ onClose }: Props) {
   // toạ độ của địa điểm đó làm vị trí check-in (thay GPS).
   const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
   const [suggLoading, setSuggLoading] = useState(false);
+  const [suggError, setSuggError] = useState(false);
   const [pickingId, setPickingId] = useState<string | null>(null);
   const [picked, setPicked] = useState<{
     latitude: number;
@@ -148,23 +149,30 @@ export function CheckinScreen({ onClose }: Props) {
     if (pickedTextRef.current !== null && q === pickedTextRef.current) {
       setSuggestions([]);
       setSuggLoading(false);
+      setSuggError(false);
       return;
     }
     if (q.length < 2) {
       setSuggestions([]);
       setSuggLoading(false);
+      setSuggError(false);
       return;
     }
     const seq = ++searchSeq.current;
     setSuggLoading(true);
+    setSuggError(false);
     const timer = setTimeout(async () => {
       try {
         const st = useMapStore.getState();
         const bias = gps ?? st.userLocation ?? st.center;
         const list = await placesAutocomplete(q, bias?.latitude, bias?.longitude);
         if (searchSeq.current === seq) setSuggestions(list.slice(0, 5));
-      } catch {
-        if (searchSeq.current === seq) setSuggestions([]);
+      } catch (e) {
+        console.warn("[places] autocomplete lỗi:", e);
+        if (searchSeq.current === seq) {
+          setSuggestions([]);
+          setSuggError(true);
+        }
       } finally {
         if (searchSeq.current === seq) setSuggLoading(false);
       }
@@ -190,6 +198,7 @@ export function CheckinScreen({ onClose }: Props) {
       setAddress(text);
       setPicked({ latitude: d.latitude, longitude: d.longitude });
     } catch {
+      console.warn("[places] placeDetails lỗi cho", s.placeId);
       pickedTextRef.current = s.description;
       setAddress(s.description);
       noti(
@@ -483,9 +492,43 @@ export function CheckinScreen({ onClose }: Props) {
           placeholder="Số nhà, đường, phường..."
           placeholderTextColor={colors.muted}
           value={address}
-          onChangeText={setAddress}
+          onChangeText={onAddressChange}
           maxLength={255}
         />
+        {address.trim().length >= 2 &&
+        (suggLoading || suggestions.length > 0 || suggError) ? (
+          <View style={styles.suggBox}>
+            {suggestions.length === 0 && suggLoading ? (
+              <Text style={styles.suggLoading}>Đang tìm địa chỉ…</Text>
+            ) : null}
+            {suggestions.length === 0 && !suggLoading && suggError ? (
+              <Text style={styles.suggLoading}>
+                Không tìm được gợi ý địa chỉ — bạn vẫn có thể nhập tay.
+              </Text>
+            ) : null}
+            {suggestions.map((s) => (
+              <TouchableOpacity
+                key={s.placeId}
+                style={styles.suggRow}
+                activeOpacity={0.7}
+                onPress={() => pickSuggestion(s)}
+                disabled={pickingId != null}
+              >
+                <Text style={styles.suggPin}>📍</Text>
+                <View style={styles.suggTexts}>
+                  <Text style={styles.suggPrimary} numberOfLines={1}>
+                    {pickingId === s.placeId ? "Đang lấy toạ độ…" : s.primary}
+                  </Text>
+                  {s.secondary ? (
+                    <Text style={styles.suggSecondary} numberOfLines={1}>
+                      {s.secondary}
+                    </Text>
+                  ) : null}
+                </View>
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
 
         <Text style={styles.label}>Loại toilet</Text>
         <View style={styles.chips}>
@@ -556,13 +599,20 @@ export function CheckinScreen({ onClose }: Props) {
             sectionY.current.location = e.nativeEvent.layout.y;
           }}
         >
-          <View style={[styles.locPill, (gps ?? userLocation ?? center) && styles.locPillOk]}>
+          <View
+            style={[
+              styles.locPill,
+              (picked ?? gps ?? userLocation ?? center) && styles.locPillOk,
+            ]}
+          >
             <Text style={styles.locHint}>
               {locating
                 ? "📡 Đang đo vị trí..."
-                : (gps ?? userLocation ?? center)
-                  ? "📍 Đã ghim vị trí check-in"
-                  : "📍 Chưa có vị trí"}
+                : picked
+                  ? "📍 Vị trí check-in theo địa chỉ đã chọn"
+                  : (gps ?? userLocation ?? center)
+                    ? "📍 Đã ghim vị trí check-in"
+                    : "📍 Chưa có vị trí"}
             </Text>
           </View>
           <TouchableOpacity
@@ -844,6 +894,46 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.ink,
     backgroundColor: colors.surface,
+  },
+  // Dropdown gợi ý địa chỉ Google Places.
+  suggBox: {
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    overflow: "hidden",
+  },
+  suggLoading: {
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 12,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
+  suggRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
+    minHeight: 44,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: colors.line,
+  },
+  suggPin: { fontSize: 16, lineHeight: 22 },
+  suggTexts: { flex: 1, minWidth: 0 },
+  suggPrimary: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  suggSecondary: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   chip: {

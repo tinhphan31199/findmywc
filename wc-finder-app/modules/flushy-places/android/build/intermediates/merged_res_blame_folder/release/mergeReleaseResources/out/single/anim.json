@@ -1,0 +1,50 @@
+[
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_slide_in_bottom.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_slide_in_bottom.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_fade_in.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_fade_in.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_popup_enter.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_popup_enter.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_tooltip_exit.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_tooltip_exit.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_slide_in_top.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_slide_in_top.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_tooltip_enter.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_tooltip_enter.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_popup_exit.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_popup_exit.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_grow_fade_in_from_bottom.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_grow_fade_in_from_bottom.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_slide_out_bottom.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_slide_out_bottom.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_fade_out.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_fade_out.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_shrink_fade_out_from_bottom.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_shrink_fade_out_from_bottom.xml"
+    },
+    {
+        "merged": "expo.modules.flushyplaces.flushy-places-release-12:/anim/abc_slide_out_top.xml",
+        "source": "expo.modules.flushyplaces.flushy-places-appcompat-1.0.0-1:/anim/abc_slide_out_top.xml"
+    }
+]

@@ -128,57 +128,81 @@ export function BottomNav({
   };
 
   return (
-    <View
-      style={[
-        styles.bar,
-        {
-          paddingBottom: Math.max(insets.bottom, 8),
-          paddingLeft: Math.max(insets.left, 4),
-          paddingRight: Math.max(insets.right, 4),
-        },
-      ]}
-    >
-      {TABS.slice(0, 2).map(renderTab)}
+    <View style={styles.host}>
+      <View
+        style={[
+          styles.bar,
+          {
+            paddingBottom: Math.max(insets.bottom, 8),
+            paddingLeft: Math.max(insets.left, 4),
+            paddingRight: Math.max(insets.right, 4),
+          },
+        ]}
+      >
+        {/* Nền bar tách thành layer riêng: view có background bo góc + elevation
+            sẽ clip phần nút + trồi lên trên (Android), nên phần nền không được
+            chứa nút. */}
+        <View pointerEvents="none" style={styles.barSkin} />
+        {TABS.slice(0, 2).map(renderTab)}
 
-      {/* Nút + ở giữa: mở màn check-in (chụp ảnh + nhập thông tin toilet). */}
+        {/* Slot giữa: giữ layout label (như các tab khác) — FAB thật render
+            absolute phía trên, không thể đặt trong bar vì Android Fabric clip
+            children ở mép container nên nút trồi lên sẽ bị cắt phẳng. */}
+        <View style={styles.item} accessible={false} importantForAccessibility="no-hide-descendants">
+          <View style={styles.checkinWrap}>
+            <View style={styles.checkinSpacer} />
+            <Text
+              numberOfLines={1}
+              ellipsizeMode="clip"
+              adjustsFontSizeToFit
+              minimumFontScale={0.8}
+              style={styles.label}
+            >
+              Check-in
+            </Text>
+          </View>
+        </View>
+
+        {TABS.slice(2).map(renderTab)}
+      </View>
+
+      {/* Nút + ở giữa: mở màn check-in (chụp ảnh + nhập thông tin toilet).
+          Absolute trong wrapper (top 0 + wrapper paddingTop FAB_PROTRUDE):
+          toàn bộ nút nằm trong biên wrapper nên không bị clip, phần trên vẫn
+          trồi khỏi bar đúng thiết kế. */}
       <TouchableOpacity
         onPress={onCheckin}
         activeOpacity={0.8}
         hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-        style={styles.item}
+        style={styles.fabAbs}
         accessibilityRole="button"
         accessibilityLabel="Check-in toilet mới"
       >
-        <View style={styles.checkinWrap}>
-          <View style={styles.checkinBtn}>
-            <NavIcon name="plus" size={26} color={colors.surface} strokeWidth={2.5} />
-          </View>
-          <Text
-            numberOfLines={1}
-            ellipsizeMode="clip"
-            adjustsFontSizeToFit
-            minimumFontScale={0.8}
-            style={styles.label}
-          >
-            Check-in
-          </Text>
+        <View style={styles.checkinBtn}>
+          <NavIcon name="plus" size={26} color={colors.surface} strokeWidth={2.5} />
         </View>
       </TouchableOpacity>
-
-      {TABS.slice(2).map(renderTab)}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  // Wrapper ngoài: paddingTop chừa chỗ để FAB (absolute top 0) trồi khỏi bar
+  // mà toàn bộ nút vẫn nằm trong biên wrapper -> không bị clip.
+  host: { paddingTop: 10 },
+  // Bar giờ chỉ lo layout (row + padding), không background/bo góc/shadow.
   bar: {
     flexDirection: "row",
+    paddingTop: 8,
+  },
+  // Nền trắng bo góc + bóng đổ nằm trong layer absolute fill phía sau.
+  barSkin: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
-    paddingTop: 8,
     // Bóng teal mềm tách khỏi nội dung, giống tab bar native.
     shadowColor: colors.primaryDark,
     shadowOffset: { width: 0, height: -4 },
@@ -256,6 +280,12 @@ const styles = StyleSheet.create({
   },
   // Nút + trung tâm: khối đồ chơi teal nổi, viền trắng dày.
   checkinWrap: { alignItems: "center", justifyContent: "center", gap: 4 },
+  // Giữ chỗ trong hàng tab để label thẳng hàng: cao 24dp = phần nút còn lại
+  // trong layout cũ (56dp + marginTop -26), FAB thật render absolute.
+  checkinSpacer: { width: 56, height: 24 },
+  // FAB nằm trên cùng wrapper: absolute -> không tham gia layout, không bị
+  // container bar clip; top 0 nằm trong vùng paddingTop của host.
+  fabAbs: { position: "absolute", top: 0, alignSelf: "center" },
   checkinBtn: {
     width: 56,
     height: 56,
@@ -263,7 +293,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primaryDark,
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -26,
     borderWidth: 4,
     borderColor: colors.surface,
     shadowColor: colors.primaryDark,

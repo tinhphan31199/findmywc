@@ -46,6 +46,10 @@ services:
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
     volumes:
       - ./secrets:/code/secrets:ro
+      # Mount code live: sửa app/ rồi `docker compose restart api` là chạy,
+      # KHÔNG cần `docker compose build`.
+      - ./app:/code/app
+      - ./migrations:/code/migrations
     depends_on:
       db:
         condition: service_healthy
