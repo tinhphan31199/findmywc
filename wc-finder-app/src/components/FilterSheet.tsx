@@ -227,6 +227,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       if (filters.open_now) n += 1;
       if (filters.wheelchair) n += 1;
       if (filters.gender) n += 1;
+      if (filters.toilet_type) n += 1;
       if (filters.sort !== "smart") n += 1;
       if (filters.radius !== defaultRadius) n += 1;
       if (area) n += 1;
@@ -545,6 +546,20 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                 />
               </View>
             ))}
+            {/* Lọc theo loại địa điểm (enum BE): cây xăng = GAS_STATION. */}
+            <View style={styles.switchRow}>
+              <Text style={styles.switchLabel}>Cây xăng</Text>
+              <Switch
+                value={filters.toilet_type === "GAS_STATION"}
+                onValueChange={() =>
+                  setFilters({
+                    toilet_type:
+                      filters.toilet_type === "GAS_STATION" ? undefined : "GAS_STATION",
+                  })
+                }
+                trackColor={{ true: colors.accent }}
+              />
+            </View>
 
             <Text style={styles.group}>Giới tính</Text>
             <View style={styles.chips}>

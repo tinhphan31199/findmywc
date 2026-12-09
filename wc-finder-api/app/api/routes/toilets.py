@@ -25,13 +25,17 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
            offset: int = Query(0, ge=0),
            free_only: bool | None = None, wheelchair: bool | None = None,
            gender: str | None = None, open_now: bool | None = None,
+           toilet_type: str | None = None,
            sort: str = Query("distance"),
            db: Session = Depends(get_db)):
     # P0 supported distance only; Phase 3 adds smart (weighted) and rating.
     # Other values fall back to distance.
     if sort not in ("distance", "smart", "rating"):
         sort = "distance"
-    filters = f"r={radius}:l={limit}:o={offset}:f={free_only}:w={wheelchair}:g={gender}:o={open_now}:s={sort}"
+    # Lọc theo loại (vd GAS_STATION cho "Cây xăng"): chuẩn hoá enum viết hoa.
+    if toilet_type:
+        toilet_type = toilet_type.strip().upper()
+    filters = f"r={radius}:l={limit}:o={offset}:f={free_only}:w={wheelchair}:g={gender}:t={toilet_type}:o={open_now}:s={sort}"
     key = cache_key(lat, lng, filters)
     hit = cache_get(key)
     if hit is not None:
@@ -43,13 +47,15 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     if open_now is None:
         # P2: path phổ biến nhất chỉ cần 1 query (items + total).
         items, total = search_nearby_with_total(db, lat, lng, radius, limit, free_only, wheelchair,
-                                                gender, open_now, offset=offset)
+                                                gender, open_now, toilet_type=toilet_type,
+                                                offset=offset)
         items = apply_open_filter(items, open_now)[:limit]
     else:
         pool = search_nearby(db, lat, lng, radius, min(100, (offset + limit) * 5),
-                             free_only, wheelchair, gender, open_now)
+                             free_only, wheelchair, gender, open_now, toilet_type=toilet_type)
         items = apply_open_filter(pool, open_now)[offset:offset + limit]
-        total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now)
+        total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now,
+                             toilet_type=toilet_type)
     items = rank_items(items, radius, sort)
     resp = {"items": items, "total": total}
     cache_set(key, resp, ttl=60)
@@ -252,6 +258,8 @@ def _do_create(payload: ToiletCreate, user_id: str, db: Session):
         name=(payload.name or "").strip()[:255] or None, address=payload.address,
         toilet_type=ttype, gender=gender,
         is_free=payload.is_free,
+        is_open_24h=payload.is_open_24h,
+        opening_hours=(payload.opening_hours or "").strip()[:100] or None,
         wheelchair=feats.get("wheelchair"),
         baby_changing=feats.get("baby_changing"),
         bidet=feats.get("bidet"),

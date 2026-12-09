@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = ""
     GOOGLE_CLIENT_IDS: str = ""
     GOOGLE_CLIENT_SECRET_FILE: str | None = None
+    # Key Google Places API (New) phía server cho autocomplete địa chỉ ở màn
+    # Check-in. Phải là key không bị giới hạn theo Android app (key maps
+    # nhúng trong APK không gọi được từ server).
+    GOOGLE_PLACES_API_KEY: str | None = None
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
     SMTP_USER: str | None = None
@@ -63,7 +67,7 @@ class Settings(BaseSettings):
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. Chỉ dùng model có thật trên API v1beta.
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash"
 
-    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", mode="before")
+    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOOGLE_PLACES_API_KEY", mode="before")
     @classmethod
     def _empty_to_none(cls, v):
         # Cho phép set rỗng trong env mẫu mà không thành secret thật.

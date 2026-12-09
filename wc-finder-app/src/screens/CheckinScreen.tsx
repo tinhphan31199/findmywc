@@ -33,7 +33,7 @@ import {
   autocomplete as placesAutocomplete,
   placeDetails as fetchPlaceDetails,
   type PlaceSuggestion,
-} from "../../modules/flushy-places";
+} from "../services/places";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
@@ -50,6 +50,16 @@ const FEATURE_KEYS = [
   { key: "bidet", label: "Vòi xịt" },
   { key: "shower", label: "Vòi sen" },
 ] as const;
+
+// Chuẩn hoá giờ "7:00" / "07:00" / "0730" -> "HH:MM"; null nếu không hợp lệ.
+function parseHHMM(raw: string): string | null {
+  const m = /^(\d{1,2}):?(\d{2})$/.exec(raw.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 23 || min > 59) return null;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+}
 
 interface Props {
   onClose: () => void;
@@ -85,6 +95,10 @@ export function CheckinScreen({ onClose }: Props) {
   const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
   const [isFree, setIsFree] = useState<boolean | null>(null);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
+  // Khung giờ đóng/mở (24h): gửi BE dạng "HH:MM-HH:MM" để tính open_now.
+  const [openTime, setOpenTime] = useState("");
+  const [closeTime, setCloseTime] = useState("");
+  const [hoursError, setHoursError] = useState<string | null>(null);
   // Tọa độ GPS tươi lấy lúc mở màn (ưu tiên hơn tâm bản đồ).
   const [gps, setGps] = useState<{
     latitude: number;
@@ -266,6 +280,16 @@ export function CheckinScreen({ onClose }: Props) {
 
   const save = useMutation({
     mutationFn: async () => {
+      // Khung giờ: nhập 1 trong 2 thì bắt buộc cả 2 phải hợp lệ.
+      const openRaw = openTime.trim();
+      const closeRaw = closeTime.trim();
+      let openingHours: string | undefined;
+      if (openRaw || closeRaw) {
+        const po = parseHHMM(openRaw);
+        const pc = parseHHMM(closeRaw);
+        if (!po || !pc) throw new Error("BAD_HOURS");
+        openingHours = `${po}-${pc}`;
+      }
       // API lưu: POST /toilets với tọa độ GPS đang dùng.
       // Ưu tiên: toạ độ địa chỉ chọn từ autocomplete > GPS tươi vừa đo >
       // vị trí đã lưu trong store > tâm bản đồ.
@@ -292,6 +316,7 @@ export function CheckinScreen({ onClose }: Props) {
         type: type.value,
         is_free: isFree ?? undefined,
         features,
+        opening_hours: openingHours,
       });
       if (photoUri) {
         try {
@@ -318,7 +343,10 @@ export function CheckinScreen({ onClose }: Props) {
       setCelebrate({ id: r.id, photoFailed: r.status !== "saved" });
     },
     onError: (e) => {
-      if (e instanceof Error && e.message === "NO_LOCATION") {
+      if (e instanceof Error && e.message === "BAD_HOURS") {
+        setHoursError("Giờ chưa hợp lệ — nhập dạng 24h, VD 07:00 và 22:00.");
+        scrollToSection("info");
+      } else if (e instanceof Error && e.message === "NO_LOCATION") {
         noti(
           "Chưa có vị trí",
           "Bật GPS và bấm lấy lại vị trí rồi thử lại.",
@@ -401,6 +429,8 @@ export function CheckinScreen({ onClose }: Props) {
           address.trim() !== "" ||
           type.value !== "PUBLIC" ||
           isFree !== null ||
+          openTime.trim() !== "" ||
+          closeTime.trim() !== "" ||
           Object.values(features).some(Boolean)
         }
         onPress={scrollToSection}
@@ -571,6 +601,38 @@ export function CheckinScreen({ onClose }: Props) {
             </TouchableOpacity>
           ))}
         </View>
+
+        <Text style={styles.label}>Giờ mở cửa</Text>
+        <View style={styles.hoursRow}>
+          <TextInput
+            style={[styles.input, styles.hoursInput, hoursError != null && styles.hoursInputError]}
+            placeholder="Mở · 07:00"
+            placeholderTextColor={colors.muted}
+            value={openTime}
+            onChangeText={(t) => {
+              setOpenTime(t);
+              if (hoursError) setHoursError(null);
+            }}
+            keyboardType="number-pad"
+            maxLength={5}
+          />
+          <Text style={styles.hoursDash}>–</Text>
+          <TextInput
+            style={[styles.input, styles.hoursInput, hoursError != null && styles.hoursInputError]}
+            placeholder="Đóng · 22:00"
+            placeholderTextColor={colors.muted}
+            value={closeTime}
+            onChangeText={(t) => {
+              setCloseTime(t);
+              if (hoursError) setHoursError(null);
+            }}
+            keyboardType="number-pad"
+            maxLength={5}
+          />
+        </View>
+        <Text style={[styles.hoursHint, hoursError != null && styles.hoursHintError]}>
+          {hoursError ?? "Giờ 24h — gõ 0730 hoặc 07:30. Bỏ trống nếu không rõ giờ."}
+        </Text>
 
         <Text style={styles.label}>Tiện ích</Text>
         <View style={styles.chips}>
@@ -936,6 +998,23 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  hoursRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  hoursInput: { flex: 1, textAlign: "center" },
+  hoursInputError: { borderColor: colors.danger },
+  hoursDash: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+  },
+  hoursHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+    marginTop: 2,
+  },
+  hoursHintError: { color: colors.error, fontFamily: fonts.semiBold },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,

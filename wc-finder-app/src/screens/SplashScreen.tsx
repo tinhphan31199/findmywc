@@ -21,6 +21,7 @@ export function SplashScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const loaded = useSession((s) => s.loaded);
   const load = useSession((s) => s.load);
+  const hasOnboarded = useSession((s) => s.hasOnboarded);
   const completeOnboarding = useSession((s) => s.completeOnboarding);
   const [apiOk, setApiOk] = useState<boolean | null>(null);
   const [starting, setStarting] = useState(false);
@@ -28,6 +29,13 @@ export function SplashScreen({ navigation }: Props) {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Đã hoàn tất giới thiệu ở lần mở trước ("Bắt đầu ngay"/"Bỏ qua"/login):
+  // vào thẳng Main, không hiện lại Splash + 3 slide onboarding.
+  useEffect(() => {
+    if (!loaded || !hasOnboarded) return;
+    navigation.replace("Main");
+  }, [loaded, hasOnboarded, navigation]);
 
   useEffect(() => {
     let alive = true;

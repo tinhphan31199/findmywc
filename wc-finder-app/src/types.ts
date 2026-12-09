@@ -63,6 +63,8 @@ export interface NearbyFilters {
   wheelchair?: boolean;
   gender?: string;
   open_now?: boolean;
+  // Lọc theo loại địa điểm (enum BE, vd "GAS_STATION" = cây xăng).
+  toilet_type?: string;
   sort: "distance" | "smart" | "rating";
 }
 

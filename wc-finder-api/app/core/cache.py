@@ -48,6 +48,17 @@ def ward_detail_key(code: int) -> str:
     return f"wards:{code}"
 
 
+# Cache gợi ý địa chỉ (Places Autocomplete) — TTL ngắn để giảm quota
+# khi người dùng xoá rồi gõ lại cùng từ khoá.
+PLACES_CACHE_TTL = 600
+
+
+def places_autocomplete_key(q: str, lat: float | None, lng: float | None) -> str:
+    coords = f"{round(lat, 3)}:{round(lng, 3)}" if lat is not None and lng is not None else "-"
+    h = hashlib.sha256(f"{q.strip().lower()}:{coords}".encode()).hexdigest()[:16]
+    return f"places:ac:{h}"
+
+
 def invalidate_pattern(pattern: str) -> int:
     """Xóa keys theo pattern, best-effort fail-open. Trả về số key đã xóa."""
     try:

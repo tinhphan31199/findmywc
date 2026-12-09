@@ -42,6 +42,10 @@ class ToiletCreate(BaseModel):
     gender: ToiletGender | str | None = None
     is_free: bool | None = None
     features: ToiletFeatures | None = None
+    # Khung giờ đóng/mở dạng "HH:MM-HH:MM" (vd "07:00-22:00") hoặc "24/7".
+    # search_service.is_open_now parse được cả range qua đêm.
+    opening_hours: str | None = Field(default=None, max_length=100)
+    is_open_24h: bool | None = None
 
 class NearbyItem(BaseModel):
     id: UUID

@@ -13,11 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import MapView, {
-  Marker,
-  Polyline,
-  PROVIDER_GOOGLE,
-} from "react-native-maps";
+import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
@@ -26,7 +22,7 @@ import { AddressSearchSheet, type AddressPick } from "../components/AddressSearc
 import { PillButton } from "../components/ui";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
-import { ToiletPin, UserDot } from "../components/home/HomePins";
+import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
 import {
   FunnelGlyph,
   GpsGlyph,
@@ -46,7 +42,17 @@ import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, kawaiiMapStyle, motion, outline, radius, scrim, spacing, type } from "../theme";
+import {
+  colors,
+  fonts,
+  kawaiiMapStyle,
+  motion,
+  outline,
+  radius,
+  scrim,
+  spacing,
+  type,
+} from "../theme";
 import { formatDistance, formatWalking, openLabel } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -73,6 +79,20 @@ const MIN_FETCH_DISTANCE_M = 500;
 // Tooltip tiêu đề pin gần tâm: nửa chiều cao marker (wrap ~115dp / 2)
 // + khe hở phía trên pin.
 const TIP_LIFT = 64;
+// Tooltip chỉ chạy khi zoom đủ gần (latitudeDelta nhỏ, ~zoom >= 14).
+// Zoom ra xa quá (nhìn cả vùng/thành phố) thì tắt để khỏi rối bản đồ.
+const TIP_MAX_LATITUDE_DELTA = 0.03;
+// Gôm cụm pin kiểu Google Maps: chỉ khi zoom xa hơn ngưỡng tooltip (2 chế
+// độ tách bạch: gần = pin lẻ + tooltip, xa = bubble đếm). Khung nhìn chia
+// thành lưới CLUSTER_CELLS ô dọc; pin chung ô (>=2) gộp thành 1 cụm.
+const CLUSTER_CELLS = 8;
+
+type ClusterPoint = {
+  key: string;
+  latitude: number;
+  longitude: number;
+  count: number;
+};
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -107,11 +127,24 @@ export function HomeScreen() {
   // nguyên nhân marker "bể" cả dev lẫn release trên máy thật.
   const [markersReady, setMarkersReady] = useState(false);
   // Tooltip tiêu đề WC gần tâm map nhất sau khi kéo map dừng (x/y là toạ độ
-  // dp của marker trong MapView, lấy từ pointForCoordinate).
-  const [tip, setTip] = useState<{ id: string; name: string; x: number; y: number } | null>(null);
+  // dp của marker trong MapView, lấy từ pointForCoordinate; dist là khoảng
+  // cách vị trí user -> marker, đơn vị mét, GPS tắt thì fallback tâm map).
+  const [tip, setTip] = useState<{
+    id: string;
+    name: string;
+    dist: number;
+    x: number;
+    y: number;
+  } | null>(null);
   const [tipSize, setTipSize] = useState({ w: 0, h: 0 });
   // Chống race: pointForCoordinate là async, kéo tiếp thì bỏ kết quả cũ.
   const tipSeq = useRef(0);
+  // Region gesture gần nhất: nguồn delta cho zoom bằng nút (+/-), vì
+  // animateCamera không phát onRegionChangeComplete trên Android.
+  const lastRegionRef = useRef<{ latitudeDelta: number } | null>(null);
+  // latitudeDelta hiện tại dạng state: cụm pin cần render lại khi đổi zoom
+  // (ref lastRegionRef không trigger render được).
+  const [regionDelta, setRegionDelta] = useState(DELTA);
   const windowW = useWindowDimensions().width;
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
@@ -154,6 +187,7 @@ export function HomeScreen() {
     if (filters.open_now) n += 1;
     if (filters.wheelchair) n += 1;
     if (filters.gender) n += 1;
+    if (filters.toilet_type) n += 1;
     if (filters.sort !== "smart") n += 1;
     if (filters.radius !== defaultRadius) n += 1;
     if (area) n += 1;
@@ -212,13 +246,60 @@ export function HomeScreen() {
   // (toilet, selected, focused) nên chỉ pin đổi trạng thái mới vẽ lại.
   const visiblePins = useMemo(() => toilets.slice(0, 500), [toilets]);
 
+  // Gôm cụm khi zoom xa hơn ngưỡng tooltip: chia khung nhìn thành lưới
+  // CLUSTER_CELLS ô; pin chung ô gộp thành 1 bubble đếm (toạ độ trung
+  // bình). Pin đang chọn cũng gộp luôn (kiểu Google Maps): để riêng thì
+  // bubble núp sau pin to trông chồng chéo; zoom vào là pin hiện lại.
+  const { clusterPoints, singlePins } = useMemo(() => {
+    const clusters: ClusterPoint[] = [];
+    if (!markersReady || regionDelta <= TIP_MAX_LATITUDE_DELTA) {
+      return { clusterPoints: clusters, singlePins: visiblePins };
+    }
+    const cell = Math.max(regionDelta / CLUSTER_CELLS, 1e-6);
+    const groups = new Map<
+      string,
+      { latSum: number; lngSum: number; count: number; first: NearbyToilet }
+    >();
+    const singles: NearbyToilet[] = [];
+    for (const t of visiblePins) {
+      const key = `${Math.floor(t.latitude / cell)}:${Math.floor(t.longitude / cell)}`;
+      const g = groups.get(key);
+      if (g) {
+        g.latSum += t.latitude;
+        g.lngSum += t.longitude;
+        g.count += 1;
+      } else {
+        groups.set(key, {
+          latSum: t.latitude,
+          lngSum: t.longitude,
+          count: 1,
+          first: t,
+        });
+      }
+    }
+    groups.forEach((g, key) => {
+      if (g.count === 1) {
+        singles.push(g.first);
+      } else {
+        clusters.push({
+          key,
+          latitude: g.latSum / g.count,
+          longitude: g.lngSum / g.count,
+          count: g.count,
+        });
+      }
+    });
+    return { clusterPoints: clusters, singlePins: singles };
+  }, [markersReady, visiblePins, regionDelta]);
+
   // Kéo map dừng: tìm WC gần tâm nhất, đủ gần thì hiện tooltip tiêu đề.
-  // Ngưỡng theo khung nhìn (~20% chiều cao màn, sàn 30m) để zoom nào cũng
-  // tự nhiên: kéo tâm sát pin nào thì pin đó lên tên.
+  // Ngưỡng theo khung nhìn (~20% chiều cao màn, sàn 30m); chỉ khi zoom
+  // đủ gần (delta <= TIP_MAX_LATITUDE_DELTA) mới chạy.
   const showNearestTip = useCallback(
     async (r: { latitude: number; longitude: number; latitudeDelta: number }) => {
       const seq = ++tipSeq.current;
-      if (!markersReady || visiblePins.length === 0) {
+      const tooFar = r.latitudeDelta > TIP_MAX_LATITUDE_DELTA;
+      if (!markersReady || visiblePins.length === 0 || tooFar) {
         setTip(null);
         return;
       }
@@ -246,9 +327,22 @@ export function HomeScreen() {
           setTip(null);
           return;
         }
+        // Khoảng cách hiển thị: từ vị trí user tới marker; GPS tắt thì
+        // fallback khoảng cách tâm map -> marker (bestD).
+        const u = useMapStore.getState().userLocation;
+        const dist = u
+          ? distanceMeters(u, { latitude: best.latitude, longitude: best.longitude })
+          : bestD;
+        // Tên fallback từ BE có thể kèm toạ độ "(10.77, 106.70)": bỏ khi
+        // hiện tooltip cho gọn.
+        const name =
+          (best.name?.trim() || "Nhà vệ sinh công cộng")
+            .replace(/\s*\(\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\)\s*$/, "")
+            .trim() || "Nhà vệ sinh công cộng";
         setTip({
           id: best.id,
-          name: best.name?.trim() || "Nhà vệ sinh công cộng",
+          name,
+          dist,
           x: pt.x,
           y: pt.y,
         });
@@ -454,11 +548,63 @@ export function HomeScreen() {
   );
 
   const zoomBy = async (delta: number) => {
+    // animateCamera trên Android không phát onRegionChangeComplete:
+    // tự ẩn tooltip rồi tính lại theo camera mới sau khi animation xong.
+    tipSeq.current += 1;
+    setTip(null);
     try {
       const cam = await mapRef.current?.getCamera();
       const cur = cam?.zoom ?? 15;
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cur + delta));
+      const step = next - cur;
       mapRef.current?.animateCamera({ zoom: next }, { duration: 300 });
+      if (step !== 0 && cam?.center) {
+        // Mỗi nấc zoom ±1 = delta chia/nhân đôi; cộng dồn vào
+        // lastRegionRef để nhiều nấc liên tiếp vẫn đúng.
+        const base = lastRegionRef.current?.latitudeDelta ?? DELTA;
+        const latitudeDelta = base * Math.pow(2, -step);
+        lastRegionRef.current = { latitudeDelta };
+        setRegionDelta(latitudeDelta);
+        setTimeout(() => {
+          showNearestTip({
+            latitude: cam.center.latitude,
+            longitude: cam.center.longitude,
+            latitudeDelta,
+          });
+        }, 360);
+      }
+    } catch {
+      // fail-soft: camera unavailable
+    }
+  };
+
+  // Bấm bubble cụm: bay tới tâm cụm + zoom thêm 2 nấc (delta /4) để cụm
+  // tách thành pin lẻ; về vùng gần thì tooltip cũng được tính lại.
+  const zoomToCluster = async (c: ClusterPoint) => {
+    tipSeq.current += 1;
+    setTip(null);
+    try {
+      const cam = await mapRef.current?.getCamera();
+      const cur = cam?.zoom ?? 15;
+      const next = Math.min(MAX_ZOOM, cur + 2);
+      mapRef.current?.animateCamera(
+        { center: { latitude: c.latitude, longitude: c.longitude }, zoom: next },
+        { duration: 350 },
+      );
+      const step = next - cur;
+      if (step > 0) {
+        const base = lastRegionRef.current?.latitudeDelta ?? regionDelta;
+        const latitudeDelta = base * Math.pow(2, -step);
+        lastRegionRef.current = { latitudeDelta };
+        setRegionDelta(latitudeDelta);
+        setTimeout(() => {
+          showNearestTip({
+            latitude: c.latitude,
+            longitude: c.longitude,
+            latitudeDelta,
+          });
+        }, 400);
+      }
     } catch {
       // fail-soft: camera unavailable
     }
@@ -511,6 +657,8 @@ export function HomeScreen() {
           longitudeDelta: DELTA,
         }}
         onRegionChangeComplete={(r) => {
+          lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
+          setRegionDelta(r.latitudeDelta);
           showNearestTip(r);
           const next = { latitude: r.latitude, longitude: r.longitude };
           // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
@@ -533,7 +681,17 @@ export function HomeScreen() {
           <UserDot latitude={userLocation.latitude} longitude={userLocation.longitude} />
         )}
         {markersReady &&
-          visiblePins.map((t) => (
+          clusterPoints.map((c) => (
+            <ClusterPin
+              key={`cluster-${c.key}`}
+              latitude={c.latitude}
+              longitude={c.longitude}
+              count={c.count}
+              onPress={() => zoomToCluster(c)}
+            />
+          ))}
+        {markersReady &&
+          singlePins.map((t) => (
             <ToiletPin
               key={t.id}
               toilet={t}
@@ -606,12 +764,16 @@ export function HomeScreen() {
           <View
             onLayout={(e) => {
               const { width, height } = e.nativeEvent.layout;
-              if (width !== tipSize.w || height !== tipSize.h) setTipSize({ w: width, h: height });
+              if (width !== tipSize.w || height !== tipSize.h)
+                setTipSize({ w: width, h: height });
             }}
             style={[
               styles.tipBubble,
               {
-                left: Math.min(Math.max(tip.x - tipSize.w / 2, 8), windowW - tipSize.w - 8),
+                left: Math.min(
+                  Math.max(tip.x - tipSize.w / 2, 8),
+                  windowW - tipSize.w - 8,
+                ),
                 top: Math.max(insets.top + 8, tip.y - TIP_LIFT - tipSize.h),
                 opacity: tipSize.w > 0 ? 1 : 0,
               },
@@ -619,6 +781,9 @@ export function HomeScreen() {
           >
             <Text numberOfLines={1} style={styles.tipText}>
               {tip.name}
+            </Text>
+            <Text numberOfLines={1} style={styles.tipDist}>
+              {formatDistance(tip.dist)} từ vị trí của bạn
             </Text>
           </View>
         </View>
@@ -743,9 +908,7 @@ export function HomeScreen() {
           <TouchableOpacity
             style={styles.bannerBtn}
             onPress={() =>
-              locationState === "DENIED"
-                ? Linking.openSettings()
-                : openLocationSettings()
+              locationState === "DENIED" ? Linking.openSettings() : openLocationSettings()
             }
             activeOpacity={0.8}
             accessibilityLabel="Bật GPS"
@@ -800,137 +963,137 @@ export function HomeScreen() {
         backgroundStyle={styles.sheetBg}
         handleIndicatorStyle={styles.sheetHandle}
       >
-          {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
-          {selected && (
-            <Animated.View
-              style={[
-                styles.routeBar,
-                {
-                  opacity: routePop,
-                  transform: [
-                    {
-                      translateY: routePop.interpolate({
-                        inputRange: [0, 1],
-                        outputRange: [10, 0],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <View style={styles.routeRow}>
-                {route.isLoading ? (
-                  <ActivityIndicator size="small" color={colors.primary} />
-                ) : route.data && !route.data.fallback ? (
-                  <Text style={styles.routeText} numberOfLines={1}>
-                    🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
-                    {formatDistance(route.data.distanceMeters)} tới{" "}
-                    {selected.name ?? "WC đã chọn"}
-                  </Text>
-                ) : route.data ? (
-                  <Text style={styles.routeText} numberOfLines={1}>
-                    Đường đi tới {selected.name ?? "WC đã chọn"} (ngoại tuyến)
-                  </Text>
-                ) : (
-                  <Text style={styles.routeText} numberOfLines={1}>
-                    Bật GPS để xem đường đi tới {selected.name ?? "WC đã chọn"}
-                  </Text>
-                )}
-                <TouchableOpacity
-                  onPress={() => select(null)}
-                  style={styles.routeDismiss}
-                  accessibilityLabel="Xóa đường đi"
-                >
-                  <XMark size={14} color={colors.primaryDark} />
-                </TouchableOpacity>
-              </View>
-              {!userLocation && route.data && !route.data.fallback ? (
-                <Text style={styles.routeHint}>Bắt đầu từ tâm bản đồ vì GPS đang tắt</Text>
-              ) : null}
-              <PillButton
-                title="Bắt đầu đi thôi 🚶"
-                onPress={openExternal}
-                accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
-              />
-            </Animated.View>
-          )}
-          <View style={styles.sheetHead}>
-            <ToiletGlyph size={24} />
-            <Text style={styles.sheetTitle}>WC gần bạn</Text>
-            <View style={styles.countBubble}>
-              <Text style={styles.countText}>{total}</Text>
+        {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
+        {selected && (
+          <Animated.View
+            style={[
+              styles.routeBar,
+              {
+                opacity: routePop,
+                transform: [
+                  {
+                    translateY: routePop.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [10, 0],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <View style={styles.routeRow}>
+              {route.isLoading ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : route.data && !route.data.fallback ? (
+                <Text style={styles.routeText} numberOfLines={1}>
+                  🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
+                  {formatDistance(route.data.distanceMeters)} tới{" "}
+                  {selected.name ?? "WC đã chọn"}
+                </Text>
+              ) : route.data ? (
+                <Text style={styles.routeText} numberOfLines={1}>
+                  Đường đi tới {selected.name ?? "WC đã chọn"} (ngoại tuyến)
+                </Text>
+              ) : (
+                <Text style={styles.routeText} numberOfLines={1}>
+                  Bật GPS để xem đường đi tới {selected.name ?? "WC đã chọn"}
+                </Text>
+              )}
+              <TouchableOpacity
+                onPress={() => select(null)}
+                style={styles.routeDismiss}
+                accessibilityLabel="Xóa đường đi"
+              >
+                <XMark size={14} color={colors.primaryDark} />
+              </TouchableOpacity>
             </View>
-            {isLoading && <ActivityIndicator color={colors.primary} />}
-          </View>
-          {isError ? (
-            <View style={styles.stateBox}>
-              <View style={styles.stateTile}>
-                <Text style={styles.stateEmoji}>🛠️</Text>
-              </View>
-              <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
-              <Text style={styles.stateDesc}>
-                Kiểm tra mạng rồi thử lại nhé.{"\n"}Bạn vẫn xem được WC đã lưu.
-              </Text>
-              <PillButton title="Thử lại" onPress={() => refetch()} />
-              <PillButton
-                title="Nới rộng 5km"
-                onPress={widenSearch}
-                variant="secondary"
-                size="sm"
-              />
-            </View>
-          ) : (
-            <BottomSheetFlatList
-              data={toilets}
-              keyExtractor={(t) => t.id}
-              showsVerticalScrollIndicator={false}
-              removeClippedSubviews
-              maxToRenderPerBatch={10}
-              windowSize={7}
-              initialNumToRender={10}
-              onEndReached={() => {
-                if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-              }}
-              onEndReachedThreshold={0.4}
-              ListFooterComponent={
-                isFetchingNextPage ? (
-                  <ActivityIndicator color={colors.primary} style={styles.nextPage} />
-                ) : null
-              }
-              contentContainerStyle={[
-                styles.listPad,
-                {
-                  paddingBottom: spacing.xl + insets.bottom,
-                  paddingLeft: spacing.lg + insets.left,
-                  paddingRight: spacing.lg + insets.right,
-                },
-              ]}
-              ListEmptyComponent={
-                !isLoading ? (
-                  <View style={styles.stateBox}>
-                    <View style={styles.stateTile}>
-                      <ToiletGlyph size={56} />
-                    </View>
-                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
-                    <Text style={styles.stateDesc}>
-                      Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
-                    </Text>
-                    <PillButton title="Nới rộng 5km" onPress={widenSearch} />
-                    <TouchableOpacity
-                      onPress={() => resetFilters(defaultRadius)}
-                      hitSlop={8}
-                    >
-                      <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <SkeletonRows />
-                )
-              }
-              renderItem={renderPlaceRow}
+            {!userLocation && route.data && !route.data.fallback ? (
+              <Text style={styles.routeHint}>Bắt đầu từ tâm bản đồ vì GPS đang tắt</Text>
+            ) : null}
+            <PillButton
+              title="Bắt đầu đi thôi 🚶"
+              onPress={openExternal}
+              accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
             />
-          )}
-        </BottomSheet>
+          </Animated.View>
+        )}
+        <View style={styles.sheetHead}>
+          <ToiletGlyph size={24} />
+          <Text style={styles.sheetTitle}>WC gần bạn</Text>
+          <View style={styles.countBubble}>
+            <Text style={styles.countText}>{total}</Text>
+          </View>
+          {isLoading && <ActivityIndicator color={colors.primary} />}
+        </View>
+        {isError ? (
+          <View style={styles.stateBox}>
+            <View style={styles.stateTile}>
+              <Text style={styles.stateEmoji}>🛠️</Text>
+            </View>
+            <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
+            <Text style={styles.stateDesc}>
+              Kiểm tra mạng rồi thử lại nhé.{"\n"}Bạn vẫn xem được WC đã lưu.
+            </Text>
+            <PillButton title="Thử lại" onPress={() => refetch()} />
+            <PillButton
+              title="Nới rộng 5km"
+              onPress={widenSearch}
+              variant="secondary"
+              size="sm"
+            />
+          </View>
+        ) : (
+          <BottomSheetFlatList
+            data={toilets}
+            keyExtractor={(t) => t.id}
+            showsVerticalScrollIndicator={false}
+            removeClippedSubviews
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            initialNumToRender={10}
+            onEndReached={() => {
+              if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+            }}
+            onEndReachedThreshold={0.4}
+            ListFooterComponent={
+              isFetchingNextPage ? (
+                <ActivityIndicator color={colors.primary} style={styles.nextPage} />
+              ) : null
+            }
+            contentContainerStyle={[
+              styles.listPad,
+              {
+                paddingBottom: spacing.xl + insets.bottom,
+                paddingLeft: spacing.lg + insets.left,
+                paddingRight: spacing.lg + insets.right,
+              },
+            ]}
+            ListEmptyComponent={
+              !isLoading ? (
+                <View style={styles.stateBox}>
+                  <View style={styles.stateTile}>
+                    <ToiletGlyph size={56} />
+                  </View>
+                  <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
+                  <Text style={styles.stateDesc}>
+                    Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
+                  </Text>
+                  <PillButton title="Nới rộng 5km" onPress={widenSearch} />
+                  <TouchableOpacity
+                    onPress={() => resetFilters(defaultRadius)}
+                    hitSlop={8}
+                  >
+                    <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <SkeletonRows />
+              )
+            }
+            renderItem={renderPlaceRow}
+          />
+        )}
+      </BottomSheet>
 
       <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
 
@@ -1018,16 +1181,17 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   map: { flex: 1 },
-  // Bubble tên pin gần tâm map: pill trắng viền aqua, shadow teal mềm.
+  // Bubble tên pin gần tâm map: card trắng viền aqua, shadow teal mềm,
+  // 2 dòng (tên + khoảng cách) nên bo góc thường thay vì pill.
   tipBubble: {
     position: "absolute",
     maxWidth: 230,
     backgroundColor: colors.surface,
-    borderRadius: 999,
+    borderRadius: 16,
     borderWidth: 2,
     borderColor: colors.primary,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 7,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.18,
     shadowRadius: 10,
@@ -1041,6 +1205,17 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontWeight: "700",
     color: colors.ink,
+    textAlign: "center",
+  },
+  tipDist: {
+    includeFontPadding: false,
+    marginTop: 1,
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: fonts.semiBold,
+    fontWeight: "600",
+    color: colors.muted,
+    textAlign: "center",
   },
   focusWrap: { alignItems: "center", width: 200 },
   // Focus toy: thân deep teal + emoji trắng + viền sticker + bóng đổ,

@@ -48,6 +48,7 @@ export const toiletApi = {
         wheelchair: f.wheelchair,
         gender: f.gender,
         open_now: f.open_now,
+        toilet_type: f.toilet_type,
         sort: f.sort,
       })}`,
     );
@@ -142,6 +143,10 @@ export const toiletApi = {
     type?: string;
     is_free?: boolean;
     features?: Record<string, boolean>;
+    // Khung giờ "HH:MM-HH:MM" (vd "07:00-22:00") hoặc "24/7"; BE parse được
+    // cả range qua đêm để tính open_now.
+    opening_hours?: string;
+    is_open_24h?: boolean;
   }) {
     return api.post<{ id: string; verification_status: string }>(
       "/toilets",

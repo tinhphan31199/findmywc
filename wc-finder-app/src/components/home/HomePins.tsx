@@ -1,9 +1,9 @@
 import { memo } from "react";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, Text, View } from "react-native";
 import { Marker } from "react-native-maps";
 import { ToiletMarker } from "../ToiletMarker";
 import { useMapStore } from "../../stores/mapStore";
-import { colors, outline } from "../../theme";
+import { colors, fonts, outline } from "../../theme";
 import type { NearbyToilet } from "../../types";
 
 // Android snapshot nội dung Marker thành bitmap. Trên một số máy,
@@ -76,7 +76,61 @@ export const ToiletPin = memo(function ToiletPin({
   );
 });
 
+// Cụm marker zoom xa: 1 bubble đếm số WC gần nhau (do HomeScreen gom
+// theo lưới toạ độ). Bấm bubble -> HomeScreen zoom tới tâm cụm.
+export const ClusterPin = memo(function ClusterPin({
+  latitude,
+  longitude,
+  count,
+  onPress,
+}: {
+  latitude: number;
+  longitude: number;
+  count: number;
+  onPress: () => void;
+}) {
+  const size = count >= 100 ? 60 : count >= 10 ? 52 : 44;
+  return (
+    <Marker
+      coordinate={{ latitude, longitude }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      // TEST bisect: live vĩnh viễn, bỏ freeze (xem UserDot test).
+      tracksViewChanges
+      zIndex={3}
+      onPress={onPress}
+    >
+      <View
+        accessibilityLabel={`Cụm ${count} nhà vệ sinh`}
+        style={[styles.cluster, { width: size, height: size, borderRadius: size / 2 }]}
+      >
+        <Text style={[styles.clusterText, count >= 100 && styles.clusterTextSm]}>
+          {count}
+        </Text>
+      </View>
+    </Marker>
+  );
+});
+
 const styles = StyleSheet.create({
+  // Cụm pin khi zoom xa (kiểu Google Maps): bubble teal đếm số WC bên
+  // trong, to dần theo độ đông để user ước lượng mật độ từ xa.
+  cluster: {
+    backgroundColor: colors.primaryDark,
+    borderWidth: 3,
+    borderColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  clusterText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 15,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.surface,
+  },
+  // Cụm >=100 điểm: chữ nhỏ lại để vừa bubble.
+  clusterTextSm: { fontSize: 12 },
   // Kích thước cố định từng lớp để Android đo 1 lần, không nhấp nháy.
   dotPad: { padding: 12 },
   halo: {

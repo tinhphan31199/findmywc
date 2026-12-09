@@ -34,6 +34,7 @@ export function useNearbyToilets() {
       filters.wheelchair,
       filters.gender,
       filters.open_now,
+      filters.toilet_type,
       filters.sort,
     ],
     queryFn: ({ pageParam }) => {

@@ -1,0 +1,117 @@
+import logging
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from app.core.cache import (
+    PLACES_CACHE_TTL,
+    cache_get,
+    cache_set,
+    places_autocomplete_key,
+)
+from app.core.config import get_settings
+from app.core.rate_limit import limiter
+
+router = APIRouter(prefix="/places", tags=["places"])
+
+log = logging.getLogger(__name__)
+
+AUTOCOMPLETE_URL = "https://places.googleapis.com/v1/places:autocomplete"
+DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
+DETAILS_FIELDS = "id,displayName,formattedAddress,location"
+# Bán kính bias gợi ý gần vị trí hiện tại (~20km, tương đương module native cũ).
+BIAS_RADIUS_M = 20000.0
+
+
+def _api_key() -> str:
+    key = get_settings().GOOGLE_PLACES_API_KEY
+    if not key:
+        raise HTTPException(503, "Chưa cấu hình GOOGLE_PLACES_API_KEY trên server")
+    return key
+
+
+@router.get("/autocomplete")
+@limiter.limit("30/minute")
+def autocomplete(
+    request: Request,
+    q: str = Query(min_length=2, max_length=200),
+    lat: float | None = Query(None, ge=-90, le=90),
+    lng: float | None = Query(None, ge=-180, le=180),
+):
+    ck = places_autocomplete_key(q, lat, lng)
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
+    body: dict = {"input": q, "languageCode": "vi"}
+    if lat is not None and lng is not None:
+        body["locationBias"] = {
+            "circle": {
+                "center": {"latitude": lat, "longitude": lng},
+                "radius": BIAS_RADIUS_M,
+            }
+        }
+    try:
+        resp = httpx.post(
+            AUTOCOMPLETE_URL,
+            json=body,
+            headers={"X-Goog-Api-Key": _api_key()},
+            timeout=10,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.HTTPError as e:
+        log.warning("places autocomplete lỗi: %s", e)
+        raise HTTPException(502, "Google Places tạm lỗi, thử lại sau") from e
+    items = []
+    for s in data.get("suggestions") or []:
+        p = s.get("placePrediction") or {}
+        if not p.get("placeId"):
+            continue
+        structured = p.get("structuredFormat") or {}
+        items.append(
+            {
+                "placeId": p["placeId"],
+                "primary": (structured.get("mainText") or {}).get("text")
+                or (p.get("text") or {}).get("text")
+                or "",
+                "secondary": (structured.get("secondaryText") or {}).get("text") or "",
+                "description": (p.get("text") or {}).get("text") or "",
+            }
+        )
+    out = {"items": items, "total": len(items)}
+    cache_set(ck, out, ttl=PLACES_CACHE_TTL)
+    return out
+
+
+@router.get("/{place_id}")
+@limiter.limit("60/minute")
+def details(request: Request, place_id: str):
+    if "/" in place_id:
+        raise HTTPException(422, "place_id không hợp lệ")
+    try:
+        resp = httpx.get(
+            DETAILS_URL.format(place_id=place_id),
+            headers={
+                "X-Goog-Api-Key": _api_key(),
+                "X-Goog-FieldMask": DETAILS_FIELDS,
+            },
+            timeout=10,
+        )
+        resp.raise_for_status()
+        d = resp.json()
+    except httpx.HTTPStatusError as e:
+        if e.response.status_code == 404:
+            raise HTTPException(404, "place not found") from e
+        log.warning("places details lỗi: %s", e)
+        raise HTTPException(502, "Google Places tạm lỗi, thử lại sau") from e
+    except httpx.HTTPError as e:
+        log.warning("places details lỗi: %s", e)
+        raise HTTPException(502, "Google Places tạm lỗi, thử lại sau") from e
+    loc = d.get("location") or {}
+    return {
+        "placeId": d.get("id") or place_id,
+        "name": (d.get("displayName") or {}).get("text"),
+        "address": d.get("formattedAddress"),
+        "latitude": loc.get("latitude"),
+        "longitude": loc.get("longitude"),
+    }
