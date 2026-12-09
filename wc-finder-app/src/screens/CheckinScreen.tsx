@@ -74,14 +74,10 @@ function toHHMM(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-interface Props {
-  onClose: () => void;
-}
-
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 // Màn check-in: chụp ảnh toilet -> nhập thông tin -> bấm Lưu.
-export function CheckinScreen({ onClose }: Props) {
+export function CheckinScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const qc = useQueryClient();
@@ -404,12 +400,15 @@ export function CheckinScreen({ onClose }: Props) {
           <PillButton
             title="Xem WC vừa tạo →"
             onPress={() => {
-              const id = celebrate.id;
-              onClose();
-              navigation.navigate("Detail", { id });
+              // Thay luôn màn check-in bằng Detail: back từ Detail về thẳng Main.
+              navigation.replace("Detail", { id: celebrate.id });
             }}
           />
-          <PillButton title="Xong" variant="ghost" onPress={onClose} />
+          <PillButton
+            title="Xong"
+            variant="ghost"
+            onPress={() => navigation.goBack()}
+          />
         </View>
       </View>
     );
@@ -422,7 +421,7 @@ export function CheckinScreen({ onClose }: Props) {
     >
       <View style={styles.header}>
         <TouchableOpacity
-          onPress={onClose}
+          onPress={() => navigation.goBack()}
           hitSlop={8}
           style={styles.headerBtn}
           accessibilityLabel="Đóng check-in"

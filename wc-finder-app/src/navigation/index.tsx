@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Toast } from "../components/Toast";
 import { NotiDialog } from "../components/NotiDialog";
 import { DirectionsScreen } from "../screens/DirectionsScreen";
+import { CheckinScreen } from "../screens/CheckinScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
 import { HelpScreen } from "../screens/HelpScreen";
 import { HistoryScreen } from "../screens/HistoryScreen";
@@ -38,6 +39,14 @@ export function Navigation() {
           name="Directions"
           component={DirectionsScreen}
           options={{ title: "Chỉ đường" }}
+        />
+        {/* Check-in là screen thường trong stack (không dùng RN Modal):
+            Modal tạo dialog window riêng, vùng footer dính đáy không nhận
+            touch trên một số máy Android 15 edge-to-edge. */}
+        <Stack.Screen
+          name="Checkin"
+          component={CheckinScreen}
+          options={{ animation: "slide_from_bottom" }}
         />
         <Stack.Screen
           name="Settings"

@@ -12,6 +12,7 @@ dependencies = [
   "python-multipart>=0.0.18", "pillow>=10.0",
   "google-genai>=1.0",
   "psycopg[binary]>=3.2.0",
+  "opensearch-py>=2.4",
 ]
 
 [tool.ruff]

@@ -8,6 +8,7 @@ export type RootStackParamList = {
   Search: { q?: string } | undefined;
   Detail: { id: string };
   Directions: { id: string };
+  Checkin: undefined;
   Settings: undefined;
   History: undefined;
   Help: undefined;

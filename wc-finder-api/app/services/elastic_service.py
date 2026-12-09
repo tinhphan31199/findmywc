@@ -1,16 +1,17 @@
-"""Elasticsearch cho tìm kiếm toilet (hosted trên Aiven...).
+"""OpenSearch cho tìm kiếm toilet (Aiven OpenSearch...).
 
-Dùng httpx REST trực tiếp thay vì package elasticsearch (repo chưa có dep
-này, chỉ cần 4 thao tác: ensure index, bulk sync, index/delete 1 doc,
-search text + geo). Không set ELASTICSEARCH_URL -> mọi hàm no-op và
-caller tự fallback về PostGIS/ILIKE. Mọi lỗi ES đều fail-soft: search
-trả None, sync/index chỉ log warning.
+Dùng opensearch-py (client chính thức) thay vì REST thủ công. Hỗ trợ
+ELASTICSEARCH_URL chứa luôn credentials dạng
+https://user:pass@host:port; nếu không có, dùng ELASTICSEARCH_USERNAME/
+ELASTICSEARCH_PASSWORD. Không set URL -> mọi hàm no-op và caller tự
+fallback về PostGIS/ILIKE. Mọi lỗi đều fail-soft: search trả None,
+sync/index chỉ log warning.
 """
 import json
 import logging
+import os
 import threading
-
-import httpx
+from urllib.parse import unquote, urlsplit
 
 from app.core.config import get_settings
 
@@ -67,32 +68,42 @@ def enabled() -> bool:
     return bool(get_settings().ELASTICSEARCH_URL)
 
 
-def _client() -> httpx.Client:
+def _client():
+    from opensearchpy import OpenSearch
+
     s = get_settings()
-    auth = None
-    if s.ELASTICSEARCH_USERNAME:
-        auth = (s.ELASTICSEARCH_USERNAME, s.ELASTICSEARCH_PASSWORD or "")
-    verify = s.ELASTICSEARCH_CA_CERT or s.ELASTICSEARCH_VERIFY
-    url = s.ELASTICSEARCH_URL.rstrip("/")
-    if not url.startswith(("http://", "https://")):
-        url = "https://" + url
-    return httpx.Client(
-        base_url=url,
-        auth=auth,
-        verify=verify,
-        timeout=10.0,
+    raw = (s.ELASTICSEARCH_URL or "").strip()
+    if not raw.startswith(("http://", "https://")):
+        raw = "https://" + raw
+    u = urlsplit(raw)
+    user = unquote(u.username) if u.username else s.ELASTICSEARCH_USERNAME
+    pwd = unquote(u.password) if u.password else s.ELASTICSEARCH_PASSWORD
+    ca = s.ELASTICSEARCH_CA_CERT
+    if ca and not os.path.exists(ca):
+        # File CA không tồn tại trên máy deploy: bỏ qua thay vì crash cả
+        # request như ssl context của httpx (FileNotFoundError errno 2).
+        log.warning("elastic: CA cert %r not found, ignored", ca)
+        ca = None
+    kwargs = dict(
+        hosts=[{"host": u.hostname,
+                "port": u.port or (443 if u.scheme == "https" else 80)}],
+        use_ssl=(u.scheme == "https"),
+        verify_certs=s.ELASTICSEARCH_VERIFY,
+        ssl_show_warn=False,
+        timeout=10,
+        max_retries=0,
     )
+    if user:
+        kwargs["http_auth"] = (user, pwd or "")
+    if ca:
+        kwargs["ca_certs"] = ca
+    return OpenSearch(**kwargs)
 
 
-def _ensure(client: httpx.Client) -> None:
-    r = client.head(f"/{INDEX}")
-    if r.status_code == 200:
+def _ensure(client) -> None:
+    if client.indices.exists(index=INDEX):
         return
-    if r.status_code != 404:
-        r.raise_for_status()
-    r = client.put(f"/{INDEX}", json=MAPPING)
-    if r.status_code not in (200, 201):
-        r.raise_for_status()
+    client.indices.create(index=INDEX, body=MAPPING)
 
 
 def _doc_from_row(row) -> dict:
@@ -106,17 +117,12 @@ def _doc_from_row(row) -> dict:
     return d
 
 
-def _bulk(client: httpx.Client, docs: list[dict]) -> int:
+def _bulk(client, docs: list[dict]) -> int:
     lines: list[str] = []
     for doc in docs:
         lines.append(json.dumps({"index": {"_index": INDEX, "_id": doc["id"]}}))
         lines.append(json.dumps({k: v for k, v in doc.items() if k != "id"}))
-    body = "\n".join(lines) + "\n"
-    r = client.post("/_bulk", content=body,
-                    headers={"Content-Type": "application/x-ndjson"})
-    if r.status_code != 200:
-        r.raise_for_status()
-    data = r.json()
+    data = client.bulk(body="\n".join(lines) + "\n")
     if data.get("errors"):
         failed = sum(1 for it in data.get("items", []) if it.get("index", {}).get("error"))
         log.warning("elastic bulk: %s/%s docs lỗi", failed, len(docs))
@@ -140,21 +146,27 @@ def _sync_all() -> dict:
 
     total = 0
     db = SessionLocal()
+    client = None
     try:
-        with _client() as client:
-            _ensure(client)
-            batch: list[dict] = []
-            rows = db.execute(text(SYNC_SQL)).mappings()
-            for row in rows:
-                batch.append({"id": row["id"], **_doc_from_row(row)})
-                if len(batch) >= 500:
-                    total += _bulk(client, batch)
-                    batch = []
-            if batch:
+        client = _client()
+        _ensure(client)
+        batch: list[dict] = []
+        rows = db.execute(text(SYNC_SQL)).mappings()
+        for row in rows:
+            batch.append({"id": row["id"], **_doc_from_row(row)})
+            if len(batch) >= 500:
                 total += _bulk(client, batch)
-            client.post(f"/{INDEX}/_refresh")
+                batch = []
+        if batch:
+            total += _bulk(client, batch)
+        client.indices.refresh(index=INDEX)
     finally:
         db.close()
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
     log.info("elastic sync done: %s docs", total)
     return {"indexed": total}
 
@@ -163,15 +175,21 @@ def index_doc(doc: dict) -> None:
     """Index 1 doc (dict có 'id'). Fail-soft, no-op khi ES chưa cấu hình."""
     if not enabled():
         return
+    client = None
     try:
-        with _client() as client:
-            _ensure(client)
-            doc_id = doc["id"]
-            client.put(f"/{INDEX}/_doc/{doc_id}",
-                       json={k: v for k, v in doc.items() if k != "id"})
-            client.post(f"/{INDEX}/_refresh")
+        client = _client()
+        _ensure(client)
+        client.index(index=INDEX, id=doc["id"],
+                     body={k: v for k, v in doc.items() if k != "id"})
+        client.indices.refresh(index=INDEX)
     except Exception as e:
         log.warning("elastic index doc failed (fail-soft): %s", e)
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
 
 
 def reindex_toilet(toilet_id: str) -> None:
@@ -230,16 +248,19 @@ def search_ids(q: str, lat: float, lng: float, radius_m: int,
             }},
         ],
     }
+    client = None
     try:
-        with _client() as client:
-            r = client.post(f"/{INDEX}/_search", json=body)
-            if r.status_code != 200:
-                log.warning("elastic search http %s (fallback SQL)", r.status_code)
-                return None
-            data = r.json()
+        client = _client()
+        data = client.search(index=INDEX, body=body)
     except Exception as e:
         log.warning("elastic search failed (fallback SQL): %s", e)
         return None
+    finally:
+        if client is not None:
+            try:
+                client.close()
+            except Exception:
+                pass
     hits = data.get("hits", {})
     t = hits.get("total", 0)
     total = t.get("value", 0) if isinstance(t, dict) else int(t or 0)

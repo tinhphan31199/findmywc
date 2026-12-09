@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { Animated, Modal, StyleSheet, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { Animated, StyleSheet, View } from "react-native";
 import { useNavigation } from "@react-navigation/native";
 import type {
   NativeStackNavigationProp,
@@ -11,7 +11,6 @@ import { useSession } from "../stores/session";
 import { requireLogin } from "../utils/requireAuth";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { colors, motion } from "../theme";
-import { CheckinScreen } from "./CheckinScreen";
 import { FavoritesScreen } from "./FavoritesScreen";
 import { HomeScreen } from "./HomeScreen";
 import { NotificationsScreen } from "./NotificationsScreen";
@@ -42,7 +41,6 @@ export function MainTabs(_props: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const activeTab = useSession((s) => s.activeTab);
   const setTab = useSession((s) => s.setTab);
-  const [checkinOpen, setCheckinOpen] = useState(false);
 
   const reducedMotion = useReducedMotion();
   const fade = useRef(new Animated.Value(1)).current;
@@ -80,11 +78,11 @@ export function MainTabs(_props: Props) {
   }, [activeTab, reducedMotion, fade]);
 
   // Check-in cần tài khoản: khách bấm -> modal bắt đăng nhập,
-  // OK thì nhảy sang Login.
+  // OK thì mở màn check-in trong stack.
   const openCheckin = () => {
     if (!requireLogin(() => navigation.navigate("Login"), "check-in địa điểm"))
       return;
-    setCheckinOpen(true);
+    navigation.navigate("Checkin");
   };
 
   // 2 tab Yêu thích / Thông báo cần tài khoản: khách bấm -> modal
@@ -120,14 +118,6 @@ export function MainTabs(_props: Props) {
         })}
       </View>
       <BottomNav active={activeTab} onChange={changeTab} onCheckin={openCheckin} />
-      <Modal
-        visible={checkinOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setCheckinOpen(false)}
-      >
-        <CheckinScreen onClose={() => setCheckinOpen(false)} />
-      </Modal>
     </View>
   );
 }
