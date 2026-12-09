@@ -3,6 +3,9 @@ export interface LatLng {
   longitude: number;
 }
 
+/** Phương tiện di chuyển — mỗi mode tính lộ trình bằng profile OSRM riêng. */
+export type RouteMode = "foot" | "bike" | "car";
+
 export interface RouteResult {
   /** Danh sách điểm vẽ Polyline (đã map sang {latitude, longitude}). */
   coords: LatLng[];
@@ -12,11 +15,19 @@ export interface RouteResult {
   fallback: boolean;
 }
 
-// OSRM public demo server: miễn phí, không cần API key.
-// Profile "foot" = đường đi bộ, phù hợp tìm WC gần.
+// OSRM public FOSSGIS: miễn phí, không cần API key, có profile thật cho cả
+// đi bộ / xe đạp / ô tô (router.project-osrm.org chỉ chạy profile xe hơi —
+// "foot" bị bỏ qua nên thời gian đi bộ hiển thị sai, VD 1.9km ra "3 phút").
+const ROUTE_BASE: Record<RouteMode, string> = {
+  foot: "https://routing.openstreetmap.de/routed-foot/route/v1/foot/",
+  bike: "https://routing.openstreetmap.de/routed-bike/route/v1/bike/",
+  car: "https://routing.openstreetmap.de/routed-car/route/v1/driving/",
+};
+
 export async function fetchRoute(
   origin: LatLng,
   dest: LatLng,
+  mode: RouteMode = "foot",
 ): Promise<RouteResult> {
   const straight: RouteResult = {
     coords: [origin, dest],
@@ -30,7 +41,7 @@ export async function fetchRoute(
   const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const url =
-      `https://router.project-osrm.org/route/v1/foot/` +
+      ROUTE_BASE[mode] +
       `${origin.longitude},${origin.latitude};` +
       `${dest.longitude},${dest.latitude}` +
       `?overview=full&geometries=geojson`;

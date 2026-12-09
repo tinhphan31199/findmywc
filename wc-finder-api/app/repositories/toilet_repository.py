@@ -16,6 +16,8 @@ WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
   AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
   AND (CAST(:toilet_type AS TEXT) IS NULL OR toilet_type = CAST(:toilet_type AS TEXT))
+  AND (CAST(:q AS TEXT) IS NULL OR name ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR address ILIKE '%' || CAST(:q AS TEXT) || '%')
   AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
        OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
@@ -34,6 +36,8 @@ WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
   AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
   AND (CAST(:toilet_type AS TEXT) IS NULL OR toilet_type = CAST(:toilet_type AS TEXT))
+  AND (CAST(:q AS TEXT) IS NULL OR name ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR address ILIKE '%' || CAST(:q AS TEXT) || '%')
   AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
        OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
@@ -66,18 +70,19 @@ def _row_to_item(d: dict):
 
 def search_nearby(db: Session, lat: float, lng: float, radius_m: int, limit: int,
                   free_only=None, wheelchair=None, gender=None, open_now=None,
-                  toilet_type=None, offset: int = 0):
+                  toilet_type=None, offset: int = 0, q=None):
     rows = db.execute(NEARBY_SQL, {"pt": f"POINT({lng} {lat})", "radius": radius_m,
                                    "limit": limit, "free_only": free_only,
                                    "wheelchair": wheelchair, "gender": gender,
                                    "toilet_type": toilet_type,
-                                   "open_now": open_now, "offset": offset}).mappings().all()
+                                   "open_now": open_now, "offset": offset,
+                                   "q": q}).mappings().all()
     return [_row_to_item(dict(r)) for r in rows]
 
 
 def search_nearby_with_total(db: Session, lat: float, lng: float, radius_m: int, limit: int,
                              free_only=None, wheelchair=None, gender=None, open_now=None,
-                             toilet_type=None, offset: int = 0) -> tuple[list, int]:
+                             toilet_type=None, offset: int = 0, q=None) -> tuple[list, int]:
     """P2: 1 query trả cả items + total (COUNT OVER), giảm 50% round-trip
     cho path phổ biến open_now=None. Path open_now lọc Python vẫn dùng
     search_nearby + count_nearby như cũ vì total sau lọc giờ mở khác SQL."""
@@ -85,7 +90,8 @@ def search_nearby_with_total(db: Session, lat: float, lng: float, radius_m: int,
                                               "limit": limit, "free_only": free_only,
                                               "wheelchair": wheelchair, "gender": gender,
                                               "toilet_type": toilet_type,
-                                              "open_now": open_now, "offset": offset}).mappings().all()
+                                              "open_now": open_now, "offset": offset,
+                                              "q": q}).mappings().all()
     out = [_row_to_item(dict(r)) for r in rows]
     total = int(rows[0]["total"]) if rows else 0
     return out, total
@@ -99,15 +105,58 @@ WHERE ST_DWithin(location, ST_GeogFromText(:pt), :radius)
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
   AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
   AND (CAST(:toilet_type AS TEXT) IS NULL OR toilet_type = CAST(:toilet_type AS TEXT))
+  AND (CAST(:q AS TEXT) IS NULL OR name ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR address ILIKE '%' || CAST(:q AS TEXT) || '%')
   AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
        OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 """)
 
 def count_nearby(db: Session, lat: float, lng: float, radius_m: int,
                  free_only=None, wheelchair=None, gender=None, open_now=None,
-                 toilet_type=None) -> int:
+                 toilet_type=None, q=None) -> int:
     row = db.execute(COUNT_NEARBY_SQL, {"pt": f"POINT({lng} {lat})", "radius": radius_m,
                                         "free_only": free_only, "wheelchair": wheelchair,
                                         "gender": gender, "toilet_type": toilet_type,
-                                        "open_now": open_now}).mappings().first()
+                                        "open_now": open_now, "q": q}).mappings().first()
     return int(row["total"]) if row else 0
+
+
+# Hydrate kết quả ES theo danh sách id (giữ đúng thứ tự relevance từ ES).
+# Vẫn áp filter như các query nearby để response không lệch semantics.
+ITEMS_BY_IDS_SQL = text("""
+SELECT id, name, toilet_type, address,
+  ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
+  ST_Distance(location, ST_GeogFromText(:pt)) AS distance_meters,
+  is_free, rating, review_count, verification_status,
+  is_open_24h, opening_hours, last_verified_at
+FROM toilets
+WHERE id = ANY(CAST(:ids AS uuid[]))
+  AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
+  AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
+  AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))
+  AND (CAST(:toilet_type AS TEXT) IS NULL OR toilet_type = CAST(:toilet_type AS TEXT))
+  AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
+       OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
+""")
+
+
+def items_by_ids(db: Session, ids: list[str], lat: float, lng: float,
+                 free_only=None, wheelchair=None, gender=None, open_now=None,
+                 toilet_type=None) -> list:
+    import uuid as _uuid
+    safe = []
+    for i in ids:
+        try:
+            safe.append(str(_uuid.UUID(str(i))))
+        except (ValueError, AttributeError):
+            continue
+    if not safe:
+        return []
+    rows = db.execute(ITEMS_BY_IDS_SQL, {
+        "pt": f"POINT({lng} {lat})",
+        "ids": "{" + ",".join(safe) + "}",
+        "free_only": free_only, "wheelchair": wheelchair, "gender": gender,
+        "toilet_type": toilet_type, "open_now": open_now,
+    }).mappings().all()
+    by_id = {str(r["id"]): _row_to_item(dict(r)) for r in rows}
+    return [by_id[i] for i in safe if i in by_id]

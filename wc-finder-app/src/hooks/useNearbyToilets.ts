@@ -19,7 +19,8 @@ const NEXT_PAGE = 10;
 
 // Spec section 22: debounce 300-500ms on map move, query by map center.
 // Phân trang: trang đầu 20, kéo xuống nối thêm mỗi lần 10.
-export function useNearbyToilets() {
+// q: từ khoá tìm kiếm text — BE xử lý (Elasticsearch, fallback ILIKE).
+export function useNearbyToilets(q?: string) {
   const center = useMapStore((s) => s.center);
   const filters = useMapStore((s) => s.filters);
   const debounced = useDebounced(center, 400);
@@ -36,6 +37,7 @@ export function useNearbyToilets() {
       filters.open_now,
       filters.toilet_type,
       filters.sort,
+      q ?? null,
     ],
     queryFn: ({ pageParam }) => {
       if (!debounced) throw new Error("missing map center");
@@ -45,6 +47,7 @@ export function useNearbyToilets() {
         filters,
         pageParam === 0 ? FIRST_PAGE : NEXT_PAGE,
         pageParam,
+        q,
       );
     },
     initialPageParam: 0,

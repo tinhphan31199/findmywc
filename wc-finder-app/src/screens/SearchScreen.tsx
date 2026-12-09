@@ -31,25 +31,22 @@ export function SearchScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "Search">>();
   // Mở từ Lịch sử thì điền sẵn từ khóa (re-run search 1 tap).
   const [q, setQ] = useState(route.params?.q ?? "");
-  // Specbuild: search debounce 300ms — gõ liên tục không lọc/render lại list.
+  // Search text xử lý phía BE (Elasticsearch: bỏ dấu + typo-tolerant,
+  // fallback ILIKE). Debounce 300ms trước khi bắn query.
   const [debouncedQ, setDebouncedQ] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const { items: all, isLoading, isError, refetch, isRefetching } = useNearbyToilets();
+  const { items, isLoading, isError, refetch, isRefetching } = useNearbyToilets(
+    debouncedQ.trim() || undefined,
+  );
   const historyItems = useHistory((s) => s.items);
 
   const renderPlaceRow = useCallback(
     ({ item }: { item: NearbyToilet }) => <PlaceRow toilet={item} />,
     [],
   );
-
-  const items = useMemo(() => {
-    const needle = sanitizeText(debouncedQ, SEARCH_MAX).toLowerCase();
-    if (!needle) return all;
-    return all.filter((t) => (t.name ?? "").toLowerCase().includes(needle));
-  }, [all, debouncedQ]);
 
   // Smarter search: không bao giờ để màn hình trắng — gợi ý + lịch sử.
   const recentSearches = useMemo(
@@ -59,7 +56,7 @@ export function SearchScreen() {
         .slice(0, 4),
     [historyItems],
   );
-  const popular = useMemo(() => all.slice(0, 3), [all]);
+  const popular = useMemo(() => items.slice(0, 3), [items]);
   const showSuggest = debouncedQ.trim().length === 0;
 
   return (
@@ -101,7 +98,7 @@ export function SearchScreen() {
       </View>
 
       <Text style={styles.count}>
-        {isLoading && all.length === 0
+        {isLoading && items.length === 0
           ? "Đang tìm WC sạch quanh bạn..."
           : `${items.length} địa điểm gần bạn`}
       </Text>

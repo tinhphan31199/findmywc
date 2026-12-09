@@ -36,6 +36,7 @@ export const toiletApi = {
     f: NearbyFilters,
     limit = 20,
     offset = 0,
+    q?: string,
   ): Promise<NearbyResponse> {
     return api.get<NearbyResponse>(
       `/toilets/nearby?${query({
@@ -50,6 +51,7 @@ export const toiletApi = {
         open_now: f.open_now,
         toilet_type: f.toilet_type,
         sort: f.sort,
+        q,
       })}`,
     );
   },

@@ -64,10 +64,21 @@ class Settings(BaseSettings):
     )
     GEMINI_API_KEY: str | None = None
     GEMINI_MODEL: str = "gemini-3.5-flash-lite"
+    # Elasticsearch (Aiven...) cho tìm kiếm text toilet. Không set URL ->
+    # toàn bộ tích hợp ES no-op, search tự fallback PostGIS/ILIKE.
+    ELASTICSEARCH_URL: str | None = None
+    ELASTICSEARCH_USERNAME: str | None = None
+    ELASTICSEARCH_PASSWORD: str | None = None
+    # Aiven dùng CA riêng: tắt verify (true -> false) hoặc trỏ file CA
+    # (ELASTICSEARCH_CA_CERT) nếu server có mount.
+    ELASTICSEARCH_VERIFY: bool = True
+    ELASTICSEARCH_CA_CERT: str | None = None
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. Chỉ dùng model có thật trên API v1beta.
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash"
 
-    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOOGLE_PLACES_API_KEY", mode="before")
+    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOOGLE_PLACES_API_KEY",
+                     "ELASTICSEARCH_URL", "ELASTICSEARCH_USERNAME", "ELASTICSEARCH_PASSWORD",
+                     "ELASTICSEARCH_CA_CERT", mode="before")
     @classmethod
     def _empty_to_none(cls, v):
         # Cho phép set rỗng trong env mẫu mà không thành secret thật.

@@ -11,18 +11,32 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
+import type { RouteMode } from "../services/directions";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, outline, scrim, spacing } from "../theme";
 import { PillButton } from "../components/ui";
 import { ToiletGlyph, BackButton } from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
-import { formatDistance, formatWalking } from "../utils/format";
+import { formatDistance, formatWalking, openLabel } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
+
+// Phương tiện: mỗi mode có profile OSRM riêng + travelmode tương ứng khi mở
+// Google Maps (deep link).
+const MODES: {
+  key: RouteMode;
+  label: string;
+  emoji: string;
+  travel: string;
+}[] = [
+  { key: "foot", label: "Đi bộ", emoji: "🚶", travel: "walking" },
+  { key: "bike", label: "Xe đạp", emoji: "🚲", travel: "bicycling" },
+  { key: "car", label: "Ô tô", emoji: "🚗", travel: "driving" },
+];
 
 export function DirectionsScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
@@ -40,13 +54,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const hasCoords = lat != null && lng != null;
   const mapRef = useRef<MapView>(null);
 
-  // Đường đi tới WC này (OSRM, fallback đường thẳng).
+  // Đường đi tới WC này (OSRM theo phương tiện đang chọn, fallback đường thẳng).
   // Điểm đi: GPS nếu có, không thì tâm bản đồ (giống màn Home).
+  const [mode, setMode] = useState<RouteMode>("foot");
   const userLocation = useMapStore((s) => s.userLocation);
   const center = useMapStore((s) => s.center);
   const origin = userLocation ?? center;
   const dest = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
-  const trip = useRoute(origin, dest);
+  const trip = useRoute(origin, dest, mode);
+  const currentMode = MODES.find((m) => m.key === mode) ?? MODES[0];
 
   useEffect(() => {
     const coords = trip.data?.coords;
@@ -59,20 +75,33 @@ export function DirectionsScreen({ navigation, route }: Props) {
 
   const openExternal = () => {
     if (!hasCoords) return;
-    Linking.openURL(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
+    Linking.openURL(
+      `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` +
+        `&travelmode=${currentMode.travel}`,
+    );
   };
 
   // Dòng trạng thái lộ trình: dùng chung cho pill nổi trên map + summary.
   // Có nhánh lỗi riêng (trước đây lỗi là treo "Đang tính..." mãi).
+  // Dưới 50m là làm tròn hiển thị thành "0.0 km" — coi như đã tới nơi và
+  // báo "Đã đến" thay vì con số 0 vô nghĩa (fallback không tính, nó là 0 giả;
+  // origin tâm bản đồ cũng không tính vì không phải vị trí người dùng thật).
+  const arrived =
+    !!userLocation &&
+    !!trip.data &&
+    !trip.data.fallback &&
+    trip.data.distanceMeters < 50;
   const tripLine = !origin
     ? "Bật GPS để xem đường đi"
     : trip.isError
       ? "Không tính được lộ trình"
       : trip.isLoading || !trip.data
         ? "Đang tính lộ trình..."
-        : !trip.data.fallback
-          ? `🚶 ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`
-          : "Ngoại tuyến · đường chim bay (ước tính)";
+        : trip.data.fallback
+          ? "Ngoại tuyến · đường chim bay (ước tính)"
+          : arrived
+            ? "📍 Đã đến điểm hẹn"
+            : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
   // Hậu tố "từ tâm bản đồ" chỉ gắn ở pill nổi (rộng theo nội dung); dòng
   // summary bị giới hạn bề ngang nên bỏ để khỏi ellipsis.
   const fromCenter = !userLocation && !!trip.data && !trip.data.fallback;
@@ -188,6 +217,29 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 </TouchableOpacity>
               )}
             </View>
+            {/* Chọn phương tiện: đổi mode là queryKey đổi -> tự tính lại
+              lộ trình theo profile tương ứng (đi bộ / xe đạp / ô tô). */}
+            <View style={styles.modeBar}>
+              {MODES.map((m) => (
+                <TouchableOpacity
+                  key={m.key}
+                  onPress={() => setMode(m.key)}
+                  style={[styles.modeChip, mode === m.key && styles.modeChipOn]}
+                  activeOpacity={0.8}
+                  accessibilityLabel={`Phương tiện ${m.label}`}
+                  accessibilityState={{ selected: mode === m.key }}
+                >
+                  <Text
+                    style={[
+                      styles.modeChipText,
+                      mode === m.key && styles.modeChipTextOn,
+                    ]}
+                  >
+                    {m.emoji} {m.label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
           </>
         ) : (
           <View style={styles.errorBox}>
@@ -237,17 +289,21 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 <Text
                   style={[
                     styles.metaText,
-                    detail.data.open_now ? styles.metaOpenText : styles.metaMutedText,
+                    detail.data.open_now
+                      ? styles.metaOpenText
+                      : detail.data.open_now === false
+                        ? styles.metaClosedText
+                        : styles.metaMutedText,
                   ]}
                 >
-                  ● {detail.data.open_now ? "Đang mở" : "Chưa rõ giờ mở"}
+                  ● {openLabel(detail.data.open_now)}
                 </Text>
               </View>
             </View>
           )}
         </View>
         <PillButton
-          title="Bắt đầu đi thôi 🚶"
+          title={`Bắt đầu đi thôi ${currentMode.emoji}`}
           onPress={openExternal}
           disabled={!hasCoords}
           style={[styles.start, !hasCoords && styles.startDisabled]}
@@ -336,6 +392,37 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.primary,
   },
+  // Segmented chọn phương tiện, nổi dưới pill trạng thái trên map.
+  modeBar: {
+    position: "absolute",
+    top: 64,
+    alignSelf: "center",
+    flexDirection: "row",
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.surface,
+    borderRadius: 999,
+    padding: 5,
+    elevation: 6,
+  },
+  modeChip: {
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    minHeight: 32,
+    justifyContent: "center",
+  },
+  modeChipOn: { backgroundColor: colors.primary },
+  modeChipText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+  },
+  modeChipTextOn: { color: colors.surface },
   // Error không tọa độ: illustration + CTA quay lại.
   errorBox: {
     flex: 1,
@@ -447,8 +534,9 @@ const styles = StyleSheet.create({
     color: colors.body,
     flexShrink: 1,
   },
-  // Meta pills: giá + giờ mở — mùi thông tin trước khi đi.
-  metaRow: { flexDirection: "row", gap: 8, marginTop: 4 },
+  // Meta pills: giá + giờ mở — mùi thông tin trước khi đi. Wrap để pill
+  // không tràn xuống dưới nút CTA khi màn hẹp / chữ dài.
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   metaPill: {
     backgroundColor: colors.surfaceTint,
     borderWidth: 1,
@@ -470,6 +558,7 @@ const styles = StyleSheet.create({
   metaFreeText: { color: colors.primaryDark },
   metaPaidText: { color: colors.amber },
   metaOpenText: { color: colors.okDark },
+  metaClosedText: { color: colors.closed },
   metaMutedText: { color: colors.body },
   start: { flexShrink: 0 },
   startDisabled: { opacity: 0.5 },

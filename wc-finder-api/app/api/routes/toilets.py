@@ -5,7 +5,8 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.repositories.toilet_repository import search_nearby, search_nearby_with_total, count_nearby
+from app.repositories.toilet_repository import (
+    search_nearby, search_nearby_with_total, count_nearby, items_by_ids)
 from app.services.search_service import (
     apply_open_filter,
     is_open_now,
@@ -26,6 +27,7 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
            free_only: bool | None = None, wheelchair: bool | None = None,
            gender: str | None = None, open_now: bool | None = None,
            toilet_type: str | None = None,
+           q: str | None = Query(None, max_length=100),
            sort: str = Query("distance"),
            db: Session = Depends(get_db)):
     # P0 supported distance only; Phase 3 adds smart (weighted) and rating.
@@ -35,11 +37,29 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     # Lọc theo loại (vd GAS_STATION cho "Cây xăng"): chuẩn hoá enum viết hoa.
     if toilet_type:
         toilet_type = toilet_type.strip().upper()
-    filters = f"r={radius}:l={limit}:o={offset}:f={free_only}:w={wheelchair}:g={gender}:t={toilet_type}:o={open_now}:s={sort}"
+    q = (q or "").strip() or None
+    filters = (f"r={radius}:l={limit}:o={offset}:f={free_only}:w={wheelchair}"
+               f":g={gender}:t={toilet_type}:o={open_now}:s={sort}:q={(q or '').lower()}")
     key = cache_key(lat, lng, filters)
     hit = cache_get(key)
     if hit is not None:
         return hit
+    if q:
+        # ES-first: text search (bỏ dấu, typo-tolerant) + geo distance,
+        # rank theo relevance rồi khoảng cách. Lỗi/chưa cấu hình -> ILIKE.
+        from app.services import elastic_service
+        es = elastic_service.search_ids(q, lat, lng, radius, limit, offset)
+        if es is not None:
+            items = items_by_ids(db, es["ids"], lat, lng, free_only, wheelchair,
+                                 gender, open_now, toilet_type)
+            items = apply_open_filter(items, open_now)
+            # Filter SQL có thể loại bớt so với total của ES -> chặn total ảo.
+            total = es["total"] if len(items) == len(es["ids"]) else offset + len(items)
+            resp = {"items": items, "total": total}
+            cache_set(key, resp, ttl=60)
+            return resp
+        # ILIKE không hiểu % _ -> đổi thành space để khỏi thành wildcard.
+        q = q.replace("%", " ").replace("_", " ")
     # Over-fetch when filtering by open state: the SQL pre-filter is
     # is_open_24h-based, so widen the pool then tighten in Python with the
     # hours-aware resolved open_now. Pool luôn lấy từ đầu rồi cắt theo
@@ -48,14 +68,15 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
         # P2: path phổ biến nhất chỉ cần 1 query (items + total).
         items, total = search_nearby_with_total(db, lat, lng, radius, limit, free_only, wheelchair,
                                                 gender, open_now, toilet_type=toilet_type,
-                                                offset=offset)
+                                                offset=offset, q=q)
         items = apply_open_filter(items, open_now)[:limit]
     else:
         pool = search_nearby(db, lat, lng, radius, min(100, (offset + limit) * 5),
-                             free_only, wheelchair, gender, open_now, toilet_type=toilet_type)
+                             free_only, wheelchair, gender, open_now, toilet_type=toilet_type,
+                             q=q)
         items = apply_open_filter(pool, open_now)[offset:offset + limit]
         total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now,
-                             toilet_type=toilet_type)
+                             toilet_type=toilet_type, q=q)
     items = rank_items(items, radius, sort)
     resp = {"items": items, "total": total}
     cache_set(key, resp, ttl=60)
@@ -272,6 +293,18 @@ def _do_create(payload: ToiletCreate, user_id: str, db: Session):
     db.commit()
     db.refresh(t)
     invalidate_nearby_cache()
+    # Đồng bộ ES (fail-soft, no-op nếu chưa cấu hình).
+    from app.services import elastic_service
+    elastic_service.index_doc({
+        "id": str(t.id), "name": t.name, "address": t.address,
+        "toilet_type": t.toilet_type, "gender": t.gender,
+        "is_free": t.is_free, "wheelchair": t.wheelchair,
+        "baby_changing": t.baby_changing, "bidet": t.bidet, "shower": t.shower,
+        "rating": None, "review_count": t.review_count or 0,
+        "verification_status": t.verification_status,
+        "is_open_24h": t.is_open_24h, "opening_hours": t.opening_hours,
+        "location": {"lat": payload.latitude, "lon": payload.longitude},
+    })
     return JSONResponse(status_code=201,
                         content={"id": str(t.id), "verification_status": t.verification_status})
 

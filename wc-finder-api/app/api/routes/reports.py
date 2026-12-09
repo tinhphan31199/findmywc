@@ -28,4 +28,7 @@ def create_report(request: Request, toilet_id: str, payload: ReportCreate,
     if t.verification_status not in ("REPORTED", "CLOSED"):
         t.verification_status = "REPORTED"
     db.commit()
+    # Verify status đổi -> cập nhật doc ES (fail-soft, no-op nếu chưa cấu hình).
+    from app.services import elastic_service
+    elastic_service.reindex_toilet(str(t.id))
     return {"id": str(rep.id), "verification_status": t.verification_status}

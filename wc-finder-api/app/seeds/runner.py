@@ -118,10 +118,11 @@ def run_seed(sync: bool = True) -> dict:
     return stats
 
 
-def start_seed_background() -> None:
-    """Start seed + sync trong daemon thread. Không block app startup."""
+def start_seed_background() -> threading.Thread | None:
+    """Start seed + sync trong daemon thread. Không block app startup.
+    Trả về Thread (main.py đợi xong rồi mới sync Elasticsearch)."""
     if _under_pytest():
-        return
+        return None
 
     def _bg() -> None:
         try:
@@ -129,5 +130,7 @@ def start_seed_background() -> None:
         except Exception:
             log.exception("startup seed/sync failed (fail-soft)")
 
-    threading.Thread(target=_bg, daemon=True, name="startup-seed").start()
+    t = threading.Thread(target=_bg, daemon=True, name="startup-seed")
+    t.start()
     log.info("seed: background job started (sample + sync workers)")
+    return t
