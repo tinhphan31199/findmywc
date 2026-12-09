@@ -27,4 +27,10 @@ export const userApi = {
   updateName(name: string): Promise<UserProfile> {
     return api.patch<UserProfile>("/users/me", { name }, true);
   },
+  // Xoá tài khoản trên máy chủ (đánh giá/ảnh/báo cáo đi kèm). Máy chủ cũ
+  // chưa có endpoint -> 405/404, caller hiện thông báo phù hợp.
+  async deleteAccount(): Promise<void> {
+    await ensureToken();
+    await api.delete<{ ok: boolean }>("/users/me", true);
+  },
 };

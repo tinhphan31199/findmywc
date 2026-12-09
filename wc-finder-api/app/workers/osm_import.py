@@ -67,7 +67,7 @@ def build_address(tags: dict) -> str | None:
     return ", ".join(parts) if parts else None
 
 
-def fallback_name(tags: dict, address: str | None, lat=None, lon=None) -> str:
+def fallback_name(tags: dict, address: str | None) -> str:
     """Name fallback chain so synced toilets rarely have NULL name."""
     for key in ("name", "name:vi", "name:en", "operator", "brand", "description"):
         v = (tags.get(key) or "").strip()
@@ -77,8 +77,7 @@ def fallback_name(tags: dict, address: str | None, lat=None, lon=None) -> str:
         short = address.split(",")[0].strip()
         if short:
             return f"WC {short}"[:255]
-    if lat is not None and lon is not None:
-        return f"Nhà vệ sinh công cộng ({lat:.4f}, {lon:.4f})"
+    # Không nhét toạ độ thô vào tên: UI sẽ hiện "(10.7679, 106.6890)".
     return "Nhà vệ sinh công cộng"
 
 
@@ -138,7 +137,7 @@ def build_upsert_record(element: dict) -> dict:
         center = element.get("center") or {}
         lat = center.get("lat")
         lon = center.get("lon")
-    name = mapped.get("name") or fallback_name(tags, mapped.get("address"), lat, lon)
+    name = mapped.get("name") or fallback_name(tags, mapped.get("address"))
     return {
         "name": name,
         "address": mapped.get("address"),

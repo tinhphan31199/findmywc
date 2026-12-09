@@ -1,7 +1,7 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { colors, fonts, outline, shadow, spacing, type } from "../theme";
 import type { NearbyToilet } from "../types";
-import { distanceBubble, formatDistance } from "../utils/format";
+import { displayPlaceName, distanceBubble, formatDistance } from "../utils/format";
 import { getPlaceIcon, placeCategoryLabel } from "../utils/placeIcon";
 import { MarkerGlyph } from "./markerArt";
 import { PopHeart } from "./ui";
@@ -21,7 +21,7 @@ export function PlaceCard({
 }) {
   const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
   const bubble = distanceBubble(toilet.walking_minutes, toilet.distance_meters);
-  const displayName = toilet.name ?? "Nhà vệ sinh công cộng";
+  const displayName = displayPlaceName(toilet.name);
   // OSM hay trả address = tên chuỗi (vd "Circle K"); đừng lặp lại dưới tiêu đề.
   const showAddress =
     !!toilet.address &&
@@ -71,7 +71,8 @@ export function PlaceCard({
                 style={[
                   styles.dot,
                   {
-                    backgroundColor: toilet.open_now ? colors.open : colors.closed,
+                    // Đỏ đậm cho "đóng" (đỏ nhạt #FF7A7A chỉ ~2.5:1 trên trắng).
+                    backgroundColor: toilet.open_now ? colors.open : colors.error,
                   },
                 ]}
               />
@@ -103,6 +104,8 @@ function tileFor(kind: string | null | undefined): string {
       return colors.lilac;
     case "DEPARTMENT_STORE":
       return colors.blush;
+    case "GAS_STATION":
+      return colors.sunny;
     case "PRIVATE":
       return colors.mintBg;
     case "PUBLIC":

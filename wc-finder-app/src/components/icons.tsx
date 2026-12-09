@@ -1,4 +1,4 @@
-import { StyleSheet, TouchableOpacity, View } from "react-native";
+import { Animated, StyleSheet, TouchableOpacity, View } from "react-native";
 import { colors } from "../theme";
 import type { PlaceKind } from "../utils/placeIcon";
 
@@ -232,6 +232,46 @@ export function DeptGlyph({ size = 24, color = colors.primaryDark, fill = colors
   );
 }
 
+// Trạm xăng: cột bơm mặt cười + màn hình sky + vòi xăng bên phải.
+export function GasGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Thân cột bơm */}
+      <View style={bar(4.5 * u, 3 * u, 11 * u, 17.5 * u, 2.6 * u, fill, B)} />
+      {/* Màn hình sky + giọt xăng mint */}
+      <View style={bar(7 * u, 5.8 * u, 6 * u, 4.4 * u, 1.4 * u, SKY)} />
+      <View style={bar(9.3 * u, 6.6 * u, 1.5 * u, 2.2 * u, 0.75 * u, MINT)} />
+      {/* Mắt */}
+      <View style={dot(7 * u, 12.9 * u, 2 * u, color)} />
+      <View style={dot(11 * u, 12.9 * u, 2 * u, color)} />
+      {/* Má hồng */}
+      <View style={bar(6 * u, 14.9 * u, 1.6 * u, 1.2 * u, 0.6 * u, BLUSH)} />
+      <View style={bar(12.4 * u, 14.9 * u, 1.6 * u, 1.2 * u, 0.6 * u, BLUSH)} />
+      {/* Miệng cười */}
+      <View
+        style={{
+          position: "absolute",
+          left: 8.9 * u,
+          top: 14.9 * u,
+          width: 2.2 * u,
+          height: 1.8 * u,
+          borderBottomWidth: 2,
+          borderColor: color,
+          borderRadius: 2 * u,
+        }}
+      />
+      {/* Vòi xăng: ống chữ L + đầu vòi */}
+      <View style={bar(15.5 * u, 7.3 * u, 3.9 * u, 1.8 * u, 0.9 * u, color)} />
+      <View style={bar(18.5 * u, 8.2 * u, 1.8 * u, 8.4 * u, 0.9 * u, color)} />
+      <View style={bar(18 * u, 16.6 * u, 3.2 * u, 4.2 * u, 1.5 * u, color)} />
+      {/* Chân đế */}
+      <View style={bar(3 * u, 20.5 * u, 13 * u, 2.4 * u, 1.2 * u, color)} />
+    </Frame>
+  );
+}
+
 // Mapper: loại điểm (OSM shop sync) -> glyph Kawaii tương ứng.
 // Cùng key với getPlaceIcon để hai hệ không bao giờ lệch nhau.
 export function PlaceGlyph({
@@ -249,6 +289,8 @@ export function PlaceGlyph({
       return <MallGlyph size={size} color={color} fill={fill} />;
     case "DEPARTMENT_STORE":
       return <DeptGlyph size={size} color={color} fill={fill} />;
+    case "GAS_STATION":
+      return <GasGlyph size={size} color={color} fill={fill} />;
     case "PRIVATE":
     case "PUBLIC":
     default:
@@ -477,6 +519,138 @@ export function GpsGlyph({
       <View style={tickStyle({ left: size / 2 - t / 2, bottom: 0 })} />
       <View style={tickStyle({ left: 0, top: size / 2 - t / 2, width: tick, height: t })} />
       <View style={tickStyle({ right: 0, top: size / 2 - t / 2, width: tick, height: t })} />
+    </View>
+  );
+}
+
+// La bàn kiểu Google Maps: vòng tròn + kim đỏ (bắc) / xám (nam).
+// rotation là Animated.Value (độ, đã unwrap liên tục) — kim quay bằng
+// native driver, không re-render mỗi lần cảm biến cập nhật.
+export function CompassGlyph({
+  size = 22,
+  color = colors.primaryDark,
+  northColor = colors.closed,
+  rotation,
+}: {
+  size?: number;
+  color?: string;
+  northColor?: string;
+  rotation?: Animated.Value;
+}) {
+  const t = Math.max(2, Math.round(size / 10));
+  const nw = Math.max(4, Math.round(size * 0.44));
+  const nh = Math.max(6, Math.round(size * 0.64));
+  const needle = (
+    <View style={{ width: nw, height: nh, alignItems: "center" }}>
+      <View
+        style={{
+          width: 0,
+          height: 0,
+          borderLeftWidth: nw / 2,
+          borderRightWidth: nw / 2,
+          borderLeftColor: "transparent",
+          borderRightColor: "transparent",
+          borderBottomWidth: nh / 2,
+          borderBottomColor: northColor,
+        }}
+      />
+      <View
+        style={{
+          width: 0,
+          height: 0,
+          borderLeftWidth: nw / 2,
+          borderRightWidth: nw / 2,
+          borderLeftColor: "transparent",
+          borderRightColor: "transparent",
+          borderTopWidth: nh / 2,
+          borderTopColor: color,
+        }}
+      />
+    </View>
+  );
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          position: "absolute",
+          width: size,
+          height: size,
+          borderRadius: size / 2,
+          borderWidth: t,
+          borderColor: color,
+        }}
+      />
+      {rotation ? (
+        <Animated.View
+          style={{
+            transform: [
+              {
+                rotate: rotation.interpolate({
+                  inputRange: [-10800, 10800],
+                  outputRange: ["-10800deg", "10800deg"],
+                }),
+              },
+            ],
+          }}
+        >
+          {needle}
+        </Animated.View>
+      ) : (
+        needle
+      )}
+    </View>
+  );
+}
+
+// Đèn giao thông: thân bo tròn + 3 đèn đỏ/vàng/xanh — nút bật/tắt
+// lớp dữ liệu giao thông của Google Maps.
+export function TrafficGlyph({
+  size = 22,
+  color = colors.primaryDark,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const w = Math.round(size * 0.6);
+  const t = Math.max(2, Math.round(size / 10));
+  const d = Math.max(3, Math.round(size * 0.17));
+  const dot = (bg: string) => ({
+    width: d,
+    height: d,
+    borderRadius: d / 2,
+    backgroundColor: bg,
+  });
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <View
+        style={{
+          width: w,
+          height: size,
+          borderRadius: w * 0.35,
+          borderWidth: t,
+          borderColor: color,
+          justifyContent: "space-evenly",
+          alignItems: "center",
+        }}
+      >
+        <View style={dot(colors.closed)} />
+        <View style={dot(colors.star)} />
+        <View style={dot(colors.ok)} />
+      </View>
     </View>
   );
 }

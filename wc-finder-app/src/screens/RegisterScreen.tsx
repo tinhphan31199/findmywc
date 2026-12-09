@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,7 +22,8 @@ import {
   validatePasswordConfirm,
 } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
-import { ToiletGlyph, BackButton } from "../components/icons";
+import { BackButton } from "../components/icons";
+import { APP_LOGO } from "../assets/logoSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
@@ -86,7 +88,7 @@ export function RegisterScreen({ navigation }: Props) {
 
           {/* Chào new user: mascot + lời hứa giá trị, minimal options. */}
           <View style={styles.mascot}>
-            <ToiletGlyph size={52} />
+            <Image source={APP_LOGO} style={styles.mascotLogo} />
           </View>
           <Text style={styles.title}>Tạo tài khoản miễn phí 🎉</Text>
           <Text style={styles.desc}>
@@ -219,6 +221,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
   },
+  mascotLogo: { width: 78, height: 78, borderRadius: 27 },
   title: {
     fontSize: 24,
     lineHeight: 30,

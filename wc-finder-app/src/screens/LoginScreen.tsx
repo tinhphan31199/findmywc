@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -30,10 +31,10 @@ import {
   validateEmail,
 } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
-import { BackButton, ToiletGlyph } from "../components/icons";
 import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
+import { APP_LOGO } from "../assets/logoSource";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -114,17 +115,6 @@ export function LoginScreen({ navigation }: Props) {
       <View style={[styles.blob, styles.blobAqua]} />
       <View style={[styles.blob, styles.blobMint]} />
 
-      {navigation.canGoBack() ? (
-        <View
-          style={[
-            styles.backWrap,
-            { top: insets.top + spacing.sm, left: insets.left + spacing.md },
-          ]}
-        >
-          <BackButton onPress={() => navigation.goBack()} />
-        </View>
-      ) : null}
-
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -144,7 +134,10 @@ export function LoginScreen({ navigation }: Props) {
         >
           {/* Chào mừng: mascot mini + headline thân thiện. */}
           <View style={styles.mascot}>
-            <ToiletGlyph size={52} />
+            <Image
+              source={APP_LOGO}
+              style={styles.mascotLogo}
+            />
           </View>
           <Text style={styles.title}>Chào mừng trở lại 👋</Text>
           <Text style={styles.desc}>
@@ -388,7 +381,6 @@ function GoogleSignInButton({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
-  backWrap: { position: "absolute", zIndex: 10 },
   blob: { position: "absolute", opacity: 0.5 },
   blobAqua: {
     width: 240,
@@ -424,6 +416,11 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
+  },
+  mascotLogo: {
+    width: 78,
+    height: 78,
+    borderRadius: 27,
   },
   title: {
     fontSize: 24,

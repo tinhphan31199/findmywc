@@ -4,6 +4,7 @@ import {
   Alert,
   Animated,
   Easing,
+  Image,
   Linking,
   Platform,
   ScrollView,
@@ -14,25 +15,30 @@ import {
   View,
 } from "react-native";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import * as Location from "expo-location";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
+import { StartPointSheet } from "../components/StartPointSheet";
 import { PillButton } from "../components/ui";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
 import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
 import {
+  CompassGlyph,
   FunnelGlyph,
   GpsGlyph,
   MinusGlyph,
   PlusGlyph,
   SearchGlyph,
   ToiletGlyph,
+  TrafficGlyph,
   XMark,
 } from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
+import { APP_LOGO } from "../assets/logoSource";
 import { distanceMeters } from "../utils/distance";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
@@ -42,6 +48,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
+import { useToast } from "../stores/toast";
 import {
   colors,
   fonts,
@@ -53,7 +60,7 @@ import {
   spacing,
   type,
 } from "../theme";
-import { formatDistance, formatWalking, openLabel } from "../utils/format";
+import { displayPlaceName, formatDistance, formatWalking, openLabel } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -110,6 +117,7 @@ export function HomeScreen() {
   } = useNearbyToilets();
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
+  const routeStart = useMapStore((s) => s.routeStart);
   const selected = useMapStore((s) => s.selected);
   const select = useMapStore((s) => s.select);
   const setCenter = useMapStore((s) => s.setCenter);
@@ -121,7 +129,18 @@ export function HomeScreen() {
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
+  const startRef = useRef<BottomSheet>(null);
   const mapRef = useRef<MapView>(null);
+  // La bàn: xoay bản đồ theo hướng điện thoại (kiểu Google Maps).
+  // headingAnim chạy bằng native driver (góc kim đã unwrap, không giật
+  // khi heading vượt 0/360); camHeading là heading camera đang áp.
+  const [compassOn, setCompassOn] = useState(false);
+  const headingAnim = useRef(new Animated.Value(0)).current;
+  const needleDeg = useRef(0);
+  const camHeading = useRef(0);
+  const headingTick = useRef(0);
+  // Lớp dữ liệu giao thông của Google (showsTraffic), mặc định bật.
+  const [trafficOn, setTrafficOn] = useState(true);
   // Marker chỉ mount khi map ready + JS calm (600ms): snapshot bitmap
   // đầu trên Android mới đầy đủ. Mount cùng lúc storm khởi động là
   // nguyên nhân marker "bể" cả dev lẫn release trên máy thật.
@@ -199,9 +218,9 @@ export function HomeScreen() {
     setFilters({ radius: 5000 });
   }, [setFilters]);
 
-  // Điểm bắt đầu lộ trình: GPS nếu có, không thì tâm bản đồ lúc bấm chọn.
-  // Snapshot theo lần chọn (không bám center live) để fit camera
-  // không làm đổi origin -> refetch vòng lặp.
+  // Điểm bắt đầu lộ trình: GPS nếu có; GPS tắt thì dùng điểm đi nhập tay
+  // (không còn tự lấy tâm bản đồ). Snapshot theo lần chọn (không bám
+  // center live) để fit camera không làm đổi origin -> refetch vòng lặp.
   const selectedId = selected?.id;
   // Pop nhẹ cho panel tóm tắt khi user chọn marker mới: phản hồi trực quan
   // cho thao tác chọn (marker trên map không animate scale được — Android
@@ -233,9 +252,9 @@ export function HomeScreen() {
     [],
   );
   const routeOrigin = useMemo(
-    () => userLocation ?? center,
+    () => userLocation ?? routeStart,
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedId, userLocation],
+    [selectedId, userLocation, routeStart],
   );
   const dest = selected
     ? { latitude: selected.latitude, longitude: selected.longitude }
@@ -292,6 +311,15 @@ export function HomeScreen() {
     return { clusterPoints: clusters, singlePins: singles };
   }, [markersReady, visiblePins, regionDelta]);
 
+  // Pin nhỏ lại khi zoom gần (mỗi nấc zoom = delta giảm nửa) để đỡ chồng
+  // chéo giữa các WC sát nhau. Chỉ 2 mốc 0.9/0.8 theo nấc zoom nguyên —
+  // đổi liên tục sẽ re-render + re-snapshot bitmap hàng trăm marker mỗi lần.
+  const markerScale = useMemo(() => {
+    if (regionDelta >= DELTA) return 1;
+    const stepsIn = Math.round(Math.log2(DELTA / regionDelta));
+    return stepsIn >= 3 ? 0.8 : stepsIn >= 2 ? 0.9 : 1;
+  }, [regionDelta]);
+
   // Kéo map dừng: tìm WC gần tâm nhất, đủ gần thì hiện tooltip tiêu đề.
   // Ngưỡng theo khung nhìn (~20% chiều cao màn, sàn 30m); chỉ khi zoom
   // đủ gần (delta <= TIP_MAX_LATITUDE_DELTA) mới chạy.
@@ -335,10 +363,7 @@ export function HomeScreen() {
           : bestD;
         // Tên fallback từ BE có thể kèm toạ độ "(10.77, 106.70)": bỏ khi
         // hiện tooltip cho gọn.
-        const name =
-          (best.name?.trim() || "Nhà vệ sinh công cộng")
-            .replace(/\s*\(\s*-?\d+(?:\.\d+)?\s*,\s*-?\d+(?:\.\d+)?\s*\)\s*$/, "")
-            .trim() || "Nhà vệ sinh công cộng";
+        const name = displayPlaceName(best.name);
         setTip({
           id: best.id,
           name,
@@ -486,10 +511,15 @@ export function HomeScreen() {
   }, [focusSeq]);
 
   // Nút Bắt đầu (giống màn Chỉ đường): mở Google Maps dẫn tới WC đang chọn.
+  // GPS tắt + có điểm đi nhập tay: bắt đầu từ điểm đó.
   const openExternal = () => {
     if (!selected) return;
+    const fromParam =
+      !userLocation && routeStart
+        ? `&origin=${routeStart.latitude},${routeStart.longitude}`
+        : "";
     Linking.openURL(
-      `https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}`,
+      `https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}${fromParam}`,
     );
   };
 
@@ -505,6 +535,69 @@ export function HomeScreen() {
       },
       { duration: 500 },
     );
+  };
+
+  // Theo dõi la bàn khi bật: kim + camera xoay theo hướng điện thoại.
+  // Camera chỉ cập nhật khi lệch ≥2° và cách nhau ≥150ms để đỡ rung;
+  // kim quay native-driver nên không re-render HomeScreen theo cảm biến.
+  useEffect(() => {
+    if (!compassOn) return;
+    let sub: Location.LocationSubscription | null = null;
+    let cancelled = false;
+    const turnNeedle = (deg: number) => {
+      // Kim chỉ hướng bắc: bản đồ xoay theo heading thì kim xoay ngược lại.
+      const target = -deg;
+      const diff = ((target - needleDeg.current + 540) % 360) - 180;
+      needleDeg.current += diff;
+      Animated.timing(headingAnim, {
+        toValue: needleDeg.current,
+        duration: 120,
+        easing: Easing.linear,
+        useNativeDriver: true,
+      }).start();
+    };
+    Location.watchHeadingAsync((h) => {
+      const deg = h.trueHeading >= 0 ? h.trueHeading : h.magHeading;
+      if (!Number.isFinite(deg) || deg < 0) return;
+      turnNeedle(deg);
+      const now = Date.now();
+      if (now - headingTick.current < 150) return;
+      const delta = Math.abs(((deg - camHeading.current + 540) % 360) - 180);
+      if (delta < 2) return;
+      headingTick.current = now;
+      camHeading.current = deg;
+      mapRef.current?.animateCamera({ heading: deg }, { duration: 150 });
+    })
+      .then((s) => {
+        if (cancelled) s.remove();
+        else sub = s;
+      })
+      .catch(() => {
+        setCompassOn(false);
+        useToast.getState().show("Thiết bị không hỗ trợ la bàn");
+      });
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
+  }, [compassOn, headingAnim]);
+
+  const toggleCompass = () => {
+    if (compassOn) {
+      setCompassOn(false);
+      camHeading.current = 0;
+      mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 });
+      const diff = ((0 - needleDeg.current + 540) % 360) - 180;
+      needleDeg.current += diff;
+      Animated.timing(headingAnim, {
+        toValue: needleDeg.current,
+        duration: 300,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: true,
+      }).start();
+      return;
+    }
+    setCompassOn(true);
   };
 
   // initialRegion của MapView chỉ ăn 1 lần lúc mount, trong khi GPS tươi
@@ -624,7 +717,10 @@ export function HomeScreen() {
         ]}
       >
         <View style={styles.loadingTile}>
-          <ToiletGlyph size={72} />
+          <Image
+            source={APP_LOGO}
+            style={styles.loadingLogo}
+          />
         </View>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
@@ -649,6 +745,7 @@ export function HomeScreen() {
         rotateEnabled
         minZoomLevel={MIN_ZOOM}
         maxZoomLevel={MAX_ZOOM}
+        showsTraffic={trafficOn}
         showsCompass={false}
         initialRegion={{
           latitude: center.latitude,
@@ -693,10 +790,15 @@ export function HomeScreen() {
         {markersReady &&
           singlePins.map((t) => (
             <ToiletPin
-              key={t.id}
+              // scale nằm trong key: Android snapshot marker thành bitmap,
+              // đổi kích thước con không phải lúc nào cũng re-snapshot —
+              // remount khi đổi nấc thu nhỏ để marker vẽ lại đúng size.
+              key={`${t.id}:${markerScale}`}
               toilet={t}
               selected={selected?.id === t.id}
               focused={focusMatch?.id === t.id}
+              scale={markerScale}
+              tipped={tip?.id === t.id}
               onSelect={handleMarkerPress}
             />
           ))}
@@ -726,7 +828,7 @@ export function HomeScreen() {
               {!!focus.name && (
                 <View style={styles.focusLabel}>
                   <Text style={styles.focusLabelText} numberOfLines={1}>
-                    {focus.name}
+                    {displayPlaceName(focus.name)}
                   </Text>
                 </View>
               )}
@@ -929,6 +1031,20 @@ export function HomeScreen() {
       {/* Rail điều khiển bản đồ: gom zoom + GPS thành 1 cụm duy nhất. */}
       <View style={[styles.rail, { right: spacing.lg + insets.right }]}>
         <TouchableOpacity
+          style={[styles.railBtn, styles.railFirst, trafficOn && styles.railTrafficOn]}
+          onPress={() => setTrafficOn((v) => !v)}
+          activeOpacity={0.8}
+          accessibilityLabel={
+            trafficOn ? "Tắt dữ liệu giao thông" : "Bật dữ liệu giao thông"
+          }
+        >
+          <TrafficGlyph
+            size={22}
+            color={trafficOn ? colors.surface : colors.ink}
+          />
+        </TouchableOpacity>
+        <View style={styles.railDiv} />
+        <TouchableOpacity
           style={styles.railBtn}
           onPress={() => zoomBy(1)}
           activeOpacity={0.8}
@@ -947,12 +1063,27 @@ export function HomeScreen() {
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
-          style={[styles.railBtn, styles.railGps]}
+          style={styles.railBtn}
           onPress={recenter}
           activeOpacity={0.8}
           accessibilityLabel="Về vị trí hiện tại"
         >
           <GpsGlyph size={20} color={colors.primaryDark} />
+        </TouchableOpacity>
+        <View style={styles.railDiv} />
+        <TouchableOpacity
+          style={[styles.railBtn, styles.railLast, compassOn && styles.railCompassOn]}
+          onPress={toggleCompass}
+          activeOpacity={0.8}
+          accessibilityLabel={
+            compassOn ? "Tắt la bàn" : "Xoay bản đồ theo hướng điện thoại"
+          }
+        >
+          <CompassGlyph
+            size={22}
+            color={compassOn ? colors.surface : colors.ink}
+            rotation={headingAnim}
+          />
         </TouchableOpacity>
       </View>
 
@@ -988,15 +1119,17 @@ export function HomeScreen() {
                 <Text style={styles.routeText} numberOfLines={1}>
                   🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
                   {formatDistance(route.data.distanceMeters)} tới{" "}
-                  {selected.name ?? "WC đã chọn"}
+                  {displayPlaceName(selected.name)}
                 </Text>
               ) : route.data ? (
                 <Text style={styles.routeText} numberOfLines={1}>
-                  Đường đi tới {selected.name ?? "WC đã chọn"} (ngoại tuyến)
+                  Đường đi tới {displayPlaceName(selected.name)} (ngoại tuyến)
                 </Text>
               ) : (
                 <Text style={styles.routeText} numberOfLines={1}>
-                  Bật GPS để xem đường đi tới {selected.name ?? "WC đã chọn"}
+                  {routeOrigin
+                    ? `Không tính được đường đi tới ${displayPlaceName(selected.name)}`
+                    : `Nhập điểm đi để xem đường đi tới ${displayPlaceName(selected.name)}`}
                 </Text>
               )}
               <TouchableOpacity
@@ -1007,8 +1140,26 @@ export function HomeScreen() {
                 <XMark size={14} color={colors.primaryDark} />
               </TouchableOpacity>
             </View>
-            {!userLocation && route.data && !route.data.fallback ? (
-              <Text style={styles.routeHint}>Bắt đầu từ tâm bản đồ vì GPS đang tắt</Text>
+            {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
+            {!userLocation ? (
+              <TouchableOpacity
+                style={styles.startRow}
+                onPress={() => startRef.current?.snapToIndex(0)}
+                activeOpacity={0.8}
+                accessibilityLabel={
+                  routeStart
+                    ? `Đổi điểm đi, đang đi từ ${routeStart.label}`
+                    : "Nhập điểm đi"
+                }
+              >
+                <Text style={styles.startPin}>📍</Text>
+                <Text style={styles.startText} numberOfLines={1}>
+                  {routeStart ? routeStart.label : "GPS đang tắt — nhập điểm đi"}
+                </Text>
+                <Text style={styles.startEdit}>
+                  {routeStart ? "Đổi" : "Nhập"}
+                </Text>
+              </TouchableOpacity>
             ) : null}
             <PillButton
               title="Bắt đầu đi thôi 🚶"
@@ -1072,7 +1223,10 @@ export function HomeScreen() {
               !isLoading ? (
                 <View style={styles.stateBox}>
                   <View style={styles.stateTile}>
-                    <ToiletGlyph size={56} />
+                    <Image
+                      source={APP_LOGO}
+                      style={styles.stateLogo}
+                    />
                   </View>
                   <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
                   <Text style={styles.stateDesc}>
@@ -1103,6 +1257,12 @@ export function HomeScreen() {
         ref={addrRef}
         onClose={() => addrRef.current?.close()}
         onPick={pickAddress}
+      />
+
+      {/* Sheet điểm đi (GPS tắt): chọn địa chỉ làm origin lộ trình. */}
+      <StartPointSheet
+        ref={startRef}
+        onDone={() => startRef.current?.close()}
       />
     </View>
   );
@@ -1166,6 +1326,11 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
+  },
+  loadingLogo: {
+    width: 98,
+    height: 98,
+    borderRadius: 33,
   },
   loadingText: {
     fontSize: 16,
@@ -1495,7 +1660,21 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     backgroundColor: colors.line,
   },
-  railGps: {
+  railLast: {
+    borderBottomLeftRadius: 20,
+    borderBottomRightRadius: 20,
+  },
+  railFirst: {
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  railTrafficOn: {
+    backgroundColor: colors.primary,
+    borderTopLeftRadius: 20,
+    borderTopRightRadius: 20,
+  },
+  railCompassOn: {
+    backgroundColor: colors.primary,
     borderBottomLeftRadius: 20,
     borderBottomRightRadius: 20,
   },
@@ -1562,11 +1741,32 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   // Ghi chú nguồn điểm đi khi GPS tắt — tách dòng để tiêu đề không bị cắt.
-  routeHint: {
+  startRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    minHeight: 44,
+  },
+  startPin: { fontSize: 14, lineHeight: 20 },
+  startText: {
+    flex: 1,
+    minWidth: 0,
     fontSize: type.caption,
     lineHeight: 16,
-    fontFamily: fonts.regular,
-    color: colors.body,
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  startEdit: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    fontWeight: "700",
+    color: colors.primary,
   },
   // Vùng bấm 44pt: ôm vào padding của routeBar nên không phình layout.
   routeDismiss: {
@@ -1641,6 +1841,11 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
+  },
+  stateLogo: {
+    width: 90,
+    height: 90,
+    borderRadius: 31,
   },
   stateEmoji: { fontSize: 44 },
   stateTitle: {

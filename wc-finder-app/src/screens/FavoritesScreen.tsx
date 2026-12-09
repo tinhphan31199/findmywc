@@ -2,6 +2,7 @@ import { useCallback, useEffect } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -12,7 +13,8 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { PillButton } from "../components/ui";
-import { SearchGlyph, ToiletGlyph } from "../components/icons";
+import { SearchGlyph } from "../components/icons";
+import { APP_LOGO } from "../assets/logoSource";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
@@ -77,7 +79,7 @@ export function FavoritesScreen() {
       ) : items.length === 0 ? (
         <View style={styles.empty}>
           <View style={styles.illustration}>
-            <ToiletGlyph size={64} />
+            <Image source={APP_LOGO} style={styles.illustrationLogo} />
             <View style={styles.heartBadge}>
               <Text style={styles.heartBadgeText}>♥</Text>
             </View>
@@ -185,6 +187,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
+  illustrationLogo: { width: 108, height: 108, borderRadius: 38 },
   // Huy hiệu tim chồng lên góc tile: yêu thích².
   heartBadge: {
     position: "absolute",

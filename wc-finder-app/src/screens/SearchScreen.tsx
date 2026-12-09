@@ -38,9 +38,17 @@ export function SearchScreen() {
     const t = setTimeout(() => setDebouncedQ(q), 300);
     return () => clearTimeout(t);
   }, [q]);
-  const { items, isLoading, isError, refetch, isRefetching } = useNearbyToilets(
-    debouncedQ.trim() || undefined,
-  );
+  const {
+    items,
+    total,
+    isLoading,
+    isError,
+    refetch,
+    isRefetching,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+  } = useNearbyToilets(debouncedQ.trim() || undefined);
   const historyItems = useHistory((s) => s.items);
 
   const renderPlaceRow = useCallback(
@@ -100,70 +108,10 @@ export function SearchScreen() {
       <Text style={styles.count}>
         {isLoading && items.length === 0
           ? "Đang tìm WC sạch quanh bạn..."
-          : `${items.length} địa điểm gần bạn`}
+          : total > items.length
+            ? `${items.length}/${total} địa điểm gần bạn`
+            : `${items.length} địa điểm gần bạn`}
       </Text>
-
-      {showSuggest && !isLoading && !isError && (
-        <View style={styles.suggest}>
-          {recentSearches.length > 0 && (
-            <View style={styles.suggestGroup}>
-              <Text style={styles.suggestTitle}>Tìm gần đây</Text>
-              <View style={styles.suggestChips}>
-                {recentSearches.map((h) => (
-                  <TouchableOpacity
-                    key={h.id}
-                    style={styles.suggestChip}
-                    onPress={() =>
-                      setQ(
-                        h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, ""),
-                      )
-                    }
-                  >
-                    <Text style={styles.suggestChipText} numberOfLines={1}>
-                      {h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, "").slice(0, 24)}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-          )}
-          <View style={styles.suggestGroup}>
-            <Text style={styles.suggestTitle}>Gợi ý cho bạn ✨</Text>
-            <View style={styles.suggestChips}>
-              {["Miễn phí", "Có vòi xịt", "Trung tâm thương mại", "Gần công viên"].map(
-                (s) => (
-                  <TouchableOpacity
-                    key={s}
-                    style={[styles.suggestChip, styles.suggestChipHot]}
-                    onPress={() => {
-                      // "Miễn phí" là filter thật (bật + về Home xem list);
-                      // còn lại là từ khóa tìm theo tên.
-                      if (s === "Miễn phí") {
-                        useMapStore.getState().setFilters({ free_only: true });
-                        navigation.goBack();
-                      } else {
-                        setQ(s);
-                      }
-                    }}
-                  >
-                    <Text style={styles.suggestChipText}>{s}</Text>
-                  </TouchableOpacity>
-                ),
-              )}
-            </View>
-          </View>
-          {popular.length > 0 && (
-            <View style={styles.suggestGroup}>
-              <Text style={styles.suggestTitle}>Được yêu thích gần đây 💧</Text>
-              <View style={styles.popularList}>
-                {popular.map((t) => (
-                  <PlaceRow key={t.id} toilet={t} />
-                ))}
-              </View>
-            </View>
-          )}
-        </View>
-      )}
 
       {isLoading ? (
         <View style={styles.center}>
@@ -203,6 +151,80 @@ export function SearchScreen() {
             styles.list,
             { paddingBottom: spacing.xl + insets.bottom },
           ]}
+          onEndReached={() => {
+            if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+          }}
+          onEndReachedThreshold={0.4}
+          ListFooterComponent={
+            isFetchingNextPage ? (
+              <View style={styles.footer}>
+                <ActivityIndicator color={colors.primary} />
+              </View>
+            ) : null
+          }
+          ListHeaderComponent={
+            showSuggest ? (
+              <View style={styles.suggest}>
+                {recentSearches.length > 0 && (
+                  <View style={styles.suggestGroup}>
+                    <Text style={styles.suggestTitle}>Tìm gần đây</Text>
+                    <View style={styles.suggestChips}>
+                      {recentSearches.map((h) => (
+                        <TouchableOpacity
+                          key={h.id}
+                          style={styles.suggestChip}
+                          onPress={() =>
+                            setQ(
+                              h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, ""),
+                            )
+                          }
+                        >
+                          <Text style={styles.suggestChipText} numberOfLines={1}>
+                            {h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, "").slice(0, 24)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                )}
+                <View style={styles.suggestGroup}>
+                  <Text style={styles.suggestTitle}>Gợi ý cho bạn ✨</Text>
+                  <View style={styles.suggestChips}>
+                    {["Miễn phí", "Có vòi xịt", "Trung tâm thương mại", "Gần công viên"].map(
+                      (s) => (
+                        <TouchableOpacity
+                          key={s}
+                          style={[styles.suggestChip, styles.suggestChipHot]}
+                          onPress={() => {
+                            // "Miễn phí" là filter thật (bật + về Home xem list);
+                            // còn lại là từ khóa tìm theo tên.
+                            if (s === "Miễn phí") {
+                              useMapStore.getState().setFilters({ free_only: true });
+                              navigation.goBack();
+                            } else {
+                              setQ(s);
+                            }
+                          }}
+                        >
+                          <Text style={styles.suggestChipText}>{s}</Text>
+                        </TouchableOpacity>
+                      ),
+                    )}
+                  </View>
+                </View>
+                {popular.length > 0 && (
+                  <View style={styles.suggestGroup}>
+                    <Text style={styles.suggestTitle}>Được yêu thích gần đây 💧</Text>
+                    <View style={styles.popularList}>
+                      {popular.map((t) => (
+                        <PlaceRow key={t.id} toilet={t} />
+                      ))}
+                    </View>
+                  </View>
+                )}
+              </View>
+            ) : null
+          }
           ListEmptyComponent={
             <View style={styles.noResult}>
               <Text style={styles.noResultEmoji}>🔍</Text>
@@ -258,7 +280,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginVertical: spacing.sm,
   },
-  suggest: { paddingHorizontal: 16, gap: 16, marginBottom: spacing.sm },
+  suggest: { gap: 16, paddingBottom: spacing.sm },
   suggestGroup: { gap: 8 },
   suggestTitle: { fontSize: 14, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
   suggestChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
@@ -277,6 +299,7 @@ const styles = StyleSheet.create({
   suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
   popularList: { gap: spacing.md },
   list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },
+  footer: { paddingVertical: spacing.lg, alignItems: "center" },
   noResult: {
     alignItems: "center",
     gap: 12,

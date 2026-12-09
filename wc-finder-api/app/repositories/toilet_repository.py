@@ -46,13 +46,14 @@ ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
 
 def _row_to_item(d: dict):
     from app.services.search_service import to_walking_minutes, is_open_now
+    from app.services.text_utils import display_name
     resolved_open = is_open_now(d.get("is_open_24h"), d.get("opening_hours"))
     if resolved_open is None:
         resolved_open = d.get("is_open_24h")
     lv = d.get("last_verified_at")
     return {
             "id": d["id"],
-            "name": d.get("name"),
+            "name": display_name(d.get("name")),
             "toilet_type": d.get("toilet_type"),
             "address": d.get("address"),
             "latitude": d.get("latitude"),

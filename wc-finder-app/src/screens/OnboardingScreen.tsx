@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import {
+  Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -15,12 +16,13 @@ import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
 import { ensureToken } from "../services/session";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
-import { ToiletGlyph } from "../components/icons";
+import { APP_LOGO } from "../assets/logoSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
 // 3 bước cho new user: tìm → đánh giá → đóng góp (minimal, swipe được).
 const slidesArt = StyleSheet.create({
+  logo: { width: 144, height: 144, borderRadius: 48 },
   star: { fontSize: 72, lineHeight: 88, color: colors.starDeep },
   plus: {
     fontSize: 72,
@@ -35,7 +37,7 @@ const slidesArt = StyleSheet.create({
 const SLIDES = [
   {
     tile: colors.accentSoft,
-    art: <ToiletGlyph size={88} />,
+    art: <Image source={APP_LOGO} style={slidesArt.logo} />,
     title: "Tìm WC gần bạn\ntrong tích tắc 🚻",
     desc: "Bản đồ toy với bubble phút đi bộ: gần thì xanh, xa dần cam đỏ.",
   },

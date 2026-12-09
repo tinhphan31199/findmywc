@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Platform,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import type BottomSheet from "@gorhom/bottom-sheet";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
@@ -19,9 +21,16 @@ import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, kawaiiMapStyle, outline, scrim, spacing } from "../theme";
 import { PillButton } from "../components/ui";
-import { ToiletGlyph, BackButton } from "../components/icons";
+import { BackButton } from "../components/icons";
+import { APP_LOGO } from "../assets/logoSource";
 import { ToiletArt } from "../components/markerArt";
-import { formatDistance, formatWalking, openLabel } from "../utils/format";
+import { StartPointSheet } from "../components/StartPointSheet";
+import {
+  displayPlaceName,
+  formatDistance,
+  formatWalking,
+  openLabel,
+} from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
 
@@ -53,13 +62,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
   const mapRef = useRef<MapView>(null);
+  const startRef = useRef<BottomSheet>(null);
 
   // Đường đi tới WC này (OSRM theo phương tiện đang chọn, fallback đường thẳng).
-  // Điểm đi: GPS nếu có, không thì tâm bản đồ (giống màn Home).
+  // Điểm đi: GPS nếu có; GPS tắt thì điểm đi nhập tay (không còn tự lấy
+  // tâm bản đồ như trước).
   const [mode, setMode] = useState<RouteMode>("foot");
   const userLocation = useMapStore((s) => s.userLocation);
-  const center = useMapStore((s) => s.center);
-  const origin = userLocation ?? center;
+  const routeStart = useMapStore((s) => s.routeStart);
+  const origin = userLocation ?? routeStart;
   const dest = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
   const trip = useRoute(origin, dest, mode);
   const currentMode = MODES.find((m) => m.key === mode) ?? MODES[0];
@@ -75,9 +86,14 @@ export function DirectionsScreen({ navigation, route }: Props) {
 
   const openExternal = () => {
     if (!hasCoords) return;
+    // GPS tắt + có điểm đi nhập tay: Google Maps bắt đầu từ điểm đó.
+    const fromParam =
+      !userLocation && routeStart
+        ? `&origin=${routeStart.latitude},${routeStart.longitude}`
+        : "";
     Linking.openURL(
       `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` +
-        `&travelmode=${currentMode.travel}`,
+        `&travelmode=${currentMode.travel}${fromParam}`,
     );
   };
 
@@ -85,14 +101,14 @@ export function DirectionsScreen({ navigation, route }: Props) {
   // Có nhánh lỗi riêng (trước đây lỗi là treo "Đang tính..." mãi).
   // Dưới 50m là làm tròn hiển thị thành "0.0 km" — coi như đã tới nơi và
   // báo "Đã đến" thay vì con số 0 vô nghĩa (fallback không tính, nó là 0 giả;
-  // origin tâm bản đồ cũng không tính vì không phải vị trí người dùng thật).
+  // điểm đi nhập tay cũng không tính vì không phải vị trí người dùng thật).
   const arrived =
     !!userLocation &&
     !!trip.data &&
     !trip.data.fallback &&
     trip.data.distanceMeters < 50;
   const tripLine = !origin
-    ? "Bật GPS để xem đường đi"
+    ? "Nhập điểm đi để xem lộ trình"
     : trip.isError
       ? "Không tính được lộ trình"
       : trip.isLoading || !trip.data
@@ -102,10 +118,6 @@ export function DirectionsScreen({ navigation, route }: Props) {
           : arrived
             ? "📍 Đã đến điểm hẹn"
             : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
-  // Hậu tố "từ tâm bản đồ" chỉ gắn ở pill nổi (rộng theo nội dung); dòng
-  // summary bị giới hạn bề ngang nên bỏ để khỏi ellipsis.
-  const fromCenter = !userLocation && !!trip.data && !trip.data.fallback;
-  const tripPillLine = fromCenter ? `${tripLine} (từ tâm bản đồ)` : tripLine;
   const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
 
   return (
@@ -130,7 +142,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
       <View style={styles.mapWrap}>
         {detail.isLoading ? (
           <View style={styles.loadingBox}>
-            <ToiletGlyph size={56} />
+            <Image source={APP_LOGO} style={styles.artLogo} />
             <ActivityIndicator color={colors.primary} />
             <Text style={styles.loadingText}>Đang tải địa điểm...</Text>
           </View>
@@ -188,6 +200,23 @@ export function DirectionsScreen({ navigation, route }: Props) {
                   </View>
                 </Marker>
               )}
+              {/* GPS tắt: chấm điểm đi nhập tay (cùng visual UserDot). */}
+              {!userLocation && routeStart && (
+                <Marker
+                  coordinate={{
+                    latitude: routeStart.latitude,
+                    longitude: routeStart.longitude,
+                  }}
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  tracksViewChanges
+                >
+                  <View style={styles.halo}>
+                    <View style={styles.ring}>
+                      <View style={styles.core} />
+                    </View>
+                  </View>
+                </Marker>
+              )}
               <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
                 {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
                   nhiều child / tràn bound đo là Android cắt marker. */}
@@ -204,7 +233,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
               khi lỗi/ngoại tuyến. */}
             <View style={styles.tripPill}>
               <Text style={styles.tripPillText} numberOfLines={1}>
-                {tripPillLine}
+                {tripLine}
               </Text>
               {showTripRetry && (
                 <TouchableOpacity
@@ -243,7 +272,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </>
         ) : (
           <View style={styles.errorBox}>
-            <ToiletGlyph size={56} />
+            <Image source={APP_LOGO} style={styles.artLogo} />
             <Text style={styles.errorTitle}>Chưa có tọa độ 🗺️</Text>
             <Text style={styles.errorDesc}>
               Địa điểm này thiếu vị trí nên không vẽ đường được.
@@ -257,58 +286,88 @@ export function DirectionsScreen({ navigation, route }: Props) {
       </View>
 
       <View style={[styles.summary, { paddingBottom: spacing.md + insets.bottom }]}>
-        <View style={styles.trip}>
-          <Text style={styles.dest} numberOfLines={1} ellipsizeMode="tail">
-            {detail.data?.name ?? "Nhà vệ sinh công cộng"}
-          </Text>
-          <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
-            {tripLine}
-          </Text>
-          {detail.data && (
-            <View style={styles.metaRow}>
-              <View
-                style={[
-                  styles.metaPill,
-                  detail.data.is_free ? styles.metaFree : styles.metaPaid,
-                ]}
-              >
-                <Text
+        {/* GPS tắt: chọn điểm đi bằng địa chỉ (thay tâm bản đồ cũ). */}
+        {!userLocation && (
+          <TouchableOpacity
+            style={styles.startRow}
+            onPress={() => startRef.current?.snapToIndex(0)}
+            activeOpacity={0.8}
+            accessibilityLabel={
+              routeStart
+                ? `Đổi điểm đi, đang đi từ ${routeStart.label}`
+                : "Nhập điểm đi"
+            }
+          >
+            <Text style={styles.startPin}>📍</Text>
+            <Text style={styles.startText} numberOfLines={1}>
+              {routeStart
+                ? `Đi từ: ${routeStart.label}`
+                : "GPS đang tắt — nhập điểm đi"}
+            </Text>
+            <Text style={styles.startEdit}>
+              {routeStart ? "Đổi" : "Nhập"}
+            </Text>
+          </TouchableOpacity>
+        )}
+        <View style={styles.summaryRow}>
+          <View style={styles.trip}>
+            <Text style={styles.dest} numberOfLines={1} ellipsizeMode="tail">
+              {displayPlaceName(detail.data?.name)}
+            </Text>
+            <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
+              {tripLine}
+            </Text>
+            {detail.data && (
+              <View style={styles.metaRow}>
+                <View
                   style={[
-                    styles.metaText,
-                    detail.data.is_free ? styles.metaFreeText : styles.metaPaidText,
+                    styles.metaPill,
+                    detail.data.is_free ? styles.metaFree : styles.metaPaid,
                   ]}
                 >
-                  {detail.data.is_free
-                    ? "💧 Miễn phí"
-                    : detail.data.is_free === false
-                      ? "💰 Có phí"
-                      : "💰 Chưa rõ giá"}
-                </Text>
+                  <Text
+                    style={[
+                      styles.metaText,
+                      detail.data.is_free ? styles.metaFreeText : styles.metaPaidText,
+                    ]}
+                  >
+                    {detail.data.is_free
+                      ? "💧 Miễn phí"
+                      : detail.data.is_free === false
+                        ? "💰 Có phí"
+                        : "💰 Chưa rõ giá"}
+                  </Text>
+                </View>
+                <View style={styles.metaPill}>
+                  <Text
+                    style={[
+                      styles.metaText,
+                      detail.data.open_now
+                        ? styles.metaOpenText
+                        : detail.data.open_now === false
+                          ? styles.metaClosedText
+                          : styles.metaMutedText,
+                    ]}
+                  >
+                    ● {openLabel(detail.data.open_now)}
+                  </Text>
+                </View>
               </View>
-              <View style={styles.metaPill}>
-                <Text
-                  style={[
-                    styles.metaText,
-                    detail.data.open_now
-                      ? styles.metaOpenText
-                      : detail.data.open_now === false
-                        ? styles.metaClosedText
-                        : styles.metaMutedText,
-                  ]}
-                >
-                  ● {openLabel(detail.data.open_now)}
-                </Text>
-              </View>
-            </View>
-          )}
+            )}
+          </View>
+          <PillButton
+            title={`Bắt đầu đi thôi ${currentMode.emoji}`}
+            onPress={openExternal}
+            disabled={!hasCoords}
+            style={[styles.start, !hasCoords && styles.startDisabled]}
+          />
         </View>
-        <PillButton
-          title={`Bắt đầu đi thôi ${currentMode.emoji}`}
-          onPress={openExternal}
-          disabled={!hasCoords}
-          style={[styles.start, !hasCoords && styles.startDisabled]}
-        />
       </View>
+
+      <StartPointSheet
+        ref={startRef}
+        onDone={() => startRef.current?.close()}
+      />
     </View>
   );
 }
@@ -338,6 +397,7 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   // Loading giữa map: mascot + spinner + copy thân thiện.
   loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  artLogo: { width: 72, height: 72, borderRadius: 25 },
   loadingText: {
     fontSize: 14,
     lineHeight: 20,
@@ -508,15 +568,46 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
   summary: {
-    flexDirection: "row",
-    alignItems: "center",
     padding: 16,
-    gap: 12,
+    gap: 10,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
+  },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  // Điểm đi nhập tay (GPS tắt): hàng bấm mở sheet chọn địa chỉ.
+  startRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    minHeight: 44,
+  },
+  startPin: { fontSize: 14, lineHeight: 20 },
+  startText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  startEdit: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    fontWeight: "700",
+    color: colors.primary,
   },
   trip: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4 },
   dest: {
@@ -558,7 +649,7 @@ const styles = StyleSheet.create({
   metaFreeText: { color: colors.primaryDark },
   metaPaidText: { color: colors.amber },
   metaOpenText: { color: colors.okDark },
-  metaClosedText: { color: colors.closed },
+  metaClosedText: { color: colors.error },
   metaMutedText: { color: colors.body },
   start: { flexShrink: 0 },
   startDisabled: { opacity: 0.5 },

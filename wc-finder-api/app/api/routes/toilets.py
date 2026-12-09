@@ -12,6 +12,7 @@ from app.services.search_service import (
     is_open_now,
     rank_items,
 )
+from app.services.text_utils import display_name
 from app.core.cache import cache_key, cache_get, cache_set, invalidate_nearby_cache
 from app.schemas.toilet import ToiletCreate
 from app.core.rate_limit import limiter
@@ -130,7 +131,7 @@ def detail(request: Request, toilet_id: str,
         photos = []
     return {
         "id": str(t.id),
-        "name": t.name,
+        "name": display_name(t.name),
         "toilet_type": t.toilet_type,
         "address": t.address,
         "content": t.content,
@@ -185,7 +186,7 @@ def describe(request: Request, toilet_id: str,
     from app.services import gemini_service
     try:
         content = gemini_service.describe_toilet(
-            t.name, t.address, lat, lng,
+            display_name(t.name), t.address, lat, lng,
             extra=f"loại {t.toilet_type}" if t.toilet_type else None,
         )
     except RuntimeError as e:

@@ -51,11 +51,15 @@ export const ToiletPin = memo(function ToiletPin({
   toilet: t,
   selected,
   focused,
+  scale,
+  tipped = false,
   onSelect,
 }: {
   toilet: NearbyToilet;
   selected: boolean;
   focused: boolean;
+  scale: number;
+  tipped?: boolean;
   onSelect: (t: NearbyToilet) => void;
 }) {
   return (
@@ -66,12 +70,18 @@ export const ToiletPin = memo(function ToiletPin({
       tracksViewChanges
       // Không set title/description: bỏ callout native của marker.
       // Tên WC đã hiện qua tooltip overlay riêng trong HomeScreen.
-      // Pin đang chọn/focus nổi lên trên cụm pin thường.
-      zIndex={selected || focused ? 200 : 2}
+      // Pin đang chọn/focus/đang có tooltip nổi lên trên cụm pin thường.
+      zIndex={tipped ? 300 : selected || focused ? 200 : 2}
       onPress={() => onSelect(t)}
       onDeselect={() => useMapStore.getState().select(null)}
     >
-      <ToiletMarker toilet={t} selected={selected} focused={focused} />
+      <ToiletMarker
+        toilet={t}
+        selected={selected}
+        focused={focused}
+        scale={scale}
+        tipped={tipped}
+      />
     </Marker>
   );
 });

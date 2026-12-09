@@ -15,8 +15,20 @@ export function formatWalking(minutes: number): string {
   return `${Math.round(minutes)} phút`;
 }
 
+// Tên fallback từ OSM có thể kèm toạ độ thô, vd
+// "Nhà vệ sinh công cộng (10.7679, 106.6890)" — bỏ hậu tố khi hiện UI.
+const COORD_SUFFIX_RE =
+  /\s*\(\s*-?\d{1,3}(?:\.\d+)?\s*,\s*-?\d{1,3}(?:\.\d+)?\s*\)\s*$/;
+
+export function displayPlaceName(name: string | null | undefined): string {
+  const cleaned = (name ?? "").replace(COORD_SUFFIX_RE, "").trim();
+  return cleaned || "Nhà vệ sinh công cộng";
+}
+
 // Bubble khoảng cách dùng chung cho marker và thẻ list: một nguồn nhãn +
 // màu cho cả hai bề mặt, không lệch state giữa pin và card.
+// Đỏ chỉ dành cho trạng thái đóng cửa; đi bộ xa vẫn là amber (cảnh báo),
+// không mượn màu lỗi để tránh hai nghĩa trên cùng một màn hình.
 export function distanceBubble(
   walkingMinutes: number,
   distanceMeters: number,
@@ -24,8 +36,7 @@ export function distanceBubble(
   const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
   const label = `${min} min`;
   if (min <= 3) return { label, bg: colors.chip, fg: colors.primaryDark };
-  if (min <= 8) return { label, bg: colors.amberBg, fg: colors.amber };
-  return { label, bg: colors.roseBg, fg: colors.error };
+  return { label, bg: colors.amberBg, fg: colors.amber };
 }
 
 export function statusColor(t: {

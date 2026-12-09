@@ -160,7 +160,7 @@ export function useLocation() {
         }
         return;
       }
-      if (cur !== "DISABLED" && cur !== "ERROR") return;
+      if (cur !== "DISABLED" && cur !== "ERROR" && cur !== "DENIED") return;
       const nowMs = Date.now();
       if (cur === "ERROR" && nowMs - lastErrorRetryRef.current < ERROR_RETRY_MS) {
         return;
@@ -168,6 +168,22 @@ export function useLocation() {
       if (acquiringRef.current) return;
       acquiringRef.current = true;
       try {
+        // DENIED: user có thể vừa cấp quyền trong cài đặt hệ thống rồi quay
+        // về. Chỉ bật popup khi quyền còn 'undetermined' (iOS) để không hỏi
+        // lặp; còn 'denied' thì chờ poll sau — user tự bật trong Settings.
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status === "undetermined") {
+          const asked = await Location.requestForegroundPermissionsAsync();
+          if (asked.status !== "granted") {
+            switchState("DENIED");
+            return;
+          }
+        } else if (perm.status !== "granted") {
+          // GPS đã bật nhưng quyền vẫn chưa cấp: chuyển sang DENIED để
+          // banner mở đúng cài đặt app (thay vì cài đặt định vị).
+          if (stateRef.current !== "DENIED") switchState("DENIED");
+          return;
+        }
         const ok = await acquire();
         if (!ok) return;
         switchState("GRANTED");

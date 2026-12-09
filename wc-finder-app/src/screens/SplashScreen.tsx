@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -13,7 +14,8 @@ import { healthCheck } from "../services/api";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
-import { CartGlyph, StoreGlyph, ToiletGlyph } from "../components/icons";
+import { CartGlyph, StoreGlyph } from "../components/icons";
+import { APP_LOGO } from "../assets/logoSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
 
@@ -96,8 +98,10 @@ export function SplashScreen({ navigation }: Props) {
           <Text style={[styles.spark, styles.sparkA]}>✦</Text>
           <Text style={[styles.spark, styles.sparkB]}>✦</Text>
           <View style={styles.mascot}>
-            <View style={styles.mascotCap} />
-            <ToiletGlyph size={64} />
+            <Image
+              source={APP_LOGO}
+              style={styles.mascotLogo}
+            />
           </View>
           <View style={styles.ground} />
         </View>
@@ -239,15 +243,10 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 12 },
     elevation: 8,
   },
-  mascotCap: {
-    position: "absolute",
-    top: -8,
-    width: 56,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: colors.primary,
-    borderWidth: 3,
-    borderColor: colors.surface,
+  mascotLogo: {
+    width: 88,
+    height: 88,
+    borderRadius: 28,
   },
   ground: {
     marginTop: 8,

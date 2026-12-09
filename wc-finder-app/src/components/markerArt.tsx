@@ -7,6 +7,7 @@ import StoreFile from "../../assets/markers/store.svg";
 import CartFile from "../../assets/markers/cart.svg";
 import MallFile from "../../assets/markers/mall.svg";
 import DeptFile from "../../assets/markers/dept.svg";
+import GasFile from "../../assets/markers/gas.svg";
 
 type SvgComp = ComponentType<{
   width?: number;
@@ -41,6 +42,7 @@ export function MarkerGlyph({
     SUPERMARKET: CartFile,
     MALL: MallFile,
     DEPARTMENT_STORE: DeptFile,
+    GAS_STATION: GasFile,
     PRIVATE: ToiletFile,
     PUBLIC: ToiletFile,
   };

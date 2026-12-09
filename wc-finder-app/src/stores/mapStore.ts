@@ -5,6 +5,8 @@ interface MapState {
   // Map center drives the nearby query (spec section 22: debounce, query by center).
   center: { latitude: number; longitude: number } | null;
   userLocation: { latitude: number; longitude: number } | null;
+  // Điểm đi nhập tay (GPS tắt): chỉ dùng khi không có userLocation.
+  routeStart: { latitude: number; longitude: number; label: string } | null;
   selected: NearbyToilet | null;
   filters: NearbyFilters;
   area: AreaSelection | null;
@@ -18,6 +20,9 @@ interface MapState {
   focusSeq: number;
   setCenter: (c: { latitude: number; longitude: number }) => void;
   setUserLocation: (c: { latitude: number; longitude: number } | null) => void;
+  setRouteStart: (
+    p: { latitude: number; longitude: number; label: string } | null,
+  ) => void;
   select: (t: NearbyToilet | null) => void;
   setFilters: (f: Partial<NearbyFilters>) => void;
   resetFilters: (defaultRadius?: number) => void;
@@ -34,6 +39,7 @@ interface MapState {
 export const useMapStore = create<MapState>((set) => ({
   center: null,
   userLocation: null,
+  routeStart: null,
   selected: null,
   filters: { radius: 2000, sort: "smart" },
   area: null,
@@ -41,6 +47,7 @@ export const useMapStore = create<MapState>((set) => ({
   focusSeq: 0,
   setCenter: (center) => set({ center }),
   setUserLocation: (userLocation) => set({ userLocation }),
+  setRouteStart: (routeStart) => set({ routeStart }),
   select: (selected) => set({ selected }),
   setFilters: (patch) =>
     set((s) => ({ filters: { ...s.filters, ...patch } })),

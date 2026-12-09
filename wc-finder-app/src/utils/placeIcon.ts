@@ -6,6 +6,7 @@ export type PlaceKind =
   | "SUPERMARKET"
   | "MALL"
   | "DEPARTMENT_STORE"
+  | "GAS_STATION"
   | "PUBLIC"
   | "PRIVATE"
   | string
@@ -42,6 +43,17 @@ const MALL_BRANDS: { match: string[]; short: string }[] = [
   { match: ["saigon centre"], short: "Saigon Centre" },
 ];
 
+const GAS_BRANDS: { match: string[]; short: string }[] = [
+  { match: ["petrolimex"], short: "Petrolimex" },
+  { match: ["pv oil", "pvoil"], short: "PV Oil" },
+  { match: ["saigon petro", "saigonpetro", "sg petro"], short: "Saigon Petro" },
+  { match: ["comeco"], short: "Comeco" },
+  { match: ["mipec"], short: "Mipec" },
+  { match: ["totalenergies", "total"], short: "TotalEnergies" },
+  { match: ["shell"], short: "Shell" },
+  { match: ["idemitsu"], short: "Idemitsu" },
+];
+
 function brandOf(name: string | null | undefined, table: { match: string[]; short: string }[]): string | null {
   if (!name) return null;
   const n = name.toLowerCase();
@@ -56,6 +68,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   SUPERMARKET: "Siêu thị",
   MALL: "Trung tâm thương mại",
   DEPARTMENT_STORE: "Cửa hàng bách hóa",
+  GAS_STATION: "Trạm xăng",
   PRIVATE: "WC nội bộ",
   PUBLIC: "WC công cộng",
 };
@@ -84,6 +97,10 @@ export function getPlaceIcon(
     }
     case "DEPARTMENT_STORE":
       return { emoji: "🏢", label: placeCategoryLabel(toilet_type) };
+    case "GAS_STATION": {
+      const brand = brandOf(name, GAS_BRANDS);
+      return { emoji: "⛽", label: brand ?? placeCategoryLabel(toilet_type) };
+    }
     case "PRIVATE":
       return { emoji: "🚻", label: placeCategoryLabel(toilet_type) };
     case "PUBLIC":

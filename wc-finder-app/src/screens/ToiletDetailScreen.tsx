@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Linking,
   Platform,
   ScrollView,
@@ -17,7 +18,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton, PopHeart } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
-import { PlaceGlyph, BackButton, XMark, ToiletGlyph } from "../components/icons";
+import { PlaceGlyph, BackButton, XMark } from "../components/icons";
+import { APP_LOGO } from "../assets/logoSource";
 import { MarkerGlyph } from "../components/markerArt";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
@@ -33,7 +35,13 @@ import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
 import { colors, fonts, kawaiiMapStyle, outline, spacing } from "../theme";
-import { openLabel, statusColor, timeAgo, verificationLabel } from "../utils/format";
+import {
+  displayPlaceName,
+  openLabel,
+  statusColor,
+  timeAgo,
+  verificationLabel,
+} from "../utils/format";
 import { getPlaceIcon } from "../utils/placeIcon";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
@@ -290,7 +298,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         .getState()
         .log(
           "review",
-          `Đánh giá ${stars}★ ${t.name ?? "Nhà vệ sinh công cộng"}`,
+          `Đánh giá ${stars}★ ${displayPlaceName(t.name)}`,
           sanitizeText(comment, 2000) || null,
           id,
         );
@@ -363,7 +371,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   const t = detail.data;
   const placeIcon = getPlaceIcon(t.toilet_type, t.name);
-  const displayName = t.name ?? "Nhà vệ sinh công cộng";
+  const displayName = displayPlaceName(t.name);
   // Brand label trùng tên điểm (vd "Circle K") thì bỏ để khỏi lặp tiêu đề.
   const showTypeLabel =
     placeIcon.label.trim().toLowerCase() !== displayName.trim().toLowerCase();
@@ -428,7 +436,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </MapView>
         ) : (
           <View style={styles.mapFallback}>
-            <ToiletGlyph size={48} />
+            <Image source={APP_LOGO} style={styles.mapFallbackLogo} />
             <Text style={styles.mapFallbackTitle}>Chưa có vị trí</Text>
             <Text style={styles.mapFallbackDesc}>
               {t.address ?? "Địa điểm này chưa có tọa độ nên không vẽ bản đồ được."}
@@ -480,7 +488,16 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </View>
         {/* Trạng thái nổi trên map: mở/đóng + điểm sao, nhìn là biết. */}
         <View style={styles.statusPill}>
-          <Text style={[styles.statusDot, t.open_now ? styles.open : styles.unknown]}>
+          <Text
+            style={[
+              styles.statusDot,
+              t.open_now
+                ? styles.open
+                : t.open_now === false
+                  ? styles.statusDotClosed
+                  : styles.unknown,
+            ]}
+          >
             ●
           </Text>
           <Text style={styles.statusPillText}>{openLabel(t.open_now)}</Text>
@@ -521,7 +538,100 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </Text>
         </View>
 
-        {/* Tổng quan: render cột content, đặt ngay dưới tên/địa chỉ. */}
+        {/* Thông tin nhanh ngay dưới tên: giờ mở / giá / giới tính / xác minh —
+            đủ để quyết định "đi được không" trước khi đọc mô tả dài. */}
+        <Card>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>🕐 Giờ mở</Text>
+            <Text style={styles.infoVal} numberOfLines={1}>
+              {openLabel(t.open_now)}
+              {t.opening_hours ? ` · ${t.opening_hours}` : ""}
+            </Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>💰 Giá</Text>
+            <Text style={styles.infoVal}>{priceLabel}</Text>
+          </View>
+          <View style={styles.infoRow}>
+            <Text style={styles.infoKey}>🚻 Giới tính</Text>
+            <Text style={styles.infoVal}>{genderLabel}</Text>
+          </View>
+          <View style={[styles.infoRow, styles.infoRowLast]}>
+            <Text style={styles.infoKey}>✅ Xác minh</Text>
+            <Text style={styles.infoVal} numberOfLines={1}>
+              {verificationLabel(t.verification.status)}
+              {t.verification.last_verified_at
+                ? ` · ${timeAgo(t.verification.last_verified_at)}`
+                : ""}
+            </Text>
+          </View>
+        </Card>
+
+        {/* Photos: strip khi đã có ảnh; chưa có thì hàng gọn + CTA thay hộp
+            trống cao để nội dung khác lên sớm hơn. */}
+        {(photos.data?.items ?? []).length > 0 ? (
+          <>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.photoStrip}
+            >
+              {(photos.data?.items ?? []).map((p, i) => (
+                <TouchableOpacity
+                  key={p.id}
+                  activeOpacity={0.85}
+                  onPress={() =>
+                    setLightbox({
+                      urls: (photos.data?.items ?? []).map((x) => x.url),
+                      index: i,
+                    })
+                  }
+                  accessibilityLabel="Phóng to ảnh"
+                >
+                  <CachedImage
+                    source={{ uri: thumbUrl(p.url) }}
+                    style={styles.photoThumb}
+                  />
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+            <TouchableOpacity
+              onPress={pickPhotoSource}
+              activeOpacity={0.85}
+              style={styles.addPhotoChip}
+            >
+              <Text style={styles.addPhotoChipText}>
+                {upload.isPending ? "Đang tải..." : "+ Thêm ảnh"}
+              </Text>
+            </TouchableOpacity>
+          </>
+        ) : (
+          <TouchableOpacity
+            onPress={pickPhotoSource}
+            activeOpacity={0.85}
+            style={styles.photoEmpty}
+            accessibilityLabel="Thêm ảnh đầu tiên"
+          >
+            <View style={styles.photoEmptyTile}>
+              <Text style={styles.photoEmptyEmoji}>📸</Text>
+            </View>
+            <View style={styles.photoEmptyBody}>
+              <Text style={styles.photoEmptyTitle}>
+                {upload.isPending ? "Đang tải ảnh..." : "Chưa có ảnh"}
+              </Text>
+              <Text style={styles.photoEmptySub} numberOfLines={1}>
+                {fetchImages.isPending
+                  ? "Đang tìm ảnh liên quan..."
+                  : "Chia sẻ ảnh đầu tiên nhé"}
+              </Text>
+            </View>
+            <View style={styles.photoCta}>
+              <Text style={styles.photoCtaText}>Thêm ảnh 📸</Text>
+            </View>
+          </TouchableOpacity>
+        )}
+
+        {/* Tổng quan: render cột content, đặt sau cụm thông tin nhanh. */}
         <View style={styles.overview}>
           <Text style={styles.overviewTitle}>Tổng quan</Text>
           {t.content ? (
@@ -539,50 +649,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               </TouchableOpacity>
             </View>
           ) : (
-            <Text style={styles.overviewText}>
-              {`${priceLabel} · ${genderLabel} · ${placeIcon.label}`}
-            </Text>
+            <Text style={styles.overviewText}>{placeIcon.label}</Text>
           )}
         </View>
-
-        {/* Pen photos strip h100 r12 */}
-        {(photos.data?.items ?? []).length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.photoStrip}
-          >
-            {(photos.data?.items ?? []).map((p, i) => (
-              <TouchableOpacity
-                key={p.id}
-                activeOpacity={0.85}
-                onPress={() =>
-                  setLightbox({
-                    urls: (photos.data?.items ?? []).map((x) => x.url),
-                    index: i,
-                  })
-                }
-                accessibilityLabel="Phóng to ảnh"
-              >
-                <CachedImage
-                  source={{ uri: thumbUrl(p.url) }}
-                  style={styles.photoThumb}
-                />
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        ) : (
-          <View style={styles.photoPlaceholder}>
-            <Text style={styles.photoPlaceholderText}>
-              {fetchImages.isPending ? "Đang tìm ảnh liên quan..." : "Chưa có ảnh"}
-            </Text>
-          </View>
-        )}
-        <TouchableOpacity onPress={pickPhotoSource} style={styles.addPhoto}>
-          <Text style={styles.addPhotoText}>
-            {upload.isPending ? "Đang tải..." : "+ Thêm ảnh"}
-          </Text>
-        </TouchableOpacity>
 
         {/* Tiện ích: render đủ 5 mục kể cả phủ định (✓ có / — không /
             ? chưa rõ) để user phân biệt "không có" với "thiếu data". */}
@@ -601,39 +670,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </Text>
           ))}
         </View>
-        {/* Thông tin chi tiết: giá / giới tính / loại / giờ mở cửa. */}
-        <Text style={styles.sectionTitle}>Thông tin</Text>
-        <Card>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>💰 Giá</Text>
-            <Text style={styles.infoVal}>{priceLabel}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>🚻 Giới tính</Text>
-            <Text style={styles.infoVal}>{genderLabel}</Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>🏬 Loại</Text>
-            <Text style={styles.infoVal} numberOfLines={1}>
-              {placeIcon.label}
-            </Text>
-          </View>
-          <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>🕐 Giờ mở cửa</Text>
-            <Text style={styles.infoVal} numberOfLines={1}>
-              {t.opening_hours ?? "Chưa rõ"}
-            </Text>
-          </View>
-          <View style={[styles.infoRow, styles.infoRowLast]}>
-            <Text style={styles.infoKey}>✅ Xác minh</Text>
-            <Text style={styles.infoVal} numberOfLines={1}>
-              {verificationLabel(t.verification.status)}
-              {t.verification.last_verified_at
-                ? ` · ${timeAgo(t.verification.last_verified_at)}`
-                : ""}
-            </Text>
-          </View>
-        </Card>
 
         {/* Reviews */}
         <Text style={styles.sectionTitle}>
@@ -857,6 +893,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.xl,
   },
+  mapFallbackLogo: { width: 64, height: 64, borderRadius: 22 },
   mapFallbackTitle: {
     fontSize: 18,
     lineHeight: 24,
@@ -1254,23 +1291,77 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     overflow: "hidden",
   },
-  photoPlaceholder: {
-    height: 120,
-    borderRadius: 20,
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.line,
+  // Chưa có ảnh: hàng gọn + CTA thay hộp trống cao 120dp.
+  photoEmpty: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: outline.aqua30,
+    borderStyle: "dashed",
+    backgroundColor: colors.surfaceTint,
+  },
+  photoEmptyTile: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
-  photoPlaceholderText: {
-    color: colors.body,
+  photoEmptyEmoji: { fontSize: 20 },
+  photoEmptyBody: { flex: 1, minWidth: 0 },
+  photoEmptyTitle: {
     fontSize: 14,
     lineHeight: 20,
-    fontFamily: fonts.medium,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  photoEmptySub: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
+  photoCta: {
+    backgroundColor: colors.primary,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    flexShrink: 0,
+  },
+  photoCtaText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  // Đã có ảnh: chip "+ Thêm ảnh" gọn, không chiếm cả hàng.
+  addPhotoChip: {
+    alignSelf: "flex-start",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: outline.aqua30,
+    backgroundColor: colors.surfaceTint,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  addPhotoChipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
   },
   open: { color: colors.ok },
   unknown: { color: colors.muted },
+  // Đóng cửa dùng error đậm (đỏ nhạt #FF7A7A chỉ đạt ~2.5:1 trên trắng).
+  statusDotClosed: { color: colors.error },
   line: { fontSize: 14, lineHeight: 20, color: colors.ink, marginBottom: spacing.xs },
   infoRow: {
     flexDirection: "row",
@@ -1356,22 +1447,6 @@ const styles = StyleSheet.create({
     color: colors.muted,
     backgroundColor: colors.canvas,
     borderColor: colors.line,
-  },
-  addPhoto: {
-    borderWidth: 2,
-    borderColor: outline.aqua30,
-    borderStyle: "dashed",
-    borderRadius: 20,
-    padding: spacing.lg,
-    alignItems: "center",
-    backgroundColor: colors.surfaceTint,
-  },
-  addPhotoText: {
-    color: colors.primaryDark,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
   },
   photoStrip: { gap: spacing.sm },
   photoThumb: { width: 160, height: 112, borderRadius: 20 },

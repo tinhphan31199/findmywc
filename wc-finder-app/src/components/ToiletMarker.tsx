@@ -19,17 +19,47 @@ export const ToiletMarker = memo(function ToiletMarker({
   toilet,
   selected,
   focused = false,
+  scale = 1,
+  tipped = false,
 }: {
   toilet: NearbyToilet;
   selected: boolean;
   focused?: boolean;
+  scale?: number;
+  tipped?: boolean;
 }) {
   const color = focused ? colors.seaBlue : statusColor(toilet);
   const bubble = distanceBubble(toilet.walking_minutes, toilet.distance_meters);
   const picked = selected || focused;
-  const glyphSize = focused ? 28 : 24;
+  const glyphBase = focused ? 28 : 24;
+  // Thu nhỏ pin khi zoom gần (HomeScreen tính theo nấc zoom): đổi
+  // width/height thật thay vì transform — Android snapshot Marker thành
+  // bitmap, transform scale làm lệch anchor/vỡ ảnh (xem chú thích wrap).
+  const shrunk = scale !== 1;
+  const sz = (n: number, min = 1) => (shrunk ? Math.max(min, Math.round(n * scale)) : n);
+  const tileSize = sz(focused ? 60 : selected ? 54 : 46, 30);
+  const glyphSize = sz(glyphBase, 16);
+  // Nền padding xanh khi tooltip hiện: đệm quanh tile (pad mỗi bên), vẽ
+  // TRƯỚC toy nên nằm dưới — awning/badge vẫn nổi trên nền, không bị che.
+  const tipPad = sz(7, 4);
+  const tipPadSize = tileSize + tipPad * 2;
   return (
     <View style={styles.wrap}>
+      {tipped && (
+        <View
+          style={[
+            styles.tipPad,
+            {
+              // wrap: width 84, paddingTop 19 — canh nền đúng tâm tile.
+              top: 19 - tipPad,
+              left: (84 - tipPadSize) / 2,
+              width: tipPadSize,
+              height: tipPadSize,
+              borderRadius: sz(focused ? 22 : selected ? 20 : 17, 12) + tipPad,
+            },
+          ]}
+        />
+      )}
       {/* Toy house: mái hiên trạng thái + thân tile pastel + bóng đổ. */}
       <View
         style={[
@@ -38,9 +68,27 @@ export const ToiletMarker = memo(function ToiletMarker({
           { borderColor: picked ? colors.primaryDark : colors.surface },
           selected && !focused && styles.selected,
           focused && styles.focused,
+          shrunk && {
+            width: tileSize,
+            height: tileSize,
+            borderRadius: sz(focused ? 22 : selected ? 20 : 17, 12),
+            borderWidth: sz(picked ? 4 : 3, 2),
+          },
         ]}
       >
-        <View style={[styles.awning, { backgroundColor: color }]} />
+        <View
+          style={[
+            styles.awning,
+            { backgroundColor: color },
+            shrunk && {
+              top: -sz(5, 3),
+              width: sz(28, 16),
+              height: sz(12, 7),
+              borderRadius: sz(6, 3),
+              borderWidth: sz(2, 1),
+            },
+          ]}
+        />
         <View style={[styles.glyph, { width: glyphSize, height: glyphSize }]}>
           <MarkerGlyph kind={toilet.toilet_type} size={glyphSize} />
         </View>
@@ -50,6 +98,12 @@ export const ToiletMarker = memo(function ToiletMarker({
           styles.badge,
           { backgroundColor: picked ? colors.primaryDark : bubble.bg },
           picked && { borderColor: colors.primaryDark },
+          shrunk && {
+            marginTop: sz(4, 2),
+            paddingHorizontal: sz(8, 5),
+            paddingVertical: sz(2, 1),
+            maxWidth: sz(76, 60),
+          },
         ]}
       >
         <Text
@@ -60,7 +114,12 @@ export const ToiletMarker = memo(function ToiletMarker({
         </Text>
       </View>
       {/* Bóng đổ elip: cảm giác đồ chơi đặt trên mặt đường. */}
-      <View style={styles.ground} />
+      <View
+        style={[
+          styles.ground,
+          shrunk && { width: sz(36, 24), height: sz(8, 4), borderRadius: sz(4, 2) },
+        ]}
+      />
     </View>
   );
 });
@@ -77,6 +136,8 @@ function tileForGlyph(kind: string | null | undefined): string {
       return colors.lilac;
     case "DEPARTMENT_STORE":
       return colors.blush;
+    case "GAS_STATION":
+      return colors.sunny;
     case "PRIVATE":
       return colors.mintBg;
     case "PUBLIC":
@@ -95,6 +156,13 @@ const styles = StyleSheet.create({
   // Tuyệt đối không dùng transform scale/rotate — selected/focused đổi
   // width/height thật, chi tiết trang trí chỉ nhô trong biên wrap đã đo.
   wrap: { alignItems: "center", width: 84, paddingTop: 7 + 12, paddingHorizontal: 12, paddingBottom: 12 },
+  // Nền xanh "nổi" quanh tile khi tooltip hiện (viền trắng kiểu sticker).
+  tipPad: {
+    position: "absolute",
+    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.surface,
+  },
   // Thân nhà đồ chơi: tile pastel + viền trắng dày như viền sticker.
   // Render trong <Marker> nên Android snapshot thành bitmap: elevation
   // gây cắt/vỡ bóng -> chỉ giữ shadow cho iOS, Android để 0.
