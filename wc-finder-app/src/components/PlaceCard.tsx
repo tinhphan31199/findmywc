@@ -13,14 +13,24 @@ export function PlaceCard({
   onPress,
   isFavorite,
   onToggleFavorite,
+  etaMinutes,
 }: {
   toilet: NearbyToilet;
   onPress: () => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
+  /** Phút lái xe theo giao thông hiện tại (Google ETA); bỏ trống nếu chưa có. */
+  etaMinutes?: number;
 }) {
   const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
-  const bubble = distanceBubble(toilet.walking_minutes, toilet.distance_meters);
+  const bubble = distanceBubble(
+    etaMinutes ?? toilet.walking_minutes,
+    toilet.distance_meters,
+  );
+  const bubbleLabel =
+    etaMinutes != null
+      ? `🚗 ${Math.max(1, Math.round(etaMinutes))} min`
+      : bubble.label;
   const displayName = displayPlaceName(toilet.name);
   // OSM hay trả address = tên chuỗi (vd "Circle K"); đừng lặp lại dưới tiêu đề.
   const showAddress =
@@ -83,7 +93,7 @@ export function PlaceCard({
           )}
           <View style={[styles.bubble, { backgroundColor: bubble.bg }]}>
             <Text style={[styles.bubbleText, { color: bubble.fg }]} numberOfLines={1}>
-              {bubble.label} · {formatDistance(toilet.distance_meters)}
+              {bubbleLabel} · {formatDistance(toilet.distance_meters)}
             </Text>
           </View>
         </View>

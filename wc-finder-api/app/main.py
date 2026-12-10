@@ -19,6 +19,7 @@ from app.api.routes.users import router as users_router
 from app.api.routes.provinces import router as provinces_router
 from app.api.routes.provinces import ward_router as wards_router
 from app.api.routes.places import router as places_router
+from app.api.routes.routing import router as routing_router
 from app.core.rate_limit import limiter
 
 @asynccontextmanager
@@ -126,3 +127,4 @@ app.include_router(users_router, prefix="/api/v1")
 app.include_router(provinces_router, prefix="/api/v1")
 app.include_router(wards_router, prefix="/api/v1")
 app.include_router(places_router, prefix="/api/v1")
+app.include_router(routing_router, prefix="/api/v1")

@@ -1,0 +1,65 @@
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchTrafficEtas } from "../services/traffic";
+import type { LatLng } from "../services/directions";
+import type { NearbyToilet } from "../types";
+
+const MAX_CANDIDATES = 12;
+
+export interface TrafficEtaEntry {
+  etaSeconds: number;
+  distanceMeters: number;
+}
+
+// ETA giao thông cho ~12 WC gần nhất (theo khoảng cách) + WC đang chọn.
+// Dùng để xếp hạng "WC gần bạn" theo thời gian di chuyển thực tế thay vì
+// chỉ khoảng cách. Server thiếu endpoint -> data null -> map rỗng.
+export function useTrafficEta(
+  origin: LatLng | null,
+  toilets: NearbyToilet[],
+  selectedId?: string,
+): Record<string, TrafficEtaEntry> {
+  const candidates = useMemo(() => {
+    const top = toilets.slice(0, MAX_CANDIDATES);
+    if (selectedId && !top.some((t) => t.id === selectedId)) {
+      const sel = toilets.find((t) => t.id === selectedId);
+      if (sel) return [...top, sel];
+    }
+    return top;
+  }, [toilets, selectedId]);
+
+  // Làm tròn origin ~100m trong key để GPS rung nhẹ không refetch liên tục.
+  const oLat = origin ? origin.latitude.toFixed(3) : null;
+  const oLng = origin ? origin.longitude.toFixed(3) : null;
+  const ids = candidates.map((t) => t.id).join(",");
+
+  const query = useQuery({
+    queryKey: ["trafficEta", oLat, oLng, ids],
+    queryFn: () =>
+      fetchTrafficEtas(
+        origin as LatLng,
+        candidates.map((t) => ({
+          latitude: t.latitude,
+          longitude: t.longitude,
+        })),
+      ),
+    enabled: origin != null && candidates.length > 0,
+    staleTime: 60_000,
+    retry: false,
+  });
+
+  return useMemo(() => {
+    const map: Record<string, TrafficEtaEntry> = {};
+    if (query.data) {
+      query.data.forEach((r, i) => {
+        if (r && candidates[i]) {
+          map[candidates[i].id] = {
+            etaSeconds: r.etaSeconds,
+            distanceMeters: r.distanceMeters,
+          };
+        }
+      });
+    }
+    return map;
+  }, [query.data, candidates]);
+}

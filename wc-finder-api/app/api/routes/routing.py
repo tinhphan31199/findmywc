@@ -1,0 +1,203 @@
+import logging
+
+import httpx
+from fastapi import APIRouter, HTTPException, Query, Request
+
+from app.core.cache import cache_get, cache_set
+from app.core.config import get_settings
+from app.core.rate_limit import limiter
+
+router = APIRouter(prefix="/route", tags=["route"])
+
+log = logging.getLogger(__name__)
+
+DISTANCE_MATRIX_URL = "https://maps.googleapis.com/maps/api/distancematrix/json"
+DIRECTIONS_URL = "https://maps.googleapis.com/maps/api/directions/json"
+# ETA giao thông đổi liên tục, nhưng pan/zoom phía app có thể bắn request
+# dồn dập -> cache ngắn để hấp thụ, vẫn đủ tươi cho UI.
+ETA_CACHE_TTL = 45
+MAX_DESTS = 12
+
+
+def _api_key() -> str:
+    key = get_settings().GOOGLE_PLACES_API_KEY
+    if not key:
+        raise HTTPException(503, "Chưa cấu hình GOOGLE_PLACES_API_KEY trên server")
+    return key
+
+
+@router.get("/eta")
+@limiter.limit("20/minute")
+def traffic_eta(
+    request: Request,
+    origin_lat: float = Query(ge=-90, le=90),
+    origin_lng: float = Query(ge=-180, le=180),
+    dests: str = Query(min_length=3, max_length=800),
+):
+    """ETA lái xe theo giao thông hiện tại (Google Distance Matrix).
+
+    `dests` = "lat,lng;lat,lng;..." tối đa 12 điểm. Kết quả trả về cùng thứ
+    tự; phần tử null khi Google không có ETA cho điểm đó. Lỗi phía Google
+    (key chưa bật Distance Matrix...) -> 502 để app coi như không có dữ liệu
+    và giữ thứ tự theo khoảng cách.
+    """
+    points: list[tuple[float, float]] = []
+    for chunk in dests.split(";"):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            lat_s, lng_s = chunk.split(",")
+            lat, lng = float(lat_s), float(lng_s)
+        except ValueError:
+            raise HTTPException(422, "dests không hợp lệ")
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise HTTPException(422, "dests ngoài phạm vi")
+        points.append((lat, lng))
+    if not points:
+        raise HTTPException(422, "dests rỗng")
+    if len(points) > MAX_DESTS:
+        raise HTTPException(422, f"tối đa {MAX_DESTS} điểm đích")
+
+    ck = "route:eta:" + ";".join(
+        [f"{origin_lat:.4f},{origin_lng:.4f}"] + [f"{a:.4f},{b:.4f}" for a, b in points]
+    )
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
+
+    try:
+        resp = httpx.get(
+            DISTANCE_MATRIX_URL,
+            params={
+                "origins": f"{origin_lat},{origin_lng}",
+                "destinations": "|".join(f"{a},{b}" for a, b in points),
+                "mode": "driving",
+                # departure_time=now bật duration_in_traffic (ETA theo giao thông).
+                "departure_time": "now",
+                "language": "vi",
+                "key": _api_key(),
+            },
+            timeout=8,
+        )
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.HTTPError:
+        raise HTTPException(502, "Không gọi được Google Distance Matrix")
+
+    if data.get("status") != "OK":
+        log.warning(
+            "distance matrix status=%s msg=%s",
+            data.get("status"),
+            (data.get("error_message") or "")[:200],
+        )
+        raise HTTPException(502, f"Google: {data.get('status')}")
+
+    elements = (data.get("rows") or [{}])[0].get("elements") or []
+    results = []
+    for el in elements:
+        if el.get("status") != "OK":
+            results.append(None)
+            continue
+        duration = el.get("duration_in_traffic") or el.get("duration") or {}
+        distance = el.get("distance") or {}
+        results.append(
+            {
+                "eta_seconds": duration.get("value"),
+                "distance_meters": distance.get("value"),
+                "traffic": "duration_in_traffic" in el,
+            }
+        )
+    out = {"results": results}
+    cache_set(ck, out, ETA_CACHE_TTL)
+    return out
+
+
+@router.get("/traffic")
+@limiter.limit("20/minute")
+def route_traffic(
+    request: Request,
+    points: str = Query(min_length=3, max_length=800),
+):
+    """Màu giao thông từng khúc dọc tuyến đang vẽ (Google Directions).
+
+    `points` = "lat,lng;..." 2-12 mốc chia khúc dọc tuyến. Mỗi leg giữa 2
+    mốc có duration (giờ chuẩn) + duration_in_traffic (giờ thực tế); tỷ lệ
+    giữa chúng quyết định màu: <1.15 xanh (thoáng), <1.45 cam (đông), còn
+    lại đỏ (ùn tắc). Lỗi phía Google (key chưa bật Directions API...) -> 502
+    để app vẽ tuyến 1 màu như cũ.
+    """
+    pts: list[tuple[float, float]] = []
+    for chunk in points.split(";"):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        try:
+            lat_s, lng_s = chunk.split(",")
+            lat, lng = float(lat_s), float(lng_s)
+        except ValueError:
+            raise HTTPException(422, "points không hợp lệ")
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            raise HTTPException(422, "points ngoài phạm vi")
+        pts.append((lat, lng))
+    if len(pts) < 2:
+        raise HTTPException(422, "cần ít nhất 2 mốc")
+    if len(pts) > 12:
+        raise HTTPException(422, "tối đa 12 mốc")
+
+    ck = "route:traffic:" + ";".join(f"{a:.4f},{b:.4f}" for a, b in pts)
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
+
+    params = {
+        "origin": f"{pts[0][0]},{pts[0][1]}",
+        "destination": f"{pts[-1][0]},{pts[-1][1]}",
+        "mode": "driving",
+        "departure_time": "now",
+        "traffic_model": "best_guess",
+        "language": "vi",
+        "key": _api_key(),
+    }
+    if len(pts) > 2:
+        params["waypoints"] = "|".join(f"{a},{b}" for a, b in pts[1:-1])
+    try:
+        resp = httpx.get(DIRECTIONS_URL, params=params, timeout=8)
+        resp.raise_for_status()
+        data = resp.json()
+    except httpx.HTTPError:
+        raise HTTPException(502, "Không gọi được Google Directions")
+
+    if data.get("status") != "OK":
+        log.warning(
+            "directions status=%s msg=%s",
+            data.get("status"),
+            (data.get("error_message") or "")[:200],
+        )
+        raise HTTPException(502, f"Google: {data.get('status')}")
+
+    legs = []
+    for leg in (data.get("routes") or [{}])[0].get("legs") or []:
+        dur = (leg.get("duration") or {}).get("value")
+        dit = (leg.get("duration_in_traffic") or {}).get("value")
+        ratio = None
+        level = None
+        if dur and dit is not None:
+            ratio = dit / dur
+            if ratio < 1.15:
+                level = "smooth"
+            elif ratio < 1.45:
+                level = "slow"
+            else:
+                level = "jam"
+        legs.append(
+            {
+                "ratio": ratio,
+                "level": level,
+                "eta_seconds": dit or dur,
+                "distance_meters": (leg.get("distance") or {}).get("value"),
+            }
+        )
+    out = {"legs": legs}
+    cache_set(ck, out, ETA_CACHE_TTL)
+    return out

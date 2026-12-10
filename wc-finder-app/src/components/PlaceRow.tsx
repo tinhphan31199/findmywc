@@ -15,8 +15,10 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 // giữa các render không liên quan) -> memo phát huy tác dụng.
 export const PlaceRow = memo(function PlaceRow({
   toilet,
+  etaMinutes,
 }: {
   toilet: NearbyToilet;
+  etaMinutes?: number;
 }) {
   const navigation = useNavigation<Nav>();
   const isFavorite = useFavorites((s) => s.has(toilet.id));
@@ -29,6 +31,7 @@ export const PlaceRow = memo(function PlaceRow({
   return (
     <PlaceCard
       toilet={toilet}
+      etaMinutes={etaMinutes}
       onPress={() => navigation.navigate("Detail", { id: toilet.id })}
       isFavorite={isFavorite}
       onToggleFavorite={guardFav}
