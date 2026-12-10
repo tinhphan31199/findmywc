@@ -68,7 +68,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   SUPERMARKET: "Siêu thị",
   MALL: "Trung tâm thương mại",
   DEPARTMENT_STORE: "Cửa hàng bách hóa",
-  GAS_STATION: "Trạm xăng",
+  GAS_STATION: "Cây xăng",
   PRIVATE: "WC nội bộ",
   PUBLIC: "WC công cộng",
 };

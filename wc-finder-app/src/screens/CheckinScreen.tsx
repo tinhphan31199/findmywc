@@ -41,7 +41,7 @@ const TYPES = [
   { label: "Công cộng", value: "PUBLIC" },
   { label: "Quán cà phê", value: "CAFE" },
   { label: "Trung tâm thương mại", value: "MALL" },
-  { label: "Trạm xăng", value: "GAS_STATION" },
+  { label: "Cây xăng", value: "GAS_STATION" },
   { label: "Khác", value: "OTHER" },
 ] as const;
 

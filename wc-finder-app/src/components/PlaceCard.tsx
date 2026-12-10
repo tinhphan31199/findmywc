@@ -36,11 +36,15 @@ export function PlaceCard({
   const showAddress =
     !!toilet.address &&
     toilet.address.trim().toLowerCase() !== displayName.trim().toLowerCase();
-  // Brand label trùng tên điểm (vd "Circle K") thì hiện danh mục trơn.
+  // Luôn hiện danh mục (WC công cộng / WC nội bộ / Cây xăng...) để người
+  // dùng nhận ra loại điểm; brand chỉ nối thêm khi khác danh mục và tên.
+  const category = placeCategoryLabel(toilet.toilet_type);
+  const iconLabel = icon.label.trim().toLowerCase();
   const subLabel =
-    icon.label.trim().toLowerCase() === displayName.trim().toLowerCase()
-      ? placeCategoryLabel(toilet.toilet_type)
-      : icon.label;
+    iconLabel === category.toLowerCase() ||
+    iconLabel === displayName.trim().toLowerCase()
+      ? category
+      : `${category} · ${icon.label}`;
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.card}>
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
@@ -63,10 +67,22 @@ export function PlaceCard({
             {toilet.address}
           </Text>
         ) : null}
-        <Text style={styles.sub} numberOfLines={1}>
-          {toilet.is_free ? "Miễn phí · " : ""}
-          {subLabel}
-        </Text>
+        {/* Nhãn loại điểm bọc pill nổi như tag "Mới"/"Mở" — dễ quét hơn
+            dòng chữ phụ, nhất là khi brand nối sau danh mục. */}
+        <View style={styles.tagRow}>
+          {toilet.is_free ? (
+            <View style={[styles.tag, styles.tagFree]}>
+              <Text style={[styles.tagText, styles.tagFreeText]} numberOfLines={1}>
+                Miễn phí
+              </Text>
+            </View>
+          ) : null}
+          <View style={[styles.tag, { backgroundColor: tileFor(toilet.toilet_type) }]}>
+            <Text style={styles.tagText} numberOfLines={1}>
+              {subLabel}
+            </Text>
+          </View>
+        </View>
         <View style={styles.meta}>
           <View style={styles.ratingPill}>
             <Text style={styles.rating} numberOfLines={1}>
@@ -186,7 +202,25 @@ const styles = StyleSheet.create({
     color: colors.muted,
     flexShrink: 1,
   },
-  sub: { fontFamily: fonts.regular, fontSize: type.caption, color: colors.body, flexShrink: 1 },
+  tagRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
+  tag: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  tagText: {
+    fontFamily: fonts.bold,
+    fontSize: type.caption,
+    color: colors.body,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    flexShrink: 1,
+  },
+  // "Miễn phí" giữ màu teal thương hiệu để tách khỏi pill danh mục pastel.
+  tagFree: { backgroundColor: colors.chip },
+  tagFreeText: { color: colors.primaryDark },
   meta: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
   ratingPill: {
     backgroundColor: colors.amberBg,
