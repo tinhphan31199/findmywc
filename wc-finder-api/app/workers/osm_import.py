@@ -106,6 +106,10 @@ def parse_opening_hours(opening_hours: str | None) -> tuple[str | None, str | No
     if low in ("closed", "off", "no"):
         return (None, None)
     m = re.match(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$", low)
+    if not m and ";" not in low:
+        # "Mo-Su 07:00-23:00" / "Tu-Th 08:00-11:30": 1 range duy nhất kèm
+        # tiền tố ngày -> lấy giờ từ range đó.
+        m = re.search(r"(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})", low)
     if not m:
         return (None, None)
     h1, m1, h2, m2 = (int(g) for g in m.groups())
@@ -374,6 +378,142 @@ def fetch_by_area(area_id: int, only: str = "all"):
     return _post_overpass(q, 90)
 
 
+def _truthy(v) -> bool | None:
+    if v is True:
+        return True
+    if v is False:
+        return False
+    if isinstance(v, str):
+        low = v.strip().lower()
+        if low in ("yes", "true", "1", "free"):
+            return True
+        if low in ("no", "false", "0", "paid"):
+            return False
+    return None
+
+
+def build_wcway_record(item: dict) -> dict:
+    """Map 1 item từ file wcway JSON -> record toilet upsert."""
+    name = (item.get("display_name") or item.get("name") or "").strip() or None
+    lat = item.get("latitude")
+    lon = item.get("longitude")
+    opening_hours = item.get("opening_hours")
+    opening_time, closing_time = parse_opening_hours(opening_hours)
+    # File HCMC dùng access_rule, dump toàn quốc dùng access.
+    access = (item.get("access_rule") or item.get("access") or "").strip().lower()
+    fee_req = item.get("fee_required")
+    is_free = None
+    if fee_req is True:
+        is_free = False
+    elif fee_req is False:
+        is_free = True
+    elif access in ("public", "yes", "permissive"):
+        is_free = True
+    else:
+        fee = str(item.get("fee") or "").strip().lower()
+        if fee:
+            is_free = fee == "no"
+
+    wheelchair = _truthy(item.get("wheelchair"))
+    baby_changing = _truthy(item.get("changing_table"))
+    gender_vals = item.get("gender") or []
+    if isinstance(gender_vals, str):
+        gender_vals = [gender_vals]
+    gv = {str(x).lower() for x in gender_vals}
+    gender = None
+    if "unisex" in gv or ("male" in gv and "female" in gv):
+        gender = "unisex"
+    elif "female" in gv:
+        gender = "female"
+    elif "male" in gv:
+        gender = "male"
+
+    toilet_type = "PUBLIC"
+    if access in ("customers", "private", "permit", "employees"):
+        toilet_type = "PRIVATE"
+
+    address_parts = []
+    sub = (item.get("subdistrict") or "").strip()
+    dist = (item.get("district") or "").strip()
+    # HCMC: city; dump toàn quốc: city_place / province.
+    city = (item.get("city") or item.get("city_place") or item.get("province") or "").strip()
+    for p in (sub, dist, city):
+        if p and p not in address_parts:
+            address_parts.append(p)
+    address = ", ".join(address_parts) if address_parts else None
+
+    source_id = item.get("id") or item.get("wcway_url")
+    if not source_id and lat is not None and lon is not None:
+        source_id = f"coord:{lat},{lon}"
+    return {
+        "name": name,
+        "address": address,
+        "operator": (item.get("operator") or None),
+        "latitude": lat,
+        "longitude": lon,
+        "is_free": is_free,
+        "wheelchair": wheelchair,
+        "baby_changing": baby_changing,
+        "bidet": None,
+        "shower": None,
+        "opening_hours": opening_hours,
+        "opening_time": opening_time,
+        "closing_time": closing_time,
+        "is_open_24h": True if str(opening_hours or "").strip().lower() == "24/7" else None,
+        "toilet_type": toilet_type,
+        "gender": gender,
+        "source": "WCWAY",
+        "source_id": str(source_id) if source_id else None,
+    }
+
+
+def run_wcway_json(json_path: str) -> dict:
+    """Đồng bộ toilet từ file JSON wcway (toilets[]). Fail-soft từng record."""
+    import json
+    from pathlib import Path
+    from app.core.database import SessionLocal
+
+    path = Path(json_path)
+    if not path.exists():
+        log.warning("wcway json not found: %s", path)
+        return {"fetched": 0, "error": "file not found"}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception as e:
+        log.warning("wcway json load failed (fail-soft): %s", e)
+        return {"fetched": 0, "error": str(e)}
+    items = data.get("toilets", data) if isinstance(data, dict) else data
+    if isinstance(data, dict) and isinstance(data.get("provinces"), list):
+        # Dump toàn quốc: toilets lồng trong provinces[].toilets.
+        items = [t for p in data["provinces"] for t in (p.get("toilets") or [])]
+    if not isinstance(items, list):
+        return {"fetched": 0, "error": "invalid json shape"}
+    try:
+        db = SessionLocal()
+    except Exception as e:
+        log.warning("DB unreachable, skip wcway import (fail-soft): %s", e)
+        return {"fetched": len(items), "created": 0, "error": "db unreachable"}
+    stats = {"fetched": len(items), "created": 0, "deduped": 0, "skipped": 0}
+    try:
+        for item in items:
+            try:
+                rec = build_wcway_record(item)
+                res = upsert_record(db, rec)
+                for k in ("created", "deduped", "skipped"):
+                    if res.get(k):
+                        stats[k] += 1
+            except Exception as e:
+                log.warning("wcway upsert failed (fail-soft): %s", e)
+                continue
+    finally:
+        try:
+            db.close()
+        except Exception:
+            pass
+    log.info("wcway import done: %s", stats)
+    return stats
+
+
 def upsert_record(db, record: dict):
     from sqlalchemy import func
     from app.models.toilet import Toilet
@@ -399,7 +539,7 @@ def upsert_record(db, record: dict):
         is_open_24h=record.get("is_open_24h"),
         toilet_type=record.get("toilet_type"),
         gender=record.get("gender"),
-        source="OSM",
+        source=record.get("source") or "OSM",
         source_id=record.get("source_id"),
         verification_status="UNVERIFIED",
         location=func.ST_GeogFromText(f"POINT({lng} {lat})"),
@@ -474,10 +614,14 @@ if __name__ == "__main__":
                     help="Overpass bbox as south,west,north,east (lat_min,lon_min,lat_max,lon_max)")
     g.add_argument("--city", default=None,
                     help='City name, e.g. --city "Ho Chi Minh City" (Overpass area filter)')
+    g.add_argument("--wcway-json", default=None,
+                    help="Đồng bộ từ file JSON wcway (field toilets[])")
     ap.add_argument("--only", choices=["all", "fuel", "toilets"], default="all",
                     help="Chỉ sync 1 loại: fuel (trạm xăng), toilets, hoặc all (mặc định)")
     args = ap.parse_args()
-    if args.city:
+    if args.wcway_json:
+        print(run_wcway_json(args.wcway_json))
+    elif args.city:
         print(run_by_city(args.city, only=args.only))
     else:
         print(run(args.bbox or DEFAULT_BBOX, only=args.only))

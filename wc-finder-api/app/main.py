@@ -22,11 +22,30 @@ from app.api.routes.places import router as places_router
 from app.api.routes.routing import router as routing_router
 from app.core.rate_limit import limiter
 
+def _run_migrations() -> None:
+    from pathlib import Path
+    from alembic import command
+    from alembic.config import Config
+    from app.core.config import get_settings
+
+    root = Path(__file__).resolve().parents[1]
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "migrations"))
+    cfg.set_main_option("sqlalchemy.url", get_settings().DATABASE_URL)
+    command.upgrade(cfg, "head")
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     from app.core.config import get_settings, validate_production_settings
     settings = get_settings()
     validate_production_settings(settings)
+    try:
+        _run_migrations()
+    except Exception:
+        logging.getLogger("wc-finder.api").exception(
+            "startup migration failed")
+        raise
     try:
         from app.api.routes.uploads import ensure_bucket
         ensure_bucket()
