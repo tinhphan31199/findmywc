@@ -14,7 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton, PopHeart } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
@@ -97,9 +97,18 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     gcTime: 5 * 60_000,
     retry: 2,
   });
-  const reviews = useQuery({
+  // Phân trang đánh giá: BE mới trả total thật + nhận offset. BE cũ trả
+  // total = độ dài trang nên loaded < total luôn sai → không hiện nút,
+  // hành vi trước deploy vẫn như cũ (chỉ 20 đầu).
+  const reviews = useInfiniteQuery({
     queryKey: ["reviews", id],
-    queryFn: () => toiletApi.listReviews(id),
+    queryFn: ({ pageParam }) =>
+      toiletApi.listReviews(id, { limit: 20, offset: pageParam }),
+    initialPageParam: 0,
+    getNextPageParam: (last, pages) => {
+      const loaded = pages.reduce((n, p) => n + p.items.length, 0);
+      return loaded < last.total ? loaded : undefined;
+    },
     enabled: detail.isSuccess,
     staleTime: 30_000,
     retry: 2,
@@ -217,7 +226,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       if (e instanceof ApiError && e.status === 501) {
         noti(
           "Máy chủ ảnh chưa sẵn sàng",
-          "MinIO chưa chạy hoặc thiếu cấu hình S3. Hãy chạy docker compose và thử lại.",
+          "Tính năng tải ảnh đang bảo trì. Thử lại sau ít phút nhé.",
         );
       } else if (e instanceof ApiError && e.status === 413) {
         noti("Ảnh quá lớn", "Chọn ảnh dưới 5MB rồi thử lại.");
@@ -231,12 +240,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       } else if (e instanceof TypeError) {
         noti(
           "Không kết nối được máy chủ ảnh",
-          "Điện thoại không mở được MinIO (kiểm tra cùng Wi-Fi và API đã restart sau khi cập nhật).",
+          "Kiểm tra mạng rồi thử lại nhé.",
         );
       } else if ((e as { s3Status?: number } | null)?.s3Status === 403) {
         noti(
           "Máy chủ từ chối upload",
-          "Link upload hết hạn hoặc bucket chưa cho phép ghi. Restart API rồi thử lại.",
+          "Phiên tải ảnh đã hết hạn. Thử tải lại ảnh nhé.",
         );
       } else {
         noti("Lỗi", "Không tải được ảnh. Kiểm tra mạng rồi thử lại.");
@@ -396,6 +405,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const dLat = t.location.latitude;
   const dLng = t.location.longitude;
   const hasCoords = dLat != null && dLng != null;
+
+  const reviewItems = (reviews.data?.pages ?? []).flatMap((p) => p.items);
+  const reviewTotal = reviews.data?.pages[0]?.total ?? 0;
 
   return (
     <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -673,7 +685,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
         {/* Reviews */}
         <Text style={styles.sectionTitle}>
-          Đánh giá{reviews.data ? ` (${reviews.data.total})` : ""}
+          Đánh giá{reviews.data ? ` (${reviewTotal})` : ""}
         </Text>
         {/* Form đánh giá: nền tint teal để tách khỏi review của người khác. */}
         <View style={styles.formCard}>
@@ -771,14 +783,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           >
             <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
           </TouchableOpacity>
-        ) : (reviews.data?.items ?? []).length === 0 ? (
+        ) : reviewItems.length === 0 ? (
           <View style={styles.stateMini}>
             <Text style={styles.stateMiniText}>
               Chưa có đánh giá nào — hãy là người đầu tiên nhé! ✨
             </Text>
           </View>
         ) : (
-          (reviews.data?.items ?? []).map((r) => {
+          <>
+            {reviewItems.map((r) => {
             const displayName = r.user?.name || r.user?.email?.split("@")[0] || "Khách";
             const avatarBg = avatarTile(displayName);
             return (
@@ -839,7 +852,22 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 ) : null}
               </Card>
             );
-          })
+          })}
+            {reviews.hasNextPage ? (
+              <TouchableOpacity
+                onPress={() => reviews.fetchNextPage()}
+                disabled={reviews.isFetchingNextPage}
+                accessibilityRole="button"
+                style={styles.loadMore}
+              >
+                <Text style={styles.loadMoreText}>
+                  {reviews.isFetchingNextPage
+                    ? "Đang tải..."
+                    : `Tải thêm ${Math.max(reviewTotal - reviewItems.length, 0)} đánh giá`}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </>
         )}
       </ScrollView>
 
@@ -1147,6 +1175,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.body,
     textAlign: "center",
+  },
+  loadMore: {
+    minHeight: 48,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+  },
+  loadMoreText: {
+    fontSize: 14,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
   },
   reviewHead: {
     flexDirection: "row",

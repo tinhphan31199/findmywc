@@ -6,6 +6,7 @@ import {
   Easing,
   Image,
   Linking,
+  PanResponder,
   Platform,
   ScrollView,
   StyleSheet,
@@ -33,18 +34,20 @@ import {
   MinusGlyph,
   PlusGlyph,
   SearchGlyph,
-  ToiletGlyph,
   TrafficGlyph,
   XMark,
 } from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
 import { APP_LOGO } from "../assets/logoSource";
+import { BUBBLE_MASCOT_ANIM } from "../assets/bubbleMascotSource";
+import { Image as ExpoImage } from "expo-image";
 import { distanceMeters } from "../utils/distance";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
 import { useTrafficEta } from "../hooks/useTrafficEta";
 import { useRouteTraffic } from "../hooks/useRouteTraffic";
+import { trafficLevelColor } from "../hooks/useRouteTraffic";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
@@ -62,7 +65,12 @@ import {
   spacing,
   type,
 } from "../theme";
-import { displayPlaceName, formatDistance, formatWalking, openLabel } from "../utils/format";
+import {
+  displayPlaceName,
+  formatDistance,
+  formatWalking,
+  openLabel,
+} from "../utils/format";
 import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -166,7 +174,61 @@ export function HomeScreen() {
   // latitudeDelta hiện tại dạng state: cụm pin cần render lại khi đổi zoom
   // (ref lastRegionRef không trigger render được).
   const [regionDelta, setRegionDelta] = useState(DELTA);
-  const windowW = useWindowDimensions().width;
+  const { width: windowW, height: windowH } = useWindowDimensions();
+  // Chiều cao thật của khung Home (đã trừ BottomNav) — đo qua onLayout.
+  const [rootH, setRootH] = useState(windowH);
+  // Bong bóng logo kéo thả tự do trong khung map (chạm = mở danh sách).
+  const BUBBLE_SIZE = 68;
+  const bubblePan = useRef(new Animated.ValueXY({ x: 0, y: 0 })).current;
+  const bubblePos = useRef({ x: 0, y: 0 });
+  const bubbleMoved = useRef(false);
+  const bubbleResponder = useMemo(() => {
+    const left0 = spacing.lg + insets.left;
+    // 130 = bottom mặc định trong styles.listBubble — sửa một chỗ phải sửa cả hai.
+    const baseTop = rootH - 130 - BUBBLE_SIZE;
+    const minDx = 8 - left0;
+    const maxDx = windowW - BUBBLE_SIZE - 8 - left0;
+    // Kéo lên được sát mép trên map (cách 12dp dưới thanh trạng thái).
+    const minDy = insets.top + 12 - baseTop;
+    // Kéo được xuống sát mép dưới map (cách 12dp, ngang hàng chip chú thích).
+    const maxDy = rootH - BUBBLE_SIZE - 12 - baseTop;
+    const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+    return PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        bubbleMoved.current = false;
+      },
+      onPanResponderMove: (_e, g) => {
+        if (!bubbleMoved.current && Math.abs(g.dx) + Math.abs(g.dy) > 6) {
+          bubbleMoved.current = true;
+        }
+        if (!bubbleMoved.current) return;
+        bubblePan.setValue({
+          x: clamp(bubblePos.current.x + g.dx, minDx, maxDx),
+          y: clamp(bubblePos.current.y + g.dy, minDy, maxDy),
+        });
+      },
+      onPanResponderRelease: (_e, g) => {
+        if (!bubbleMoved.current) {
+          listRef.current?.snapToIndex(2);
+          return;
+        }
+        bubblePos.current = {
+          x: clamp(bubblePos.current.x + g.dx, minDx, maxDx),
+          y: clamp(bubblePos.current.y + g.dy, minDy, maxDy),
+        };
+      },
+      // Gesture bị hệ thống cắt giữa chừng (map giành touch, đa nhiệm...):
+      // vẫn lưu vị trí hiện tại đã clamp để lần kéo sau không bị nhảy.
+      onPanResponderTerminate: (_e, g) => {
+        bubblePos.current = {
+          x: clamp(bubblePos.current.x + g.dx, minDx, maxDx),
+          y: clamp(bubblePos.current.y + g.dy, minDy, maxDy),
+        };
+        bubblePan.setValue(bubblePos.current);
+      },
+    });
+  }, [bubblePan, insets.left, insets.top, windowW, rootH]);
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
   // Mới vào map mà định vị đang tắt: hỏi bật đúng 1 lần mỗi lượt vào.
@@ -192,8 +254,8 @@ export function HomeScreen() {
       setBannerGone(false);
     }
   }, [locationState]);
-  // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / cao 55%.
-  const listSnaps = useMemo(() => ["12%", "25%", "55%"], []);
+  // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / đầy 80% màn hình.
+  const listSnaps = useMemo(() => ["12%", "25%", "80%"], []);
   const area = useMapStore((s) => s.area);
   const areaKey = area ? `${area.latitude},${area.longitude}` : null;
   const focus = useMapStore((s) => s.focus);
@@ -252,11 +314,7 @@ export function HomeScreen() {
   // Server thiếu endpoint / key chưa bật Distance Matrix -> etaMap rỗng,
   // danh sách giữ nguyên thứ tự khoảng cách.
   const etaOrigin = userLocation ?? routeStart ?? center;
-  const etaMap = useTrafficEta(
-    trafficOn ? etaOrigin : null,
-    toilets,
-    selectedId,
-  );
+  const etaMap = useTrafficEta(trafficOn ? etaOrigin : null, toilets, selectedId);
   const sortedToilets = useMemo(() => {
     if (!toilets.length) return toilets;
     const eta = (t: NearbyToilet) => etaMap[t.id]?.etaSeconds;
@@ -276,10 +334,7 @@ export function HomeScreen() {
     ({ item }: { item: NearbyToilet }) => {
       const eta = etaMap[item.id];
       return (
-        <PlaceRow
-          toilet={item}
-          etaMinutes={eta ? eta.etaSeconds / 60 : undefined}
-        />
+        <PlaceRow toilet={item} etaMinutes={eta ? eta.etaSeconds / 60 : undefined} />
       );
     },
     [etaMap],
@@ -295,7 +350,7 @@ export function HomeScreen() {
   const route = useRoute(routeOrigin, dest);
   // Tô màu khúc kẹt trên tuyến đang vẽ (chỉ khi bật lớp giao thông và tuyến
   // là đường thật, không phải fallback đường thẳng). null = giữ 1 màu.
-  const routeTrafficChunks = useRouteTraffic(
+  const routeTraffic = useRouteTraffic(
     trafficOn && route.data && !route.data.fallback ? route.data.coords : null,
   );
 
@@ -755,10 +810,7 @@ export function HomeScreen() {
         ]}
       >
         <View style={styles.loadingTile}>
-          <Image
-            source={APP_LOGO}
-            style={styles.loadingLogo}
-          />
+          <Image source={APP_LOGO} style={styles.loadingLogo} />
         </View>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
@@ -768,7 +820,7 @@ export function HomeScreen() {
   }
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} onLayout={(e) => setRootH(e.nativeEvent.layout.height)}>
       <MapView
         ref={mapRef}
         style={styles.map}
@@ -886,21 +938,13 @@ export function HomeScreen() {
               lineCap="round"
               lineJoin="round"
             />
-            {routeTrafficChunks ? (
-              routeTrafficChunks.map((c, i) => (
+            {routeTraffic ? (
+              routeTraffic.chunks.map((c, i) => (
                 <Polyline
                   key={`rtt-${i}`}
                   coordinates={c.coords}
                   strokeWidth={5}
-                  strokeColor={
-                    c.level === "smooth"
-                      ? colors.ok
-                      : c.level === "slow"
-                        ? colors.star
-                        : c.level === "jam"
-                          ? colors.closed
-                          : colors.primary
-                  }
+                  strokeColor={trafficLevelColor(c.level)}
                   lineCap="round"
                   lineJoin="round"
                 />
@@ -1091,13 +1135,15 @@ export function HomeScreen() {
 
       {/* Chú thích màu giao thông Google (khớp lớp showsTraffic). */}
       {trafficOn && (
-        <View style={[styles.trafficLegend, { left: spacing.lg + insets.left }]}>
-          <View style={[styles.legendDot, { backgroundColor: colors.ok }]} />
-          <Text style={styles.legendText}>Thoáng</Text>
-          <View style={[styles.legendDot, { backgroundColor: colors.star }]} />
-          <Text style={styles.legendText}>Đông xe</Text>
-          <View style={[styles.legendDot, { backgroundColor: colors.closed }]} />
-          <Text style={styles.legendText}>Ùn tắc</Text>
+        <View pointerEvents="none" style={styles.legendWrap}>
+          <View style={styles.trafficLegend}>
+            <View style={[styles.legendDot, { backgroundColor: colors.ok }]} />
+            <Text style={styles.legendText}>Thoáng</Text>
+            <View style={[styles.legendDot, { backgroundColor: colors.star }]} />
+            <Text style={styles.legendText}>Đông xe</Text>
+            <View style={[styles.legendDot, { backgroundColor: colors.closed }]} />
+            <Text style={styles.legendText}>Ùn tắc</Text>
+          </View>
         </View>
       )}
 
@@ -1111,10 +1157,7 @@ export function HomeScreen() {
             trafficOn ? "Tắt dữ liệu giao thông" : "Bật dữ liệu giao thông"
           }
         >
-          <TrafficGlyph
-            size={22}
-            color={trafficOn ? colors.surface : colors.ink}
-          />
+          <TrafficGlyph size={20} color={trafficOn ? colors.surface : colors.ink} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1123,7 +1166,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Phóng to bản đồ"
         >
-          <PlusGlyph size={18} color={colors.ink} />
+          <PlusGlyph size={16} color={colors.ink} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1132,7 +1175,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Thu nhỏ bản đồ"
         >
-          <MinusGlyph size={18} color={colors.ink} />
+          <MinusGlyph size={16} color={colors.ink} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1141,7 +1184,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Về vị trí hiện tại"
         >
-          <GpsGlyph size={20} color={colors.primaryDark} />
+          <GpsGlyph size={18} color={colors.primaryDark} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1153,17 +1196,45 @@ export function HomeScreen() {
           }
         >
           <CompassGlyph
-            size={22}
+            size={20}
             color={compassOn ? colors.surface : colors.ink}
             rotation={headingAnim}
           />
         </TouchableOpacity>
       </View>
 
+      {/* Bong bóng logo: kéo thả tự do, chạm để mở danh sách WC gần bạn. */}
+      <Animated.View
+        {...bubbleResponder.panHandlers}
+        style={[
+          styles.listBubble,
+          { left: spacing.lg + insets.left },
+          { transform: bubblePan.getTranslateTransform() },
+        ]}
+        accessibilityRole="button"
+        accessibilityLabel="Mở danh sách WC gần bạn"
+        onAccessibilityTap={() => listRef.current?.snapToIndex(2)}
+      >
+        {/* Nhân vật động (Flova render từ logo): vẫy tay, nhún nhảy, lặp vô hạn. */}
+        <ExpoImage
+          source={BUBBLE_MASCOT_ANIM}
+          style={styles.listBubbleLogo}
+          contentFit="cover"
+          autoplay
+          transition={0}
+        />
+        <View style={styles.listBubbleCount}>
+          <Text style={styles.listBubbleCountText}>{total}</Text>
+        </View>
+      </Animated.View>
+
       <BottomSheet
         ref={listRef}
-        index={1}
+        index={-1}
         snapPoints={listSnaps}
+        enablePanDownToClose
+        handleHeight={17}
+        handleStyle={styles.sheetHandleWrap}
         backgroundStyle={styles.sheetBg}
         handleIndicatorStyle={styles.sheetHandle}
       >
@@ -1215,8 +1286,7 @@ export function HomeScreen() {
             </View>
             {selectedEta != null && (
               <Text style={styles.routeTraffic} numberOfLines={1}>
-                🚗 {formatWalking(selectedEta.etaSeconds / 60)} theo giao
-                thông hiện tại
+                🚗 {formatWalking(selectedEta.etaSeconds / 60)} theo giao thông hiện tại
               </Text>
             )}
             {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
@@ -1235,9 +1305,7 @@ export function HomeScreen() {
                 <Text style={styles.startText} numberOfLines={1}>
                   {routeStart ? routeStart.label : "GPS đang tắt — nhập điểm đi"}
                 </Text>
-                <Text style={styles.startEdit}>
-                  {routeStart ? "Đổi" : "Nhập"}
-                </Text>
+                <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
               </TouchableOpacity>
             ) : null}
             <PillButton
@@ -1247,14 +1315,6 @@ export function HomeScreen() {
             />
           </Animated.View>
         )}
-        <View style={styles.sheetHead}>
-          <ToiletGlyph size={24} />
-          <Text style={styles.sheetTitle}>WC gần bạn</Text>
-          <View style={styles.countBubble}>
-            <Text style={styles.countText}>{total}</Text>
-          </View>
-          {isLoading && <ActivityIndicator color={colors.primary} />}
-        </View>
         {isError ? (
           <View style={styles.stateBox}>
             <View style={styles.stateTile}>
@@ -1302,10 +1362,7 @@ export function HomeScreen() {
               !isLoading ? (
                 <View style={styles.stateBox}>
                   <View style={styles.stateTile}>
-                    <Image
-                      source={APP_LOGO}
-                      style={styles.stateLogo}
-                    />
+                    <Image source={APP_LOGO} style={styles.stateLogo} />
                   </View>
                   <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
                   <Text style={styles.stateDesc}>
@@ -1339,10 +1396,7 @@ export function HomeScreen() {
       />
 
       {/* Sheet điểm đi (GPS tắt): chọn địa chỉ làm origin lộ trình. */}
-      <StartPointSheet
-        ref={startRef}
-        onDone={() => startRef.current?.close()}
-      />
+      <StartPointSheet ref={startRef} onDone={() => startRef.current?.close()} />
     </View>
   );
 }
@@ -1718,7 +1772,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     right: spacing.lg,
     bottom: 230,
-    borderRadius: 18,
+    borderRadius: 16,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
@@ -1729,69 +1783,87 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   railBtn: {
-    width: 46,
-    height: 42,
+    width: 40,
+    height: 36,
     alignItems: "center",
     justifyContent: "center",
   },
   railDiv: {
     height: 1,
-    marginHorizontal: 10,
+    marginHorizontal: 8,
     backgroundColor: colors.line,
   },
   railLast: {
-    borderBottomLeftRadius: 18,
-    borderBottomRightRadius: 18,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
   },
   railFirst: {
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
   railTrafficOn: {
     backgroundColor: colors.primary,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
   },
   railCompassOn: {
     backgroundColor: colors.primary,
-    borderBottomLeftRadius: 18,
-    borderBottomRightRadius: 18,
+    borderBottomLeftRadius: 16,
+    borderBottomRightRadius: 16,
   },
-  sheetHead: {
-    flexDirection: "row",
+  // Bong bóng logo thay header "WC gần bạn": bấm để mở rộng danh sách.
+  listBubble: {
+    position: "absolute",
+    bottom: 130,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     alignItems: "center",
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm,
+    justifyContent: "center",
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.14,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 4,
+  },
+  listBubbleLogo: { width: 42, height: 42, borderRadius: 21 },
+  listBubbleCount: {
+    position: "absolute",
+    top: -5,
+    right: -7,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 5,
+    backgroundColor: colors.primary,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  listBubbleCountText: {
+    includeFontPadding: false,
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "800",
+    fontFamily: fonts.bold,
+    color: colors.surface,
   },
   sheetBg: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
   },
+  // Vùng handle mặc định padding 10 -> nén lại để đỡ trắng đầu sheet.
+  sheetHandleWrap: {
+    paddingTop: 6,
+    paddingBottom: 6,
+  },
   sheetHandle: {
     backgroundColor: colors.aqua,
     width: 48,
     height: 5,
-  },
-  countBubble: {
-    backgroundColor: colors.accentSoft,
-    borderRadius: 999,
-    minWidth: 32,
-    height: 28,
-    paddingHorizontal: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 1,
-    borderColor: outline.aqua25,
-  },
-  countText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontSize: type.body,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.primaryDark,
   },
   routeBar: {
     gap: spacing.sm,
@@ -1828,9 +1900,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primary,
   },
-  trafficLegend: {
+  legendWrap: {
     position: "absolute",
-    bottom: 230,
+    bottom: 12,
+    left: 0,
+    right: 0,
+    alignItems: "center",
+  },
+  trafficLegend: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
@@ -1890,13 +1967,6 @@ const styles = StyleSheet.create({
     marginRight: -8,
     alignItems: "center",
     justifyContent: "center",
-  },
-  sheetTitle: {
-    fontSize: type.title,
-    lineHeight: 24,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
   },
   listPad: {
     paddingBottom: spacing.xl,

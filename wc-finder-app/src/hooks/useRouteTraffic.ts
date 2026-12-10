@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchRouteTraffic, type TrafficLevel } from "../services/traffic";
 import type { LatLng } from "../services/directions";
+import { colors } from "../theme";
 
 const MAX_CHUNKS = 11;
 const TARGET_CHUNK_M = 250;
@@ -9,6 +10,22 @@ const TARGET_CHUNK_M = 250;
 export interface ColoredRouteChunk {
   coords: LatLng[];
   level: TrafficLevel | null;
+}
+
+export interface RouteTrafficData {
+  chunks: ColoredRouteChunk[];
+  /** Tổng ETA theo giao thông hiện tại (giây), null nếu Google không trả. */
+  etaSeconds: number | null;
+  distanceMeters: number | null;
+}
+
+// Màu nét vẽ cho 1 khúc: xanh thoáng / cam đông xe / đỏ ùn tắc;
+// chưa có dữ liệu thì giữ màu teal mặc định của tuyến.
+export function trafficLevelColor(level: TrafficLevel | null): string {
+  if (level === "smooth") return colors.ok;
+  if (level === "slow") return colors.star;
+  if (level === "jam") return colors.closed;
+  return colors.primary;
 }
 
 // Chia polyline tuyến thành ≤11 khúc ~250m theo khoảng cách dồn dọc tuyến.
@@ -48,10 +65,10 @@ function splitRoute(coords: LatLng[]): {
 }
 
 // Tuyến đang vẽ tô màu từng khúc theo giao thông (Google qua server).
-// null = chưa có dữ liệu -> HomeScreen giữ polyline 1 màu mặc định.
+// null = chưa có dữ liệu -> giữ polyline 1 màu mặc định.
 export function useRouteTraffic(
   coords: LatLng[] | null | undefined,
-): ColoredRouteChunk[] | null {
+): RouteTrafficData | null {
   const split = useMemo(
     () => (coords && coords.length >= 2 ? splitRoute(coords) : null),
     [coords],
@@ -73,6 +90,24 @@ export function useRouteTraffic(
       return null;
     }
     const legs = query.data;
-    return split.chunks.map((c, i) => ({ coords: c, level: legs[i].level }));
+    let eta = 0;
+    let dist = 0;
+    let hasEta = false;
+    let hasDist = false;
+    for (const l of legs) {
+      if (l.etaSeconds != null) {
+        eta += l.etaSeconds;
+        hasEta = true;
+      }
+      if (l.distanceMeters != null) {
+        dist += l.distanceMeters;
+        hasDist = true;
+      }
+    }
+    return {
+      chunks: split.chunks.map((c, i) => ({ coords: c, level: legs[i].level })),
+      etaSeconds: hasEta ? eta : null,
+      distanceMeters: hasDist ? dist : null,
+    };
   }, [split, query.data]);
 }

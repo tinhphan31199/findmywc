@@ -166,7 +166,23 @@ export function RegisterScreen({ navigation }: Props) {
           </TouchableOpacity>
 
           <Text style={styles.terms}>
-            Bấm Đăng ký là bạn đồng ý giúp cộng đồng giữ WC sạch sẽ 💧
+            Bấm Đăng ký là bạn đồng ý với{" "}
+            <Text
+              style={styles.link}
+              onPress={() => navigation.navigate("Legal", { doc: "terms" })}
+              suppressHighlighting
+            >
+              Điều khoản sử dụng
+            </Text>{" "}
+            và{" "}
+            <Text
+              style={styles.link}
+              onPress={() => navigation.navigate("Legal", { doc: "privacy" })}
+              suppressHighlighting
+            >
+              Chính sách riêng tư
+            </Text>{" "}
+            của Flushy 💧
           </Text>
 
           <TouchableOpacity
@@ -341,6 +357,11 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: fonts.regular,
     textAlign: "center",
+  },
+  link: {
+    color: colors.primaryDark,
+    fontFamily: fonts.semiBold,
+    textDecorationLine: "underline",
   },
   signinWrap: { minHeight: 44, justifyContent: "center" },
   signin: {

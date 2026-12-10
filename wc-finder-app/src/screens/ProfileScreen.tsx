@@ -103,10 +103,6 @@ export function ProfileScreen() {
     if (!requireLogin(goLogin, "xem lịch sử hoạt động")) return;
     navigation.navigate("History");
   };
-  const openContributions = () => {
-    if (!requireLogin(goLogin, "xem địa điểm đã đóng góp")) return;
-    navigation.navigate("Search");
-  };
   const openSettings = () => {
     if (!requireLogin(goLogin, "mở cài đặt")) return;
     navigation.navigate("Settings");
@@ -221,10 +217,6 @@ export function ProfileScreen() {
           <MenuItem
             label="Lịch sử hoạt động"
             onPress={openHistory}
-          />
-          <MenuItem
-            label="Địa điểm đã đóng góp"
-            onPress={openContributions}
           />
           <MenuItem
             label="Trợ giúp & hỗ trợ"

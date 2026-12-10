@@ -543,6 +543,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                   value={!!filters[key]}
                   onValueChange={() => toggle(key)}
                   trackColor={{ true: colors.accent }}
+                  accessibilityLabel={label}
                 />
               </View>
             ))}
@@ -557,6 +558,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                       filters.toilet_type === "GAS_STATION" ? undefined : "GAS_STATION",
                   })
                 }
+                accessibilityLabel="Cây xăng"
                 trackColor={{ true: colors.accent }}
               />
             </View>

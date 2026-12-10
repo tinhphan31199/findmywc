@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "wcfinder",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "runtimeVersion": {
       "policy": "appVersion"
@@ -20,7 +20,7 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.wcfinder.app",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Flushy can vi tri cua ban de tim WC gan nhat.",
+        "NSLocationWhenInUseUsageDescription": "Flushy cần vị trí của bạn để tìm WC gần nhất.",
         "NSCameraUsageDescription": "Flushy cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
         "NSPhotoLibraryUsageDescription": "Flushy cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },

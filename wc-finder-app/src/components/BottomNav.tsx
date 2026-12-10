@@ -33,7 +33,10 @@ function NavIcon({
       {name === "home" && (
         <>
           <Path d="M3 10.2 12 3l9 7.2" {...stroke} />
-          <Path d="M5.5 8.8V19a1.6 1.6 0 0 0 1.6 1.6h9.8A1.6 1.6 0 0 0 18.5 19V8.8" {...stroke} />
+          <Path
+            d="M5.5 8.8V19a1.6 1.6 0 0 0 1.6 1.6h9.8A1.6 1.6 0 0 0 18.5 19V8.8"
+            {...stroke}
+          />
           <Path d="M10 20.6v-4.8h4v4.8" {...stroke} />
         </>
       )}
@@ -148,10 +151,14 @@ export function BottomNav({
         {/* Slot giữa: giữ layout label (như các tab khác) — FAB thật render
             absolute phía trên, không thể đặt trong bar vì Android Fabric clip
             children ở mép container nên nút trồi lên sẽ bị cắt phẳng. */}
-        <View style={styles.item} accessible={false} importantForAccessibility="no-hide-descendants">
+        <View
+          style={styles.item}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+        >
           <View style={styles.checkinWrap}>
             <View style={styles.checkinSpacer} />
-            <Text
+            {/* <Text
               numberOfLines={1}
               ellipsizeMode="clip"
               adjustsFontSizeToFit
@@ -159,7 +166,7 @@ export function BottomNav({
               style={styles.label}
             >
               Check-in
-            </Text>
+            </Text> */}
           </View>
         </View>
 
@@ -189,7 +196,7 @@ export function BottomNav({
 const styles = StyleSheet.create({
   // Wrapper ngoài: paddingTop chừa chỗ để FAB (absolute top 0) trồi khỏi bar
   // mà toàn bộ nút vẫn nằm trong biên wrapper -> không bị clip.
-  host: { paddingTop: 10 },
+  host: { paddingTop: 0 },
   // Bar giờ chỉ lo layout (row + padding), không background/bo góc/shadow.
   bar: {
     flexDirection: "row",

@@ -7,6 +7,7 @@ import { CheckinScreen } from "../screens/CheckinScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
 import { HelpScreen } from "../screens/HelpScreen";
 import { HistoryScreen } from "../screens/HistoryScreen";
+import { LegalScreen } from "../screens/LegalScreen";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { MainTabs } from "../screens/MainTabs";
@@ -62,6 +63,11 @@ export function Navigation() {
           name="Help"
           component={HelpScreen}
           options={{ title: "Trợ giúp & hỗ trợ" }}
+        />
+        <Stack.Screen
+          name="Legal"
+          component={LegalScreen}
+          options={{ title: "Thông tin pháp lý" }}
         />
       </Stack.Navigator>
       {/* Toast + popup xác nhận hiện trên mọi màn hình. */}

@@ -50,10 +50,17 @@ export type TrafficLevel = "smooth" | "slow" | "jam";
 
 export interface RouteTrafficLeg {
   level: TrafficLevel | null;
+  etaSeconds: number | null;
+  distanceMeters: number | null;
 }
 
 interface TrafficLegsResponse {
-  legs: ({ ratio?: number | null; level?: string | null } | null)[];
+  legs: ({
+    ratio?: number | null;
+    level?: string | null;
+    eta_seconds?: number | null;
+    distance_meters?: number | null;
+  } | null)[];
 }
 
 // Màu giao thông từng khúc dọc tuyến: server gọi Google Directions với các
@@ -72,6 +79,8 @@ export async function fetchRouteTraffic(
       const lv = l?.level;
       return {
         level: lv === "smooth" || lv === "slow" || lv === "jam" ? lv : null,
+        etaSeconds: l?.eta_seconds ?? null,
+        distanceMeters: l?.distance_meters ?? null,
       };
     });
   } catch {

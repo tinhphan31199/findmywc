@@ -58,7 +58,7 @@ function App() {
         <ErrorBoundary>
           <QueryClientProvider client={queryClient}>
             <Navigation />
-            <StatusBar style="auto" />
+            <StatusBar style="dark" />
           </QueryClientProvider>
         </ErrorBoundary>
       </SafeAreaProvider>

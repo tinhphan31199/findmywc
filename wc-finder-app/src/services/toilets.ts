@@ -166,9 +166,13 @@ export const toiletApi = {
     }>(`/toilets/${id}/reviews`, input, true);
   },
 
-  listReviews(id: string, limit = 20) {
+  listReviews(id: string, opts?: { limit?: number; offset?: number }) {
     return api.get<{ items: ReviewItem[]; total: number }>(
-      `/toilets/${id}/reviews?${query({ limit, asset_base: ASSET_BASE })}`,
+      `/toilets/${id}/reviews?${query({
+        limit: opts?.limit ?? 20,
+        offset: opts?.offset,
+        asset_base: ASSET_BASE,
+      })}`,
     );
   },
 

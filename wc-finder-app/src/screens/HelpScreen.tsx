@@ -7,6 +7,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import * as Application from "expo-application";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
@@ -15,6 +16,9 @@ import { BackButton, Chevron, FlagGlyph, MailGlyph, MinusGlyph, PlusGlyph } from
 import { noti } from "../utils/noti";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Help">;
+
+// Số phiên bản thật từ native build (app.json version / versionName).
+const APP_VERSION = Application.nativeApplicationVersion ?? "0.1.0";
 
 const FAQS: { q: string; a: string }[] = [
   {
@@ -136,7 +140,7 @@ export function HelpScreen({ navigation }: Props) {
           <Chevron direction="right" size={13} color={colors.primary} />
         </TouchableOpacity>
 
-        <Text style={styles.version}>Flushy · phiên bản 0.1.0</Text>
+        <Text style={styles.version}>Flushy · phiên bản {APP_VERSION}</Text>
       </ScrollView>
     </View>
   );

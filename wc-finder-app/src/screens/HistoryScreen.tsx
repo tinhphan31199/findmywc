@@ -139,7 +139,8 @@ export function HistoryScreen({ navigation }: Props) {
             { paddingBottom: spacing.xl + insets.bottom },
           ]}
           renderItem={({ item }) => {
-            const meta = TYPE_META[item.type];
+            // Dữ liệu cũ có thể chứa type lạ (bản app trước) — đừng crash.
+            const meta = TYPE_META[item.type] ?? { label: "Hoạt động" };
             const body = (
               <View style={styles.row}>
                 <View style={styles.icon}>

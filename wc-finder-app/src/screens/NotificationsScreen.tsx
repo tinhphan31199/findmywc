@@ -7,6 +7,7 @@ import { NotiList } from "../components/Noti";
 import { useNotifications } from "../stores/notifications";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, outline, spacing } from "../theme";
+import { requireLogin } from "../utils/requireAuth";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -34,6 +35,12 @@ export function NotificationsScreen() {
     if (n.toiletId) navigation.navigate("Detail", { id: n.toiletId });
   };
 
+  // Đồng bộ với tab Cá nhân: Cài đặt cần tài khoản.
+  const openSettings = () => {
+    if (!requireLogin(() => navigation.navigate("Login"), "mở cài đặt")) return;
+    navigation.navigate("Settings");
+  };
+
   return (
     <View
       style={[
@@ -50,7 +57,7 @@ export function NotificationsScreen() {
         <View style={{ width: 44 }} />
         <Text style={styles.title}>Thông báo</Text>
         <TouchableOpacity
-          onPress={() => navigation.navigate("Settings")}
+          onPress={openSettings}
           hitSlop={8}
           style={styles.gearBtn}
           accessibilityLabel="Mở cài đặt"

@@ -192,7 +192,7 @@ export function CheckinScreen() {
         const list = await placesAutocomplete(q, bias?.latitude, bias?.longitude);
         if (searchSeq.current === seq) setSuggestions(list.slice(0, 5));
       } catch (e) {
-        console.warn("[places] autocomplete lỗi:", e);
+        if (__DEV__) console.warn("[places] autocomplete lỗi:", e);
         if (searchSeq.current === seq) {
           setSuggestions([]);
           setSuggError(true);
@@ -222,7 +222,7 @@ export function CheckinScreen() {
       setAddress(text);
       setPicked({ latitude: d.latitude, longitude: d.longitude });
     } catch {
-      console.warn("[places] placeDetails lỗi cho", s.placeId);
+      if (__DEV__) console.warn("[places] placeDetails lỗi cho", s.placeId);
       pickedTextRef.current = s.description;
       setAddress(s.description);
       noti(
@@ -476,7 +476,10 @@ export function CheckinScreen() {
             <View style={styles.previewRow}>
               <Text style={styles.previewHint}>Chạm ảnh để xem lớn 🔍</Text>
               <TouchableOpacity
-                onPress={() => setPhotoUri(null)}
+                // Mở camera và chỉ thay ảnh khi chụp xong ảnh mới —
+                // hủy giữa chừng thì ảnh cũ vẫn còn.
+                onPress={() => pickPhoto("camera")}
+                disabled={compressing}
                 style={styles.retakeBtn}
                 activeOpacity={0.8}
               >

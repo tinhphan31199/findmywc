@@ -69,12 +69,18 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
 @router.get("/toilets/{toilet_id}/reviews")
 @limiter.limit("60/minute")
 def list_reviews(request: Request, toilet_id: str, limit: int = Query(20, ge=1, le=100),
+                 offset: int = Query(0, ge=0),
                  asset_base: str | None = Query(None),
                  db: Session = Depends(get_db)):
     from app.models.user import User
     t = _toilet_or_404(db, toilet_id)
+    # total là tổng thật (trước đây trả len(rows) = độ dài 1 trang nên FE
+    # không biết còn trang sau; kèm offset để FE phân trang "Tải thêm").
+    total = db.execute(select(func.count()).select_from(Review)
+                       .where(Review.toilet_id == t.id)).scalar_one()
     rows = db.execute(select(Review).where(Review.toilet_id == t.id)
-                      .order_by(Review.created_at.desc()).limit(limit)).scalars().all()
+                      .order_by(Review.created_at.desc())
+                      .offset(offset).limit(limit)).scalars().all()
     # Ghép tên/avatar từ bảng users. user_id ẩn danh (device id) -> None.
     names: dict[str, dict] = {}
     uids = []
@@ -106,4 +112,4 @@ def list_reviews(request: Request, toilet_id: str, limit: int = Query(20, ge=1, 
                        "comment": r.comment, "created_at": r.created_at.isoformat() if r.created_at else None,
                        "user": names.get(str(r.user_id)),
                        "photos": photos_by_review.get(str(r.id), [])}
-                      for r in rows], "total": len(rows)}
+                      for r in rows], "total": int(total)}

@@ -4,12 +4,12 @@ import {
   Platform,
   ScrollView,
   StyleSheet,
-  Switch,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import * as Application from "expo-application";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
@@ -42,15 +42,13 @@ import { useNotiDialog } from "../stores/dialog";
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
 const RADII = [500, 1000, 2000, 5000];
+// Số phiên bản thật từ native build (app.json version / versionName).
+const APP_VERSION = Application.nativeApplicationVersion ?? "0.1.0";
 const UNITS: { value: DistanceUnit; label: string }[] = [
   { value: "auto", label: "Tự động" },
   { value: "m", label: "Mét" },
   { value: "km", label: "Kilômét" },
 ];
-
-const TERMS = `1. Flushy giúp bạn tìm nhà vệ sinh công cộng gần nhất dựa trên vị trí GPS và dữ liệu cộng đồng đóng góp.\n\n2. Thông tin địa điểm do cộng đồng cung cấp, có thể chưa chính xác tuyệt đối. Hãy kiểm tra thực tế và báo lỗi khi phát hiện sai lệch.\n\n3. Không sử dụng app khi đang lái xe. Nhà phát triển không chịu trách nhiệm với thiệt hại phát sinh từ việc dùng thông tin trong app.`;
-
-const PRIVACY = `1. Vị trí GPS chỉ dùng để tìm WC quanh bạn, không lưu lịch sử di chuyển lên máy chủ.\n\n2. Khi đăng nhập, đánh giá / check-in / ảnh của bạn gắn với tài khoản để đồng bộ giữa các thiết bị.\n\n3. Yêu thích và lịch sử hoạt động lưu trên máy của bạn, tách riêng theo từng tài khoản. Bạn có thể xóa lịch sử bất cứ lúc nào.\n\n4. Bạn có thể xoá tài khoản (kèm đánh giá, ảnh, báo cáo đã gửi) và toàn bộ dữ liệu lưu trên máy bất cứ lúc nào trong Cài đặt.\n\n5. Chúng tôi không bán dữ liệu cá nhân cho bên thứ ba.`;
 
 // Màn Cài đặt: mọi mục đều có hiệu lực thật (lưu local hoặc gọi API).
 export function SettingsScreen({ navigation }: Props) {
@@ -63,10 +61,6 @@ export function SettingsScreen({ navigation }: Props) {
   const signedIn = useSession((s) => s.signedIn);
   const setName = useSession((s) => s.setName);
 
-  const push = useSettings((s) => s.push);
-  const suggest = useSettings((s) => s.suggest);
-  const setPush = useSettings((s) => s.setPush);
-  const setSuggest = useSettings((s) => s.setSuggest);
   const distanceUnit = useSettings((s) => s.distanceUnit);
   const setDistanceUnit = useSettings((s) => s.setDistanceUnit);
   const defaultRadius = useSettings((s) => s.defaultRadius);
@@ -345,12 +339,6 @@ export function SettingsScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.groupBox}>
-          <Text style={styles.group}>Thông báo</Text>
-          <ToggleRow label="Thông báo đẩy" value={push} onChange={setPush} />
-          <ToggleRow label="Gợi ý địa điểm" value={suggest} onChange={setSuggest} />
-        </View>
-
-        <View style={styles.groupBox}>
           <Text style={styles.group}>Ứng dụng</Text>
           <Text style={styles.subLabel}>Đơn vị khoảng cách</Text>
           <Text style={styles.subHint}>
@@ -414,53 +402,21 @@ export function SettingsScreen({ navigation }: Props) {
 
         <View style={styles.groupBox}>
           <Text style={styles.group}>Khác</Text>
-          <TouchableOpacity onPress={() => toggle("terms")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "terms" }}>
+          <TouchableOpacity onPress={() => navigation.navigate("Legal", { doc: "terms" })} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
             <Text style={styles.rowLabel}>Điều khoản sử dụng</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
-          {open === "terms" ? (
-            <View style={styles.panel}>
-              <Text style={styles.longText}>{TERMS}</Text>
-            </View>
-          ) : null}
-          <TouchableOpacity onPress={() => toggle("privacy")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "privacy" }}>
+          <TouchableOpacity onPress={() => navigation.navigate("Legal", { doc: "privacy" })} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
             <Text style={styles.rowLabel}>Chính sách bảo mật</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
-          {open === "privacy" ? (
-            <View style={styles.panel}>
-              <Text style={styles.longText}>{PRIVACY}</Text>
-            </View>
-          ) : null}
           <View style={styles.row}>
             <Text style={styles.rowLabel}>Phiên bản</Text>
-            <Text style={styles.rowValue}>0.1.0</Text>
+            <Text style={styles.rowValue}>{APP_VERSION}</Text>
           </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
-  );
-}
-
-function ToggleRow({
-  label,
-  value,
-  onChange,
-}: {
-  label: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <View style={styles.row}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        trackColor={{ true: colors.primary, false: colors.line }}
-        style={styles.toggle}
-      />
-    </View>
   );
 }
 
@@ -535,5 +491,4 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
   chipText: { fontSize: 14, lineHeight: 20, color: colors.body, fontFamily: fonts.semiBold },
   chipTextOn: { color: colors.surface, fontWeight: "700", fontFamily: fonts.bold },
-  longText: { fontSize: 14, color: colors.body, fontFamily: fonts.regular, lineHeight: 20 },
 });

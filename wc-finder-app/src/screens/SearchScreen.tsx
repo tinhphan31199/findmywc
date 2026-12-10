@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   RefreshControl,
   StyleSheet,
   Text,
@@ -15,6 +16,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { PillButton } from "../components/ui";
 import { BackButton, SearchGlyph } from "../components/icons";
+import { SEARCH_ART } from "../assets/screenArt";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
@@ -66,6 +68,15 @@ export function SearchScreen() {
   );
   const popular = useMemo(() => items.slice(0, 3), [items]);
   const showSuggest = debouncedQ.trim().length === 0;
+  // Gợi ý đầu trang đã hiện top-3 -> list bên dưới bắt đầu từ mục thứ 4
+  // để không lặp lại đúng 3 card đó.
+  const visibleItems = useMemo(
+    () =>
+      showSuggest
+        ? items.filter((t) => !popular.some((p) => p.id === t.id))
+        : items,
+    [items, popular, showSuggest],
+  );
 
   return (
     <View
@@ -132,9 +143,10 @@ export function SearchScreen() {
         </View>
       ) : (
         <FlatList
-          data={items}
+          data={visibleItems}
           keyExtractor={(t) => t.id}
           renderItem={renderPlaceRow}
+          keyboardShouldPersistTaps="handled"
           initialNumToRender={10}
           maxToRenderPerBatch={10}
           windowSize={5}
@@ -227,7 +239,11 @@ export function SearchScreen() {
           }
           ListEmptyComponent={
             <View style={styles.noResult}>
-              <Text style={styles.noResultEmoji}>🔍</Text>
+              <Image
+                source={SEARCH_ART}
+                style={styles.noResultArt}
+                accessible={false}
+              />
               <Text style={styles.noResultTitle}>
                 {debouncedQ.trim()
                   ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`
@@ -311,6 +327,8 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   noResultEmoji: { fontSize: 40 },
+  // Mascot Flova (style app icon) — trang trí, screen reader bỏ qua.
+  noResultArt: { width: 120, height: 120, borderRadius: 40 },
   noResultTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   noResultDesc: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body, textAlign: "center" },
   center: { marginTop: spacing.xl, alignItems: "center" },

@@ -12,4 +12,5 @@ export type RootStackParamList = {
   Settings: undefined;
   History: undefined;
   Help: undefined;
+  Legal: { doc: "terms" | "privacy" };
 };
