@@ -173,7 +173,7 @@ export function HomeScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-    dataUpdatedAt,
+    dataCenter,
   } = useNearbyToilets();
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
@@ -303,13 +303,14 @@ export function HomeScreen() {
   // thật, bỏ chọn + bỏ route cũ (đang trỏ về chỗ xa), và CHỜ nearby quanh
   // GPS tải xong mới auto chọn lại WC gần nhất để vẽ đường.
   const prevLocState = useRef(locationState);
-  // Mốc thời gian GPS vừa được bật lại: nearby phải có data mới hơn mốc này
-  // (hoặc data cũ đã đủ gần GPS) thì auto-focus mới được chạy lại.
+  // Mốc thời gian GPS vừa được bật lại: auto-focus chỉ chạy lại khi nearby
+  // có data mới hơn mốc này VÀ data thuộc vùng quanh GPS (hoặc list cũ đã
+  // có WC cách GPS <= 1km). Không có chốt 5s mở khoá non: API chậm/lỗi mà
+  // thả gate sớm sẽ chọn nhầm từ list cũ quanh chỗ user kéo tới.
   const gpsRecoveredAt = useRef<number | null>(null);
   // Lượt auto-focus ngay sau phục hồi GPS: chỉ chọn + vẽ đường, KHÔNG bay
   // camera (giữ camera ở vị trí GPS vừa recenter).
   const recoveryAutoFocus = useRef(false);
-  const [recoverTick, setRecoverTick] = useState(0);
   useEffect(() => {
     const prev = prevLocState.current;
     prevLocState.current = locationState;
@@ -341,9 +342,6 @@ export function HomeScreen() {
           { duration: 800 },
         );
       }
-      // Chốt an toàn: API nearby lỗi/mạng chậm quá 5s thì vẫn mở khoá.
-      const t = setTimeout(() => setRecoverTick((n) => n + 1), 5000);
-      return () => clearTimeout(t);
     }
   }, [locationState]);
   // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / đầy 80% màn hình.
@@ -602,31 +600,80 @@ export function HomeScreen() {
   const autoUsedGps = useRef(false);
   useEffect(() => {
     // GPS vừa bật lại: chờ nearby quanh vị trí GPS tải xong rồi mới chọn
-    // lại WC gần nhất — nếu chọn theo list cũ (quanh chỗ user vừa kéo
-    // tới) sẽ vẽ đường đi tới một cửa hàng ở xa.
+    // lại WC gần nhất. Điều kiện phải kèm điểm truy vấn nằm quanh GPS:
+    // nếu user kéo map đi nơi khác đúng lúc API trả về, list mới tuy mới
+    // nhưng thuộc vùng đã kéo tới — chọn từ đó sẽ vẽ đường tới cửa hàng xa.
     if (gpsRecoveredAt.current != null) {
-      let nearestToGps = Infinity;
-      if (userLocation) {
-        for (const t of toilets) {
-          const d = distanceMeters(userLocation, {
-            latitude: t.latitude,
-            longitude: t.longitude,
-          });
-          if (d < nearestToGps) nearestToGps = d;
+      // Đọc state SỐNG trong store: effect phục hồi cùng commit này vừa
+      // select(null)/clearFocus(), còn `selected`/`focus` của closure vẫn
+      // giữ giá trị CŨ — dùng closure sẽ tự tắt gate ngay khi vừa bật.
+      const liveSel = useMapStore.getState().selected;
+      const liveFocus = useMapStore.getState().focus;
+      // User tự chọn điểm / focus địa chỉ khác trong lúc chờ: tôn trọng.
+      if (liveSel || liveFocus) {
+        gpsRecoveredAt.current = null;
+      } else {
+        let nearestToGps = Infinity;
+        if (userLocation) {
+          for (const t of toilets) {
+            const d = distanceMeters(userLocation, {
+              latitude: t.latitude,
+              longitude: t.longitude,
+            });
+            if (d < nearestToGps) nearestToGps = d;
+          }
         }
+        // Data hiện tại phải thuộc vùng quanh GPS (tâm truy vấn cách GPS
+        // <= 800m — lúc phục hồi query được recenter đúng về GPS). Cache
+        // cũ quanh GPS vẫn dùng tốt: khoảng cách từng WC đã tính lại phía
+        // client nên chọn ra vẫn là WC gần GPS nhất.
+        const aroundGps =
+          userLocation != null &&
+          dataCenter != null &&
+          distanceMeters(userLocation, dataCenter) <= 800;
+        const fresh = nearestToGps <= 1000 || aroundGps;
+        // Chưa có data quanh GPS: chờ tiếp, KHÔNG auto chọn theo list cũ
+        // (kể cả khi API chậm/lỗi — thà không vẽ đường còn hơn vẽ sai).
+        if (!fresh) return;
+        gpsRecoveredAt.current = null;
+        recoveryAutoFocus.current = true;
       }
-      const fresh =
-        dataUpdatedAt > gpsRecoveredAt.current || nearestToGps <= 1000;
-      if (!fresh) {
-        // Chờ quá 5s (API lỗi/mạng chậm): bỏ chờ, KHÔNG auto chọn theo
-        // data cũ để khỏi vẽ đường tới chỗ xa; data mới về sẽ tự chạy lại.
-        if (Date.now() - gpsRecoveredAt.current >= 5000) {
-          gpsRecoveredAt.current = null;
-        }
-        return;
-      }
-      gpsRecoveredAt.current = null;
-      recoveryAutoFocus.current = true;
+    }
+    // Lưới an toàn khi lỡ nhịp GPS tắt/bật (toggle Quick Settings nhanh
+    // hơn nhịp poll 4s): WC auto-chọn nằm quá xa GPS trong khi camera
+    // cũng ở xa GPS -> coi như vừa phục hồi, bỏ chọn + bay về GPS.
+    if (
+      gpsRecoveredAt.current == null &&
+      locationState === "GRANTED" &&
+      userLocation != null &&
+      center != null &&
+      focus == null &&
+      selected != null &&
+      selected.id === autoFocusedId.current &&
+      distanceMeters(userLocation, selected) > 4000 &&
+      distanceMeters(userLocation, center) > 4000
+    ) {
+      gpsRecoveredAt.current = Date.now();
+      select(null);
+      clearFocus();
+      didAutoFocus.current = false;
+      autoUsedGps.current = false;
+      autoFocusedId.current = null;
+      setCenter({
+        latitude: userLocation.latitude,
+        longitude: userLocation.longitude,
+      });
+      mapRef.current?.animateCamera(
+        {
+          center: {
+            latitude: userLocation.latitude,
+            longitude: userLocation.longitude,
+          },
+          zoom: 15,
+        },
+        { duration: 800 },
+      );
+      return;
     }
     const canRefocus =
       didAutoFocus.current &&
@@ -692,8 +739,7 @@ export function HomeScreen() {
     selectedId,
     focusSeq,
     locationState,
-    dataUpdatedAt,
-    recoverTick,
+    dataCenter,
   ]);
 
   // Fly to picked area: animate camera + move query center (nearby reloads).

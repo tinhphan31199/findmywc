@@ -88,6 +88,10 @@ export function useNearbyToilets(q?: string) {
       .sort((a, b) => a.distance_meters - b.distance_meters);
   }, [query.data, userLocation]);
   const total = query.data?.pages[0]?.total ?? 0;
+  // Điểm truy vấn mà data hiện tại thực sự thuộc về; null khi data chỉ là
+  // placeholder của query trước (vừa đổi tâm map, fetch mới chưa xong).
+  // Dùng để phân biệt "data mới quanh GPS" với "data cũ quanh chỗ khác".
+  const dataCenter = query.isPlaceholderData ? null : (debounced ?? null);
 
-  return { ...query, items, total };
+  return { ...query, items, total, dataCenter };
 }
