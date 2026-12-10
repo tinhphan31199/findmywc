@@ -1,11 +1,12 @@
-import { useEffect, useRef } from "react";
-import { Animated, StyleSheet, View } from "react-native";
-import { useNavigation } from "@react-navigation/native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Animated, BackHandler, StyleSheet, View } from "react-native";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import type {
   NativeStackNavigationProp,
   NativeStackScreenProps,
 } from "@react-navigation/native-stack";
 import { BottomNav, type TabKey } from "../components/BottomNav";
+import { ExitConfirmModal } from "../components/ExitConfirmModal";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
 import { requireLogin } from "../utils/requireAuth";
@@ -77,6 +78,23 @@ export function MainTabs(_props: Props) {
     }).start();
   }, [activeTab, reducedMotion, fade]);
 
+  // Back tại màn chính (thao tác sẽ thoát app): chặn lại và mở dialog xác
+  // nhận kèm logo động. Chỉ gắn khi Main đang focus — các màn đẩy lên trên
+  // (Chi tiết, Cài đặt...) vẫn back theo stack bình thường.
+  const [askExit, setAskExit] = useState(false);
+  useFocusEffect(
+    useCallback(() => {
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        setAskExit(true);
+        return true;
+      });
+      return () => {
+        sub.remove();
+        setAskExit(false);
+      };
+    }, []),
+  );
+
   // Check-in cần tài khoản: khách bấm -> modal bắt đăng nhập,
   // OK thì mở màn check-in trong stack.
   const openCheckin = () => {
@@ -118,6 +136,11 @@ export function MainTabs(_props: Props) {
         })}
       </View>
       <BottomNav active={activeTab} onChange={changeTab} onCheckin={openCheckin} />
+      <ExitConfirmModal
+        visible={askExit}
+        onStay={() => setAskExit(false)}
+        onExit={() => BackHandler.exitApp()}
+      />
     </View>
   );
 }

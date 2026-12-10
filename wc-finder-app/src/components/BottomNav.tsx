@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Circle, Path } from "react-native-svg";
 import { useUnreadCount } from "../stores/notifications";
@@ -86,6 +87,21 @@ export function BottomNav({
   const insets = useSafeAreaInsets();
   // Badge chưa đọc lấy từ trung tâm noti (mock + toast live).
   const unread = useUnreadCount();
+
+  // Manifest dùng adjustResize: cửa sổ co lại khi bàn phím mở nên thanh tab
+  // (nằm cuối cửa sổ) bị "đẩy" lên nổi trên bàn phím, đè lên sheet đang
+  // nhập liệu. Ẩn hẳn nav khi bàn phím hiện — hành vi tab bar chuẩn.
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", () => setKeyboardUp(true));
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => setKeyboardUp(false));
+    return () => {
+      show.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  if (keyboardUp) return null;
 
   const renderTab = (t: (typeof TABS)[number]) => {
     const on = t.key === active;

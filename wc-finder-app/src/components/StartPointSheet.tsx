@@ -78,6 +78,8 @@ export const StartPointSheet = forwardRef<
       index={-1}
       snapPoints={["72%"]}
       enablePanDownToClose
+      keyboardBehavior="interactive"
+      android_keyboardInputMode="adjustResize"
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.sheetHandle}
     >

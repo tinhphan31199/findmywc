@@ -120,6 +120,8 @@ export const AddressSearchSheet = forwardRef<
       index={-1}
       snapPoints={snapPoints}
       enablePanDownToClose
+      keyboardBehavior="interactive"
+      android_keyboardInputMode="adjustResize"
       onClose={onClose}
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.sheetHandle}

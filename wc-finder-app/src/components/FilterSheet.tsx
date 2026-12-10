@@ -11,7 +11,6 @@ import BottomSheet, {
   BottomSheetFlatList,
   BottomSheetScrollView,
   BottomSheetTextInput,
-  BottomSheetView,
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
@@ -310,64 +309,86 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     };
 
     return (
-      <BottomSheet ref={ref} index={-1} snapPoints={snapPoints} enablePanDownToClose>
+      <BottomSheet
+        ref={ref}
+        index={-1}
+        snapPoints={snapPoints}
+        enablePanDownToClose
+        // Manifest dùng adjustResize; nếu không khai báo ở đây, bottom-sheet
+        // v4 tưởng adjustPan và tự dịch sheet theo bàn phím song song với OS
+        // resize → sheet "bể" (toàn màn hình, list trắng) khi mở keyboard.
+        keyboardBehavior="interactive"
+        android_keyboardInputMode="adjustResize"
+      >
         {picking ? (
-          <BottomSheetView
-            style={[styles.body, { paddingBottom: spacing.xl + insets.bottom }]}
-          >
-            <View style={styles.pickerHead}>
-              <TouchableOpacity onPress={() => setPicking(null)} style={styles.backRow}>
-                <Chevron direction="left" size={13} color={colors.primaryDark} />
-                <Text style={styles.back}>Quay lại</Text>
-              </TouchableOpacity>
-              <Text style={styles.title}>
-                {picking === "province" ? "Chọn tỉnh / thành phố" : "Chọn phường / xã"}
-              </Text>
-            </View>
-            <BottomSheetTextInput
-              style={styles.input}
-              placeholder="Tìm kiếm..."
-              placeholderTextColor={colors.muted}
-              value={search}
-              onChangeText={setSearch}
-              maxLength={100}
-            />
-            {loading && <ActivityIndicator color={colors.primary} />}
-            <BottomSheetFlatList
-              data={results}
-              keyExtractor={(item) => String(item.code)}
-              keyboardShouldPersistTaps="handled"
-              style={styles.pickerList}
-              contentContainerStyle={styles.pickerListPad}
-              initialNumToRender={20}
-              maxToRenderPerBatch={20}
-              windowSize={5}
-              removeClippedSubviews
-              ListEmptyComponent={
-                !loading ? (
-                  <Text style={styles.pickerEmpty}>
-                    Không tìm thấy. Thử từ khóa khác.
+          // BottomSheetFlatList phải là con trực tiếp của BottomSheet để
+          // nhận đúng chiều cao + cử chỉ cuộn; nằm trong BottomSheetView sẽ
+          // bị cắt danh sách và không cuộn được (báo lỗi "không show hết").
+          <BottomSheetFlatList
+            key={picking}
+            data={results}
+            keyExtractor={(item) => String(item.code)}
+            keyboardShouldPersistTaps="handled"
+            style={styles.pickerList}
+            contentContainerStyle={[
+              styles.pickerListPad,
+              {
+                paddingHorizontal: spacing.xl,
+                paddingBottom: spacing.xl * 2 + insets.bottom,
+              },
+            ]}
+            initialNumToRender={20}
+            maxToRenderPerBatch={24}
+            windowSize={7}
+            ListHeaderComponent={
+              <View style={styles.pickerHeadWrap}>
+                <View style={styles.pickerHead}>
+                  <TouchableOpacity
+                    onPress={() => setPicking(null)}
+                    style={styles.backRow}
+                  >
+                    <Chevron direction="left" size={13} color={colors.primaryDark} />
+                    <Text style={styles.back}>Quay lại</Text>
+                  </TouchableOpacity>
+                  <Text style={styles.title}>
+                    {picking === "province" ? "Chọn tỉnh / thành phố" : "Chọn phường / xã"}
                   </Text>
-                ) : null
-              }
-              renderItem={({ item }) => (
-                <TouchableOpacity
-                  style={styles.row}
-                  onPress={() => {
-                    if (picking === "province") {
-                      setProvince(item as Province);
-                      setWard(null);
-                    } else {
-                      setWard(item as Ward);
-                    }
-                    setPicking(null);
-                  }}
-                >
-                  <Text style={styles.rowText}>{item.name}</Text>
-                </TouchableOpacity>
-              )}
-            />
-          </BottomSheetView>
+                </View>
+                <BottomSheetTextInput
+                  style={styles.input}
+                  placeholder="Tìm kiếm..."
+                  placeholderTextColor={colors.muted}
+                  value={search}
+                  onChangeText={setSearch}
+                  maxLength={100}
+                />
+                {loading && <ActivityIndicator color={colors.primary} />}
+              </View>
+            }
+            ListEmptyComponent={
+              !loading ? (
+                <Text style={styles.pickerEmpty}>
+                  Không tìm thấy. Thử từ khóa khác.
+                </Text>
+              ) : null
+            }
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={styles.row}
+                onPress={() => {
+                  if (picking === "province") {
+                    setProvince(item as Province);
+                    setWard(null);
+                  } else {
+                    setWard(item as Ward);
+                  }
+                  setPicking(null);
+                }}
+              >
+                <Text style={styles.rowText}>{item.name}</Text>
+              </TouchableOpacity>
+            )}
+          />
         ) : (
           <BottomSheetScrollView
             style={styles.scroll}
@@ -624,7 +645,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
 );
 
 const styles = StyleSheet.create({
-  body: { padding: spacing.xl, gap: spacing.sm, flex: 1 },
+  pickerHeadWrap: { gap: spacing.sm, paddingBottom: spacing.sm },
   scroll: { flex: 1 },
   scrollContent: {
     padding: spacing.xl,
@@ -827,10 +848,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.ink,
   },
-  // Picker tỉnh/xã: list lấp đầy sheet (không để mảng trắng bên dưới),
-  // empty message thay cho khoảng trống khi không có kết quả.
+  // Picker tỉnh/xã: list lấp đầy sheet; padding ngang + tai thỏ nằm trong
+  // contentContainerStyle (xem chỗ render) để header cuộn chung với list.
   pickerList: { flex: 1 },
-  pickerListPad: { flexGrow: 1, paddingBottom: spacing.xl },
+  pickerListPad: { flexGrow: 1, paddingTop: spacing.xl },
   pickerEmpty: {
     color: colors.muted,
     fontSize: 14,

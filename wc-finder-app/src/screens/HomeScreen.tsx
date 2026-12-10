@@ -598,7 +598,11 @@ export function HomeScreen() {
   const didAutoFocus = useRef(false);
   const autoFocusedId = useRef<string | null>(null);
   const autoUsedGps = useRef(false);
+  // User đã chủ động huỷ đường đi (chip trên map / nút X trong routeBar):
+  // không auto-chọn WC gần nhất vẽ lại nữa trong phiên này.
+  const autoRouteCancelled = useRef(false);
   useEffect(() => {
+    if (autoRouteCancelled.current) return;
     // GPS vừa bật lại: chờ nearby quanh vị trí GPS tải xong rồi mới chọn
     // lại WC gần nhất. Điều kiện phải kèm điểm truy vấn nằm quanh GPS:
     // nếu user kéo map đi nơi khác đúng lúc API trả về, list mới tuy mới
@@ -782,6 +786,16 @@ export function HomeScreen() {
     setCenter({ latitude: focus.latitude, longitude: focus.longitude });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSeq]);
+
+  // Huỷ đường đi đang vẽ (kể cả đường tự động tới WC gần nhất): bỏ chọn +
+  // chặn auto-chọn lại cho tới khi user tự chọn điểm khác.
+  const cancelRoute = () => {
+    autoRouteCancelled.current = true;
+    autoFocusedId.current = null;
+    recoveryAutoFocus.current = false;
+    select(null);
+    clearFocus();
+  };
 
   // Nút Bắt đầu (giống màn Chỉ đường): mở Google Maps dẫn tới WC đang chọn.
   // GPS tắt + có điểm đi nhập tay: bắt đầu từ điểm đó.
@@ -1275,6 +1289,21 @@ export function HomeScreen() {
             )}
           </TouchableOpacity>
         </View>
+        {/* Huỷ đường đi đang vẽ (gồm đường tự vẽ tới WC gần nhất):
+            nằm dưới hàng bộ lọc, nền đỏ để dễ nhận ra. */}
+        {selected && (
+          <TouchableOpacity
+            onPress={cancelRoute}
+            activeOpacity={0.85}
+            hitSlop={8}
+            style={styles.routeCancel}
+            accessibilityRole="button"
+            accessibilityLabel="Huỷ đường đi"
+          >
+            <XMark size={13} color={colors.surface} />
+            <Text style={styles.routeCancelText}>Huỷ đường đi</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone && (
@@ -1282,7 +1311,8 @@ export function HomeScreen() {
           style={[
             styles.locationBanner,
             {
-              top: insets.top + 138,
+              // +52 khi chip "Huỷ đường đi" chèn dưới hàng bộ lọc, tránh đè.
+              top: insets.top + 138 + (selected ? 52 : 0),
               left: spacing.lg + insets.left,
               right: spacing.lg + insets.right,
             },
@@ -1461,7 +1491,7 @@ export function HomeScreen() {
                 </Text>
               )}
               <TouchableOpacity
-                onPress={() => select(null)}
+                onPress={cancelRoute}
                 style={styles.routeDismiss}
                 accessibilityLabel="Xóa đường đi"
               >
@@ -2114,6 +2144,32 @@ const styles = StyleSheet.create({
     lineHeight: 14,
     fontFamily: fonts.semiBold,
     color: colors.body,
+  },
+  // Chip huỷ đường đi: nằm trong topbar ngay dưới hàng bộ lọc; nền đỏ +
+  // chữ trắng để nổi bật như một hành động cảnh báo.
+  routeCancel: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 999,
+    backgroundColor: colors.danger,
+    borderWidth: 1,
+    borderColor: outline.white65,
+    shadowColor: colors.danger,
+    shadowOpacity: 0.3,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 4,
+  },
+  routeCancelText: {
+    includeFontPadding: false,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.surface,
   },
   // Ghi chú nguồn điểm đi khi GPS tắt — tách dòng để tiêu đề không bị cắt.
   startRow: {
