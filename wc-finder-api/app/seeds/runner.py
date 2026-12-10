@@ -56,11 +56,26 @@ def run_sync_workers() -> dict:
         except (ValueError, TypeError):
             too_big = False
         if too_big:
-            log.warning(
-                "sync: osm_import skipped — bbox %r quá lớn cho Overpass "
-                "công cộng; đặt SEED_OSM_BBOX cấp thành phố (vd %s)",
-                bbox, DEFAULT_BBOX)
-            stats["osm_import"] = {"skipped": "bbox too large for public Overpass"}
+            # Bbox quốc gia không mirror Overpass công cộng nào đáp nổi
+            # (502/timeout -> 0 dữ liệu, xem log 2026-12-10). Thay vì bỏ
+            # qua: sync lần lượt bbox từng tỉnh/thành (34 đơn vị hiện
+            # hành), tuần tự + nghỉ giữa lượt; lọc bằng SEED_OSM_PROVINCES.
+            from app.workers.osm_import import run_provinces
+            names = (get_settings().SEED_OSM_PROVINCES or "").strip() or None
+            log.info("sync: osm_import → từng tỉnh (bbox %r quá lớn cho 1 query)", bbox)
+            stats["osm_import"] = run_provinces(names=names)
+            log.info("sync: osm_import provinces done: %s", stats["osm_import"])
+            # Vòng lặp tỉnh chạy lâu hơn mốc chờ 5' của ES background sync
+            # -> index bù một lần khi xong để search thấy dữ liệu mới ngay.
+            try:
+                from app.services.elastic_service import (
+                    enabled as es_enabled, sync_all as es_sync_all)
+                if es_enabled():
+                    log.info("sync: elastic re-sync sau osm provinces")
+                    es_sync_all()
+                    log.info("sync: elastic re-sync done")
+            except Exception as e:
+                log.warning("sync: elastic re-sync failed (fail-soft): %s", e)
         else:
             log.info("sync: osm_import starting bbox=%s", bbox)
             stats["osm_import"] = osm_run(bbox)

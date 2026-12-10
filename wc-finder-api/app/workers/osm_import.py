@@ -607,6 +607,44 @@ def run_by_city(city: str, only: str = "all") -> dict:
     return stats
 
 
+def run_provinces(only: str = "all", names: str | None = None,
+                  delay_s: float = 2.0) -> dict:
+    """Sync OSM lần lượt từng tỉnh/thành thay cho 1 bbox quốc gia.
+
+    Overpass công cộng không nhận query cỡ quốc gia (502/timeout) nhưng
+    chịu được bbox cấp tỉnh; chạy tuần tự + nghỉ giữa lượt để giữ tải nhẹ.
+    Fail-soft từng tỉnh: một tỉnh lỗi không chặn các tỉnh sau.
+    names: lọc theo tên (cách nhau dấu phẩy, không dấu cũng khớp);
+    None = cả 34 tỉnh/thành hiện hành (province_bboxes.py).
+    """
+    from app.workers.province_bboxes import select
+
+    provs = select(names)
+    totals = {"provinces": len(provs), "fetched": 0, "created": 0,
+              "deduped": 0, "failed": 0}
+    if not provs:
+        log.warning("OSM provinces: bộ lọc %r không khớp tỉnh nào", names)
+        return totals
+    for i, p in enumerate(provs, 1):
+        log.info("OSM provinces %d/%d: %s bbox=%s",
+                 i, len(provs), p["name"], p["bbox"])
+        try:
+            s = run(p["bbox"], only=only)
+        except Exception as e:
+            s = {"error": str(e)}
+        if s.get("error"):
+            totals["failed"] += 1
+            log.warning("OSM provinces: %s lỗi (fail-soft): %s",
+                        p["name"], s["error"])
+        else:
+            for k in ("fetched", "created", "deduped"):
+                totals[k] += int(s.get(k) or 0)
+        if i < len(provs):
+            time.sleep(delay_s)
+    log.info("OSM provinces done: %s", totals)
+    return totals
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     g = ap.add_mutually_exclusive_group()
@@ -616,11 +654,16 @@ if __name__ == "__main__":
                     help='City name, e.g. --city "Ho Chi Minh City" (Overpass area filter)')
     g.add_argument("--wcway-json", default=None,
                     help="Đồng bộ từ file JSON wcway (field toilets[])")
+    g.add_argument("--provinces", nargs="?", const="", default=None,
+                    help="Sync lần lượt từng tỉnh/thành (34 đơn vị hiện hành). "
+                         "Tùy chọn lọc theo tên: --provinces 'ho chi minh,nghe an'")
     ap.add_argument("--only", choices=["all", "fuel", "toilets"], default="all",
                     help="Chỉ sync 1 loại: fuel (trạm xăng), toilets, hoặc all (mặc định)")
     args = ap.parse_args()
     if args.wcway_json:
         print(run_wcway_json(args.wcway_json))
+    elif args.provinces is not None:
+        print(run_provinces(only=args.only, names=args.provinces or None))
     elif args.city:
         print(run_by_city(args.city, only=args.only))
     else:

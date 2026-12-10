@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     SEED_SYNC_ON_STARTUP: bool = True
     # Bbox cho OSM import khi sync startup. Rỗng = DEFAULT_BBOX (TP.HCM).
     SEED_OSM_BBOX: str = ""
+    # Khi SEED_OSM_BBOX quá lớn (>3°): sync lần lượt từng tỉnh/thành.
+    # Lọc theo tên, cách nhau dấu phẩy, không dấu cũng khớp; rỗng = cả 34.
+    SEED_OSM_PROVINCES: str = ""
     DATABASE_URL: str = "postgresql+psycopg2://wc:wc@localhost:5433/wcfinder"
     REDIS_URL: str = "redis://localhost:6380/0"
     # P0: không hardcode secret. Dev dùng giá trị mặc định yếu,
