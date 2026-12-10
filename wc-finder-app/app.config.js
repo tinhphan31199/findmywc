@@ -32,6 +32,12 @@ const iosMapsKey = resolveMapsKey(
   base.ios?.config?.googleMapsApiKey,
 );
 
+// AdMob App ID (Android): plugin chèn meta-data lúc prebuild. Env thắng giá
+// trị mặc định — mặc định là TEST App ID của Google, thay bằng app id thật
+// trong .env (ADMOB_ANDROID_APP_ID) khi phát hành.
+const admobAppId =
+  process.env.ADMOB_ANDROID_APP_ID || "ca-app-pub-3940256099942544~3347511713";
+
 module.exports = {
   expo: {
     ...base,
@@ -43,6 +49,11 @@ module.exports = {
       ...base.extra,
       eas: { ...base.extra?.eas, projectId },
     },
+    plugins: (base.plugins || []).map((p) =>
+      Array.isArray(p) && p[0] === "react-native-google-mobile-ads"
+        ? [p[0], { ...p[1], androidAppId: admobAppId }]
+        : p,
+    ),
     ios: {
       ...base.ios,
       // Google OAuth URL scheme cũng đọc từ env để xoay key không cần sửa code.

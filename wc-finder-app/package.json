@@ -9,7 +9,7 @@
     "tsc": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "postinstall": "node scripts/patch-react-native-maps.js"
+    "postinstall": "node scripts/patch-react-native-maps.js && node scripts/patch-google-mobile-ads.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
@@ -41,6 +41,7 @@
     "react": "19.0.0",
     "react-native": "0.79.6",
     "react-native-gesture-handler": "~2.24.0",
+    "react-native-google-mobile-ads": "16.5.0",
     "react-native-maps": "1.20.1",
     "react-native-reanimated": "~3.17.4",
     "react-native-safe-area-context": "5.4.0",

@@ -33,8 +33,8 @@ export function SearchScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "Search">>();
   // Mở từ Lịch sử thì điền sẵn từ khóa (re-run search 1 tap).
   const [q, setQ] = useState(route.params?.q ?? "");
-  // Search text xử lý phía BE (Elasticsearch: bỏ dấu + typo-tolerant,
-  // fallback ILIKE). Debounce 300ms trước khi bắn query.
+  // Search text xử lý phía BE (Elasticsearch: bỏ dấu, khớp cụm từ trong
+  // tên/địa chỉ, không giới hạn bán kính; fallback ILIKE). Debounce 300ms.
   const [debouncedQ, setDebouncedQ] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 300);

@@ -547,20 +547,38 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
                 />
               </View>
             ))}
-            {/* Lọc theo loại địa điểm (enum BE): cây xăng = GAS_STATION. */}
-            <View style={styles.switchRow}>
-              <Text style={styles.switchLabel}>Cây xăng</Text>
-              <Switch
-                value={filters.toilet_type === "GAS_STATION"}
-                onValueChange={() =>
-                  setFilters({
-                    toilet_type:
-                      filters.toilet_type === "GAS_STATION" ? undefined : "GAS_STATION",
-                  })
-                }
-                accessibilityLabel="Cây xăng"
-                trackColor={{ true: colors.accent }}
-              />
+            {/* Lọc theo loại địa điểm: WC công cộng vs nội bộ (phân loại từ
+                data sync) + cây xăng. toilet_type là 1 giá trị nên chips
+                loại trừ nhau; bấm lại chip đang chọn để bỏ lọc. */}
+            <Text style={styles.group}>Loại địa điểm</Text>
+            <View style={styles.chips}>
+              {(
+                [
+                  ["PUBLIC", "WC công cộng"],
+                  ["PRIVATE", "WC nội bộ"],
+                  ["GAS_STATION", "Cây xăng"],
+                ] as const
+              ).map(([v, label]) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() =>
+                    setFilters({
+                      toilet_type: filters.toilet_type === v ? undefined : v,
+                    })
+                  }
+                  style={[styles.chip, filters.toilet_type === v && styles.chipOn]}
+                  accessibilityLabel={label}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      filters.toilet_type === v && styles.chipTextOn,
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </TouchableOpacity>
+              ))}
             </View>
 
             <Text style={styles.group}>Giới tính</Text>

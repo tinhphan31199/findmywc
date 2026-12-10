@@ -11,6 +11,8 @@ import {
 import { StatusBar } from "expo-status-bar";
 import * as Sentry from "@sentry/react-native";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { useEffect } from "react";
+import mobileAds from "react-native-google-mobile-ads";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation } from "./src/navigation";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
@@ -45,6 +47,13 @@ function App() {
     Inter_800ExtraBold,
   });
   useOTAUpdate();
+  // Khởi tạo Google Mobile Ads SDK 1 lần lúc app start (fail-soft: mất
+  // mạng/lỗi thì banner tự trống, không ảnh hưởng phần còn lại).
+  useEffect(() => {
+    mobileAds()
+      .initialize()
+      .catch(() => {});
+  }, []);
   if (!fontsLoaded) {
     return (
       <View style={styles.splash}>

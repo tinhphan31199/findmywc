@@ -213,10 +213,19 @@ def reindex_toilet(toilet_id: str) -> None:
         log.warning("elastic reindex failed (fail-soft): %s", e)
 
 
-def search_ids(q: str, lat: float, lng: float, radius_m: int,
+def search_ids(q: str, lat: float, lng: float,
                limit: int, offset: int) -> dict | None:
     """Tìm text + geo. Trả {'ids': [...], 'total': n} hoặc None khi
-    ES chưa cấu hình / lỗi để caller fallback PostGIS."""
+    ES chưa cấu hình / lỗi để caller fallback PostGIS.
+
+    Semantics "contains": từ khóa chỉ cần xuất hiện trong name hoặc
+    address là ra (address đã gồm khu phố/phường/quận/tỉnh do importer
+    ghép nên phủ luôn "location"). Khớp theo cụm từ (các token liền nhau,
+    bỏ dấu), từ cuối được phép là tiền tố để hỗ trợ gõ dở. Không dùng
+    fuzziness/OR-token vì sẽ trả cả kết quả không chứa từ khóa (vd "binh
+    thanh" khớp mọi địa chỉ có chữ "thành" trong "Thành phố Hồ Chí Minh").
+    Không lọc theo bán kính: từ khóa khớp ở đâu cũng trả (khoảng cách chỉ
+    là tiêu chí phụ khi cùng điểm relevance)."""
     if not enabled():
         return None
     body = {
@@ -225,19 +234,13 @@ def search_ids(q: str, lat: float, lng: float, radius_m: int,
         "track_total_hits": True,
         "query": {
             "bool": {
-                "must": [{
-                    "multi_match": {
-                        "query": q,
-                        "fields": ["name^3", "address"],
-                        "fuzziness": "AUTO",
-                    }
-                }],
-                "filter": [{
-                    "geo_distance": {
-                        "distance": f"{radius_m}m",
-                        "location": {"lat": lat, "lon": lng},
-                    }
-                }],
+                "should": [
+                    {"match_phrase_prefix": {
+                        "name": {"query": q, "boost": 6}}},
+                    {"match_phrase_prefix": {
+                        "address": {"query": q, "boost": 2}}},
+                ],
+                "minimum_should_match": 1,
             }
         },
         "sort": [

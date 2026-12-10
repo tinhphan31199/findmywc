@@ -10,16 +10,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
 import type BottomSheet from "@gorhom/bottom-sheet";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
-import {
-  trafficLevelColor,
-  useRouteTraffic,
-} from "../hooks/useRouteTraffic";
+import { trafficLevelColor, useRouteTraffic } from "../hooks/useRouteTraffic";
 import type { RouteMode } from "../services/directions";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
@@ -37,6 +35,10 @@ import {
 } from "../utils/format";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
+
+// Unit quảng cáo banner: mặc định TEST id của Google; build thật set
+// EXPO_PUBLIC_ADMOB_BANNER_UNIT trong .env để thay unit id thật.
+const AD_BANNER_UNIT = process.env.EXPO_PUBLIC_ADMOB_BANNER_UNIT || TestIds.BANNER;
 
 // Phương tiện: mỗi mode có profile OSRM riêng + travelmode tương ứng khi mở
 // Google Maps (deep link).
@@ -115,10 +117,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
   // báo "Đã đến" thay vì con số 0 vô nghĩa (fallback không tính, nó là 0 giả;
   // điểm đi nhập tay cũng không tính vì không phải vị trí người dùng thật).
   const arrived =
-    !!userLocation &&
-    !!trip.data &&
-    !trip.data.fallback &&
-    trip.data.distanceMeters < 50;
+    !!userLocation && !!trip.data && !trip.data.fallback && trip.data.distanceMeters < 50;
   const tripLine = !origin
     ? "Nhập điểm đi để xem lộ trình"
     : trip.isError
@@ -132,7 +131,8 @@ export function DirectionsScreen({ navigation, route }: Props) {
             : mode === "car" && routeTraffic?.etaSeconds != null
               ? `🚗 ${formatWalking(routeTraffic.etaSeconds / 60)} · ${formatDistance(
                   routeTraffic.distanceMeters ?? trip.data.distanceMeters,
-                )} theo giao thông`              : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
+                )} theo giao thông`
+              : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
   const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
 
   return (
@@ -165,9 +165,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
           <View style={styles.errorBox}>
             <Image source={APP_LOGO} style={styles.artLogo} />
             <Text style={styles.errorTitle}>Không tải được địa điểm 😵</Text>
-            <Text style={styles.errorDesc}>
-              Kiểm tra mạng rồi thử lại nhé.
-            </Text>
+            <Text style={styles.errorDesc}>Kiểm tra mạng rồi thử lại nhé.</Text>
             <PillButton title="Thử lại" onPress={() => detail.refetch()} />
             <PillButton
               title="Quay lại"
@@ -234,9 +232,9 @@ export function DirectionsScreen({ navigation, route }: Props) {
                     latitude: userLocation.latitude,
                     longitude: userLocation.longitude,
                   }}
-                anchor={{ x: 0.5, y: 0.5 }}
-                tracksViewChanges
-              >
+                  anchor={{ x: 0.5, y: 0.5 }}
+                  tracksViewChanges
+                >
                   <View style={styles.halo}>
                     <View style={styles.ring}>
                       <View style={styles.core} />
@@ -267,7 +265,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 <View style={styles.destWrap}>
                   <View style={styles.pin}>
                     <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
-                  <ToiletArt size={24} />
+                    <ToiletArt size={24} />
                   </View>
                   <View style={styles.ground} />
                 </View>
@@ -305,10 +303,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                   accessibilityState={{ selected: mode === m.key }}
                 >
                   <Text
-                    style={[
-                      styles.modeChipText,
-                      mode === m.key && styles.modeChipTextOn,
-                    ]}
+                    style={[styles.modeChipText, mode === m.key && styles.modeChipTextOn]}
                   >
                     {m.emoji} {m.label}
                   </Text>
@@ -324,10 +319,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 trafficOn ? "Tắt dữ liệu giao thông" : "Bật dữ liệu giao thông"
               }
             >
-              <TrafficGlyph
-                size={20}
-                color={trafficOn ? colors.surface : colors.ink}
-              />
+              <TrafficGlyph size={20} color={trafficOn ? colors.surface : colors.ink} />
             </TouchableOpacity>
             {/* Chú thích màu giao thông (khớp lớp traffic nền + màu khúc). */}
             {trafficEnabled && (
@@ -350,10 +342,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
             <Text style={styles.errorDesc}>
               Địa điểm này thiếu vị trí nên không vẽ đường được.
             </Text>
-            <PillButton
-              title="Quay lại"
-              onPress={() => navigation.goBack()}
-            />
+            <PillButton title="Quay lại" onPress={() => navigation.goBack()} />
           </View>
         )}
       </View>
@@ -366,20 +355,14 @@ export function DirectionsScreen({ navigation, route }: Props) {
             onPress={() => startRef.current?.snapToIndex(0)}
             activeOpacity={0.8}
             accessibilityLabel={
-              routeStart
-                ? `Đổi điểm đi, đang đi từ ${routeStart.label}`
-                : "Nhập điểm đi"
+              routeStart ? `Đổi điểm đi, đang đi từ ${routeStart.label}` : "Nhập điểm đi"
             }
           >
             <Text style={styles.startPin}>📍</Text>
             <Text style={styles.startText} numberOfLines={1}>
-              {routeStart
-                ? `Đi từ: ${routeStart.label}`
-                : "GPS đang tắt — nhập điểm đi"}
+              {routeStart ? `Đi từ: ${routeStart.label}` : "GPS đang tắt — nhập điểm đi"}
             </Text>
-            <Text style={styles.startEdit}>
-              {routeStart ? "Đổi" : "Nhập"}
-            </Text>
+            <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
           </TouchableOpacity>
         )}
         <View style={styles.summaryRow}>
@@ -435,12 +418,11 @@ export function DirectionsScreen({ navigation, route }: Props) {
             style={[styles.start, !hasCoords && styles.startDisabled]}
           />
         </View>
+        {/* Banner quảng cáo đáy màn hình (adaptive, co giãn theo bề ngang). */}
+        <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
       </View>
 
-      <StartPointSheet
-        ref={startRef}
-        onDone={() => startRef.current?.close()}
-      />
+      <StartPointSheet ref={startRef} onDone={() => startRef.current?.close()} />
     </View>
   );
 }
@@ -627,7 +609,12 @@ const styles = StyleSheet.create({
   },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
   // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
-  destWrap: { paddingTop: 19, paddingHorizontal: 12, paddingBottom: 12, alignItems: "center" },
+  destWrap: {
+    paddingTop: 19,
+    paddingHorizontal: 12,
+    paddingBottom: 12,
+    alignItems: "center",
+  },
   pin: {
     width: 48,
     height: 48,

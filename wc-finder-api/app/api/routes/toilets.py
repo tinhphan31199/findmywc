@@ -46,10 +46,12 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     if hit is not None:
         return hit
     if q:
-        # ES-first: text search (bỏ dấu, typo-tolerant) + geo distance,
-        # rank theo relevance rồi khoảng cách. Lỗi/chưa cấu hình -> ILIKE.
+        # ES-first: text search bỏ dấu, khớp cụm từ trong name/address
+        # (address đã chứa phường/quận/tỉnh); không giới hạn bán kính —
+        # từ khóa khớp ở đâu cũng trả, rank theo relevance rồi khoảng
+        # cách. Lỗi/chưa cấu hình -> ILIKE.
         from app.services import elastic_service
-        es = elastic_service.search_ids(q, lat, lng, radius, limit, offset)
+        es = elastic_service.search_ids(q, lat, lng, limit, offset)
         if es is not None:
             items = items_by_ids(db, es["ids"], lat, lng, free_only, wheelchair,
                                  gender, open_now, toilet_type)

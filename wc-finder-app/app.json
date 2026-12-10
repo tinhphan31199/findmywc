@@ -83,7 +83,13 @@
         }
       ],
       "./plugins/withAndroidMapsKey",
-      "./plugins/withIosMinDeploymentTarget"
+      "./plugins/withIosMinDeploymentTarget",
+      [
+        "react-native-google-mobile-ads",
+        {
+          "androidAppId": "ca-app-pub-3940256099942544~3347511713"
+        }
+      ]
     ],
     "extra": {
       "eas": {
