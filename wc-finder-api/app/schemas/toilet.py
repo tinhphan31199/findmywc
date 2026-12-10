@@ -45,6 +45,8 @@ class ToiletCreate(BaseModel):
     # Khung giờ đóng/mở dạng "HH:MM-HH:MM" (vd "07:00-22:00") hoặc "24/7".
     # search_service.is_open_now parse được cả range qua đêm.
     opening_hours: str | None = Field(default=None, max_length=100)
+    opening_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
+    closing_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")
     is_open_24h: bool | None = None
 
 class NearbyItem(BaseModel):
@@ -77,6 +79,8 @@ class AiScannedToilet(BaseModel):
     name: str | None = None
     address: str | None = None
     opening_hours: str | None = None
+    opening_time: str | None = None
+    closing_time: str | None = None
     description: str | None = None
     coordinates: list[float] | None = None
 

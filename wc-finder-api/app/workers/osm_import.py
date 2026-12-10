@@ -1,5 +1,6 @@
 import argparse
 import logging
+import re
 import time
 import httpx
 
@@ -22,7 +23,8 @@ USER_AGENT = "wc-finder/0.1"
 AREA_OFFSET = 3600000000
 DEDUP_RADIUS_M = 30
 # Shop POIs that usually have customer-accessible toilets in VN:
-# convenience (Circle K, GS25, WinMart+, FamilyMart, tạp hóa),
+# convenience: chỉ chuỗi lớn (Circle K, GS25, FamilyMart, WinMart/WinMart+, Ministop),
+# không lấy tạp hoá/cửa hàng tiện lợi khác.
 # supermarket (siêu thị), mall (TTTM).
 SHOP_TOILET_TYPE_MAP = {
     "convenience": "CONVENIENCE_STORE",
@@ -30,6 +32,16 @@ SHOP_TOILET_TYPE_MAP = {
     "mall": "MALL",
 }
 SHOP_VALUES = tuple(SHOP_TOILET_TYPE_MAP.keys())
+CONVENIENCE_BRAND_RE = r"Circle[\s-]?K|GS25|Family\s?Mart|WinMart\+?|Ministop"
+_CONVENIENCE_KEYS = ("circle k", "circlek", "gs25", "familymart", "family mart", "winmart", "ministop")
+
+
+def _is_allowed_convenience(tags: dict) -> bool:
+    hay = " ".join(
+        (tags.get(k) or "").strip()
+        for k in ("brand", "brand:en", "name", "name:en", "operator")
+    ).lower()
+    return any(k in hay for k in _CONVENIENCE_KEYS)
 # Overpass QL bbox order: south,west,north,east = lat_min,lon_min,lat_max,lon_max.
 # Default covers Ho Chi Minh City metro: lat 10.3-11.2, lon 106.3-107.1.
 DEFAULT_BBOX = "10.3,106.3,11.2,107.1"
@@ -81,6 +93,27 @@ def fallback_name(tags: dict, address: str | None) -> str:
     return "Nhà vệ sinh công cộng"
 
 
+def parse_opening_hours(opening_hours: str | None) -> tuple[str | None, str | None]:
+    """Parse OSM opening_hours -> (opening_time, closing_time) HH:MM.
+    Hỗ trợ "24/7" và range đơn "HH:MM-HH:MM" (kể cả qua đêm). Không parse
+    được thì trả (None, None) nhưng vẫn giữ opening_hours gốc."""
+    if not opening_hours:
+        return (None, None)
+    oh = str(opening_hours).strip()
+    low = oh.lower()
+    if low in ("24/7", "24h", "24 hours", "open"):
+        return ("00:00", "23:59")
+    if low in ("closed", "off", "no"):
+        return (None, None)
+    m = re.match(r"^(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})$", low)
+    if not m:
+        return (None, None)
+    h1, m1, h2, m2 = (int(g) for g in m.groups())
+    if not (0 <= h1 <= 23 and 0 <= h2 <= 23 and 0 <= m1 <= 59 and 0 <= m2 <= 59):
+        return (None, None)
+    return (f"{h1:02d}:{m1:02d}", f"{h2:02d}:{m2:02d}")
+
+
 def map_tags(tags: dict) -> dict:
     if tags.get("male") == "yes" and tags.get("female") == "yes":
         gender = "unisex"
@@ -94,6 +127,7 @@ def map_tags(tags: dict) -> dict:
             gender = "unisex"
     opening_hours = tags.get("opening_hours")
     is_open_24h = True if opening_hours == "24/7" else None
+    opening_time, closing_time = parse_opening_hours(opening_hours)
     access = (tags.get("access") or "").strip().lower()
     toilet_type = None
     if access in ("customers", "private", "permit", "employees"):
@@ -104,7 +138,10 @@ def map_tags(tags: dict) -> dict:
     # inside stores/malls (Circle K, GS25, WinMart+, siêu thị, TTTM...).
     shop = (tags.get("shop") or "").strip().lower()
     if shop in SHOP_TOILET_TYPE_MAP:
-        toilet_type = SHOP_TOILET_TYPE_MAP[shop]
+        if shop == "convenience" and not _is_allowed_convenience(tags):
+            toilet_type = None
+        else:
+            toilet_type = SHOP_TOILET_TYPE_MAP[shop]
     # Trạm xăng (amenity=fuel) gần như luôn có WC cho khách.
     if (tags.get("amenity") or "").strip().lower() == "fuel":
         toilet_type = "GAS_STATION"
@@ -115,6 +152,8 @@ def map_tags(tags: dict) -> dict:
         "bidet": _yn(tags.get("bidet") or tags.get("toilet:bidet")),
         "shower": _yn(tags.get("shower")),
         "opening_hours": opening_hours,
+        "opening_time": opening_time,
+        "closing_time": closing_time,
         "is_open_24h": is_open_24h,
         "toilet_type": toilet_type,
         "name": (tags.get("name") or "").strip() or None,
@@ -122,6 +161,13 @@ def map_tags(tags: dict) -> dict:
         "address": build_address(tags),
         "gender": gender,
     }
+
+
+def is_allowed_convenience_element(element: dict) -> bool:
+    tags = (element.get("tags") or {}) if isinstance(element, dict) else {}
+    if (tags.get("shop") or "").strip().lower() != "convenience":
+        return True
+    return _is_allowed_convenience(tags)
 
 
 def build_upsert_record(element: dict) -> dict:
@@ -150,6 +196,8 @@ def build_upsert_record(element: dict) -> dict:
         "bidet": mapped.get("bidet"),
         "shower": mapped.get("shower"),
         "opening_hours": mapped.get("opening_hours"),
+        "opening_time": mapped.get("opening_time"),
+        "closing_time": mapped.get("closing_time"),
         "is_open_24h": mapped.get("is_open_24h"),
         "toilet_type": mapped.get("toilet_type"),
         "gender": mapped.get("gender"),
@@ -216,11 +264,30 @@ def build_area_query(area_id: int, only: str = "all") -> str:
             'relation["amenity"="fuel"](area.a);',
         ]
     if only == "all":
+        for v in SHOP_VALUES:
+            if v == "convenience":
+                parts += [
+                    f'node["shop"="convenience"]["name"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+                    f'way["shop"="convenience"]["name"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+                    f'relation["shop"="convenience"]["name"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+                    f'node["shop"="convenience"]["brand"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+                    f'way["shop"="convenience"]["brand"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+                    f'relation["shop"="convenience"]["brand"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+                ]
+            else:
+                parts += [
+                    f'node["shop"="{v}"](area.a);',
+                    f'way["shop"="{v}"](area.a);',
+                    f'relation["shop"="{v}"](area.a);',
+                ]
+        # Giao shop tiện lợi có thuộc tính toilets=yes (WC cho khách).
         parts += [
-            f'node["shop"="{v}"](area.a);'
-            f'way["shop"="{v}"](area.a);'
-            f'relation["shop"="{v}"](area.a);'
-            for v in SHOP_VALUES
+            f'node["shop"="convenience"]["toilets"="yes"]["name"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+            f'way["shop"="convenience"]["toilets"="yes"]["name"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+            f'relation["shop"="convenience"]["toilets"="yes"]["name"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+            f'node["shop"="convenience"]["toilets"="yes"]["brand"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+            f'way["shop"="convenience"]["toilets"="yes"]["brand"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
+            f'relation["shop"="convenience"]["toilets"="yes"]["brand"~"{CONVENIENCE_BRAND_RE}",i](area.a);',
         ]
     return (
         f"[out:json][timeout:90];area({area_id})->.a;"
@@ -270,11 +337,30 @@ def build_bbox_query(bbox: str, only: str = "all") -> str:
             f"relation[amenity=fuel]({bbox});",
         ]
     if only == "all":
+        for v in SHOP_VALUES:
+            if v == "convenience":
+                parts += [
+                    f'node["shop"="convenience"]["name"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+                    f'way["shop"="convenience"]["name"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+                    f'relation["shop"="convenience"]["name"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+                    f'node["shop"="convenience"]["brand"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+                    f'way["shop"="convenience"]["brand"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+                    f'relation["shop"="convenience"]["brand"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+                ]
+            else:
+                parts += [
+                    f"node[shop={v}]({bbox});",
+                    f"way[shop={v}]({bbox});",
+                    f"relation[shop={v}]({bbox});",
+                ]
+        # Giao shop tiện lợi có thuộc tính toilets=yes (WC cho khách).
         parts += [
-            f"node[shop={v}]({bbox});"
-            f"way[shop={v}]({bbox});"
-            f"relation[shop={v}]({bbox});"
-            for v in SHOP_VALUES
+            f'node["shop"="convenience"]["toilets"="yes"]["name"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+            f'way["shop"="convenience"]["toilets"="yes"]["name"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+            f'relation["shop"="convenience"]["toilets"="yes"]["name"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+            f'node["shop"="convenience"]["toilets"="yes"]["brand"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+            f'way["shop"="convenience"]["toilets"="yes"]["brand"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
+            f'relation["shop"="convenience"]["toilets"="yes"]["brand"~"{CONVENIENCE_BRAND_RE}",i]({bbox});',
         ]
     return f"[out:json][timeout:180];({''.join(parts)});out center;"
 
@@ -308,6 +394,8 @@ def upsert_record(db, record: dict):
         bidet=record.get("bidet"),
         shower=record.get("shower"),
         opening_hours=record.get("opening_hours"),
+        opening_time=record.get("opening_time"),
+        closing_time=record.get("closing_time"),
         is_open_24h=record.get("is_open_24h"),
         toilet_type=record.get("toilet_type"),
         gender=record.get("gender"),
@@ -332,6 +420,9 @@ def _upsert_elements(elements: list) -> dict:
     try:
         for el in elements:
             try:
+                if not is_allowed_convenience_element(el):
+                    stats["skipped"] += 1
+                    continue
                 rec = build_upsert_record(el)
                 res = upsert_record(db, rec)
                 for k in ("created", "deduped", "skipped"):

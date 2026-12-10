@@ -19,6 +19,8 @@ class Toilet(Base):
     is_free: Mapped[bool] = mapped_column(Boolean, nullable=True)
     is_open_24h: Mapped[bool] = mapped_column(Boolean, nullable=True)
     opening_hours: Mapped[str] = mapped_column(Text, nullable=True)
+    opening_time: Mapped[str] = mapped_column(String(5), nullable=True)
+    closing_time: Mapped[str] = mapped_column(String(5), nullable=True)
     wheelchair: Mapped[bool] = mapped_column(Boolean, nullable=True)
     baby_changing: Mapped[bool] = mapped_column(Boolean, nullable=True)
     bidet: Mapped[bool] = mapped_column(Boolean, nullable=True)

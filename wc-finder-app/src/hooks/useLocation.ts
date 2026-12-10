@@ -71,7 +71,10 @@ export function useLocation() {
       }
     };
     // Vị trí cache trước cho nhanh, rồi mới lấy GPS tươi (10s timeout).
-    const acquire = async (): Promise<boolean> => {
+    // forceCenter: dùng khi GPS vừa được bật lại sau tắt/mất quyền — luôn
+    // kéo query center về vị trí thật để nearby tìm lại quanh GPS thay vì
+    // giữ chỗ user đã kéo map tới lúc chưa có định vị.
+    const acquire = async (forceCenter = false): Promise<boolean> => {
       const cached = await withTimeout(
         Location.getLastKnownPositionAsync(),
         3000,
@@ -91,7 +94,8 @@ export function useLocation() {
       const hadFix = useMapStore.getState().userLocation != null;
       setUserLocation(coords);
       // Lần đầu có GPS thì bay camera tới; các lần sau chỉ cập nhật chấm.
-      if (!hadFix) setCenter(coords);
+      // forceCenter: bật lại GPS -> kéo cả query center về vị trí thật.
+      if (!hadFix || forceCenter) setCenter(coords);
       return true;
     };
 
@@ -184,7 +188,8 @@ export function useLocation() {
           if (stateRef.current !== "DENIED") switchState("DENIED");
           return;
         }
-        const ok = await acquire();
+        // forceCenter: GPS bật lại -> recenter query về vị trí thật.
+        const ok = await acquire(true);
         if (!ok) return;
         switchState("GRANTED");
         await startWatch();

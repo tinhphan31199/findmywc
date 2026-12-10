@@ -29,7 +29,32 @@ def test_build_bbox_query_all_includes_fuel_and_toilets():
     q = build_bbox_query("10.3,106.3,11.2,107.1")
     assert "amenity=fuel" in q
     assert "amenity=toilets" in q
-    assert "shop=convenience" in q
+    # convenience chỉ lấy chuỗi lớn, không lấy tạp hoá
+    assert '["shop"="convenience"]["name"~"' in q
+    assert "Circle" in q and "GS25" in q and "Family" in q and "WinMart" in q and "Ministop" in q
+    assert "shop=supermarket" in q
+    assert "shop=mall" in q
+    # không có query convenience trần (không brand/name filter)
+    assert "node[shop=convenience](10.3,106.3,11.2,107.1);" not in q
+
+
+def test_build_area_query_all_includes_convenience_toilets_yes():
+    from app.workers.osm_import import build_area_query
+    q = build_area_query(3602091321)
+    assert '["shop"="convenience"]["toilets"="yes"]["name"~"' in q
+    assert 'node["shop"="convenience"](area.a);' not in q
+
+
+def test_convenience_brand_filter():
+    from app.workers.osm_import import is_allowed_convenience_element, map_tags
+    ok = {"type": "node", "id": 1, "tags": {"shop": "convenience", "name": "Circle K Nguyen Trai"}}
+    bad = {"type": "node", "id": 2, "tags": {"shop": "convenience", "name": "Tạp hóa cô Ba"}}
+    non = {"type": "node", "id": 3, "tags": {"amenity": "toilets"}}
+    assert is_allowed_convenience_element(ok) is True
+    assert is_allowed_convenience_element(bad) is False
+    assert is_allowed_convenience_element(non) is True
+    assert map_tags(ok["tags"])["toilet_type"] == "CONVENIENCE_STORE"
+    assert map_tags(bad["tags"])["toilet_type"] is None
 
 
 def test_map_tags_fuel_is_gas_station():

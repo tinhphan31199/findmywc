@@ -32,20 +32,20 @@ async def lifespan(app: FastAPI):
         ensure_bucket()
     except Exception:
         pass
-    seed_thread = None
-    if settings.SEED_ON_STARTUP:
+    sync_thread = None
+    if settings.SEED_SYNC_ON_STARTUP:
         try:
-            from app.seeds.runner import start_seed_background
-            seed_thread = start_seed_background()
+            from app.seeds.runner import start_sync_background
+            sync_thread = start_sync_background()
         except Exception:
             logging.getLogger("wc-finder.api").exception(
-                "startup seed failed (fail-soft)")
+                "startup sync failed (fail-soft)")
     # Đồng bộ Elasticsearch chạy nền khi start (fail-soft). Đợi thread
-    # seed/OSM import xong để index cả dữ liệu mới nhập.
+    # sync OSM/province xong để index cả dữ liệu mới nhập.
     if settings.ELASTICSEARCH_URL:
         try:
-            from app.services.elastic_service import start_sync_background
-            start_sync_background(wait_for=seed_thread)
+            from app.services.elastic_service import start_sync_background as start_es_sync
+            start_es_sync(wait_for=sync_thread)
         except Exception:
             logging.getLogger("wc-finder.api").exception(
                 "elastic startup sync failed (fail-soft)")

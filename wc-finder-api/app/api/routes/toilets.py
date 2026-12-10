@@ -142,6 +142,8 @@ def detail(request: Request, toilet_id: str,
         "is_free": t.is_free,
         "open_now": open_state,
         "opening_hours": t.opening_hours,
+        "opening_time": t.opening_time,
+        "closing_time": t.closing_time,
         "features": {
             "wheelchair": t.wheelchair,
             "baby_changing": t.baby_changing,
@@ -276,12 +278,22 @@ def _do_create(payload: ToiletCreate, user_id: str, db: Session):
     feats = payload.features.model_dump(exclude_none=False) if payload.features else {}
     ttype = payload.type.value if hasattr(payload.type, "value") else payload.type
     gender = payload.gender.value if hasattr(payload.gender, "value") else payload.gender
+    opening_hours = (payload.opening_hours or "").strip()[:100] or None
+    opening_time = payload.opening_time
+    closing_time = payload.closing_time
+    if (not opening_time or not closing_time) and opening_hours:
+        from app.workers.osm_import import parse_opening_hours
+        pt, pc = parse_opening_hours(opening_hours)
+        opening_time = opening_time or pt
+        closing_time = closing_time or pc
     t = Toilet(
         name=(payload.name or "").strip()[:255] or None, address=payload.address,
         toilet_type=ttype, gender=gender,
         is_free=payload.is_free,
         is_open_24h=payload.is_open_24h,
-        opening_hours=(payload.opening_hours or "").strip()[:100] or None,
+        opening_hours=opening_hours,
+        opening_time=opening_time,
+        closing_time=closing_time,
         wheelchair=feats.get("wheelchair"),
         baby_changing=feats.get("baby_changing"),
         bidet=feats.get("bidet"),

@@ -7,8 +7,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ENVIRONMENT: str = "development"
-    # Auto-seed sample data khi app start (idempotent).
-    SEED_ON_STARTUP: bool = True
     # Chạy worker sync (province_sync + osm_import) khi app start — chạy nền,
     # idempotent. Tắt nếu không muốn gọi open-api.vn/Overpass mỗi lần boot.
     SEED_SYNC_ON_STARTUP: bool = True

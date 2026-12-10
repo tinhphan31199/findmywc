@@ -67,9 +67,11 @@ import {
 } from "../theme";
 import {
   displayPlaceName,
+  distanceBubble,
   formatDistance,
   formatWalking,
   openLabel,
+  statusColor,
 } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -111,6 +113,53 @@ type ClusterPoint = {
   count: number;
 };
 
+// Pin focus (kết quả AI không có trong list nearby). Mount với
+// tracksViewChanges=true để snapshot chụp đúng nội dung rồi freeze sau
+// ~600ms — freeze ngay lúc mount có thể ra bitmap rỗng (marker tàng hình,
+// xem chú thích useSnapshotFreeze trong HomePins). Remount qua key
+// `focus-${focusSeq}` sẽ lặp lại chu kỳ live ngắn.
+function FocusPinMarker({
+  latitude,
+  longitude,
+  name,
+  onPress,
+}: {
+  latitude: number;
+  longitude: number;
+  name?: string | null;
+  onPress: () => void;
+}) {
+  const [frozen, setFrozen] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFrozen(true), 600);
+    return () => clearTimeout(t);
+  }, []);
+  return (
+    <Marker
+      coordinate={{ latitude, longitude }}
+      zIndex={1000}
+      tracksViewChanges={!frozen}
+      // Không set title/description: bỏ callout native; tên đã hiện
+      // qua focusLabel ngay dưới pin.
+      onPress={onPress}
+    >
+      <View style={styles.focusWrap}>
+        <View style={styles.focusPin}>
+          <ToiletArt size={32} color={colors.surface} />
+        </View>
+        <View style={styles.ground} />
+        {!!name && (
+          <View style={styles.focusLabel}>
+            <Text style={styles.focusLabelText} numberOfLines={1}>
+              {displayPlaceName(name)}
+            </Text>
+          </View>
+        )}
+      </View>
+    </Marker>
+  );
+}
+
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
@@ -124,6 +173,7 @@ export function HomeScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    dataUpdatedAt,
   } = useNearbyToilets();
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
@@ -174,6 +224,9 @@ export function HomeScreen() {
   // latitudeDelta hiện tại dạng state: cụm pin cần render lại khi đổi zoom
   // (ref lastRegionRef không trigger render được).
   const [regionDelta, setRegionDelta] = useState(DELTA);
+  // Trị delta đã setState lần cuối: pan không đổi zoom thì bỏ qua setState
+  // để khỏi re-render cả cây marker sau mỗi lần kéo map.
+  const lastStateDelta = useRef(DELTA);
   const { width: windowW, height: windowH } = useWindowDimensions();
   // Chiều cao thật của khung Home (đã trừ BottomNav) — đo qua onLayout.
   const [rootH, setRootH] = useState(windowH);
@@ -246,12 +299,51 @@ export function HomeScreen() {
     );
   }, [locationState]);
   // Tắt định vị giữa chừng: banner phải hiện lại dù user từng đóng tay.
+  // Bật lại định vị sau khi user đã kéo map đi xa: bay camera về vị trí GPS
+  // thật, bỏ chọn + bỏ route cũ (đang trỏ về chỗ xa), và CHỜ nearby quanh
+  // GPS tải xong mới auto chọn lại WC gần nhất để vẽ đường.
   const prevLocState = useRef(locationState);
+  // Mốc thời gian GPS vừa được bật lại: nearby phải có data mới hơn mốc này
+  // (hoặc data cũ đã đủ gần GPS) thì auto-focus mới được chạy lại.
+  const gpsRecoveredAt = useRef<number | null>(null);
+  // Lượt auto-focus ngay sau phục hồi GPS: chỉ chọn + vẽ đường, KHÔNG bay
+  // camera (giữ camera ở vị trí GPS vừa recenter).
+  const recoveryAutoFocus = useRef(false);
+  const [recoverTick, setRecoverTick] = useState(0);
   useEffect(() => {
     const prev = prevLocState.current;
     prevLocState.current = locationState;
     if (locationState === "DISABLED" && prev === "GRANTED") {
       setBannerGone(false);
+    }
+    if (
+      locationState === "GRANTED" &&
+      (prev === "DISABLED" || prev === "ERROR" || prev === "DENIED")
+    ) {
+      const u = useMapStore.getState().userLocation;
+      const autoId = autoFocusedId.current;
+      const curFocus = useMapStore.getState().focus;
+      gpsRecoveredAt.current = Date.now();
+      // Xoá đường đi cũ đang trỏ về chỗ user kéo tới lúc chưa có GPS.
+      select(null);
+      tipSeq.current += 1;
+      setTip(null);
+      // Focus do auto-focus đặt thì bỏ; user tự focus từ tìm kiếm thì giữ.
+      if (!curFocus || curFocus.id == null || curFocus.id === autoId) {
+        clearFocus();
+      }
+      didAutoFocus.current = false;
+      autoUsedGps.current = false;
+      autoFocusedId.current = null;
+      if (u) {
+        mapRef.current?.animateCamera(
+          { center: { latitude: u.latitude, longitude: u.longitude }, zoom: 15 },
+          { duration: 800 },
+        );
+      }
+      // Chốt an toàn: API nearby lỗi/mạng chậm quá 5s thì vẫn mở khoá.
+      const t = setTimeout(() => setRecoverTick((n) => n + 1), 5000);
+      return () => clearTimeout(t);
     }
   }, [locationState]);
   // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / đầy 80% màn hình.
@@ -509,6 +601,33 @@ export function HomeScreen() {
   const autoFocusedId = useRef<string | null>(null);
   const autoUsedGps = useRef(false);
   useEffect(() => {
+    // GPS vừa bật lại: chờ nearby quanh vị trí GPS tải xong rồi mới chọn
+    // lại WC gần nhất — nếu chọn theo list cũ (quanh chỗ user vừa kéo
+    // tới) sẽ vẽ đường đi tới một cửa hàng ở xa.
+    if (gpsRecoveredAt.current != null) {
+      let nearestToGps = Infinity;
+      if (userLocation) {
+        for (const t of toilets) {
+          const d = distanceMeters(userLocation, {
+            latitude: t.latitude,
+            longitude: t.longitude,
+          });
+          if (d < nearestToGps) nearestToGps = d;
+        }
+      }
+      const fresh =
+        dataUpdatedAt > gpsRecoveredAt.current || nearestToGps <= 1000;
+      if (!fresh) {
+        // Chờ quá 5s (API lỗi/mạng chậm): bỏ chờ, KHÔNG auto chọn theo
+        // data cũ để khỏi vẽ đường tới chỗ xa; data mới về sẽ tự chạy lại.
+        if (Date.now() - gpsRecoveredAt.current >= 5000) {
+          gpsRecoveredAt.current = null;
+        }
+        return;
+      }
+      gpsRecoveredAt.current = null;
+      recoveryAutoFocus.current = true;
+    }
     const canRefocus =
       didAutoFocus.current &&
       !autoUsedGps.current &&
@@ -550,17 +669,32 @@ export function HomeScreen() {
     autoFocusedId.current = nearest.id;
     autoUsedGps.current = userLocation != null;
     select(nearest);
-    focusOn({
-      latitude: nearest.latitude,
-      longitude: nearest.longitude,
-      id: nearest.id,
-      name: nearest.name ?? null,
-    });
+    if (recoveryAutoFocus.current) {
+      // Ngay sau phục hồi GPS: chỉ vẽ đường tới WC gần nhất, giữ camera
+      // ở vị trí GPS (không giật sang WC như lần auto-focus đầu).
+      recoveryAutoFocus.current = false;
+    } else {
+      focusOn({
+        latitude: nearest.latitude,
+        longitude: nearest.longitude,
+        id: nearest.id,
+        name: nearest.name ?? null,
+      });
+    }
     if (__DEV__) {
       console.log(`[home] auto-focus: nearest=${nearest.id}`);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toilets, userLocation, center, selectedId, focusSeq, locationState]);
+  }, [
+    toilets,
+    userLocation,
+    center,
+    selectedId,
+    focusSeq,
+    locationState,
+    dataUpdatedAt,
+    recoverTick,
+  ]);
 
   // Fly to picked area: animate camera + move query center (nearby reloads).
   useEffect(() => {
@@ -750,6 +884,7 @@ export function HomeScreen() {
         const base = lastRegionRef.current?.latitudeDelta ?? DELTA;
         const latitudeDelta = base * Math.pow(2, -step);
         lastRegionRef.current = { latitudeDelta };
+        lastStateDelta.current = latitudeDelta;
         setRegionDelta(latitudeDelta);
         setTimeout(() => {
           showNearestTip({
@@ -782,6 +917,7 @@ export function HomeScreen() {
         const base = lastRegionRef.current?.latitudeDelta ?? regionDelta;
         const latitudeDelta = base * Math.pow(2, -step);
         lastRegionRef.current = { latitudeDelta };
+        lastStateDelta.current = latitudeDelta;
         setRegionDelta(latitudeDelta);
         setTimeout(() => {
           showNearestTip({
@@ -845,7 +981,15 @@ export function HomeScreen() {
         }}
         onRegionChangeComplete={(r) => {
           lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
-          setRegionDelta(r.latitudeDelta);
+          // Chỉ cập nhật state khi zoom thật sự đổi (>0.4%): pan thường
+          // giữ nguyên delta, tránh re-render toàn màn mỗi lần thả tay.
+          if (
+            Math.abs(r.latitudeDelta - lastStateDelta.current) >
+            lastStateDelta.current * 0.004
+          ) {
+            lastStateDelta.current = r.latitudeDelta;
+            setRegionDelta(r.latitudeDelta);
+          }
           showNearestTip(r);
           const next = { latitude: r.latitude, longitude: r.longitude };
           // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
@@ -856,6 +1000,8 @@ export function HomeScreen() {
         }}
         onPanDrag={() => {
           // Đang kéo: ẩn tooltip ngay, thả tay sẽ tính lại theo tâm mới.
+          // Không có tooltip thì bỏ qua (onPanDrag bắn liên tục khi kéo).
+          if (!tip) return;
           tipSeq.current += 1;
           setTip(null);
         }}
@@ -870,7 +1016,8 @@ export function HomeScreen() {
         {markersReady &&
           clusterPoints.map((c) => (
             <ClusterPin
-              key={`cluster-${c.key}`}
+              // count vào key: bubble đổi số -> remount để snapshot mới.
+              key={`cluster-${c.key}:${c.count}`}
               latitude={c.latitude}
               longitude={c.longitude}
               count={c.count}
@@ -880,10 +1027,16 @@ export function HomeScreen() {
         {markersReady &&
           singlePins.map((t) => (
             <ToiletPin
-              // scale nằm trong key: Android snapshot marker thành bitmap,
-              // đổi kích thước con không phải lúc nào cũng re-snapshot —
-              // remount khi đổi nấc thu nhỏ để marker vẽ lại đúng size.
-              key={`${t.id}:${markerScale}`}
+              // Key chứa mọi thứ ảnh hưởng hiển thị: Android freeze snapshot
+              // marker (tracksViewChanges=false), prop đổi tại chỗ không chắc
+              // repaint -> key đổi để remount + snapshot mới. Gồm: scale theo
+              // nấc zoom, chọn/focus/tooltip, label khoảng cách, màu trạng
+              // thái, loại điểm (màu tile).
+              key={`${t.id}:${markerScale}:${
+                selected?.id === t.id ? 1 : 0
+              }${focusMatch?.id === t.id ? 1 : 0}${tip?.id === t.id ? 1 : 0}:${
+                distanceBubble(t.walking_minutes, t.distance_meters).label
+              }:${statusColor(t)}:${t.toilet_type ?? ""}`}
               toilet={t}
               selected={selected?.id === t.id}
               focused={focusMatch?.id === t.id}
@@ -895,35 +1048,20 @@ export function HomeScreen() {
         {/* Pin focus riêng khi WC được focus không có trong list nearby:
             icon to + xanh biển, nổi trên cùng. */}
         {focus && !focusMatch && (
-          <Marker
-            coordinate={{
-              latitude: focus.latitude,
-              longitude: focus.longitude,
-            }}
-            zIndex={1000}
-            // Không set title/description: bỏ callout native; tên đã hiện
-            // qua focusLabel ngay dưới pin.
+          <FocusPinMarker
+            // focusSeq vào key: đổi điểm focus -> remount + snapshot mới
+            // (marker freeze bitmap, xem chú thích FocusPinMarker).
+            key={`focus-${focusSeq}`}
+            latitude={focus.latitude}
+            longitude={focus.longitude}
+            name={focus.name}
             // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
             // không thì chạm để tắt focus (fallback MapView onPress).
             onPress={() => {
               if (focus.id) navigation.navigate("Detail", { id: focus.id });
               else clearFocus();
             }}
-          >
-            <View style={styles.focusWrap}>
-              <View style={styles.focusPin}>
-                <ToiletArt size={32} color={colors.surface} />
-              </View>
-              <View style={styles.ground} />
-              {!!focus.name && (
-                <View style={styles.focusLabel}>
-                  <Text style={styles.focusLabelText} numberOfLines={1}>
-                    {displayPlaceName(focus.name)}
-                  </Text>
-                </View>
-              )}
-            </View>
-          </Marker>
+          />
         )}
         {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi màu theo giao
             thông từng khúc (xanh thoáng / cam đông / đỏ ùn tắc); chưa có

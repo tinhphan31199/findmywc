@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useEffect, useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { Marker } from "react-native-maps";
 import { ToiletMarker } from "../ToiletMarker";
@@ -6,13 +6,30 @@ import { useMapStore } from "../../stores/mapStore";
 import { colors, fonts, outline } from "../../theme";
 import type { NearbyToilet } from "../../types";
 
-// Android snapshot nội dung Marker thành bitmap. Trên một số máy,
-// bitmap frozen (tracksViewChanges=false) bị corrupt -> marker méo/khuyết
-// dù snapshot đúng lúc. Chiến lược hiện tại: live vĩnh viễn
-// (tracksViewChanges) + mount khi mapReady calm để snapshot đầu sạch.
-// Nếu máy yếu lag vì re-snapshot, tối ưu sau bằng remount-key.
+// Android snapshot nội dung Marker thành bitmap. tracksViewChanges=true sẽ
+// raster LẠI toàn bộ view marker mỗi frame khi kéo/zoom map — với hàng chục
+// pin nhiều lớp view đây là nguồn jank chính (gfxinfo: slow draw commands).
+// Chiến lược: freeze snapshot (tracksViewChanges=false) để pan/zoom chỉ kéo
+// bitmap đã cache; mọi thay đổi hiển thị (selected/focused/tipped/scale/
+// label/khoảng cách/màu trạng thái) được đưa vào React key ở HomeScreen để
+// REMOUNT marker -> snapshot mới.
+// QUAN TRỌNG: không freeze NGAY lúc mount. Trên máy thật, snapshot chụp
+// trong storm mount (hàng trăm marker cùng lúc, map vừa init) có thể ra
+// bitmap RỖNG và vì đã freeze nên không bao giờ vẽ lại -> marker tàng hình
+// (vẫn bấm được). Vì vậy mount với tracksViewChanges=true, sau ~600ms nội
+// dung vẽ xong mới đóng băng (useSnapshotFreeze). Remount do key cũng lặp
+// lại chu kỳ live ngắn này.
+function useSnapshotFreeze(delayMs = 600): boolean {
+  const [frozen, setFrozen] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setFrozen(true), delayMs);
+    return () => clearTimeout(t);
+  }, [delayMs]);
+  return frozen;
+}
 
-// Chấm GPS: live vĩnh viễn (xem chú thích trên, không freeze).
+// Chấm GPS: hình không bao giờ đổi -> freeze vĩnh viễn, vị trí do prop
+// coordinate cập nhật native, không cần re-snapshot.
 export const UserDot = memo(function UserDot({
   latitude,
   longitude,
@@ -20,13 +37,12 @@ export const UserDot = memo(function UserDot({
   latitude: number;
   longitude: number;
 }) {
+  const frozen = useSnapshotFreeze();
   return (
     <Marker
       coordinate={{ latitude, longitude }}
       anchor={{ x: 0.5, y: 0.5 }}
-      // TEST bisect: live vĩnh viễn (không freeze). Nếu hết bể -> bitmap
-      // frozen bị corrupt trên máy này, giữ live luôn (đánh đổi perf).
-      tracksViewChanges
+      tracksViewChanges={!frozen}
       // Chấm GPS luôn nổi trên pin toilet (không là bị che "khuyết").
       zIndex={100}
     >
@@ -62,12 +78,14 @@ export const ToiletPin = memo(function ToiletPin({
   tipped?: boolean;
   onSelect: (t: NearbyToilet) => void;
 }) {
+  const frozen = useSnapshotFreeze();
   return (
     <Marker
       coordinate={{ latitude: t.latitude, longitude: t.longitude }}
       anchor={{ x: 0.5, y: 0.5 }}
-      // TEST bisect: live vĩnh viễn, bỏ freeze (xem UserDot test).
-      tracksViewChanges
+      // Live ngắn để chụp snapshot rồi freeze; đổi trạng thái ->
+      // HomeScreen đổi key -> remount (lặp lại chu kỳ live ngắn).
+      tracksViewChanges={!frozen}
       // Không set title/description: bỏ callout native của marker.
       // Tên WC đã hiện qua tooltip overlay riêng trong HomeScreen.
       // Pin đang chọn/focus/đang có tooltip nổi lên trên cụm pin thường.
@@ -100,12 +118,13 @@ export const ClusterPin = memo(function ClusterPin({
   onPress: () => void;
 }) {
   const size = count >= 100 ? 60 : count >= 10 ? 52 : 44;
+  const frozen = useSnapshotFreeze();
   return (
     <Marker
       coordinate={{ latitude, longitude }}
       anchor={{ x: 0.5, y: 0.5 }}
-      // TEST bisect: live vĩnh viễn, bỏ freeze (xem UserDot test).
-      tracksViewChanges
+      // Live ngắn rồi freeze; count đổi -> key đổi (HomeScreen) -> remount.
+      tracksViewChanges={!frozen}
       zIndex={3}
       onPress={onPress}
     >
