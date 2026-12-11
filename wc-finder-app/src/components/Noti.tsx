@@ -13,6 +13,18 @@ import { BellGlyph, ToiletGlyph, Chevron } from "./icons";
 // Component chung cho mọi thông báo trong app:
 // - <Noti />: thẻ thông báo (tile icon + tiêu đề + nội dung + thời gian).
 // - <NotiList />: danh sách tất cả + empty state có minh họa.
+
+// Thời gian tương đối cho item lưu máy; mock cũ vẫn dùng chuỗi time sẵn có.
+function noticeTime(n: Notice): string {
+  if (!n.createdAt) return n.time;
+  const minutes = Math.floor((Date.now() - n.createdAt) / 60_000);
+  if (minutes < 1) return "Vừa xong";
+  if (minutes < 60) return `${minutes} phút trước`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} giờ trước`;
+  return `${Math.floor(hours / 24)} ngày trước`;
+}
+
 export const Noti = memo(function Noti({
   item,
   onPress,
@@ -53,7 +65,7 @@ export const Noti = memo(function Noti({
           {item.body}
         </Text>
         <Text style={styles.msgTime} numberOfLines={1}>
-          {item.time}
+          {noticeTime(item)}
         </Text>
       </View>
       {/* Gợi ý chạm được khi noti deep-link tới Detail. */}

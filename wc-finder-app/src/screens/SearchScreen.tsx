@@ -119,9 +119,13 @@ export function SearchScreen() {
       <Text style={styles.count}>
         {isLoading && items.length === 0
           ? "Đang tìm WC sạch quanh bạn..."
-          : total > items.length
-            ? `${items.length}/${total} địa điểm gần bạn`
-            : `${items.length} địa điểm gần bạn`}
+          : q.trim()
+            ? total > items.length
+              ? `${items.length}/${total} kết quả`
+              : `${items.length} kết quả`
+            : total > items.length
+              ? `${items.length}/${total} địa điểm gần bạn`
+              : `${items.length} địa điểm gần bạn`}
       </Text>
 
       {isLoading ? (

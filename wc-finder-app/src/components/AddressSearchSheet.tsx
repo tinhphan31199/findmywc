@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
+import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { SearchGlyph, ToiletGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
@@ -133,7 +134,11 @@ export const AddressSearchSheet = forwardRef<
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.listPad,
-          { paddingBottom: spacing.xl + insets.bottom },
+          {
+            // + nav: sheet trượt tới đáy màn, BottomNav overlay che đáy.
+            paddingBottom:
+              spacing.xl + BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
+          },
         ]}
         ListHeaderComponent={
           <View style={styles.header}>

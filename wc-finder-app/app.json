@@ -2,7 +2,7 @@
   "expo": {
     "name": "Flushy",
     "slug": "wc-finder",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "scheme": "wcfinder",
@@ -13,8 +13,8 @@
     },
     "updates": {
       "url": "https://u.expo.dev/9f798bf8-b01d-4122-aa51-a9d5e7375905",
-      "fallbackToCacheTimeout": 30000,
-      "checkAutomatically": "NEVER"
+      "fallbackToCacheTimeout": 0,
+      "checkAutomatically": "ON_LOAD"
     },
     "ios": {
       "supportsTablet": false,
@@ -33,12 +33,14 @@
     },
     "android": {
       "package": "com.wcfinder.app",
+      "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": false,
-      "permissions": [
-        "ACCESS_COARSE_LOCATION",
-        "ACCESS_FINE_LOCATION",
-        "CAMERA"
+      "allowBackup": false,
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW"
       ],
+      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA"],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#087F83"
@@ -87,7 +89,7 @@
       [
         "react-native-google-mobile-ads",
         {
-          "androidAppId": "ca-app-pub-3940256099942544~3347511713"
+          "androidAppId": "$ADMOB_ANDROID_APP_ID"
         }
       ]
     ],

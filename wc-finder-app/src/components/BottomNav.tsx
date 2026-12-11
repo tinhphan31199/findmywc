@@ -7,6 +7,12 @@ import { colors, fonts, outline } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
 
+// Chiều cao phần nội dung của bar (CHƯA kể safe-area đáy), đo trên máy thật
+// 520dpi. Nav giờ là overlay absolute trên body full-màn: màn nào có nội dung
+// sát đáy thì đệm thêm BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8) để
+// không bị nav che.
+export const BOTTOM_NAV_HEIGHT = 88;
+
 type IconName = "home" | "heart" | "bell" | "user" | "plus";
 
 // Bộ icon menu vẽ cùng một hệ: stroke 2, đầu nét bo tròn, viewBox 24 —
@@ -210,13 +216,15 @@ export function BottomNav({
 }
 
 const styles = StyleSheet.create({
-  // Wrapper ngoài: paddingTop chừa chỗ để FAB (absolute top 0) trồi khỏi bar
-  // mà toàn bộ nút vẫn nằm trong biên wrapper -> không bị clip.
-  host: { paddingTop: 0 },
+  // Nav nổi trên nội dung (overlay): body của MainTabs phủ toàn màn hình,
+  // bar neo đáy tuyệt đối -> bản đồ Home chạy xuống hết màn hình và nằm
+  // phía sau nav. Wrapper vẫn giữ FAB (absolute top 0) trong biên.
+  // zIndex cao: Android/Fabric cần nó để thắng lớp map trong cây bên cạnh.
+  host: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10 },
   // Bar giờ chỉ lo layout (row + padding), không background/bo góc/shadow.
   bar: {
     flexDirection: "row",
-    paddingTop: 8,
+    paddingTop: 4,
   },
   // Nền trắng bo góc + bóng đổ nằm trong layer absolute fill phía sau.
   barSkin: {

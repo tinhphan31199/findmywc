@@ -23,6 +23,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
 import { StartPointSheet } from "../components/StartPointSheet";
+import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import { PillButton } from "../components/ui";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
@@ -162,6 +163,8 @@ function FocusPinMarker({
 
 export function HomeScreen() {
   const insets = useSafeAreaInsets();
+  // Khoảng bị BottomNav (overlay) che ở đáy màn: bar + safe-area.
+  const navClear = BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8);
   const navigation = useNavigation<Nav>();
   const locationState = useLocation();
   const {
@@ -228,7 +231,8 @@ export function HomeScreen() {
   // để khỏi re-render cả cây marker sau mỗi lần kéo map.
   const lastStateDelta = useRef(DELTA);
   const { width: windowW, height: windowH } = useWindowDimensions();
-  // Chiều cao thật của khung Home (đã trừ BottomNav) — đo qua onLayout.
+  // Chiều cao thật của khung Home — đo qua onLayout. Từ khi BottomNav là
+  // overlay, khung này phủ toàn màn hình (map chạy sau lưng nav).
   const [rootH, setRootH] = useState(windowH);
   // Bong bóng logo kéo thả tự do trong khung map (chạm = mở danh sách).
   const BUBBLE_SIZE = 68;
@@ -237,14 +241,15 @@ export function HomeScreen() {
   const bubbleMoved = useRef(false);
   const bubbleResponder = useMemo(() => {
     const left0 = spacing.lg + insets.left;
-    // 130 = bottom mặc định trong styles.listBubble — sửa một chỗ phải sửa cả hai.
-    const baseTop = rootH - 130 - BUBBLE_SIZE;
+    // 130 = bottom mặc định trong styles.listBubble (đã cộng navClear) —
+    // sửa một chỗ phải sửa cả hai.
+    const baseTop = rootH - (130 + navClear) - BUBBLE_SIZE;
     const minDx = 8 - left0;
     const maxDx = windowW - BUBBLE_SIZE - 8 - left0;
     // Kéo lên được sát mép trên map (cách 12dp dưới thanh trạng thái).
     const minDy = insets.top + 12 - baseTop;
-    // Kéo được xuống sát mép dưới map (cách 12dp, ngang hàng chip chú thích).
-    const maxDy = rootH - BUBBLE_SIZE - 12 - baseTop;
+    // Kéo được xuống sát mép trên của nav (cách 12dp).
+    const maxDy = rootH - navClear - BUBBLE_SIZE - 12 - baseTop;
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
     return PanResponder.create({
       onStartShouldSetPanResponder: () => true,
@@ -281,7 +286,7 @@ export function HomeScreen() {
         bubblePan.setValue(bubblePos.current);
       },
     });
-  }, [bubblePan, insets.left, insets.top, windowW, rootH]);
+  }, [bubblePan, insets.left, insets.top, windowW, rootH, navClear]);
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
   // Mới vào map mà định vị đang tắt: hỏi bật đúng 1 lần mỗi lượt vào.
@@ -1349,7 +1354,10 @@ export function HomeScreen() {
 
       {/* Chú thích màu giao thông Google (khớp lớp showsTraffic). */}
       {trafficOn && (
-        <View pointerEvents="none" style={styles.legendWrap}>
+        <View
+          pointerEvents="none"
+          style={[styles.legendWrap, { bottom: 12 + navClear }]}
+        >
           <View style={styles.trafficLegend}>
             <View style={[styles.legendDot, { backgroundColor: colors.ok }]} />
             <Text style={styles.legendText}>Thoáng</Text>
@@ -1362,7 +1370,12 @@ export function HomeScreen() {
       )}
 
       {/* Rail điều khiển bản đồ: gom zoom + GPS thành 1 cụm duy nhất. */}
-      <View style={[styles.rail, { right: spacing.lg + insets.right }]}>
+      <View
+        style={[
+          styles.rail,
+          { right: spacing.lg + insets.right, bottom: 230 + navClear },
+        ]}
+      >
         <TouchableOpacity
           style={[styles.railBtn, styles.railFirst, trafficOn && styles.railTrafficOn]}
           onPress={() => setTrafficOn((v) => !v)}
@@ -1422,7 +1435,7 @@ export function HomeScreen() {
         {...bubbleResponder.panHandlers}
         style={[
           styles.listBubble,
-          { left: spacing.lg + insets.left },
+          { left: spacing.lg + insets.left, bottom: 130 + navClear },
           { transform: bubblePan.getTranslateTransform() },
         ]}
         accessibilityRole="button"
@@ -1567,7 +1580,9 @@ export function HomeScreen() {
             contentContainerStyle={[
               styles.listPad,
               {
-                paddingBottom: spacing.xl + insets.bottom,
+                // + navClear: sheet trượt tới đáy màn, nav overlay che đáy —
+                // đệm để hàng cuối cuộn lên khỏi nav.
+                paddingBottom: spacing.xl + navClear,
                 paddingLeft: spacing.lg + insets.left,
                 paddingRight: spacing.lg + insets.right,
               },
@@ -1610,7 +1625,11 @@ export function HomeScreen() {
       />
 
       {/* Sheet điểm đi (GPS tắt): chọn địa chỉ làm origin lộ trình. */}
-      <StartPointSheet ref={startRef} onDone={() => startRef.current?.close()} />
+      <StartPointSheet
+        ref={startRef}
+        onDone={() => startRef.current?.close()}
+        extraBottomPad={navClear}
+      />
     </View>
   );
 }

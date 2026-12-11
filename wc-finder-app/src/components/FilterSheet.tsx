@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
 import { colors, fonts, outline, spacing } from "../theme";
+import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { Chevron, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
@@ -334,7 +335,9 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               styles.pickerListPad,
               {
                 paddingHorizontal: spacing.xl,
-                paddingBottom: spacing.xl * 2 + insets.bottom,
+                // + nav: sheet trượt tới đáy màn, BottomNav overlay che đáy.
+                paddingBottom:
+                  spacing.xl * 2 + BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
               },
             ]}
             initialNumToRender={20}
@@ -394,7 +397,10 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             style={styles.scroll}
             contentContainerStyle={[
               styles.scrollContent,
-              { paddingBottom: spacing.xl * 2 + insets.bottom },
+              {
+                paddingBottom:
+                  spacing.xl * 2 + BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
+              },
             ]}
             keyboardShouldPersistTaps="handled"
           >

@@ -27,8 +27,10 @@ export function PlaceCard({
     etaMinutes ?? toilet.walking_minutes,
     toilet.distance_meters,
   );
+  // ETA lái xe chỉ có nghĩa với điểm gần; kết quả ở tỉnh xa thì dùng km.
+  const isFar = bubble.label.endsWith(" km");
   const bubbleLabel =
-    etaMinutes != null
+    etaMinutes != null && etaMinutes <= 240 && toilet.distance_meters < 20000
       ? `🚗 ${Math.max(1, Math.round(etaMinutes))} min`
       : bubble.label;
   const displayName = displayPlaceName(toilet.name);
@@ -109,7 +111,9 @@ export function PlaceCard({
           )}
           <View style={[styles.bubble, { backgroundColor: bubble.bg }]}>
             <Text style={[styles.bubbleText, { color: bubble.fg }]} numberOfLines={1}>
-              {bubbleLabel} · {formatDistance(toilet.distance_meters)}
+              {isFar
+                ? formatDistance(toilet.distance_meters)
+                : `${bubbleLabel} · ${formatDistance(toilet.distance_meters)}`}
             </Text>
           </View>
         </View>

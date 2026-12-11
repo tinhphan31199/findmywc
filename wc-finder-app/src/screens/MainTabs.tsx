@@ -5,10 +5,14 @@ import type {
   NativeStackNavigationProp,
   NativeStackScreenProps,
 } from "@react-navigation/native-stack";
+import { useQuery } from "@tanstack/react-query";
 import { BottomNav, type TabKey } from "../components/BottomNav";
 import { ExitConfirmModal } from "../components/ExitConfirmModal";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
+import { useMapStore } from "../stores/mapStore";
+import { useNotifications } from "../stores/notifications";
+import { userApi } from "../services/user";
 import { requireLogin } from "../utils/requireAuth";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { colors, motion } from "../theme";
@@ -42,6 +46,33 @@ export function MainTabs(_props: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const activeTab = useSession((s) => s.activeTab);
   const setTab = useSession((s) => s.setTab);
+  const signedIn = useSession((s) => s.signedIn);
+  const userId = useSession((s) => s.userId);
+  const userLocation = useMapStore((s) => s.userLocation);
+  const center = useMapStore((s) => s.center);
+
+  // Nạp hộp thư đã lưu máy + prefetch stats ngay khi vào app để tab
+  // Cá nhân không còn chờ cold-start BE (trước đây hiện "–" 15-20s).
+  useEffect(() => {
+    useNotifications.getState().load();
+  }, []);
+  useQuery({
+    queryKey: ["me-stats", userId],
+    queryFn: () => userApi.stats(),
+    staleTime: 60_000,
+    enabled: signedIn,
+  });
+
+  // Feed thật "WC mới quanh bạn": kéo nearby một lần mỗi phiên khi có tâm
+  // bản đồ; toilet mới so với lần trước -> thông báo + badge tab.
+  const feedSynced = useRef(false);
+  useEffect(() => {
+    if (!signedIn || feedSynced.current) return;
+    const c = userLocation ?? center;
+    if (!c) return;
+    feedSynced.current = true;
+    useNotifications.getState().syncNearbyToilets(c);
+  }, [signedIn, userLocation, center]);
 
   const reducedMotion = useReducedMotion();
   const fade = useRef(new Animated.Value(1)).current;

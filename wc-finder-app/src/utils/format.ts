@@ -33,6 +33,13 @@ export function distanceBubble(
   walkingMinutes: number,
   distanceMeters: number,
 ): { label: string; bg: string; fg: string } {
+  // Kết quả tìm kiếm có thể ở tỉnh khác: "14304 min" vô nghĩa -> đổi sang km
+  // khi đi bộ quá xa (>= 4 giờ hoặc >= 20km). Nearby trong bán kính 5km
+  // không bị ảnh hưởng.
+  if (walkingMinutes > 240 || distanceMeters >= 20000) {
+    const km = Math.max(1, Math.round(distanceMeters / 1000));
+    return { label: `${km} km`, bg: colors.amberBg, fg: colors.amber };
+  }
   const min = Math.max(1, Math.round(walkingMinutes || distanceMeters / 80));
   const label = `${min} min`;
   if (min <= 3) return { label, bg: colors.chip, fg: colors.primaryDark };

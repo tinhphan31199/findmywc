@@ -1,5 +1,7 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 from app.core.cache import (
     PROVINCE_CACHE_TTL,
@@ -30,6 +32,13 @@ def _ward_out(w: Ward) -> dict:
             "latitude": w.latitude, "longitude": w.longitude}
 
 
+# Người dùng gõ tên không dấu ("ho chi minh"); codename là dạng slug ASCII
+# ("ho_chi_minh") nên khớp được mà không cần cài extension unaccent.
+def _codename_like(search: str) -> str:
+    slug = re.sub(r"\s+", "_", search.strip().lower())
+    return f"%{slug}%"
+
+
 @router.get("")
 @limiter.limit("60/minute")
 def list_provinces(request: Request, search: str | None = Query(None, max_length=100),
@@ -38,9 +47,14 @@ def list_provinces(request: Request, search: str | None = Query(None, max_length
     hit = cache_get(key)
     if hit is not None:
         return hit
-    stmt = select(Province).order_by(Province.name)
+    # codename là ASCII nên thứ tự alphabet không phụ thuộc collation của DB
+    # (order theo name sẽ đẩy "Đ..." xuống cuối trên cluster dùng collation C).
+    stmt = select(Province).order_by(Province.codename)
     if search:
-        stmt = stmt.where(Province.name.ilike(f"%{search}%"))
+        stmt = stmt.where(or_(
+            Province.name.ilike(f"%{search}%"),
+            Province.codename.ilike(_codename_like(search)),
+        ))
     rows = db.execute(stmt).scalars().all()
     resp = {"items": [_province_out(p) for p in rows], "total": len(rows)}
     cache_set(key, resp, ttl=PROVINCE_CACHE_TTL)
@@ -56,11 +70,15 @@ def list_wards(request: Request, code: int, search: str | None = Query(None, max
     hit = cache_get(key)
     if hit is not None:
         return hit
-    stmt = select(Ward).where(Ward.province_code == code).order_by(Ward.name).limit(limit)
+    stmt = select(Ward).where(Ward.province_code == code).order_by(Ward.codename).limit(limit)
     if search:
         stmt = select(Ward).where(
-            Ward.province_code == code, Ward.name.ilike(f"%{search}%")
-        ).order_by(Ward.name).limit(limit)
+            Ward.province_code == code,
+            or_(
+                Ward.name.ilike(f"%{search}%"),
+                Ward.codename.ilike(_codename_like(search)),
+            ),
+        ).order_by(Ward.codename).limit(limit)
     rows = db.execute(stmt).scalars().all()
     resp = {"items": [_ward_out(w) for w in rows], "total": len(rows)}
     cache_set(key, resp, ttl=PROVINCE_CACHE_TTL)

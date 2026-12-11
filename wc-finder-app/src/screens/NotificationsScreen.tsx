@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { NotiList } from "../components/Noti";
+import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import { useNotifications } from "../stores/notifications";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, outline, spacing } from "../theme";
@@ -49,7 +50,8 @@ export function NotificationsScreen() {
           paddingTop: insets.top + spacing.sm,
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          paddingBottom: insets.bottom,
+          // Đáy khung dừng ở mép trên BottomNav (nav là overlay).
+          paddingBottom: BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
         },
       ]}
     >

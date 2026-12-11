@@ -20,8 +20,8 @@ import { XMark } from "./icons";
 // chạm là ghim làm origin lộ trình thay cho tâm bản đồ.
 export const StartPointSheet = forwardRef<
   BottomSheet,
-  { onDone: () => void }
->(function StartPointSheet({ onDone }, ref) {
+  { onDone: () => void; extraBottomPad?: number }
+>(function StartPointSheet({ onDone, extraBottomPad = 0 }, ref) {
   const insets = useSafeAreaInsets();
   const routeStart = useMapStore((s) => s.routeStart);
   const setRouteStart = useMapStore((s) => s.setRouteStart);
@@ -90,7 +90,9 @@ export const StartPointSheet = forwardRef<
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.listPad,
-          { paddingBottom: spacing.xl + insets.bottom },
+          // extraBottomPad: Home truyền chiều cao BottomNav overlay để hàng
+          // cuối không nằm sau nav; màn Directions (không có nav) để 0.
+          { paddingBottom: spacing.xl + insets.bottom + extraBottomPad },
         ]}
         ListHeaderComponent={
           <View style={styles.header}>

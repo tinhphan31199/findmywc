@@ -1,4 +1,5 @@
 import {
+  ActivityIndicator,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,6 +19,7 @@ import { useSession } from "../stores/session";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
 import { Chevron, GearGlyph } from "../components/icons";
+import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -134,7 +136,8 @@ export function ProfileScreen() {
           paddingTop: insets.top + spacing.sm,
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          paddingBottom: insets.bottom,
+          // Đáy khung dừng ở mép trên BottomNav (nav là overlay).
+          paddingBottom: BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
         },
       ]}
     >
@@ -197,15 +200,31 @@ export function ProfileScreen() {
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>
-              {stats.isPending ? "–" : String(stats.data?.reviews ?? 0)}
-            </Text>
+            {stats.isPending ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primary}
+                style={styles.statSpinner}
+              />
+            ) : (
+              <Text style={styles.statValue}>
+                {String(stats.data?.reviews ?? 0)}
+              </Text>
+            )}
             <Text style={styles.statLabel}>Đánh giá</Text>
           </View>
           <View style={styles.stat}>
-            <Text style={styles.statValue}>
-              {stats.isPending ? "–" : String(stats.data?.contributions ?? 0)}
-            </Text>
+            {stats.isPending ? (
+              <ActivityIndicator
+                size="small"
+                color={colors.primary}
+                style={styles.statSpinner}
+              />
+            ) : (
+              <Text style={styles.statValue}>
+                {String(stats.data?.contributions ?? 0)}
+              </Text>
+            )}
             <Text style={styles.statLabel}>Đóng góp</Text>
           </View>
           <View style={styles.stat}>
@@ -412,6 +431,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.primaryDark,
   },
+  // Chỗ chờ số liệu cao bằng dòng statValue để layout không nhảy.
+  statSpinner: { height: 26 },
   statLabel: { fontSize: 12, color: colors.body, fontFamily: fonts.medium },
   menu: {
     gap: 12,
