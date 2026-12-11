@@ -14,7 +14,10 @@
     "updates": {
       "url": "https://u.expo.dev/9f798bf8-b01d-4122-aa51-a9d5e7375905",
       "fallbackToCacheTimeout": 0,
-      "checkAutomatically": "ON_LOAD"
+      "checkAutomatically": "ON_LOAD",
+      "requestHeaders": {
+        "expo-channel-name": "production"
+      }
     },
     "ios": {
       "supportsTablet": false,

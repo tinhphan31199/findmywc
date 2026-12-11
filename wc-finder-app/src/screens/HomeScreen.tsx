@@ -570,6 +570,10 @@ export function HomeScreen() {
   // Chỉ fit 1 lần mỗi lượt chọn: GPS trôi sẽ refetch route (key theo
   // origin) nhưng không giật camera liên tục.
   const fittedId = useRef<string | null>(null);
+  // Lượt chọn do phục hồi GPS: chỉ vẽ route, KHÔNG fit camera — người dùng
+  // vừa bật định vị cần thấy vị trí mình; fit route sẽ kéo camera tới WC
+  // (xa nếu dữ liệu thưa), tưởng như app tự chỉ đường đi đâu rất xa.
+  const skipRouteFitFor = useRef<string | null>(null);
   useEffect(() => {
     if (!selected) {
       fittedId.current = null;
@@ -583,6 +587,11 @@ export function HomeScreen() {
       Math.abs(last.latitude - selected.latitude) < 0.0002 &&
       Math.abs(last.longitude - selected.longitude) < 0.0002;
     if (!same) return;
+    if (skipRouteFitFor.current === selected.id) {
+      skipRouteFitFor.current = null;
+      fittedId.current = selected.id;
+      return;
+    }
     fittedId.current = selected.id;
     mapRef.current?.fitToCoordinates(coords, {
       edgePadding: { top: 150, right: 50, bottom: 340, left: 50 },
@@ -729,6 +738,7 @@ export function HomeScreen() {
       // Ngay sau phục hồi GPS: chỉ vẽ đường tới WC gần nhất, giữ camera
       // ở vị trí GPS (không giật sang WC như lần auto-focus đầu).
       recoveryAutoFocus.current = false;
+      skipRouteFitFor.current = nearest.id;
     } else {
       focusOn({
         latitude: nearest.latitude,
@@ -738,7 +748,9 @@ export function HomeScreen() {
       });
     }
     if (__DEV__) {
-      console.log(`[home] auto-focus: nearest=${nearest.id}`);
+      console.log(
+        `[home] auto-focus: nearest=${nearest.id} skipFit=${skipRouteFitFor.current === nearest.id}`,
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
