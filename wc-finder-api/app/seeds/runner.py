@@ -3,6 +3,8 @@
 - Sync workers (khi SEED_SYNC_ON_STARTUP=true):
     - wcway_import.sync_all_seed_files — import WC từ các file JSON dump
       wcway trong app/seeds (local, nhanh; dedup 30m)
+    - google_maps_import         — enrich rating/review/ảnh từ file crawl
+      Google Maps trong app/seeds (khớp toilet sẵn có; idempotent)
     - province_sync.run_all  — upsert tỉnh/thành + phường/xã (open-api.vn)
     - osm_import.run         — import WC từ Overpass (dedup 30m)
 
@@ -35,6 +37,16 @@ def run_sync_workers() -> dict:
     except Exception as e:
         log.warning("sync: wcway_import failed (fail-soft): %s", e)
         stats["wcway_import"] = {"error": str(e)}
+    try:
+        # Enrich rating/bình luận/ảnh từ file crawl Google Maps (local,
+        # idempotent: khớp toilet sẵn có theo source_id hoặc <=30m).
+        from app.workers.google_maps_import import sync_google_maps_json
+        log.info("sync: google_maps_import starting (seed file)")
+        stats["google_maps_import"] = sync_google_maps_json()
+        log.info("sync: google_maps_import done: %s", stats["google_maps_import"])
+    except Exception as e:
+        log.warning("sync: google_maps_import failed (fail-soft): %s", e)
+        stats["google_maps_import"] = {"error": str(e)}
     try:
         from app.workers.province_sync import run_all
         log.info("sync: province_sync starting (geocode off)")

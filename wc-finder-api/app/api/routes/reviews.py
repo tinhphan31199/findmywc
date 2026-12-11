@@ -92,6 +92,12 @@ def list_reviews(request: Request, toilet_id: str, limit: int = Query(20, ge=1, 
     if uids:
         for u in db.execute(select(User).where(User.id.in_(uids))).scalars().all():
             names[str(u.id)] = {"id": str(u.id), "name": u.name, "email": u.email}
+    # Review import từ Google Maps: user_id dạng "google:<tên hiển thị>",
+    # không có hàng trong users -> trả tên gốc để FE không hiện "Khách".
+    for r in rows:
+        sid = str(r.user_id)
+        if sid.startswith("google:") and sid not in names:
+            names[sid] = {"id": sid, "name": sid.split(":", 1)[1] or None, "email": None}
     # Ảnh đính kèm từng review (DB lưu key, ghép domain FE gửi lên).
     from app.models.photo import ToiletPhoto
     from app.api.routes.uploads import _asset_base, _resolve_url
