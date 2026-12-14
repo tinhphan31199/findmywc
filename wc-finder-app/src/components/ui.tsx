@@ -106,7 +106,28 @@ const styles = StyleSheet.create({
   smText: { fontSize: 14, lineHeight: 20 },
 });
 
-export function Card({ children }: { children: React.ReactNode }) {
+export function Card({
+  children,
+  onPress,
+  accessibilityLabel,
+}: {
+  children: React.ReactNode;
+  onPress?: () => void;
+  accessibilityLabel?: string;
+}) {
+  if (onPress) {
+    return (
+      <TouchableOpacity
+        activeOpacity={0.85}
+        onPress={onPress}
+        style={cardStyles.card}
+        accessibilityRole="button"
+        accessibilityLabel={accessibilityLabel}
+      >
+        {children}
+      </TouchableOpacity>
+    );
+  }
   return <View style={cardStyles.card}>{children}</View>;
 }
 

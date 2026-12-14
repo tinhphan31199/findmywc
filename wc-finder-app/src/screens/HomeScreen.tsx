@@ -35,6 +35,7 @@ import {
   MinusGlyph,
   PlusGlyph,
   SearchGlyph,
+  ToiletGlyph,
   TrafficGlyph,
   XMark,
 } from "../components/icons";
@@ -87,6 +88,57 @@ function openLocationSettings() {
   } else {
     Linking.openSettings();
   }
+}
+
+// Data nearby hiện tại có thuộc vùng quanh GPS không: điểm gần GPS nhất
+// trong list <= 1km, hoặc tâm truy vấn cách GPS <= 800m. Có GPS mà list
+// vẫn thuộc vùng user đã kéo tới thì không được chọn WC từ list đó.
+function freshAroundGps(
+  toilets: NearbyToilet[],
+  userLocation: { latitude: number; longitude: number } | null,
+  dataCenter: { latitude: number; longitude: number } | null,
+): boolean {
+  if (!userLocation) return true;
+  let nearestToGps = Infinity;
+  for (const t of toilets) {
+    const d = distanceMeters(userLocation, {
+      latitude: t.latitude,
+      longitude: t.longitude,
+    });
+    if (d < nearestToGps) nearestToGps = d;
+  }
+  return (
+    nearestToGps <= 1000 ||
+    (dataCenter != null && distanceMeters(userLocation, dataCenter) <= 800)
+  );
+}
+
+// Chọn WC tự động: ưu tiên WC công cộng gần nhất (mục đích chính của
+// app); list không có WC công cộng nào (đã lọc/không có dữ liệu) thì
+// mới lấy điểm gần nhất bất kỳ (cửa hàng tiện lợi, cây xăng...).
+function pickAutoWc(
+  toilets: NearbyToilet[],
+  origin: { latitude: number; longitude: number },
+): NearbyToilet | null {
+  let nearestPublic: NearbyToilet | null = null;
+  let bestPublic = Infinity;
+  let nearest: NearbyToilet | null = null;
+  let best = Infinity;
+  for (const t of toilets) {
+    const d = distanceMeters(origin, {
+      latitude: t.latitude,
+      longitude: t.longitude,
+    });
+    if (d < best) {
+      best = d;
+      nearest = t;
+    }
+    if (t.toilet_type === "PUBLIC" && d < bestPublic) {
+      bestPublic = d;
+      nearestPublic = t;
+    }
+  }
+  return nearestPublic ?? nearest;
 }
 
 // ~zoom 15 Google Maps.
@@ -180,6 +232,7 @@ export function HomeScreen() {
   } = useNearbyToilets();
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
+  const gpsOrigin = useMapStore((s) => s.gpsOrigin);
   const routeStart = useMapStore((s) => s.routeStart);
   const selected = useMapStore((s) => s.selected);
   const select = useMapStore((s) => s.select);
@@ -188,6 +241,7 @@ export function HomeScreen() {
   const setFilters = useMapStore((s) => s.setFilters);
   const resetFilters = useMapStore((s) => s.resetFilters);
   const defaultRadius = useSettings((s) => s.defaultRadius);
+  const autoFind = useSettings((s) => s.autoFind);
 
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
@@ -341,6 +395,12 @@ export function HomeScreen() {
       didAutoFocus.current = false;
       autoUsedGps.current = false;
       autoFocusedId.current = null;
+      if (__DEV__) {
+        console.log(
+          `[home] gps recovery: ${prev}->${locationState} ` +
+            `u=${u ? `${u.latitude.toFixed(5)},${u.longitude.toFixed(5)}` : "null"}`,
+        );
+      }
       if (u) {
         mapRef.current?.animateCamera(
           { center: { latitude: u.latitude, longitude: u.longitude }, zoom: 15 },
@@ -377,9 +437,6 @@ export function HomeScreen() {
     setFilters({ radius: 5000 });
   }, [setFilters]);
 
-  // Điểm bắt đầu lộ trình: GPS nếu có; GPS tắt thì dùng điểm đi nhập tay
-  // (không còn tự lấy tâm bản đồ). Snapshot theo lần chọn (không bám
-  // center live) để fit camera không làm đổi origin -> refetch vòng lặp.
   const selectedId = selected?.id;
   // Pop nhẹ cho panel tóm tắt khi user chọn marker mới: phản hồi trực quan
   // cho thao tác chọn (marker trên map không animate scale được — Android
@@ -404,11 +461,23 @@ export function HomeScreen() {
       useNativeDriver: true,
     }).start();
   }, [selectedId, reducedMotion, routePop]);
+  // Điểm đi lộ trình chốt 1 lần đúng lúc chọn WC (không bám userLocation
+  // live): trước đây watch 75m đổi origin liên tục làm OSRM bị query churn,
+  // tuyến không kịp hiện ("tính đường không được" khi vừa đi vừa bật GPS).
+  // Đổi điểm đi nhập tay (routeStart) vẫn snapshot lại để tuyến cập nhật.
+  const routeOrigin = useMemo(() => {
+    if (!selectedId) return null;
+    const s = useMapStore.getState();
+    return s.userLocation ?? s.routeStart ?? null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId, routeStart]);
   // ETA giao thông Google (12 WC gần nhất + WC đang chọn): xếp hạng lại
   // danh sách theo thời gian di chuyển thực tế, không chỉ khoảng cách.
   // Server thiếu endpoint / key chưa bật Distance Matrix -> etaMap rỗng,
   // danh sách giữ nguyên thứ tự khoảng cách.
-  const etaOrigin = userLocation ?? routeStart ?? center;
+  // Ưu tiên origin đã chốt của WC đang chọn; chưa chọn thì dùng fix phiên
+  // GPS (không phải userLocation live) để không gọi lại ETA liên tục.
+  const etaOrigin = routeOrigin ?? gpsOrigin ?? routeStart ?? center;
   const etaMap = useTrafficEta(trafficOn ? etaOrigin : null, toilets, selectedId);
   const sortedToilets = useMemo(() => {
     if (!toilets.length) return toilets;
@@ -433,11 +502,6 @@ export function HomeScreen() {
       );
     },
     [etaMap],
-  );
-  const routeOrigin = useMemo(
-    () => userLocation ?? routeStart,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selectedId, userLocation, routeStart],
   );
   const dest = selected
     ? { latitude: selected.latitude, longitude: selected.longitude }
@@ -615,8 +679,28 @@ export function HomeScreen() {
   // User đã chủ động huỷ đường đi (chip trên map / nút X trong routeBar):
   // không auto-chọn WC gần nhất vẽ lại nữa trong phiên này.
   const autoRouteCancelled = useRef(false);
+  // Nút "tìm nhanh WC": bấm khi list quanh GPS chưa tải xong -> chờ data
+  // về rồi chọn (tránh vẽ đường tới điểm cũ ở chỗ user vừa kéo map tới).
+  const quickFindPending = useRef(false);
   useEffect(() => {
+    // User tắt "Tự động tìm WC" trong Cài đặt: không tự chọn/chỉ đường.
+    if (!autoFind) return;
     if (autoRouteCancelled.current) return;
+    // Data hiện tại có thuộc vùng quanh GPS không: tâm truy vấn cách GPS
+    // <= 800m (query đã recenter đúng) hoặc trong list có WC cách GPS
+    // <= 1km (cache cũ quanh GPS vẫn dùng tốt — khoảng cách đã tính lại
+    // phía client). Có GPS mà list vẫn thuộc vùng user đã kéo tới thì
+    // KHÔNG được auto chọn từ list đó — sẽ vẽ đường tới điểm xa GPS.
+    const gpsDataFresh = freshAroundGps(toilets, userLocation, dataCenter);
+    if (__DEV__) {
+      console.log(
+        `[home] gate: state=${locationState} toilets=${toilets.length} ` +
+          `u=${userLocation ? `${userLocation.latitude.toFixed(5)},${userLocation.longitude.toFixed(5)}` : "null"} ` +
+          `sel=${selected?.id ?? "null"} fresh=${gpsDataFresh} ` +
+          `rec=${gpsRecoveredAt.current != null} didAuto=${didAutoFocus.current} ` +
+          `usedGps=${autoUsedGps.current}`,
+      );
+    }
     // GPS vừa bật lại: chờ nearby quanh vị trí GPS tải xong rồi mới chọn
     // lại WC gần nhất. Điều kiện phải kèm điểm truy vấn nằm quanh GPS:
     // nếu user kéo map đi nơi khác đúng lúc API trả về, list mới tuy mới
@@ -631,28 +715,9 @@ export function HomeScreen() {
       if (liveSel || liveFocus) {
         gpsRecoveredAt.current = null;
       } else {
-        let nearestToGps = Infinity;
-        if (userLocation) {
-          for (const t of toilets) {
-            const d = distanceMeters(userLocation, {
-              latitude: t.latitude,
-              longitude: t.longitude,
-            });
-            if (d < nearestToGps) nearestToGps = d;
-          }
-        }
-        // Data hiện tại phải thuộc vùng quanh GPS (tâm truy vấn cách GPS
-        // <= 800m — lúc phục hồi query được recenter đúng về GPS). Cache
-        // cũ quanh GPS vẫn dùng tốt: khoảng cách từng WC đã tính lại phía
-        // client nên chọn ra vẫn là WC gần GPS nhất.
-        const aroundGps =
-          userLocation != null &&
-          dataCenter != null &&
-          distanceMeters(userLocation, dataCenter) <= 800;
-        const fresh = nearestToGps <= 1000 || aroundGps;
         // Chưa có data quanh GPS: chờ tiếp, KHÔNG auto chọn theo list cũ
         // (kể cả khi API chậm/lỗi — thà không vẽ đường còn hơn vẽ sai).
-        if (!fresh) return;
+        if (!userLocation || !gpsDataFresh) return;
         gpsRecoveredAt.current = null;
         recoveryAutoFocus.current = true;
       }
@@ -660,12 +725,15 @@ export function HomeScreen() {
     // Lưới an toàn khi lỡ nhịp GPS tắt/bật (toggle Quick Settings nhanh
     // hơn nhịp poll 4s): WC auto-chọn nằm quá xa GPS trong khi camera
     // cũng ở xa GPS -> coi như vừa phục hồi, bỏ chọn + bay về GPS.
+    // Focus do auto-focus đặt (id trùng autoFocusedId) không tính là focus
+    // user tự chọn — trước đây đòi focus null nên lưới này gần như không
+    // bao giờ chạy (auto-focus luôn set focus).
     if (
       gpsRecoveredAt.current == null &&
       locationState === "GRANTED" &&
       userLocation != null &&
       center != null &&
-      focus == null &&
+      (focus == null || focus.id === autoFocusedId.current) &&
       selected != null &&
       selected.id === autoFocusedId.current &&
       distanceMeters(userLocation, selected) > 4000 &&
@@ -697,6 +765,7 @@ export function HomeScreen() {
       didAutoFocus.current &&
       !autoUsedGps.current &&
       userLocation != null &&
+      gpsDataFresh &&
       (!selected || selected.id === autoFocusedId.current) &&
       (!focus || focus.id === autoFocusedId.current);
     if (didAutoFocus.current && !canRefocus) return;
@@ -706,6 +775,8 @@ export function HomeScreen() {
     }
     // GPS đang lấy lần đầu: đợi, đừng chốt "gần nhất" theo tâm fallback.
     if (!userLocation && locationState === "LOADING") return;
+    // Có GPS nhưng nearby chưa tải quanh GPS: chờ, không chọn theo list cũ.
+    if (!gpsDataFresh) return;
     const origin = userLocation ?? center;
     if (__DEV__) {
       console.log(
@@ -714,22 +785,8 @@ export function HomeScreen() {
       );
     }
     if (!origin || toilets.length === 0) return;
-    let nearest = toilets[0];
-    let best = distanceMeters(origin, {
-      latitude: nearest.latitude,
-      longitude: nearest.longitude,
-    });
-    for (let i = 1; i < toilets.length; i++) {
-      const t = toilets[i];
-      const d = distanceMeters(origin, {
-        latitude: t.latitude,
-        longitude: t.longitude,
-      });
-      if (d < best) {
-        best = d;
-        nearest = t;
-      }
-    }
+    const nearest = pickAutoWc(toilets, origin);
+    if (!nearest) return;
     didAutoFocus.current = true;
     autoFocusedId.current = nearest.id;
     autoUsedGps.current = userLocation != null;
@@ -749,7 +806,7 @@ export function HomeScreen() {
     }
     if (__DEV__) {
       console.log(
-        `[home] auto-focus: nearest=${nearest.id} skipFit=${skipRouteFitFor.current === nearest.id}`,
+        `[home] auto-focus: nearest=${nearest.id} type=${nearest.toilet_type ?? "null"} skipFit=${skipRouteFitFor.current === nearest.id}`,
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -761,7 +818,106 @@ export function HomeScreen() {
     focusSeq,
     locationState,
     dataCenter,
+    autoFind,
   ]);
+
+  // Nút tìm nhanh WC chạy y như auto-focus: chọn WC công cộng gần nhất,
+  // vẽ đường + bay camera tới điểm đó. Bấm lại sau khi user đã huỷ đường
+  // đi cũng hoạt động (thao tác chủ động).
+  const runQuickFind = (origin: { latitude: number; longitude: number }) => {
+    const target = pickAutoWc(toilets, origin);
+    if (!target) return;
+    autoRouteCancelled.current = false;
+    didAutoFocus.current = true;
+    autoFocusedId.current = target.id;
+    autoUsedGps.current = useMapStore.getState().userLocation != null;
+    select(target);
+    focusOn({
+      latitude: target.latitude,
+      longitude: target.longitude,
+      id: target.id,
+      name: target.name ?? null,
+    });
+    if (__DEV__) {
+      console.log(
+        `[home] quick-find: id=${target.id} type=${target.toilet_type ?? "null"}`,
+      );
+    }
+  };
+  const quickFind = () => {
+    const settings = useSettings.getState();
+    if (settings.autoFind) {
+      // Đang bật -> bấm để tắt tự động tìm (lưu vào máy, áp cả lần mở
+      // app sau). Chỉ dọn route do auto-focus vẽ; lựa chọn tay giữ nguyên.
+      settings.setAutoFind(false);
+      quickFindPending.current = false;
+      const st = useMapStore.getState();
+      if (st.selected && st.selected.id === autoFocusedId.current) {
+        autoRouteCancelled.current = true;
+        autoFocusedId.current = null;
+        recoveryAutoFocus.current = false;
+        st.select(null);
+        st.clearFocus();
+      }
+      useToast.getState().show("Đã tắt tự động tìm WC");
+      return;
+    }
+    // Đang tắt -> bật lại và tìm WC công cộng gần nhất luôn.
+    settings.setAutoFind(true);
+    const st = useMapStore.getState();
+    const origin = st.userLocation ?? st.center;
+    if (!origin) {
+      useToast.getState().show("Chưa xác định được vị trí của bạn");
+      return;
+    }
+    if (
+      toilets.length > 0 &&
+      freshAroundGps(toilets, st.userLocation, dataCenter)
+    ) {
+      runQuickFind(origin);
+      return;
+    }
+    // Chưa có data quanh GPS: kéo query về vị trí thật rồi chọn khi tải
+    // xong — không chọn theo list cũ quanh chỗ user vừa kéo map tới.
+    quickFindPending.current = true;
+    if (st.userLocation) {
+      st.setCenter({
+        latitude: st.userLocation.latitude,
+        longitude: st.userLocation.longitude,
+      });
+      mapRef.current?.animateCamera(
+        {
+          center: {
+            latitude: st.userLocation.latitude,
+            longitude: st.userLocation.longitude,
+          },
+          zoom: 15,
+        },
+        { duration: 500 },
+      );
+    }
+    useToast.getState().show("Đang tìm WC quanh vị trí của bạn…");
+  };
+  // Chờ data nearby quanh GPS tải xong sau khi bấm nút tìm nhanh.
+  useEffect(() => {
+    if (!quickFindPending.current) return;
+    if (!autoFind) {
+      quickFindPending.current = false;
+      return;
+    }
+    const st = useMapStore.getState();
+    const origin = st.userLocation ?? st.center;
+    if (!origin || toilets.length === 0) return;
+    if (!freshAroundGps(toilets, st.userLocation, dataCenter)) return;
+    quickFindPending.current = false;
+    const target = pickAutoWc(toilets, origin);
+    if (!target) return;
+    // Gate auto-focus vừa chọn/focus đúng điểm này trong cùng lượt data:
+    // khỏi select + bay camera lần 2.
+    if (st.selected?.id === target.id && st.focus?.id === target.id) return;
+    runQuickFind(origin);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toilets, dataCenter, locationState, autoFind]);
 
   // Fly to picked area: animate camera + move query center (nearby reloads).
   useEffect(() => {
@@ -1388,8 +1544,28 @@ export function HomeScreen() {
           { right: spacing.lg + insets.right, bottom: 230 + navClear },
         ]}
       >
+        {/* Nút tìm nhanh = công tắc "tự động tìm WC": teal khi bật;
+            bấm khi đang bật -> tắt (dừng auto-focus, bỏ route auto);
+            bấm khi đang tắt -> bật lại + tìm WC công cộng gần nhất. */}
         <TouchableOpacity
-          style={[styles.railBtn, styles.railFirst, trafficOn && styles.railTrafficOn]}
+          style={[styles.railBtn, styles.railTop, autoFind && styles.railFindOn]}
+          onPress={quickFind}
+          activeOpacity={0.8}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: autoFind }}
+          accessibilityLabel={
+            autoFind ? "Tắt tự động tìm WC" : "Bật tự động tìm WC"
+          }
+        >
+          <ToiletGlyph
+            size={18}
+            color={autoFind ? colors.surface : colors.primaryDark}
+            fill={autoFind ? colors.primary : colors.surface}
+          />
+        </TouchableOpacity>
+        <View style={styles.railDiv} />
+        <TouchableOpacity
+          style={[styles.railBtn, trafficOn && styles.railTrafficOn]}
           onPress={() => setTrafficOn((v) => !v)}
           activeOpacity={0.8}
           accessibilityLabel={
@@ -2042,14 +2218,16 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
   },
-  railFirst: {
+  // Nút tìm nhanh nằm đầu rail: bo góc trên; nền teal khi đang bật.
+  railTop: {
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
   },
+  railFindOn: {
+    backgroundColor: colors.primary,
+  },
   railTrafficOn: {
     backgroundColor: colors.primary,
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
   },
   railCompassOn: {
     backgroundColor: colors.primary,

@@ -76,7 +76,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const [mode, setMode] = useState<RouteMode>("foot");
   const userLocation = useMapStore((s) => s.userLocation);
   const routeStart = useMapStore((s) => s.routeStart);
-  const origin = userLocation ?? routeStart;
+  // Điểm đi chốt 1 lần khi mở màn (fix GPS lúc mở): đang di chuyển không
+  // tính lại tuyến liên tục. Mở lúc chưa có fix thì nhận fix đầu tiên.
+  const [gpsOriginAtOpen, setGpsOriginAtOpen] = useState(userLocation);
+  useEffect(() => {
+    if (!gpsOriginAtOpen && userLocation) setGpsOriginAtOpen(userLocation);
+  }, [gpsOriginAtOpen, userLocation]);
+  const origin = gpsOriginAtOpen ?? routeStart;
   const dest = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
   const trip = useRoute(origin, dest, mode);
   // Lớp giao thông + chú thích: bật mặc định ở mọi phương tiện, có nút tắt.

@@ -32,6 +32,7 @@ export function useLocation() {
   const [state, setState] = useState<LocationState>("LOADING");
   const setUserLocation = useMapStore((s) => s.setUserLocation);
   const setCenter = useMapStore((s) => s.setCenter);
+  const setGpsOrigin = useMapStore((s) => s.setGpsOrigin);
   const watchRef = useRef<LocationSubscription | null>(null);
   // Ref của state để vòng poll đọc giá trị mới nhất mà không re-run effect.
   const stateRef = useRef<LocationState>("LOADING");
@@ -49,9 +50,9 @@ export function useLocation() {
       watchRef.current?.remove();
       watchRef.current = null;
     };
-    // Specbuild §4: theo dõi dịch chuyển >75m để cập nhật chấm GPS
-    // + lộ trình đi bộ. Chỉ set userLocation (không set center) nên
-    // không trigger fetch nearby — map không giật khi đang đi bộ.
+    // Chỉ cập nhật chấm GPS khi dịch chuyển >75m; điểm đi lộ trình/ETA đã
+    // chốt riêng (gpsOrigin, snapshot lúc chọn WC) nên chấm chạy không
+    // làm tuyến bị tính lại liên tục.
     const startWatch = async () => {
       if (watchRef.current) return;
       try {
@@ -91,11 +92,16 @@ export function useLocation() {
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
       };
-      const hadFix = useMapStore.getState().userLocation != null;
+      const store = useMapStore.getState();
+      const hadFix = store.userLocation != null;
       setUserLocation(coords);
       // Lần đầu có GPS thì bay camera tới; các lần sau chỉ cập nhật chấm.
       // forceCenter: bật lại GPS -> kéo cả query center về vị trí thật.
       if (!hadFix || forceCenter) setCenter(coords);
+      // Chốt fix phiên GPS từ vị trí TƯƠI (cache có thể cũ hàng km khi GPS
+      // vừa bật lại). Lộ trình/ETA chỉ dùng mốc này, không bám chấm GPS
+      // live — đang di chuyển không tính lại đường liên tục.
+      if (fresh && (!hadFix || forceCenter)) setGpsOrigin(coords);
       return true;
     };
 
@@ -212,7 +218,7 @@ export function useLocation() {
       appStateSub.remove();
       stopWatch();
     };
-  }, [setCenter, setUserLocation]);
+  }, [setCenter, setGpsOrigin, setUserLocation]);
 
   return state;
 }

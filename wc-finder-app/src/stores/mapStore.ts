@@ -5,6 +5,10 @@ interface MapState {
   // Map center drives the nearby query (spec section 22: debounce, query by center).
   center: { latitude: number; longitude: number } | null;
   userLocation: { latitude: number; longitude: number } | null;
+  // Fix GPS đầu tiên của phiên bật định vị: chốt làm điểm đi cho lộ trình.
+  // Đang di chuyển thì lộ trình chỉ tính 1 lần từ fix này, không bám theo
+  // từng bước dịch chuyển.
+  gpsOrigin: { latitude: number; longitude: number } | null;
   // Điểm đi nhập tay (GPS tắt): chỉ dùng khi không có userLocation.
   routeStart: { latitude: number; longitude: number; label: string } | null;
   selected: NearbyToilet | null;
@@ -20,6 +24,7 @@ interface MapState {
   focusSeq: number;
   setCenter: (c: { latitude: number; longitude: number }) => void;
   setUserLocation: (c: { latitude: number; longitude: number } | null) => void;
+  setGpsOrigin: (c: { latitude: number; longitude: number } | null) => void;
   setRouteStart: (
     p: { latitude: number; longitude: number; label: string } | null,
   ) => void;
@@ -39,6 +44,7 @@ interface MapState {
 export const useMapStore = create<MapState>((set) => ({
   center: null,
   userLocation: null,
+  gpsOrigin: null,
   routeStart: null,
   selected: null,
   filters: { radius: 2000, sort: "smart" },
@@ -47,6 +53,7 @@ export const useMapStore = create<MapState>((set) => ({
   focusSeq: 0,
   setCenter: (center) => set({ center }),
   setUserLocation: (userLocation) => set({ userLocation }),
+  setGpsOrigin: (gpsOrigin) => set({ gpsOrigin }),
   setRouteStart: (routeStart) => set({ routeStart }),
   select: (selected) => set({ selected }),
   setFilters: (patch) =>

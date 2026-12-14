@@ -18,17 +18,20 @@ import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tansta
 import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton, PopHeart } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
+import { ReviewDiscussionModal } from "../components/ReviewDiscussionModal";
 import { PlaceGlyph, BackButton, XMark } from "../components/icons";
 import { APP_LOGO } from "../assets/logoSource";
 import { MarkerGlyph } from "../components/markerArt";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
+import type { ReviewItem } from "../types";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
 import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
+import { avatarTile } from "../utils/avatar";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
@@ -56,14 +59,6 @@ const RATING_LABELS = [
   "Tuyệt vời, highly recommend! 🤩",
 ];
 
-// Avatar pastel theo tên: humanize + rhythm, thay vì một màu đơn điệu.
-function avatarTile(name: string): string {
-  const tiles = [colors.accentSoft, colors.mintBg, colors.skySoft, colors.peach, colors.blush, colors.lilac];
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) % 997;
-  return tiles[h % tiles.length];
-}
-
 export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { id } = route.params;
@@ -75,6 +70,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     urls: string[];
     index: number;
   } | null>(null);
+  // Thảo luận đang mở trong modal chi tiết (null = đóng).
+  const [discussion, setDiscussion] = useState<ReviewItem | null>(null);
   // Ảnh đính kèm khi gửi đánh giá (tối đa 3, chụp hoặc từ thư viện).
   const [reviewPhotos, setReviewPhotos] = useState<{ uri: string; mimeType: string }[]>(
     [],
@@ -795,7 +792,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             const displayName = r.user?.name || r.user?.email?.split("@")[0] || "Khách";
             const avatarBg = avatarTile(displayName);
             return (
-              <Card key={r.id}>
+              <Card
+                key={r.id}
+                onPress={() => setDiscussion(r)}
+                accessibilityLabel={`Xem thảo luận đầy đủ của ${displayName}`}
+              >
                 <View style={styles.reviewHead}>
                   <View style={[styles.reviewAvatar, { backgroundColor: avatarBg }]}>
                     <Text style={styles.reviewAvatarText}>
@@ -850,6 +851,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     ))}
                   </ScrollView>
                 ) : null}
+                <Text style={styles.reviewOpenHint}>Xem đầy đủ ›</Text>
               </Card>
             );
           })}
@@ -877,6 +879,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         urls={lightbox?.urls ?? []}
         index={lightbox?.index ?? 0}
         onClose={() => setLightbox(null)}
+      />
+
+      {/* Modal thảo luận: chạm review để đọc đầy đủ + thông tin chi tiết. */}
+      <ReviewDiscussionModal
+        visible={discussion != null}
+        review={discussion}
+        placeName={displayName}
+        onClose={() => setDiscussion(null)}
       />
 
       {/* Sticky CTA thumb-zone: luôn với tới được, khỏi cuộn tìm. */}
@@ -1264,6 +1274,14 @@ const styles = StyleSheet.create({
   },
   reviewPhotoStrip: { gap: spacing.sm, marginTop: spacing.sm },
   reviewPhotoThumb: { width: 128, height: 88, borderRadius: 16 },
+  reviewOpenHint: {
+    alignSelf: "flex-end",
+    marginTop: spacing.xs,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.primary,
+  },
   headerSpacer: { flex: 1 },
   heart: { fontSize: 20, color: colors.muted },
   heartOn: { color: colors.danger },
