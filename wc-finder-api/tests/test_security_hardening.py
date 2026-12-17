@@ -154,3 +154,43 @@ def test_auth_schema_bounds():
         RegisterBody(email="not-an-email", password="secret123")
     with pytest.raises(ValidationError):
         RegisterBody(email="a@b.co", password="x" * 129)
+
+
+def _prod_settings(**overrides):
+    from app.core import config
+
+    st = config.Settings(_env_file=None)
+    st.ENVIRONMENT = "production"
+    st.JWT_SECRET = "prod-jwt-secret-not-default"
+    st.S3_SECRET_KEY = "prod-s3-secret-not-default"
+    st.CORS_ORIGINS = ""
+    for key, value in overrides.items():
+        setattr(st, key, value)
+    return st
+
+
+def test_validate_production_settings_allows_mobile_only_without_cors():
+    from app.core import config
+
+    # App mobile không cần CORS; production rỗng = tắt CORS thay vì fail-fast.
+    config.validate_production_settings(_prod_settings())
+
+
+def test_validate_production_settings_rejects_wildcard_cors():
+    from app.core import config
+
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        config.validate_production_settings(_prod_settings(CORS_ORIGINS="*"))
+
+
+def test_validate_production_settings_requires_real_secrets():
+    from app.core import config
+
+    with pytest.raises(RuntimeError) as exc:
+        config.validate_production_settings(
+            _prod_settings(JWT_SECRET="dev-only-change-me", S3_SECRET_KEY="minio12345")
+        )
+    msg = str(exc.value)
+    assert "JWT_SECRET" in msg
+    assert "S3_SECRET_KEY" in msg
+    assert "CORS_ORIGINS" not in msg

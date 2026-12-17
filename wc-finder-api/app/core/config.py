@@ -136,10 +136,10 @@ def validate_production_settings(s: Settings | None = None) -> None:
         problems.append("JWT_SECRET chưa set cho production")
     if not s.S3_SECRET_KEY or s.S3_SECRET_KEY in ("minio12345", "minio12345-dev-only"):
         problems.append("S3_SECRET_KEY chưa set cho production")
+    # CORS_ORIGINS rỗng = tắt CORS cho browser (app mobile không cần CORS);
+    # chỉ chặn wildcard vì sẽ mở API cho mọi website.
     origins = s.cors_origin_list()
-    if not origins:
-        problems.append("CORS_ORIGINS chưa set cho production")
-    elif "*" in origins:
+    if "*" in origins:
         problems.append("CORS_ORIGINS không được chứa '*'")
     if problems:
         raise RuntimeError("Cấu hình production thiếu: " + "; ".join(problems))

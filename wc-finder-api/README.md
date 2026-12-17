@@ -99,10 +99,10 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 
 | Nhóm | Biến | Mặc định / ghi chú |
 | --- | --- | --- |
-| Chung | `ENVIRONMENT` | `development`; production bắt buộc `JWT_SECRET`, `S3_SECRET_KEY`, `CORS_ORIGINS` |
+| Chung | `ENVIRONMENT` | `development`; production bắt buộc `JWT_SECRET`, `S3_SECRET_KEY`; `CORS_ORIGINS` chỉ cần khi có web client (rỗng = tắt CORS, không chấp nhận `*`) |
 | Seed | `SEED_SYNC_ON_STARTUP`, `SEED_OSM_BBOX`, `SEED_OSM_PROVINCES` | `true` (startup chỉ chạy `fuel_retail_import`) / OSM vars chỉ dùng cho CLI `osm_import` |
 | DB / Cache | `DATABASE_URL`, `REDIS_URL` | `postgresql+psycopg2://wc:wc@localhost:5433/wcfinder`, `redis://localhost:6380/0` |
-| Auth | `JWT_SECRET`, `CORS_ORIGINS`, `GOOGLE_CLIENT_IDS`, `GOOGLE_CLIENT_SECRET_FILE` | Secret dev chỉ dùng local; production fail-fast nếu chưa đổi |
+| Auth | `JWT_SECRET`, `CORS_ORIGINS`, `GOOGLE_CLIENT_IDS`, `GOOGLE_CLIENT_SECRET_FILE` | Secret dev chỉ dùng local; production fail-fast nếu secret chưa đổi; `CORS_ORIGINS` không chấp nhận `*` |
 | Storage | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_PUBLIC_URL` | Nhận alias `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_S3_PUBLIC_URL` |
 | AI | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Model mặc định `gemini-3.5-flash-lite` |
 | Search | `ELASTICSEARCH_URL`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`, `ELASTICSEARCH_CA_CERT` | Không set URL → no-op, tự fallback PostGIS/ILIKE |

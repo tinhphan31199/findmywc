@@ -129,7 +129,7 @@ app.add_middleware(_BodyLimitMiddleware)
 def _cors_origins() -> list[str]:
     settings = get_settings()
     origins = settings.cors_origin_list()
-    # Dev mặc định cho phép Expo/Metro; production bắt buộc set CORS_ORIGINS.
+    # Dev mặc định cho phép Expo/Metro; production rỗng = tắt CORS (app mobile không cần).
     if not origins and not settings.is_production():
         return ["http://localhost:8081", "http://localhost:19006"]
     return origins
