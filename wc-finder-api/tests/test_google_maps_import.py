@@ -1,6 +1,7 @@
 """Unit test cho google_maps_import (chỉ pure functions, không cần DB)."""
 from app.workers.google_maps_import import (
     build_google_record,
+    is_closed_item,
     parse_google_hours,
     parse_relative_time,
 )
@@ -82,3 +83,39 @@ def test_build_google_record():
     rec = build_google_record({"id": "lt_x", "ten": "Quán", "toa_do": {"lat": 1, "lng": 2},
                                "trang_thai": "found_host_venue"})
     assert rec["toilet_type"] is None
+
+
+def test_build_google_record_loai_and_name_fallback():
+    rec = build_google_record({
+        "id": "node/1", "loai": "cay_xang", "ten": None,
+        "thuong_hieu": "Petrolimex", "toa_do": {"lat": 10.0, "lng": 106.0},
+        "trang_thai": "no_listing_found",
+    })
+    assert rec["toilet_type"] == "GAS_STATION"
+    assert rec["name"] == "Cây xăng Petrolimex"
+    rec = build_google_record({
+        "id": "way/2", "loai": "cua_hang_tien_loi", "ten": "Circle K A",
+        "toa_do": {"lat": 10.0, "lng": 106.0}, "trang_thai": "found",
+    })
+    assert rec["toilet_type"] == "CONVENIENCE_STORE"
+    assert rec["name"] == "Circle K A"
+    rec = build_google_record({
+        "id": "node/3", "loai": "cay_xang", "ten": None, "ten_osm": None,
+        "toa_do": {"lat": 10.0, "lng": 106.0},
+    })
+    assert rec["name"] == "Cây xăng"
+    rec = build_google_record({
+        "id": "node/4", "loai": "cay_xang", "ten": "", "ten_osm": "Petro B",
+        "toa_do": {"lat": 10.0, "lng": 106.0},
+    })
+    assert rec["name"] == "Petro B"
+
+
+def test_is_closed_item():
+    assert is_closed_item({"trang_thai_dong_cua": "dong_cua_vinh_vien"})
+    assert is_closed_item({"trang_thai_dong_cua": "tam_dong_cua"})
+    assert is_closed_item({"gio_mo_cua": "Permanently closed"})
+    assert is_closed_item({"gio_mo_cua": "Tạm thời đóng cửa"})
+    assert not is_closed_item({"gio_mo_cua": "Open 24 hours"})
+    assert not is_closed_item({"trang_thai_dong_cua": None})
+    assert not is_closed_item({"gio_mo_cua": "Đã đóng cửa · Mở cửa lúc 07:00"})

@@ -1,31 +1,88 @@
-import json, hashlib, redis
+import hashlib
+import json
+import time
+
+import redis
+
 from app.core.config import get_settings
 
+# Một client dùng chung cho cả process (tái sử dụng connection pool).
+# Timeout ngắn để cache fail-open thật sự khi Redis chết thay vì treo request.
+_client = None
+# Redis vừa lỗi/timeout: bỏ qua cache trong vài giây để các request kế tiếp
+# không phải chờ connect/socket timeout lặp lại trước khi fail-open.
+_DOWN_COOLDOWN_S = 15.0
+_down_until = 0.0
+
+
+def _mark_down() -> None:
+    global _down_until
+    _down_until = time.monotonic() + _DOWN_COOLDOWN_S
+
+
+def _available() -> bool:
+    return time.monotonic() >= _down_until
+
+
 def client():
-    return redis.from_url(get_settings().REDIS_URL, decode_responses=True)
+    global _client
+    if _client is None:
+        _client = redis.from_url(
+            get_settings().REDIS_URL,
+            decode_responses=True,
+            socket_connect_timeout=0.3,
+            socket_timeout=0.3,
+        )
+    return _client
+
+
+def _nearby_version() -> str:
+    if not _available():
+        return "0"
+    try:
+        return client().get("nearby:ver") or "0"
+    except Exception:
+        _mark_down()
+        return "0"
+
 
 def cache_key(lat: float, lng: float, filters: str) -> str:
     # P2: key ngắn cố định, không lộ raw filters, sha256 16 ký tự
     # (md5 8 ký tự trước đây dễ collision khi nhiều filter).
+    # Version trong key: invalidate_nearby_cache chỉ cần INCR thay vì SCAN.
     h = hashlib.sha256(f"{round(lat,5)}:{round(lng,5)}:{filters}".encode()).hexdigest()[:16]
-    return f"nearby:{h}"
+    return f"nearby:{_nearby_version()}:{h}"
+
 
 def cache_get(key: str):
+    if not _available():
+        return None
     try:
         v = client().get(key)
         return json.loads(v) if v else None
     except Exception:
+        _mark_down()
         return None
 
+
 def cache_set(key: str, value: dict, ttl: int = 60):
+    if not _available():
+        return
     try:
         client().set(key, json.dumps(value, default=str), ex=ttl)
     except Exception:
-        pass
+        _mark_down()
+
 
 def invalidate_nearby_cache() -> int:
-    """Delete matching nearby:* keys best-effort, fail-open. Returns deleted count."""
-    return invalidate_pattern("nearby:*")
+    """Bump version cache nearby (O(1), fail-open). Trả về version mới, 0 nếu lỗi."""
+    if not _available():
+        return 0
+    try:
+        return int(client().incr("nearby:ver"))
+    except Exception:
+        _mark_down()
+        return 0
 
 
 # Cache danh mục hành chính: ít thay đổi -> TTL 1 ngày.
@@ -59,19 +116,39 @@ def places_autocomplete_key(q: str, lat: float | None, lng: float | None) -> str
     return f"places:ac:{h}"
 
 
+def places_detail_key(place_id: str) -> str:
+    h = hashlib.sha256(place_id.encode()).hexdigest()[:16]
+    return f"places:detail:{h}"
+
+
+# Cache claims Google tokeninfo theo hash id_token (không lưu token gốc).
+GOOGLE_TOKEN_CACHE_TTL = 300
+
+
+def google_token_cache_key(id_token: str) -> str:
+    h = hashlib.sha256(id_token.encode()).hexdigest()[:32]
+    return f"google:token:{h}"
+
+
 def invalidate_pattern(pattern: str) -> int:
     """Xóa keys theo pattern, best-effort fail-open. Trả về số key đã xóa."""
+    if not _available():
+        return 0
     try:
         c = client()
+        keys = list(c.scan_iter(pattern, count=500))
         n = 0
-        for key in c.scan_iter(pattern):
+        # Xoá theo lô thay vì từng lệnh DELETE một.
+        for i in range(0, len(keys), 500):
+            batch = keys[i:i + 500]
             try:
-                c.delete(key)
-                n += 1
+                c.delete(*batch)
+                n += len(batch)
             except Exception:
                 continue
         return n
     except Exception:
+        _mark_down()
         return 0
 
 

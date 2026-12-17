@@ -1,11 +1,9 @@
 import uuid
 
-import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
 from app.core import config
-from app.core.database import get_db
 from app.core.security import create_token
 import app.api.routes.uploads as uploads
 
@@ -41,16 +39,10 @@ class FakeS3:
         return {}
 
 
-@pytest.fixture(autouse=True)
-def _clean():
-    yield
-    app.dependency_overrides.pop(get_db, None)
-
-
-def _setup(monkeypatch):
+def _setup(monkeypatch, db_override):
     fake_db = FakeDB()
     fake_s3 = FakeS3()
-    app.dependency_overrides[get_db] = lambda: fake_db
+    db_override(fake_db)
     monkeypatch.setattr(uploads, "_s3", lambda: fake_s3)
     st = config.Settings()
     st.S3_ENDPOINT = "http://minio:9000"
@@ -70,16 +62,16 @@ def test_requires_auth():
     assert r.status_code in (401, 403)
 
 
-def test_bad_uuid_404(monkeypatch):
-    _setup(monkeypatch)
+def test_bad_uuid_404(monkeypatch, db_override):
+    _setup(monkeypatch, db_override)
     r = client.post("/api/v1/toilets/not-a-uuid/photos/upload",
                     files={"file": ("a.jpg", JPEG, "image/jpeg")},
                     headers=_auth())
     assert r.status_code == 404
 
 
-def test_501_without_storage(monkeypatch):
-    _, _, st = _setup(monkeypatch)
+def test_501_without_storage(monkeypatch, db_override):
+    _, _, st = _setup(monkeypatch, db_override)
     st.S3_ENDPOINT = None
     r = client.post(f"/api/v1/toilets/{GOOD_ID}/photos/upload",
                     files={"file": ("a.jpg", JPEG, "image/jpeg")},
@@ -87,16 +79,16 @@ def test_501_without_storage(monkeypatch):
     assert r.status_code == 501
 
 
-def test_400_unsupported_type(monkeypatch):
-    _setup(monkeypatch)
+def test_400_unsupported_type(monkeypatch, db_override):
+    _setup(monkeypatch, db_override)
     r = client.post(f"/api/v1/toilets/{GOOD_ID}/photos/upload",
                     files={"file": ("a.heic", b"data", "image/heic")},
                     headers=_auth())
     assert r.status_code == 400
 
 
-def test_413_oversize(monkeypatch):
-    _setup(monkeypatch)
+def test_413_oversize(monkeypatch, db_override):
+    _setup(monkeypatch, db_override)
     big = b"\xff\xd8\xff\xe0" + b"\x00" * (5 * 1024 * 1024)
     r = client.post(f"/api/v1/toilets/{GOOD_ID}/photos/upload",
                     files={"file": ("big.jpg", big, "image/jpeg")},
@@ -104,16 +96,16 @@ def test_413_oversize(monkeypatch):
     assert r.status_code == 413
 
 
-def test_400_fake_image(monkeypatch):
-    _setup(monkeypatch)
+def test_400_fake_image(monkeypatch, db_override):
+    _setup(monkeypatch, db_override)
     r = client.post(f"/api/v1/toilets/{GOOD_ID}/photos/upload",
                     files={"file": ("a.jpg", b"not an image", "image/jpeg")},
                     headers=_auth())
     assert r.status_code == 400
 
 
-def test_201_success(monkeypatch):
-    fake_db, fake_s3, _ = _setup(monkeypatch)
+def test_201_success(monkeypatch, db_override):
+    fake_db, fake_s3, _ = _setup(monkeypatch, db_override)
     r = client.post(f"/api/v1/toilets/{GOOD_ID}/photos/upload",
                     files={"file": ("a.jpg", JPEG, "image/jpeg")},
                     headers={**_auth(), "Host": "172.31.4.163:8000"})

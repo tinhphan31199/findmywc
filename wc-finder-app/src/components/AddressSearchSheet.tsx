@@ -1,4 +1,4 @@
-import { forwardRef, useMemo, useState } from "react";
+import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   StyleSheet,
@@ -57,6 +57,15 @@ export const AddressSearchSheet = forwardRef<
   const [items, setItems] = useState<AiScannedToilet[]>([]);
   const [searched, setSearched] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
+  // Cờ sống ngoài closure: đóng sheet/unmount -> dừng poll AI ngay thay vì
+  // tiếp tục gọi /ai-scan/jobs nền tới 180s.
+  const aliveRef = useRef(true);
+  useEffect(() => {
+    aliveRef.current = true;
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
 
   // Gợi ý chọn nhanh (Selection over manual input): chạm là quét luôn.
   // POST nhận job ngay rồi poll mỗi 2s, hiện "đang tìm kiếm…" tới khi có KQ.
@@ -74,20 +83,20 @@ export const AddressSearchSheet = forwardRef<
     setError(null);
     setLoading(true);
     setSearchStatus(`Đang tìm kiếm WC trong khu vực ${q}…`);
-    let alive = true;
+    aliveRef.current = true;
     try {
       // Gọi API Gemini qua BE: tìm WC quanh địa chỉ, mỗi item kèm tọa độ.
       const job = await toiletApi.aiScanAndWait(q, undefined, undefined, 10, {
         intervalMs: 2000,
         onTick: (ms) => {
-          if (alive)
+          if (aliveRef.current)
             setSearchStatus(
               `Đang tìm kiếm WC trong khu vực ${q}… (${Math.round(ms / 1000)}s)`,
             );
         },
-        cancelled: () => !alive,
+        cancelled: () => !aliveRef.current,
       });
-      if (!alive) return;
+      if (!aliveRef.current) return;
       if (job.status === "failed") {
         setSearched(true);
         setItems([]);
@@ -100,7 +109,7 @@ export const AddressSearchSheet = forwardRef<
         setError("Gemini không tìm thấy WC nào quanh địa chỉ này.");
       }
     } catch (e) {
-      if (!alive) return;
+      if (!aliveRef.current) return;
       setSearched(true);
       setItems([]);
       setError(
@@ -109,7 +118,7 @@ export const AddressSearchSheet = forwardRef<
           : "Tìm WC thất bại. Kiểm tra mạng/BE rồi thử lại.",
       );
     } finally {
-      alive = false;
+      aliveRef.current = false;
       setLoading(false);
       setSearchStatus(null);
     }
@@ -123,7 +132,13 @@ export const AddressSearchSheet = forwardRef<
       enablePanDownToClose
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
-      onClose={onClose}
+      onClose={() => {
+        aliveRef.current = false;
+        onClose();
+      }}
+      onChange={(idx) => {
+        if (idx < 0) aliveRef.current = false;
+      }}
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.sheetHandle}
     >

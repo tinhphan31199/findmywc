@@ -1,16 +1,28 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useToast } from "../stores/toast";
 import { colors, fonts, outline, spacing } from "../theme";
+import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 
 // Toast nổi ngay trên tab bar (không che map/nội dung giữa màn hình),
 // có action phụ (vd. Hoàn tác) thì bubble bấm được.
 export function Toast() {
+  const insets = useSafeAreaInsets();
   const message = useToast((s) => s.message);
   const action = useToast((s) => s.action);
   const hide = useToast((s) => s.hide);
   if (!message) return null;
   return (
-    <View style={styles.overlay} pointerEvents="box-none">
+    <View
+      style={[
+        styles.overlay,
+        {
+          paddingBottom:
+            BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8) + spacing.sm,
+        },
+      ]}
+      pointerEvents="box-none"
+    >
       <View style={styles.bubble}>
         <Text style={styles.text} numberOfLines={2}>
           {message}
@@ -39,7 +51,6 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     alignItems: "center",
     justifyContent: "flex-end",
-    paddingBottom: 110,
     paddingHorizontal: spacing.lg,
   },
   bubble: {
@@ -48,9 +59,9 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     backgroundColor: colors.primaryDeep,
     borderRadius: 999,
-    paddingLeft: 16,
-    paddingRight: 8,
-    paddingVertical: 8,
+    paddingLeft: spacing.lg,
+    paddingRight: spacing.sm,
+    paddingVertical: spacing.sm,
     minHeight: 48,
     gap: spacing.sm,
     borderWidth: 2,
@@ -74,7 +85,7 @@ const styles = StyleSheet.create({
   action: {
     backgroundColor: colors.surface,
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.lg,
     minHeight: 44,
     justifyContent: "center",
     flexShrink: 0,

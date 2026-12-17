@@ -66,13 +66,12 @@ export function OnboardingScreen({ navigation }: Props) {
 
   // Xong onboarding -> vào thẳng Home với token ẩn danh,
   // chỉ bắt login khi dùng tính năng cần tài khoản.
-  const go = async (to: "Main") => {
+  const go = (to: "Main") => {
     completeOnboarding();
-    try {
-      await ensureToken();
-    } catch {
+    // Token ẩn danh tạo nền, không chặn điều hướng vào Home.
+    void ensureToken().catch(() => {
       // Offline: vẫn vào Home được.
-    }
+    });
     navigation.replace(to);
   };
 

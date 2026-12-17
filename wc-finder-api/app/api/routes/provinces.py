@@ -70,15 +70,13 @@ def list_wards(request: Request, code: int, search: str | None = Query(None, max
     hit = cache_get(key)
     if hit is not None:
         return hit
-    stmt = select(Ward).where(Ward.province_code == code).order_by(Ward.codename).limit(limit)
+    stmt = select(Ward).where(Ward.province_code == code)
     if search:
-        stmt = select(Ward).where(
-            Ward.province_code == code,
-            or_(
-                Ward.name.ilike(f"%{search}%"),
-                Ward.codename.ilike(_codename_like(search)),
-            ),
-        ).order_by(Ward.codename).limit(limit)
+        stmt = stmt.where(or_(
+            Ward.name.ilike(f"%{search}%"),
+            Ward.codename.ilike(_codename_like(search)),
+        ))
+    stmt = stmt.order_by(Ward.codename).limit(limit)
     rows = db.execute(stmt).scalars().all()
     resp = {"items": [_ward_out(w) for w in rows], "total": len(rows)}
     cache_set(key, resp, ttl=PROVINCE_CACHE_TTL)
@@ -95,16 +93,16 @@ def ward_detail(request: Request, code: int, db: Session = Depends(get_db)):
     w = db.get(Ward, code)
     if not w:
         raise HTTPException(404, "ward not found")
+    p = db.get(Province, w.province_code)
+    province = {"code": p.code, "name": p.name} if p else None
     if w.latitude is None or w.longitude is None:
-        p = db.get(Province, w.province_code)
-        query = f"{w.name}, {p.name if p else ''}, Vietnam".strip(", ")
+        query = f"{w.name}, {province['name'] if province else ''}, Vietnam".strip(", ")
         lat, lon = geocode_place(query)
         if lat is not None:
             w.latitude, w.longitude = lat, lon
             db.commit()
             db.refresh(w)
     out = _ward_out(w)
-    p = db.get(Province, w.province_code)
-    out["province"] = {"code": p.code, "name": p.name} if p else None
+    out["province"] = province
     cache_set(key, out, ttl=PROVINCE_CACHE_TTL)
     return out

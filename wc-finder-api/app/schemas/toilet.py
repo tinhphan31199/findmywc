@@ -107,7 +107,7 @@ class AiScanJob(BaseModel):
     status: str  # queued | running | done | failed
     location: str
     model: str | None = None
-    items: list[AiScannedToilet] = []
+    items: list[AiScannedToilet] = Field(default_factory=list)
     total: int = 0
     saved: int = 0
     skipped: int = 0

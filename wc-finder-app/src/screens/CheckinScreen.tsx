@@ -74,6 +74,17 @@ function toHHMM(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
+// getCurrentPositionAsync có thể treo vô hạn khi GPS chưa có fix -> race timeout.
+const GPS_TIMEOUT_MS = 10000;
+function getPositionWithTimeout() {
+  return Promise.race([
+    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+    new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("GPS_TIMEOUT")), GPS_TIMEOUT_MS),
+    ),
+  ]);
+}
+
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 // Màn check-in: chụp ảnh toilet -> nhập thông tin -> bấm Lưu.
@@ -125,10 +136,14 @@ export function CheckinScreen() {
   // Scroll + vị trí Y từng section để bấm step là nhảy tới đúng chỗ.
   const scrollRef = useRef<ScrollView>(null);
   const sectionY = useRef<Record<string, number>>({});
+  // Pill người dùng vừa bấm: highlight theo section đang xem thay vì
+  // luôn highlight bước chưa xong đầu tiên.
+  const [stepFocus, setStepFocus] = useState<string | null>(null);
   const scrollToSection = (key: string) => {
+    setStepFocus(key);
     const y = sectionY.current[key];
     if (y == null) return;
-    scrollRef.current?.scrollTo({ y: Math.max(y - 120, 0), animated: true });
+    scrollRef.current?.scrollTo({ y: Math.max(y - 16, 0), animated: true });
   };
 
   const locateGps = async () => {
@@ -142,9 +157,7 @@ export function CheckinScreen() {
         );
         return;
       }
-      const pos = await Location.getCurrentPositionAsync({
-        accuracy: Location.Accuracy.Balanced,
-      });
+      const pos = await getPositionWithTimeout();
       const coords = {
         latitude: pos.coords.latitude,
         longitude: pos.coords.longitude,
@@ -154,8 +167,15 @@ export function CheckinScreen() {
       setPicked(null);
       // Đồng bộ vào store để bản đồ cũng biết vị trí mới.
       useMapStore.getState().setUserLocation(coords);
-    } catch {
-      noti("Chưa lấy được GPS", "Kiểm tra GPS rồi bấm lấy lại vị trí.");
+    } catch (e) {
+      if (e instanceof Error && e.message === "GPS_TIMEOUT") {
+        noti(
+          "GPS chưa bắt được vị trí",
+          "Ra nơi thoáng hơn hoặc kiểm tra GPS rồi bấm lấy lại vị trí.",
+        );
+      } else {
+        noti("Chưa lấy được GPS", "Kiểm tra GPS rồi bấm lấy lại vị trí.");
+      }
     } finally {
       setLocating(false);
     }
@@ -290,6 +310,8 @@ export function CheckinScreen() {
 
   const save = useMutation({
     mutationFn: async () => {
+      const cleanName = sanitizeText(name, 120);
+      if (!cleanName) throw new Error("NO_NAME");
       // Khung giờ: nhập 1 trong 2 thì bắt buộc cả 2 phải hợp lệ.
       const openRaw = openTime.trim();
       const closeRaw = closeTime.trim();
@@ -308,9 +330,12 @@ export function CheckinScreen() {
         // Chưa có tọa độ nào: đo GPS ngay lúc bấm Lưu.
         const { status } = await Location.requestForegroundPermissionsAsync();
         if (status !== "granted") throw new Error("NO_LOCATION");
-        const pos = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        });
+        let pos: Location.LocationObject;
+        try {
+          pos = await getPositionWithTimeout();
+        } catch {
+          throw new Error("NO_LOCATION");
+        }
         coords = {
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
@@ -319,7 +344,7 @@ export function CheckinScreen() {
       }
       await ensureToken();
       const created = await toiletApi.create({
-        name: sanitizeText(name, 120) || undefined,
+        name: cleanName,
         latitude: coords.latitude,
         longitude: coords.longitude,
         address: sanitizeText(address, 255) || undefined,
@@ -329,17 +354,28 @@ export function CheckinScreen() {
         opening_hours: openingHours,
       });
       if (photoUri) {
-        try {
-          await toiletApi.uploadPhoto(created.id, photoUri, photoType);
-        } catch {
-          // Toilet đã tạo, chỉ lỗi ảnh -> báo riêng, không fail cả check-in.
-          return { status: "saved-photo-failed", id: created.id } as const;
-        }
+        // Ảnh tải nền sau khi tạo WC: không bắt user ngồi chờ upload
+        // xong mới thấy màn ăn mừng; lỗi ảnh báo riêng, WC vẫn đã lưu.
+        const uri = photoUri;
+        const mime = photoType;
+        void toiletApi
+          .uploadPhoto(created.id, uri, mime)
+          .then(() => {
+            qc.invalidateQueries({ queryKey: ["photos", created.id] });
+            qc.invalidateQueries({ queryKey: ["me-stats"] });
+          })
+          .catch(() => {
+            noti(
+              "Ảnh chưa tải lên",
+              "WC đã được lưu. Bạn có thể thêm lại ảnh ở màn chi tiết.",
+            );
+          });
       }
       return { status: "saved", id: created.id } as const;
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["nearby"] });
+      qc.invalidateQueries({ queryKey: ["me-stats"] });
       useHistory
         .getState()
         .log(
@@ -353,7 +389,13 @@ export function CheckinScreen() {
       setCelebrate({ id: r.id, photoFailed: r.status !== "saved" });
     },
     onError: (e) => {
-      if (e instanceof Error && e.message === "BAD_HOURS") {
+      if (e instanceof Error && e.message === "NO_NAME") {
+        noti(
+          "Thiếu tên địa điểm",
+          "Nhập tên địa điểm (VD: WC công viên 23/9) rồi lưu lại nhé.",
+        );
+        scrollToSection("info");
+      } else if (e instanceof Error && e.message === "BAD_HOURS") {
         setHoursError("Chọn đủ giờ mở và giờ đóng, hoặc bỏ trống cả hai.");
         scrollToSection("info");
       } else if (e instanceof Error && e.message === "NO_LOCATION") {
@@ -414,6 +456,8 @@ export function CheckinScreen() {
     );
   }
 
+  const coordsReady = !!(picked ?? gps ?? userLocation ?? center);
+
   return (
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: insets.top }]}
@@ -436,7 +480,7 @@ export function CheckinScreen() {
       {/* Tiến trình 3 bước: bấm vào là nhảy tới section tương ứng. */}
       <StepPills
         photo={!!photoUri}
-        location={!!(picked ?? gps ?? userLocation ?? center)}
+        location={!locating && coordsReady}
         info={
           name.trim() !== "" ||
           address.trim() !== "" ||
@@ -447,13 +491,14 @@ export function CheckinScreen() {
           Object.values(features).some(Boolean)
         }
         onPress={scrollToSection}
+        focusedKey={stepFocus}
       />
 
       <ScrollView
         ref={scrollRef}
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: 20 },
+          { paddingBottom: spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -727,7 +772,7 @@ export function CheckinScreen() {
           <View
             style={[
               styles.locPill,
-              (picked ?? gps ?? userLocation ?? center) && styles.locPillOk,
+              coordsReady && !locating && styles.locPillOk,
             ]}
           >
             <Text style={styles.locHint}>
@@ -740,16 +785,15 @@ export function CheckinScreen() {
                     : "📍 Chưa có vị trí"}
             </Text>
           </View>
-          <TouchableOpacity
-            onPress={locateGps}
-            disabled={locating}
-            hitSlop={8}
-            style={styles.locRefreshBtn}
-          >
-            <Text style={styles.locRefresh}>
-              {locating ? "Đang đo..." : "Lấy lại vị trí"}
-            </Text>
-          </TouchableOpacity>
+          {!locating ? (
+            <TouchableOpacity
+              onPress={locateGps}
+              hitSlop={8}
+              style={styles.locRefreshBtn}
+            >
+              <Text style={styles.locRefresh}>Lấy lại vị trí</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       </ScrollView>
 
@@ -758,9 +802,9 @@ export function CheckinScreen() {
         style={[
           styles.footer,
           {
-            paddingBottom: 12 + insets.bottom,
-            paddingLeft: 16 + insets.left,
-            paddingRight: 16 + insets.right,
+            paddingBottom: spacing.md + insets.bottom,
+            paddingLeft: spacing.lg + insets.left,
+            paddingRight: spacing.lg + insets.right,
           },
         ]}
       >
@@ -794,11 +838,13 @@ function StepPills({
   location,
   info,
   onPress,
+  focusedKey,
 }: {
   photo: boolean;
   location: boolean;
   info: boolean;
   onPress: (key: string) => void;
+  focusedKey: string | null;
 }) {
   // Thứ tự pill khớp DOM bên dưới: Ảnh -> Thông tin -> Vị trí.
   const steps = [
@@ -807,36 +853,42 @@ function StepPills({
     { key: "location", label: "Vị trí", done: location },
   ];
   const currentIdx = steps.findIndex((s) => !s.done);
+  // Bấm pill nào thì highlight pill đó; chưa bấm thì highlight bước
+  // chưa hoàn thành đầu tiên.
+  const activeKey = focusedKey ?? steps[currentIdx]?.key ?? null;
   return (
     <View style={stepStyles.row}>
-      {steps.map((s, i) => (
-        <Fragment key={s.key}>
-          <TouchableOpacity
-            onPress={() => onPress(s.key)}
-            activeOpacity={0.7}
-            style={[
-              stepStyles.pill,
-              s.done && stepStyles.pillDone,
-              i === currentIdx && stepStyles.pillCurrent,
-            ]}
-            accessibilityLabel={`Tới bước ${s.label}`}
-            accessibilityRole="button"
-            accessibilityState={{ selected: i === currentIdx }}
-          >
-            <Text
+      {steps.map((s, i) => {
+        const isActive = activeKey === s.key;
+        return (
+          <Fragment key={s.key}>
+            <TouchableOpacity
+              onPress={() => onPress(s.key)}
+              activeOpacity={0.7}
               style={[
-                stepStyles.text,
-                s.done && stepStyles.textDone,
-                i === currentIdx && stepStyles.textCurrent,
+                stepStyles.pill,
+                s.done && stepStyles.pillDone,
+                isActive && stepStyles.pillCurrent,
               ]}
-              numberOfLines={1}
+              accessibilityLabel={`Tới bước ${s.label}`}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isActive }}
             >
-              {s.done ? "✓ " : `${i + 1} · `}{s.label}
-            </Text>
-          </TouchableOpacity>
-          {i < steps.length - 1 && <View style={stepStyles.line} />}
-        </Fragment>
-      ))}
+              <Text
+                style={[
+                  stepStyles.text,
+                  s.done && stepStyles.textDone,
+                  isActive && stepStyles.textCurrent,
+                ]}
+                numberOfLines={1}
+              >
+                {s.done ? "✓ " : `${i + 1} · `}{s.label}
+              </Text>
+            </TouchableOpacity>
+            {i < steps.length - 1 && <View style={stepStyles.line} />}
+          </Fragment>
+        );
+      })}
     </View>
   );
 }
@@ -927,7 +979,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  body: { padding: 16, gap: 12 },
+  body: { padding: spacing.lg, gap: spacing.md },
   photoEmpty: {
     borderWidth: 2,
     borderStyle: "dashed",
@@ -1039,9 +1091,9 @@ const styles = StyleSheet.create({
   suggRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: spacing.sm,
     paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
+    paddingVertical: spacing.sm,
     minHeight: 44,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
@@ -1060,14 +1112,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.body,
   },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  hoursRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  hoursRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   hoursInput: { flex: 1 },
   hoursField: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 6,
+    gap: spacing.sm,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 16,
@@ -1155,7 +1207,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    paddingTop: 12,
+    paddingTop: spacing.md,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.12,
     shadowRadius: 16,

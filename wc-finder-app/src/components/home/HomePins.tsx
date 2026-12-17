@@ -19,7 +19,7 @@ import type { NearbyToilet } from "../../types";
 // (vẫn bấm được). Vì vậy mount với tracksViewChanges=true, sau ~600ms nội
 // dung vẽ xong mới đóng băng (useSnapshotFreeze). Remount do key cũng lặp
 // lại chu kỳ live ngắn này.
-function useSnapshotFreeze(delayMs = 600): boolean {
+export function useSnapshotFreeze(delayMs = 600): boolean {
   const [frozen, setFrozen] = useState(false);
   useEffect(() => {
     const t = setTimeout(() => setFrozen(true), delayMs);

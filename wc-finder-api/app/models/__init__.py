@@ -1,0 +1,18 @@
+from app.models.password_reset import PasswordReset
+from app.models.photo import ToiletPhoto
+from app.models.province import Province, Ward
+from app.models.report import Report
+from app.models.review import Review
+from app.models.toilet import Toilet
+from app.models.user import User
+
+__all__ = [
+    "PasswordReset",
+    "Province",
+    "Report",
+    "Review",
+    "Toilet",
+    "ToiletPhoto",
+    "User",
+    "Ward",
+]

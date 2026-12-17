@@ -26,6 +26,7 @@ import { PillButton } from "../components/ui";
 import { BackButton, TrafficGlyph } from "../components/icons";
 import { APP_LOGO } from "../assets/logoSource";
 import { ToiletArt } from "../components/markerArt";
+import { useSnapshotFreeze } from "../components/home/HomePins";
 import { StartPointSheet } from "../components/StartPointSheet";
 import {
   displayPlaceName,
@@ -61,7 +62,6 @@ export function DirectionsScreen({ navigation, route }: Props) {
     queryFn: () => toiletApi.detail(id),
     staleTime: 60_000,
     gcTime: 5 * 60_000,
-    retry: 2,
   });
 
   const lat = detail.data?.location.latitude;
@@ -69,6 +69,9 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const hasCoords = lat != null && lng != null;
   const mapRef = useRef<MapView>(null);
   const startRef = useRef<BottomSheet>(null);
+  // Freeze snapshot marker sau 600ms như HomePins: pan/zoom map không
+  // raster lại view marker mỗi frame (jank trên Android).
+  const pinsFrozen = useSnapshotFreeze();
 
   // Đường đi tới WC này (OSRM theo phương tiện đang chọn, fallback đường thẳng).
   // Điểm đi: GPS nếu có; GPS tắt thì điểm đi nhập tay (không còn tự lấy
@@ -89,6 +92,9 @@ export function DirectionsScreen({ navigation, route }: Props) {
   // Khúc tuyến tô màu kẹt cho mọi mode; ETA theo giao thông chỉ khi Ô tô —
   // ETA Google là thời gian lái xe, gắn lên tuyến đi bộ/xe đạp sẽ sai nghĩa.
   const [trafficOn, setTrafficOn] = useState(true);
+  // Đáy pill trạng thái (đo bằng onLayout) để modeBar/trafficBtn luôn nằm
+  // dưới pill, kể cả khi tripLine xuống 2 dòng.
+  const [pillBottom, setPillBottom] = useState(0);
   const trafficEnabled = trafficOn;
   const routeTraffic = useRouteTraffic(
     trafficEnabled && trip.data && !trip.data.fallback ? trip.data.coords : null,
@@ -140,6 +146,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 )} theo giao thông`
               : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
   const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
+  const overlayTop = pillBottom > 0 ? pillBottom + spacing.sm : 64;
 
   return (
     <View
@@ -239,7 +246,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                     longitude: userLocation.longitude,
                   }}
                   anchor={{ x: 0.5, y: 0.5 }}
-                  tracksViewChanges
+                  tracksViewChanges={!pinsFrozen}
                 >
                   <View style={styles.halo}>
                     <View style={styles.ring}>
@@ -256,7 +263,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                     longitude: routeStart.longitude,
                   }}
                   anchor={{ x: 0.5, y: 0.5 }}
-                  tracksViewChanges
+                  tracksViewChanges={!pinsFrozen}
                 >
                   <View style={styles.halo}>
                     <View style={styles.ring}>
@@ -265,7 +272,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
                   </View>
                 </Marker>
               )}
-              <Marker coordinate={{ latitude: lat!, longitude: lng! }}>
+              <Marker
+                coordinate={{ latitude: lat!, longitude: lng! }}
+                tracksViewChanges={!pinsFrozen}
+              >
                 {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
                   nhiều child / tràn bound đo là Android cắt marker. */}
                 <View style={styles.destWrap}>
@@ -279,7 +289,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
             </MapView>
             {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu + thử lại
               khi lỗi/ngoại tuyến. */}
-            <View style={styles.tripPill}>
+            <View
+              style={styles.tripPill}
+              onLayout={(e) => {
+                const b = e.nativeEvent.layout.y + e.nativeEvent.layout.height;
+                if (b !== pillBottom) setPillBottom(b);
+              }}
+            >
               <Text style={styles.tripPillText} numberOfLines={1}>
                 {tripLine}
               </Text>
@@ -296,7 +312,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
             </View>
             {/* Chọn phương tiện: đổi mode là queryKey đổi -> tự tính lại
               lộ trình theo profile tương ứng (đi bộ / xe đạp / ô tô). */}
-            <View style={styles.modeBar}>
+            <View style={[styles.modeBar, { top: overlayTop }]}>
               {MODES.map((m) => (
                 <TouchableOpacity
                   key={m.key}
@@ -319,7 +335,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
             {/* Bật/tắt lớp giao thông Google ngay trên map chỉ đường. */}
             <TouchableOpacity
               onPress={() => setTrafficOn((v) => !v)}
-              style={[styles.trafficBtn, trafficOn && styles.trafficBtnOn]}
+              style={[styles.trafficBtn, { top: overlayTop }, trafficOn && styles.trafficBtnOn]}
               activeOpacity={0.8}
               accessibilityLabel={
                 trafficOn ? "Tắt dữ liệu giao thông" : "Bật dữ liệu giao thông"
@@ -468,19 +484,19 @@ const styles = StyleSheet.create({
   // Pill trạng thái nổi trên map: tự tin mở đầu (Order/Status pattern).
   tripPill: {
     position: "absolute",
-    top: 12,
+    top: spacing.md,
     alignSelf: "center",
     maxWidth: "85%",
     backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: colors.surface,
     borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
     minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
     // shadowColor: colors.primaryDark,
     // shadowOpacity: 0.2,
     // shadowRadius: 12,
@@ -500,7 +516,7 @@ const styles = StyleSheet.create({
   tripRetry: {
     minHeight: 44,
     justifyContent: "center",
-    paddingHorizontal: 4,
+    paddingHorizontal: spacing.xs,
     marginVertical: -8,
     flexShrink: 0,
   },
@@ -516,21 +532,20 @@ const styles = StyleSheet.create({
   // Segmented chọn phương tiện, nổi dưới pill trạng thái trên map.
   modeBar: {
     position: "absolute",
-    top: 64,
     alignSelf: "center",
     flexDirection: "row",
-    gap: 6,
+    gap: spacing.xs,
     backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: colors.surface,
     borderRadius: 999,
-    padding: 5,
+    padding: spacing.xs,
     elevation: 6,
   },
   modeChip: {
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     minHeight: 32,
     justifyContent: "center",
   },
@@ -538,11 +553,10 @@ const styles = StyleSheet.create({
   // Nút tròn bật/tắt traffic, đứng cạnh thanh chọn phương tiện.
   trafficBtn: {
     position: "absolute",
-    top: 64,
-    right: 12,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    right: spacing.md,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
@@ -566,7 +580,7 @@ const styles = StyleSheet.create({
   // Chú thích màu giao thông nổi giữa đáy map (chỉ khi chọn Ô tô).
   legendWrap: {
     position: "absolute",
-    bottom: 12,
+    bottom: spacing.md,
     left: 0,
     right: 0,
     alignItems: "center",
@@ -574,13 +588,13 @@ const styles = StyleSheet.create({
   trafficLegend: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: spacing.xs,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
     elevation: 4,
   },
   legendDot: { width: 8, height: 8, borderRadius: 4 },
@@ -681,8 +695,8 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
   summary: {
-    padding: 16,
-    gap: 10,
+    padding: spacing.lg,
+    gap: spacing.sm,
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
@@ -692,18 +706,18 @@ const styles = StyleSheet.create({
   summaryRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   // Điểm đi nhập tay (GPS tắt): hàng bấm mở sheet chọn địa chỉ.
   startRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
     backgroundColor: colors.surfaceTint,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: spacing.md,
     minHeight: 44,
   },
   startPin: { fontSize: 14, lineHeight: 20 },

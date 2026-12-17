@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from app.api.routes.health import router as health_router
 from app.api.routes.toilets import router as toilets_router
+from app.api.routes.toilet_ai import router as toilet_ai_router
 from app.api.routes.ai_scan import router as ai_scan_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.reports import router as reports_router
@@ -137,6 +138,7 @@ async def log_requests(request: Request, call_next):
 app.include_router(health_router)
 app.include_router(health_router, prefix="/api/v1", include_in_schema=False)
 app.include_router(toilets_router, prefix="/api/v1")
+app.include_router(toilet_ai_router, prefix="/api/v1")
 app.include_router(ai_scan_router, prefix="/api/v1")
 app.include_router(reviews_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")

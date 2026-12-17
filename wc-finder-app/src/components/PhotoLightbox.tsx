@@ -8,9 +8,10 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { CachedImage } from "./CachedImage";
 import { Chevron, XMark } from "./icons";
-import { colors, fonts } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 
 const MIN_SCALE = 1;
 const MAX_SCALE = 4;
@@ -34,6 +35,7 @@ export function PhotoLightbox({
   index: number;
   onClose: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const [page, setPage] = useState(index);
   const [scale, setScale] = useState(MIN_SCALE);
@@ -153,7 +155,7 @@ export function PhotoLightbox({
       onRequestClose={onClose}
     >
       <View style={styles.bg}>
-        <View style={styles.top}>
+        <View style={[styles.top, { paddingTop: insets.top + spacing.xl }]}>
           <View style={styles.counter}>
             <Text style={styles.counterText}>
               {urls.length > 0 ? `${page + 1}/${urls.length}` : "0/0"}
@@ -214,7 +216,7 @@ export function PhotoLightbox({
           </>
         )}
 
-        <Text style={styles.hint}>Chụm 2 ngón để phóng to · chạm 2 lần để thu/phóng</Text>
+        <Text style={[styles.hint, { paddingBottom: insets.bottom + spacing.xl }]}>Chụm 2 ngón để phóng to · chạm 2 lần để thu/phóng</Text>
       </View>
     </Modal>
   );
@@ -227,14 +229,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 56,
+    paddingHorizontal: spacing.lg,
     minWidth: 0,
   },
   counter: {
     backgroundColor: "rgba(255,255,255,0.15)",
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.lg,
     minHeight: 44,
     justifyContent: "center",
   },
@@ -272,8 +273,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  arrowLeft: { left: 12 },
-  arrowRight: { right: 12 },
+  arrowLeft: { left: spacing.md },
+  arrowRight: { right: spacing.md },
   arrowOff: { opacity: 0.3 },
   hint: {
     color: "rgba(255,255,255,0.7)",
@@ -281,6 +282,5 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: fonts.regular,
     textAlign: "center",
-    paddingBottom: 40,
   },
 });

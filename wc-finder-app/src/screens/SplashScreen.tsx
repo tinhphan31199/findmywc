@@ -51,17 +51,14 @@ export function SplashScreen({ navigation }: Props) {
 
   // Bấm bắt đầu -> qua Onboarding 3 bước (không skip như trước),
   // xong mới vào Home + tự tạo token ẩn danh để mọi API sau đó có Bearer.
-  const start = async () => {
+  const start = () => {
     if (starting) return;
     setStarting(true);
-    try {
-      await ensureToken();
-    } catch {
+    // Tạo token ẩn danh chạy nền — không chặn thời gian chuyển màn.
+    void ensureToken().catch(() => {
       // Offline / BE chưa chạy: vẫn vào Home xem được cache + empty-state.
-    } finally {
-      setStarting(false);
-      navigation.replace("Onboarding");
-    }
+    });
+    navigation.replace("Onboarding");
   };
 
   const goLogin = () => {

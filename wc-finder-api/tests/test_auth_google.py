@@ -1,18 +1,20 @@
-import json
+def test_google_login_invalid_token(monkeypatch, client):
+    """Token không hợp lệ -> 401; chặn gọi mạng thật tới Google tokeninfo."""
+    import app.api.routes.auth as auth_mod
 
+    class FakeResp:
+        status_code = 400
 
-def test_google_login_invalid_token():
-    from fastapi.testclient import TestClient
-    from app.main import app
-    client = TestClient(app)
+        def json(self):
+            return {"error_description": "Invalid Value"}
+
+    monkeypatch.setattr(auth_mod.httpx, "get", lambda *a, **k: FakeResp())
     r = client.post("/api/v1/auth/google", json={"id_token": "fake.token.here"})
     assert r.status_code == 401
+    assert "Invalid Value" in r.json()["detail"]
 
 
-def test_google_login_missing_body():
-    from fastapi.testclient import TestClient
-    from app.main import app
-    client = TestClient(app)
+def test_google_login_missing_body(client):
     r = client.post("/api/v1/auth/google", json={})
     assert r.status_code == 422
 
@@ -24,11 +26,9 @@ def test_google_client_ids_from_secret_file():
     assert google_client_ids()
 
 
-def test_google_login_audience_mismatch(monkeypatch):
+def test_google_login_audience_mismatch(monkeypatch, client):
     """Token hợp lệ nhưng aud không nằm trong allowed -> 401."""
     import app.api.routes.auth as auth_mod
-    from fastapi.testclient import TestClient
-    from app.main import app
 
     class FakeResp:
         status_code = 200
@@ -44,34 +44,18 @@ def test_google_login_audience_mismatch(monkeypatch):
     monkeypatch.setattr(auth_mod.httpx, "get", lambda *a, **k: FakeResp())
     monkeypatch.setattr(auth_mod, "google_client_ids",
                         lambda: ["allowed.apps.googleusercontent.com"])
-    client = TestClient(app)
     r = client.post("/api/v1/auth/google", json={"id_token": "x.y.z"})
     assert r.status_code == 401
     assert "audience" in r.json()["detail"]
 
 
-def test_google_login_success_creates_user(monkeypatch, tmp_path):
+def test_google_login_success_creates_user(monkeypatch, client, sqlite_session_factory, db_override):
     """Token hợp lệ -> tạo user + trả JWT (in-memory SQLite qua monkeypatch DB)."""
     import app.api.routes.auth as auth_mod
-    from fastapi.testclient import TestClient
-    from app.main import app
-    from app.core.database import get_db
-    from sqlalchemy import create_engine
-    from sqlalchemy.orm import sessionmaker
     from app.models.user import User
-    from app.core.database import Base
 
-    from sqlalchemy.pool import StaticPool
-
-    # sqlite:// in-memory: mặc định mỗi connection 1 DB riêng -> cần StaticPool
-    engine = create_engine(
-        "sqlite://",
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
     # Chỉ tạo bảng users (Toilet dùng PostGIS Geography không tạo được trên SQLite).
-    Base.metadata.create_all(engine, tables=[User.__table__])
-    TestingSession = sessionmaker(bind=engine, autoflush=False)
+    TestingSession = sqlite_session_factory([User.__table__])
 
     class FakeResp:
         status_code = 200
@@ -95,18 +79,14 @@ def test_google_login_success_creates_user(monkeypatch, tmp_path):
         finally:
             db.close()
 
-    app.dependency_overrides[get_db] = override_db
-    try:
-        client = TestClient(app)
-        r = client.post("/api/v1/auth/google", json={"id_token": "x.y.z"})
-        assert r.status_code == 200, r.json()
-        data = r.json()
-        assert data["access_token"]
-        assert data["refresh_token"]
-        assert data["user"]["email"] == "newuser@gmail.com"
-        # login lại lần 2 -> cùng user, không tạo mới
-        r2 = client.post("/api/v1/auth/google", json={"id_token": "x.y.z"})
-        assert r2.status_code == 200
-        assert r2.json()["user"]["id"] == data["user"]["id"]
-    finally:
-        app.dependency_overrides.clear()
+    db_override(override_db)
+    r = client.post("/api/v1/auth/google", json={"id_token": "x.y.z"})
+    assert r.status_code == 200, r.json()
+    data = r.json()
+    assert data["access_token"]
+    assert data["refresh_token"]
+    assert data["user"]["email"] == "newuser@gmail.com"
+    # login lại lần 2 -> cùng user, không tạo mới
+    r2 = client.post("/api/v1/auth/google", json={"id_token": "x.y.z"})
+    assert r2.status_code == 200
+    assert r2.json()["user"]["id"] == data["user"]["id"]

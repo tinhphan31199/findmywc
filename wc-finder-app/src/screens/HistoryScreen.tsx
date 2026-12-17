@@ -134,10 +134,7 @@ export function HistoryScreen({ navigation }: Props) {
         <FlatList
           data={items}
           keyExtractor={(it) => it.id}
-          contentContainerStyle={[
-            styles.list,
-            { paddingBottom: spacing.xl + insets.bottom },
-          ]}
+          contentContainerStyle={[styles.list, { paddingBottom: spacing.xl }]}
           renderItem={({ item }) => {
             // Dữ liệu cũ có thể chứa type lạ (bản app trước) — đừng crash.
             const meta = TYPE_META[item.type] ?? { label: "Hoạt động" };
@@ -216,16 +213,16 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
   },
   clearDisabled: { color: colors.muted, opacity: 0.5 },
-  list: { paddingHorizontal: spacing.lg, gap: 12, paddingTop: spacing.sm },
+  list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingTop: spacing.sm },
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 20,
-    padding: 12,
+    padding: spacing.md,
   },
   icon: {
     width: 44,

@@ -12,6 +12,8 @@ import logging
 import time
 import uuid
 
+from app.core.cache import client
+
 log = logging.getLogger(__name__)
 
 JOB_TTL = 30 * 60  # giữ kết quả 30 phút cho FE poll muộn
@@ -57,7 +59,6 @@ def create_job(location: str, latitude: float | None,
 def save_job(job: dict) -> None:
     job["updated_at"] = time.time()
     try:
-        from app.core.cache import client
         client().set(_key(job["job_id"]), json.dumps(job, default=str),
                      ex=JOB_TTL)
         return
@@ -68,7 +69,6 @@ def save_job(job: dict) -> None:
 
 def get_job(job_id: str) -> dict | None:
     try:
-        from app.core.cache import client
         v = client().get(_key(job_id))
         if v:
             return json.loads(v)

@@ -108,10 +108,7 @@ export function FavoritesScreen() {
           maxToRenderPerBatch={10}
           windowSize={5}
           removeClippedSubviews
-          contentContainerStyle={[
-            styles.list,
-            { paddingBottom: spacing.xl + insets.bottom },
-          ]}
+          contentContainerStyle={styles.list}
         />
       )}
     </View>
@@ -164,7 +161,7 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
-  list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },
+  list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
   empty: {
     flex: 1,
     alignItems: "center",

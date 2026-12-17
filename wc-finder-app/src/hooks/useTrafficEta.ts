@@ -21,11 +21,15 @@ export function useTrafficEta(
 ): Record<string, TrafficEtaEntry> {
   const candidates = useMemo(() => {
     const top = toilets.slice(0, MAX_CANDIDATES);
-    if (selectedId && !top.some((t) => t.id === selectedId)) {
-      const sel = toilets.find((t) => t.id === selectedId);
-      if (sel) return [...top, sel];
-    }
-    return top;
+    const picked =
+      selectedId && !top.some((t) => t.id === selectedId)
+        ? toilets.find((t) => t.id === selectedId)
+        : undefined;
+    // Sắp xếp theo id: GPS rung làm đổi thứ tự top-12 vẫn giữ nguyên tập +
+    // thứ tự -> queryKey/coords không đổi, không refetch /route/eta liên tục.
+    return [...(picked ? [...top, picked] : top)].sort((a, b) =>
+      a.id.localeCompare(b.id),
+    );
   }, [toilets, selectedId]);
 
   // Làm tròn origin ~100m trong key để GPS rung nhẹ không refetch liên tục.

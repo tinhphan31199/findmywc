@@ -16,6 +16,11 @@ def _smtp_settings():
     return s
 
 
+def smtp_configured() -> bool:
+    s = get_settings()
+    return bool(s.SMTP_HOST and s.SMTP_USER and s.SMTP_PASS)
+
+
 def send_reset_code(to_email: str, code: str) -> None:
     s = _smtp_settings()
     msg = EmailMessage()

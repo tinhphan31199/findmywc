@@ -1,8 +1,7 @@
 import {
   api,
-  getRefreshToken,
   getToken,
-  setToken,
+  refreshAccessToken,
   ApiError,
   API_BASE,
   ASSET_BASE,
@@ -81,15 +80,6 @@ export const toiletApi = {
       {},
       true,
     );
-  },
-
-  /** Tìm ảnh liên quan bằng Gemini cho toilet chưa có ảnh (có rồi BE trả cached, đồng thời lưu DB). */
-  fetchImages(id: string) {
-    return api.post<{
-      id: string;
-      images: { id: string; url: string }[];
-      cached: boolean;
-    }>(`/toilets/${id}/fetch-images?${query({ asset_base: ASSET_BASE })}`, {}, true);
   },
 
   /** Quét AI bất đồng bộ: POST nhận job ngay (202), rồi poll job mỗi 2s. */
@@ -229,20 +219,11 @@ export const toiletApi = {
       }
     };
     let res = await doUpload(await getToken());
-    // Access hết hạn giữa chừng -> refresh 1 lần rồi thử lại, giữ upload.
+    // Access hết hạn giữa chừng -> refresh 1 lần (single-flight dùng chung
+    // với api.ts) rồi thử lại, giữ upload.
     if (res.status === 401) {
-      const refresh = await getRefreshToken();
-      if (refresh) {
-        try {
-          const r = await api.post<{ access_token: string }>("/auth/refresh", {
-            refresh_token: refresh,
-          });
-          await setToken(r.access_token);
-          res = await doUpload(r.access_token);
-        } catch {
-          // Giữ response 401 gốc, xử lý bên dưới.
-        }
-      }
+      const refreshed = await refreshAccessToken();
+      if (refreshed) res = await doUpload(refreshed);
     }
     if (!res.ok) {
       const body = await res.json().catch(() => null);

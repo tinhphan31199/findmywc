@@ -65,15 +65,15 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginTop: spacing.lg,
     marginBottom: spacing.md,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
   },
-  scroll: { paddingHorizontal: spacing.xl, gap: 12 },
+  scroll: { paddingHorizontal: spacing.lg, gap: spacing.md },
   card: {
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 20,
-    padding: 18,
+    padding: spacing.lg,
   },
   body: {
     fontSize: 14,

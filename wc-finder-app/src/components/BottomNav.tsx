@@ -251,6 +251,7 @@ const styles = StyleSheet.create({
     minHeight: 56,
   },
   // Khối tab: pill aqua khi active, trong suốt khi inactive.
+  // Border luôn 1px (transparent khi inactive) để active không nhảy 2px.
   tabBody: {
     alignItems: "center",
     justifyContent: "center",
@@ -261,14 +262,13 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
     minHeight: 52,
     flexShrink: 1,
-    borderWidth: 0,
-    borderColor: colors.line,
+    borderWidth: 1,
+    borderColor: "transparent",
     backgroundColor: "transparent",
   },
   tabBodyOn: {
     backgroundColor: colors.accentSoft,
     borderColor: outline.aqua25,
-    borderWidth: 1,
     // Phát sáng cùng tông aqua nhẹ.
     shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 3 },

@@ -48,15 +48,21 @@ export const useSession = create<SessionState>((set) => ({
         AsyncStorage.getItem(SESSION_KEY),
       ]);
       const session = s ? JSON.parse(s) : null;
-      const userId: string | null = session?.userId ?? null;
+      // Chỉ tài khoản có email mới là đã đăng nhập; wc_session cũ từng
+      // lưu token ẩn danh (không email) -> coi như khách.
+      const account = session?.email ? session : null;
+      const userId: string | null = account?.userId ?? null;
       set({
         loaded: true,
         hasOnboarded: o === "1",
-        signedIn: !!session,
+        signedIn: !!account,
         userId,
-        name: session?.name ?? "",
-        email: session?.email ?? "",
+        name: account?.name ?? "",
+        email: account?.email ?? "",
       });
+      if (session && !account) {
+        AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+      }
       // Kho local (yêu thích / lịch sử) theo đúng tài khoản đã login,
       // đồng thời nạp cài đặt đã lưu (đơn vị, bán kính...).
       useFavorites.getState().switchAccount(userId);
@@ -73,20 +79,23 @@ export const useSession = create<SessionState>((set) => ({
               email: me.email,
               userId: me.id,
             };
-            set(profile);
+            set({ ...profile, signedIn: true });
             AsyncStorage.setItem(SESSION_KEY, JSON.stringify(profile)).catch(
               () => {},
             );
             useFavorites.getState().switchAccount(me.id);
             useHistory.getState().switchAccount(me.id);
-          } else {
-            // Token ẩn danh: không có tên/email -> để trống.
-            set({ name: "", email: "" });
+          } else if (account) {
+            // Token ẩn danh (không email) nhưng còn wc_session cũ -> về khách.
+            set({ signedIn: false, name: "", email: "", userId: null });
+            AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
+            useFavorites.getState().switchAccount(null);
+            useHistory.getState().switchAccount(null);
           }
         } catch {
           // Offline: giữ tên/email đã lưu local.
         }
-      } else if (!session) {
+      } else if (!account) {
         set({ name: "", email: "", userId: null });
       }
     } catch {
@@ -105,7 +114,7 @@ export const useSession = create<SessionState>((set) => ({
         JSON.stringify({ name, email, userId }),
       ).catch(() => {});
     }
-    set({ signedIn: true, name, email, userId });
+    set({ signedIn: !!email, name, email, userId });
     // Đổi tài khoản -> đổi sang kho yêu thích / lịch sử của tài khoản đó.
     useFavorites.getState().switchAccount(userId);
     useHistory.getState().switchAccount(userId);
@@ -122,7 +131,7 @@ export const useSession = create<SessionState>((set) => ({
     AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
     // Drop JWT + refresh trong SecureStore, nếu không call auth vẫn dùng token cũ.
     clearTokens().catch(() => {});
-    set({ signedIn: false, userId: null, activeTab: "home" });
+    set({ signedIn: false, userId: null, name: "", email: "", activeTab: "home" });
     // Về chế độ khách: kho local của guest, API sau đó dùng device token mới.
     useFavorites.getState().switchAccount(null);
     useHistory.getState().switchAccount(null);

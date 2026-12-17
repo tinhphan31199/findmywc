@@ -44,13 +44,24 @@ export function SearchScreen() {
     items,
     total,
     isLoading,
+    isFetching,
     isError,
     refetch,
-    isRefetching,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
   } = useNearbyToilets(debouncedQ.trim() || undefined);
+  // Chỉ quay spinner khi người dùng thực sự kéo làm mới; refetch nền
+  // (focus lại, đổi filter...) không được làm spinner hiện giữa màn.
+  const [pullRefreshing, setPullRefreshing] = useState(false);
+  const onPullRefresh = useCallback(async () => {
+    setPullRefreshing(true);
+    try {
+      await refetch();
+    } finally {
+      setPullRefreshing(false);
+    }
+  }, [refetch]);
   const historyItems = useHistory((s) => s.items);
 
   const renderPlaceRow = useCallback(
@@ -116,17 +127,24 @@ export function SearchScreen() {
         />
       </View>
 
-      <Text style={styles.count}>
-        {isLoading && items.length === 0
-          ? "Đang tìm WC sạch quanh bạn..."
-          : q.trim()
-            ? total > items.length
-              ? `${items.length}/${total} kết quả`
-              : `${items.length} kết quả`
-            : total > items.length
-              ? `${items.length}/${total} địa điểm gần bạn`
-              : `${items.length} địa điểm gần bạn`}
-      </Text>
+      <View style={styles.countRow}>
+        <Text style={styles.count}>
+          {isLoading && items.length === 0
+            ? "Đang tìm WC sạch quanh bạn..."
+            : q.trim()
+              ? total > items.length
+                ? `${items.length}/${total} kết quả`
+                : `${items.length} kết quả`
+              : total > items.length
+                ? `${items.length}/${total} địa điểm gần bạn`
+                : `${items.length} địa điểm gần bạn`}
+        </Text>
+        {/* Đang tìm từ khoá mới nhưng vẫn hiện kết quả cũ (placeholder):
+            hiện spinner nhỏ thay vì để user tưởng kết quả đã cập nhật. */}
+        {isFetching && !isLoading && !isFetchingNextPage && !pullRefreshing && q.trim() ? (
+          <ActivityIndicator size="small" color={colors.primary} />
+        ) : null}
+      </View>
 
       {isLoading ? (
         <View style={styles.center}>
@@ -157,16 +175,13 @@ export function SearchScreen() {
           removeClippedSubviews
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
+              refreshing={pullRefreshing}
+              onRefresh={onPullRefresh}
               tintColor={colors.primary}
               colors={[colors.primary]}
             />
           }
-          contentContainerStyle={[
-            styles.list,
-            { paddingBottom: spacing.xl + insets.bottom },
-          ]}
+          contentContainerStyle={styles.list}
           onEndReached={() => {
             if (hasNextPage && !isFetchingNextPage) fetchNextPage();
           }}
@@ -292,7 +307,14 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   input: {includeFontPadding: false, textAlignVertical: "center", flex: 1, minWidth: 0, fontSize: 14, fontFamily: fonts.medium, color: colors.ink, paddingVertical: spacing.md },
+  countRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingRight: 16,
+  },
   count: {
+    flex: 1,
     fontSize: 14,
     lineHeight: 20,
     fontFamily: fonts.semiBold,
@@ -318,7 +340,7 @@ const styles = StyleSheet.create({
   suggestChipHot: { backgroundColor: colors.accentSoft, borderColor: outline.aqua25 },
   suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
   popularList: { gap: spacing.md },
-  list: { paddingHorizontal: 16, gap: 12, paddingBottom: spacing.xl },
+  list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
   footer: { paddingVertical: spacing.lg, alignItems: "center" },
   noResult: {
     alignItems: "center",

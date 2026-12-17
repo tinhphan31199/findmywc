@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "wc-finder-api"
 version = "0.1.0"
@@ -14,6 +18,16 @@ dependencies = [
   "psycopg[binary]>=3.2.0",
   "opensearch-py>=2.4",
 ]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+# Chỉ đóng gói app/ (không gom migrations/, secrets/ vào package).
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.setuptools.package-data]
+"app.seeds" = ["*.json"]
 
 [tool.ruff]
 target-version = "py312"

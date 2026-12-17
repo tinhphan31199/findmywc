@@ -1,10 +1,18 @@
-from fastapi import APIRouter, Query, Body, Depends, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, BackgroundTasks, Query, Body, Depends, HTTPException, Request
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
 import httpx
+import logging
 import secrets
 import uuid
+from app.core import mailer as mailer_mod
+from app.core.cache import (
+    GOOGLE_TOKEN_CACHE_TTL,
+    cache_get,
+    cache_set,
+    google_token_cache_key,
+)
 from app.core.database import get_db
 from app.core.google import GoogleConfigError, google_client_ids
 from app.core.mailer import MailNotConfigured, send_reset_code
@@ -13,44 +21,21 @@ from app.core.security import create_access_token, create_refresh_token, decode_
 from app.core.rate_limit import limiter
 from app.models.user import User
 from app.models.password_reset import PasswordReset
+from app.schemas.auth import (
+    DeviceBody,
+    ForgotBody,
+    GoogleBody,
+    LoginBody,
+    RefreshBody,
+    RegisterBody,
+    ResetBody,
+)
 
 RESET_CODE_TTL_MINUTES = 10
 RESET_CODE_MAX_ATTEMPTS = 5
 
 router = APIRouter(prefix="/auth", tags=["auth"])
-
-
-class DeviceBody(BaseModel):
-    device_id: str
-
-
-class RegisterBody(BaseModel):
-    email: str
-    password: str
-    name: str | None = None
-
-
-class LoginBody(BaseModel):
-    email: str
-    password: str
-
-
-class GoogleBody(BaseModel):
-    id_token: str
-
-
-class ForgotBody(BaseModel):
-    email: str
-
-
-class ResetBody(BaseModel):
-    email: str
-    code: str
-    new_password: str
-
-
-class RefreshBody(BaseModel):
-    refresh_token: str
+log = logging.getLogger(__name__)
 
 
 def _issue(device_id: str):
@@ -67,7 +52,6 @@ def anonymous(request: Request,
               body: DeviceBody | None = Body(default=None)):
     did = (body.device_id if body and body.device_id else device_id)
     if not did:
-        from fastapi import HTTPException
         raise HTTPException(422, "device_id required")
     return _issue(did)
 
@@ -108,7 +92,13 @@ def register(request: Request, body: RegisterBody, db: Session = Depends(get_db)
         raise HTTPException(409, "email already registered")
     user = User(email=email, name=body.name, password_hash=hash_password(body.password))
     db.add(user)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Hai request đăng ký cùng email chạy song song: unique constraint
+        # chặn ở DB thay vì tạo user trùng.
+        db.rollback()
+        raise HTTPException(409, "email already registered")
     db.refresh(user)
     return _auth_payload(user)
 
@@ -126,17 +116,24 @@ def login(request: Request, body: LoginBody, db: Session = Depends(get_db)):
 @router.post("/google")
 @limiter.limit("30/minute")
 def google(request: Request, body: GoogleBody, db: Session = Depends(get_db)):
-    try:
-        resp = httpx.get(
-            "https://oauth2.googleapis.com/tokeninfo",
-            params={"id_token": body.id_token},
-            timeout=10,
-        )
-        claims = resp.json()
-    except Exception:
-        raise HTTPException(502, "google verification failed")
-    if resp.status_code != 200 or "sub" not in claims:
-        raise HTTPException(401, f"invalid google token: {claims.get('error_description', 'unknown')}")
+    # Tokeninfo là round-trip ra Google (timeout 10s): cache claims hợp lệ
+    # theo hash id_token để các lần login lại trong TTL không gọi mạng.
+    token_cache_key = google_token_cache_key(body.id_token)
+    claims = cache_get(token_cache_key)
+    if not isinstance(claims, dict):
+        try:
+            resp = httpx.get(
+                "https://oauth2.googleapis.com/tokeninfo",
+                params={"id_token": body.id_token},
+                timeout=10,
+            )
+            claims = resp.json()
+        except Exception:
+            raise HTTPException(502, "google verification failed")
+        if resp.status_code != 200 or "sub" not in claims:
+            raise HTTPException(401, f"invalid google token: {claims.get('error_description', 'unknown')}")
+        if isinstance(claims, dict):
+            cache_set(token_cache_key, claims, ttl=GOOGLE_TOKEN_CACHE_TTL)
     try:
         allowed = google_client_ids()
     except GoogleConfigError as e:
@@ -165,9 +162,20 @@ def _aware(dt: datetime) -> datetime:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _send_reset_email(email: str, code: str) -> None:
+    # Chạy trong BackgroundTasks: SMTP có timeout 15s, không giữ request.
+    try:
+        send_reset_code(email, code)
+    except MailNotConfigured:
+        log.warning("SMTP chưa cấu hình, bỏ qua gửi mã đặt lại mật khẩu")
+    except Exception:
+        log.exception("gửi email đặt lại mật khẩu thất bại")
+
+
 @router.post("/forgot")
 @limiter.limit("10/minute")
-def forgot(request: Request, body: ForgotBody, db: Session = Depends(get_db)):
+def forgot(request: Request, body: ForgotBody, background: BackgroundTasks,
+           db: Session = Depends(get_db)):
     # Always 200 so attackers can't enumerate registered emails.
     email = body.email.lower().strip()
     user = db.query(User).filter(User.email == email).first()
@@ -182,12 +190,11 @@ def forgot(request: Request, body: ForgotBody, db: Session = Depends(get_db)):
             created_at=now,
         ))
         db.commit()
-        try:
-            send_reset_code(email, code)
-        except MailNotConfigured:
+        # SMTP chưa cấu hình (và không phải hàm gửi được thay trong test)
+        # -> 503 ngay để người dùng biết mà liên hệ quản trị viên.
+        if send_reset_code is mailer_mod.send_reset_code and not mailer_mod.smtp_configured():
             raise HTTPException(503, "email chưa cấu hình, liên hệ quản trị viên")
-        except Exception:
-            raise HTTPException(502, "không gửi được email, thử lại sau")
+        background.add_task(_send_reset_email, email, code)
     return {"ok": True}
 
 

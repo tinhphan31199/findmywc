@@ -154,18 +154,18 @@ export function ProfileScreen() {
         </TouchableOpacity>
       </View>
 
-      {/* Pen Profile content: avatar / identity / stats / menu-items, pad18 gap18. */}
+      {/* Pen Profile content: avatar / identity / stats / menu-items, pad16 gap16. */}
       <ScrollView
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: spacing.xl + insets.bottom },
+          { paddingBottom: spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>
-            {(name || email || "?").charAt(0).toUpperCase()}
+            {(name || email || "Khách").charAt(0).toUpperCase()}
           </Text>
         </View>
         <View style={styles.who}>

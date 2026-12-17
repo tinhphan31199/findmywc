@@ -1,4 +1,8 @@
+import json
+import logging
 import uuid
+from urllib.parse import quote, urlparse, urlunparse
+
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -7,26 +11,42 @@ from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rate_limit import limiter
 from app.models.photo import ToiletPhoto
+from app.models.review import Review
 from app.models.toilet import Toilet
 from app.schemas.upload import PresignRequest, PhotoCreate
+
+log = logging.getLogger("uploads")
 
 router = APIRouter(tags=["uploads"])
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_BYTES = 5 * 1024 * 1024
 
+_s3_client = None
+_s3_cfg: tuple | None = None
+
+
 def _s3():
+    # Tái sử dụng 1 client boto3 (connection pool) thay vì tạo mới mỗi call.
+    global _s3_client, _s3_cfg
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")
-    import boto3
-    kwargs = dict(
-        endpoint_url=s.S3_ENDPOINT,
-        aws_access_key_id=s.S3_ACCESS_KEY,
-        aws_secret_access_key=s.S3_SECRET_KEY,
-    )
-    if s.S3_REGION:
-        kwargs["region_name"] = s.S3_REGION
-    return boto3.client("s3", **kwargs)
+    cfg = (s.S3_ENDPOINT, s.S3_ACCESS_KEY, s.S3_SECRET_KEY, s.S3_REGION)
+    if _s3_client is None or _s3_cfg != cfg:
+        import boto3
+        from botocore.config import Config
+        kwargs = dict(
+            endpoint_url=s.S3_ENDPOINT,
+            aws_access_key_id=s.S3_ACCESS_KEY,
+            aws_secret_access_key=s.S3_SECRET_KEY,
+            config=Config(connect_timeout=5, read_timeout=15,
+                          retries={"max_attempts": 2}),
+        )
+        if s.S3_REGION:
+            kwargs["region_name"] = s.S3_REGION
+        _s3_client = boto3.client("s3", **kwargs)
+        _s3_cfg = cfg
+    return _s3_client
 
 
 def _public_base(request: Request) -> str | None:
@@ -37,7 +57,6 @@ def _public_base(request: Request) -> str | None:
     configured host is localhost-like, swap in the hostname the API
     request actually came from (e.g. 172.31.4.163), keeping the port.
     """
-    from urllib.parse import urlparse, urlunparse
     s = get_settings()
     if not s.S3_PUBLIC_URL:
         return None
@@ -73,7 +92,6 @@ def _asset_base(request: Request, explicit: str | None) -> str:
 
 def _view_url(key: str, base: str) -> str:
     """URL xem ảnh qua BE: {base}/api/v1/photos/view?key=..."""
-    from urllib.parse import quote
     return f"{base.rstrip('/')}/api/v1/photos/view?key={quote(key, safe='')}"
 
 
@@ -109,27 +127,33 @@ def _resolve_url(stored: str, base: str, bucket: str) -> str:
     return f"{s.S3_PUBLIC_URL.rstrip('/')}/{bucket}/{key}"
 
 
+_bucket_ready: tuple[str, str] | None = None
+
+
 def ensure_bucket() -> bool:
     """Create the S3 bucket if missing + allow public reads of objects.
 
     Fail-soft: False when unconfigured or any error (caller logs, app
     keeps running; presign still signs). Without a public-read policy,
     uploaded photos upload fine but GET returns 403 -> app shows nothing.
+    Chỉ kiểm tra/tạo 1 lần cho mỗi (endpoint, bucket) trong process.
     """
-    import json
-    import logging
+    global _bucket_ready
     s = get_settings()
     if not s.S3_ENDPOINT or not s.S3_BUCKET:
         return False
+    key = (s.S3_ENDPOINT, s.S3_BUCKET)
+    if _bucket_ready == key:
+        return True
     try:
         client = _s3()
         try:
             client.head_bucket(Bucket=s.S3_BUCKET)
         except Exception:
             try:
-                _s3().create_bucket(Bucket=s.S3_BUCKET)
+                client.create_bucket(Bucket=s.S3_BUCKET)
             except Exception as e:
-                logging.getLogger("uploads").warning("bucket ensure failed (fail-soft): %s", e)
+                log.warning("bucket ensure failed (fail-soft): %s", e)
                 return False
         try:
             client.put_bucket_policy(Bucket=s.S3_BUCKET, Policy=json.dumps({
@@ -142,12 +166,13 @@ def ensure_bucket() -> bool:
                 }],
             }))
         except Exception as e:
-            logging.getLogger("uploads").warning("bucket policy failed (fail-soft): %s", e)
+            log.warning("bucket policy failed (fail-soft): %s", e)
+        _bucket_ready = key
         return True
     except HTTPException:
         return False
     except Exception as e:
-        logging.getLogger("uploads").warning("bucket ensure failed (fail-soft): %s", e)
+        log.warning("bucket ensure failed (fail-soft): %s", e)
         return False
 
 @router.post("/uploads/presign")
@@ -224,18 +249,18 @@ def _strip_exif(data: bytes) -> bytes:
 
 @router.post("/toilets/{toilet_id}/photos/upload", status_code=201)
 @limiter.limit("10/minute")
-async def upload_photo(request: Request, toilet_id: str,
-                       file: UploadFile = File(...),
-                       review_id: str | None = Form(default=None),
-                       user_id: str = Depends(get_current_user),
-                       db: Session = Depends(get_db)):
+def upload_photo(request: Request, toilet_id: str,
+                 file: UploadFile = File(...),
+                 review_id: str | None = Form(default=None),
+                 user_id: str = Depends(get_current_user),
+                 db: Session = Depends(get_db)):
     """Upload ảnh qua BE: app gửi multipart, BE đẩy lên S3 rồi lưu record.
 
     Luồng này thay cho presigned-POST trực tiếp, để máy thật không cần
     gọi thẳng MinIO (chỉ cần gọi được API). Trả về {"id", "url"}.
+    Route sync (FastAPI chạy trong threadpool): boto3 + Pillow là blocking/CPU,
+    không được chặn event loop.
     """
-    import logging
-    log = logging.getLogger("uploads")
     try:
         tid = uuid.UUID(str(toilet_id))
     except (ValueError, AttributeError):
@@ -248,7 +273,7 @@ async def upload_photo(request: Request, toilet_id: str,
     content_type = (file.content_type or "").split(";")[0].strip().lower()
     if content_type not in EXT:
         raise HTTPException(400, f"unsupported image type: {content_type or 'unknown'} (only JPG/PNG/WEBP)")
-    data = await file.read()
+    data = file.file.read()
     if not data:
         raise HTTPException(400, "empty file")
     if len(data) > MAX_BYTES:
@@ -262,13 +287,11 @@ async def upload_photo(request: Request, toilet_id: str,
         raise HTTPException(413, "image larger than 5MB after processing")
     content_type = "image/jpeg"
     key = f"toilets/{uuid.uuid4()}.jpg"
-    # Đảm bảo bucket + policy public-read ngay lúc upload (fail-soft):
-    # nếu API start trước MinIO thì ensure lúc lifespan đã hụt, PUT vẫn
-    # thành công nhưng GET ảnh sẽ 403 -> app upload xong mà không render.
-    try:
-        ensure_bucket()
-    except Exception:
-        pass
+    # Đảm bảo bucket + policy public-read ngay lúc upload (fail-soft, đã
+    # cache sau lần đầu): nếu API start trước MinIO thì ensure lúc lifespan
+    # đã hụt, PUT vẫn thành công nhưng GET ảnh sẽ 403 -> app upload xong mà
+    # không render.
+    ensure_bucket()
     try:
         _s3().put_object(Bucket=s.S3_BUCKET, Key=key, Body=data,
                          ContentType=content_type)
@@ -282,7 +305,6 @@ async def upload_photo(request: Request, toilet_id: str,
     # Gắn ảnh vào review (nếu có): phải thuộc đúng toilet này.
     rid = None
     if review_id:
-        from app.models.review import Review
         try:
             rid = uuid.UUID(str(review_id))
         except (ValueError, AttributeError):
@@ -319,6 +341,19 @@ def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")
+    # Thumb đã tạo trước đó -> trả ngay, không đọc lại ảnh gốc + resize
+    # (Pillow là CPU-bound, trước đây chạy lại mỗi lần app load thumbnail).
+    thumb_key = f"thumbs/{k}" if size == "thumb" else None
+    if thumb_key:
+        try:
+            tobj = _s3().get_object(Bucket=s.S3_BUCKET, Key=thumb_key)
+            return Response(
+                content=tobj["Body"].read(),
+                media_type=tobj.get("ContentType") or "image/jpeg",
+                headers={"Cache-Control": "public, max-age=31536000, immutable"},
+            )
+        except Exception:
+            pass
     try:
         obj = _s3().get_object(Bucket=s.S3_BUCKET, Key=k)
         body = obj["Body"].read()
@@ -333,6 +368,13 @@ def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=
         raise HTTPException(502, "storage read failed")
     if size == "thumb":
         body, ctype = _make_thumb(body)
+        # Lưu lại thumb best-effort cho các request sau (lỗi ghi không ảnh hưởng).
+        if thumb_key:
+            try:
+                _s3().put_object(Bucket=s.S3_BUCKET, Key=thumb_key, Body=body,
+                                 ContentType=ctype)
+            except Exception:
+                pass
     return Response(
         content=body,
         media_type=ctype,
@@ -370,7 +412,9 @@ def list_photos(request: Request, toilet_id: str,
     except (ValueError, AttributeError):
         raise HTTPException(404, "not found")
     rows = db.execute(select(ToiletPhoto).where(
-        ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE")
+        ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE",
+        # Ẩn ảnh do Gemini tự gắn (user_id="AI") -> chỉ trả ảnh cộng đồng.
+        ToiletPhoto.user_id != "AI")
         .order_by(ToiletPhoto.created_at.desc())).scalars().all()
     s = get_settings()
     base = _asset_base(request, asset_base)

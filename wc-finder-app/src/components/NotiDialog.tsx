@@ -1,6 +1,6 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNotiDialog } from "../stores/dialog";
-import { colors, fonts, outline, scrim } from "../theme";
+import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
 import { BellGlyph } from "./icons";
 
 // Popup xác nhận dùng chung (thay Alert.alert nhiều nút):
@@ -70,18 +70,18 @@ const styles = StyleSheet.create({
     backgroundColor: scrim.ink45,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: spacing.xl,
   },
-  // Thẻ trắng bo 24, cùng họ thẻ Noti (viền aqua + bóng teal).
+  // Thẻ trắng bo góc card, cùng họ thẻ Noti (viền aqua + bóng teal).
   card: {
     width: "100%",
     maxWidth: 360,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 24,
-    padding: 20,
-    gap: 12,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+    gap: spacing.md,
     alignItems: "center",
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.25,
@@ -114,15 +114,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     textAlign: "center",
   },
-  actions: { gap: 8, alignSelf: "stretch", marginTop: 4 },
+  actions: { gap: spacing.sm, alignSelf: "stretch", marginTop: spacing.xs },
   // Nút pill full-width: primary teal đậm, cancel nền nhạt, danger đỏ.
   btn: {
     backgroundColor: colors.primaryDark,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     minHeight: 50,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.lg,
     borderWidth: 2,
     borderColor: outline.white65,
     shadowColor: colors.primaryDark,

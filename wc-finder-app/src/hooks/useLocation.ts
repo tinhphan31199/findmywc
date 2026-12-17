@@ -71,37 +71,74 @@ export function useLocation() {
         // Thiết bị không hỗ trợ watch: giữ vị trí 1 lần, app vẫn dùng được.
       }
     };
-    // Vị trí cache trước cho nhanh, rồi mới lấy GPS tươi (10s timeout).
+    let disposed = false;
+    const markFresh = (
+      fresh: { coords: { latitude: number; longitude: number } },
+      hadFixAtStart: boolean,
+      forceCenter: boolean,
+      cachedCenter: { latitude: number; longitude: number } | null,
+    ) => {
+      const coords = {
+        latitude: fresh.coords.latitude,
+        longitude: fresh.coords.longitude,
+      };
+      setUserLocation(coords);
+      const curCenter = useMapStore.getState().center;
+      // Với cache-first: chỉ bay camera theo GPS tươi nếu user chưa kéo map
+      // khỏi vị trí cache trong lúc chờ.
+      const centerStillCached =
+        cachedCenter != null &&
+        curCenter != null &&
+        Math.abs(curCenter.latitude - cachedCenter.latitude) < 1e-5 &&
+        Math.abs(curCenter.longitude - cachedCenter.longitude) < 1e-5;
+      if (
+        forceCenter ||
+        (!hadFixAtStart && (cachedCenter == null || centerStillCached))
+      ) {
+        setCenter(coords);
+      }
+      // Chốt fix phiên GPS từ vị trí TƯƠI (cache có thể cũ hàng km khi GPS
+      // vừa bật lại). Lộ trình/ETA chỉ dùng mốc này, không bám chấm GPS
+      // live — đang di chuyển không tính lại đường liên tục.
+      if (!hadFixAtStart || forceCenter) setGpsOrigin(coords);
+    };
+    // Vị trí cache trả ngay (map hiện liền), GPS tươi cập nhật nền — không
+    // chặn màn loading tới 10s chờ getCurrentPositionAsync.
     // forceCenter: dùng khi GPS vừa được bật lại sau tắt/mất quyền — luôn
     // kéo query center về vị trí thật để nearby tìm lại quanh GPS thay vì
     // giữ chỗ user đã kéo map tới lúc chưa có định vị.
     const acquire = async (forceCenter = false): Promise<boolean> => {
+      const store = useMapStore.getState();
+      const hadFix = store.userLocation != null;
       const cached = await withTimeout(
         Location.getLastKnownPositionAsync(),
         3000,
       ).catch(() => null);
-      const fresh = await withTimeout(
-        Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.Balanced,
-        }),
-        10000,
-      ).catch(() => null);
-      const pos = fresh ?? cached;
-      if (!pos) return false;
-      const coords = {
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      };
-      const store = useMapStore.getState();
-      const hadFix = store.userLocation != null;
-      setUserLocation(coords);
-      // Lần đầu có GPS thì bay camera tới; các lần sau chỉ cập nhật chấm.
-      // forceCenter: bật lại GPS -> kéo cả query center về vị trí thật.
-      if (!hadFix || forceCenter) setCenter(coords);
-      // Chốt fix phiên GPS từ vị trí TƯƠI (cache có thể cũ hàng km khi GPS
-      // vừa bật lại). Lộ trình/ETA chỉ dùng mốc này, không bám chấm GPS
-      // live — đang di chuyển không tính lại đường liên tục.
-      if (fresh && (!hadFix || forceCenter)) setGpsOrigin(coords);
+      const fetchFresh = () =>
+        withTimeout(
+          Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          }),
+          10000,
+        ).catch(() => null);
+      if (cached) {
+        const cCoords = {
+          latitude: cached.coords.latitude,
+          longitude: cached.coords.longitude,
+        };
+        setUserLocation(cCoords);
+        // Lần đầu có GPS thì bay camera tới; các lần sau chỉ cập nhật chấm.
+        // forceCenter: bật lại GPS -> kéo cả query center về vị trí thật.
+        if (!hadFix || forceCenter) setCenter(cCoords);
+        void fetchFresh().then((fresh) => {
+          if (!fresh || disposed) return;
+          markFresh(fresh, hadFix, forceCenter, cCoords);
+        });
+        return true;
+      }
+      const fresh = await fetchFresh();
+      if (!fresh) return false;
+      markFresh(fresh, hadFix, forceCenter, null);
       return true;
     };
 
@@ -213,6 +250,7 @@ export function useLocation() {
     });
 
     return () => {
+      disposed = true;
       clearTimeout(hardTimer);
       clearInterval(pollTimer);
       appStateSub.remove();

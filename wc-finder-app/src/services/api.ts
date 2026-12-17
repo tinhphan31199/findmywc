@@ -114,6 +114,48 @@ export class ApiError extends Error {
   }
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+// Single-flight: nhiều request 401 cùng lúc chỉ gọi /auth/refresh 1 lần.
+// Chỉ xoá token khi refresh bị từ chối dứt khoát (4xx); lỗi mạng/5xx giữ
+// token để lần sau thử lại thay vì đăng xuất oan khi offline tạm thời.
+export function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const refresh = await getRefreshToken();
+    if (!refresh) return null;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const r = await fetch(`${API_BASE}/auth/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: refresh }),
+        signal: controller.signal,
+      });
+      if (r.ok) {
+        const data = (await r.json().catch(() => null)) as {
+          access_token?: string;
+        } | null;
+        if (data?.access_token) {
+          await setToken(data.access_token);
+          return data.access_token;
+        }
+        return null;
+      }
+      if (r.status >= 400 && r.status < 500) await clearTokens();
+      return null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeout);
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
 async function request<T>(
   path: string,
   init: RequestInit = {},
@@ -145,29 +187,8 @@ async function request<T>(
   }
   // 401 + có refresh token -> thử refresh 1 lần rồi retry request gốc.
   if (res.status === 401 && auth && !_retried) {
-    const refresh = await getRefreshToken();
-    if (refresh) {
-      try {
-        const r = await fetch(`${API_BASE}/auth/refresh`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ refresh_token: refresh }),
-        });
-        if (r.ok) {
-          const data = (await r.json().catch(() => null)) as {
-            access_token?: string;
-          } | null;
-          if (data?.access_token) {
-            await setToken(data.access_token);
-            return request<T>(path, init, auth, true);
-          }
-        } else {
-          await clearTokens();
-        }
-      } catch {
-        // fail-soft: trả 401 gốc bên dưới
-      }
-    }
+    const refreshed = await refreshAccessToken();
+    if (refreshed) return request<T>(path, init, auth, true);
   }
   const text = await res.text().catch(() => "");
   const body = text ? JSON.parse(text) : null;

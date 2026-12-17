@@ -43,6 +43,8 @@ export interface ToiletDetail {
   id: string;
   name: string | null;
   toilet_type?: string | null;
+  // Nguồn dữ liệu gốc (GOOGLE_MAPS / OSM / WCWAY / COMMUNITY / AI).
+  source?: string | null;
   address: string | null;
   content: string | null;
   gender: string | null;

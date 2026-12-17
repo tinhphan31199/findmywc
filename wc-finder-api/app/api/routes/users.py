@@ -1,7 +1,8 @@
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.orm import Session
+from app.api.routes.reviews import recalc_toilets_ratings
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rate_limit import limiter
@@ -10,17 +11,13 @@ from app.models.report import Report
 from app.models.review import Review
 from app.models.toilet import Toilet
 from app.models.user import User
+from app.schemas.user import NameBody
 
 router = APIRouter(prefix="/users", tags=["users"])
 
 
-class NameBody(BaseModel):
-    name: str | None = None
-
-
 def _find_user(db: Session, user_id: str) -> User | None:
     """User thật trong bảng users. Token ẩn danh (device id) -> None."""
-    import uuid
     try:
         uid = uuid.UUID(str(user_id))
     except (ValueError, AttributeError):
@@ -65,20 +62,20 @@ def my_stats(request: Request,
              user_id: str = Depends(get_current_user),
              db: Session = Depends(get_db)):
     """Số liệu cho màn Cá nhân: đánh giá / đóng góp (toilets + ảnh)."""
-    reviews = db.execute(
-        select(func.count()).select_from(Review).where(Review.user_id == user_id)
-    ).scalar() or 0
-    photos = db.execute(
-        select(func.count()).select_from(ToiletPhoto).where(ToiletPhoto.user_id == user_id)
-    ).scalar() or 0
-    toilets = db.execute(
-        select(func.count()).select_from(Toilet).where(Toilet.created_by == user_id)
-    ).scalar() or 0
+    reviews_q = select(func.count()).select_from(Review).where(
+        Review.user_id == user_id).scalar_subquery()
+    photos_q = select(func.count()).select_from(ToiletPhoto).where(
+        ToiletPhoto.user_id == user_id).scalar_subquery()
+    toilets_q = select(func.count()).select_from(Toilet).where(
+        Toilet.created_by == user_id).scalar_subquery()
+    reviews, photos, toilets = (
+        int(v or 0) for v in db.execute(select(reviews_q, photos_q, toilets_q)).one()
+    )
     return {
-        "reviews": int(reviews),
-        "photos": int(photos),
-        "toilets": int(toilets),
-        "contributions": int(toilets) + int(photos),
+        "reviews": reviews,
+        "photos": photos,
+        "toilets": toilets,
+        "contributions": toilets + photos,
     }
 
 
@@ -106,9 +103,7 @@ def delete_me(request: Request,
     db.execute(sa_delete(Review).where(Review.user_id == uid))
     db.execute(sa_delete(ToiletPhoto).where(ToiletPhoto.user_id == uid))
     db.execute(sa_delete(Report).where(Report.user_id == uid))
-    from app.api.routes.reviews import recalc_toilet_rating
-    for tid in toilet_ids:
-        recalc_toilet_rating(db, tid)
+    recalc_toilets_ratings(db, toilet_ids)
     db.delete(user)
     db.commit()
     return {"ok": True}

@@ -76,6 +76,14 @@ class Settings(BaseSettings):
     ELASTICSEARCH_CA_CERT: str | None = None
     # Danh sách model dự phòng, cách nhau bằng dấu phẩy. Chỉ dùng model có thật trên API v1beta.
     GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash"
+    # Timeout mỗi lần gọi 1 model / tổng thời gian xoay vòng fallback (giây).
+    # Trước đây SDK không có timeout + thử lần lượt cả chục model -> request
+    # có thể treo hàng phút và giữ threadpool.
+    GEMINI_TIMEOUT_SECONDS: float = 20.0
+    GEMINI_TOTAL_TIMEOUT_SECONDS: float = 45.0
+    # Auto-describe chạy nền khi mở chi tiết WC: ngân sách ngắn để mobile
+    # (timeout 15s) luôn nhận phản hồi thay vì chờ fallback nhiều model.
+    GEMINI_DESCRIBE_TOTAL_TIMEOUT_SECONDS: float = 12.0
 
     @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOOGLE_PLACES_API_KEY",
                      "ELASTICSEARCH_URL", "ELASTICSEARCH_USERNAME", "ELASTICSEARCH_PASSWORD",

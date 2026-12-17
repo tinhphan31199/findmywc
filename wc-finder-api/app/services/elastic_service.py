@@ -10,6 +10,7 @@ sync/index chỉ log warning.
 import json
 import logging
 import os
+import sys
 import threading
 from urllib.parse import unquote, urlsplit
 
@@ -68,9 +69,17 @@ def enabled() -> bool:
     return bool(get_settings().ELASTICSEARCH_URL)
 
 
+# Tái sử dụng 1 client OpenSearch cho cả process (connection pool + TLS
+# handshake không lặp lại mỗi call); tạo lại khi settings đổi.
+_client_cache = None
+_client_cfg: tuple | None = None
+_ensured = False
+
+
 def _client():
     from opensearchpy import OpenSearch
 
+    global _client_cache, _client_cfg, _ensured
     s = get_settings()
     raw = (s.ELASTICSEARCH_URL or "").strip()
     if not raw.startswith(("http://", "https://")):
@@ -84,6 +93,9 @@ def _client():
         # request như ssl context của httpx (FileNotFoundError errno 2).
         log.warning("elastic: CA cert %r not found, ignored", ca)
         ca = None
+    cfg = (raw, user, pwd, ca, s.ELASTICSEARCH_VERIFY)
+    if _client_cache is not None and _client_cfg == cfg:
+        return _client_cache
     kwargs = dict(
         hosts=[{"host": u.hostname,
                 "port": u.port or (443 if u.scheme == "https" else 80)}],
@@ -97,13 +109,19 @@ def _client():
         kwargs["http_auth"] = (user, pwd or "")
     if ca:
         kwargs["ca_certs"] = ca
-    return OpenSearch(**kwargs)
+    _client_cache = OpenSearch(**kwargs)
+    _client_cfg = cfg
+    _ensured = False
+    return _client_cache
 
 
 def _ensure(client) -> None:
-    if client.indices.exists(index=INDEX):
+    global _ensured
+    if _ensured:
         return
-    client.indices.create(index=INDEX, body=MAPPING)
+    if not client.indices.exists(index=INDEX):
+        client.indices.create(index=INDEX, body=MAPPING)
+    _ensured = True
 
 
 def _doc_from_row(row) -> dict:
@@ -146,7 +164,6 @@ def _sync_all() -> dict:
 
     total = 0
     db = SessionLocal()
-    client = None
     try:
         client = _client()
         _ensure(client)
@@ -162,11 +179,6 @@ def _sync_all() -> dict:
         client.indices.refresh(index=INDEX)
     finally:
         db.close()
-        if client is not None:
-            try:
-                client.close()
-            except Exception:
-                pass
     log.info("elastic sync done: %s docs", total)
     return {"indexed": total}
 
@@ -175,21 +187,13 @@ def index_doc(doc: dict) -> None:
     """Index 1 doc (dict có 'id'). Fail-soft, no-op khi ES chưa cấu hình."""
     if not enabled():
         return
-    client = None
     try:
         client = _client()
         _ensure(client)
         client.index(index=INDEX, id=doc["id"],
                      body={k: v for k, v in doc.items() if k != "id"})
-        client.indices.refresh(index=INDEX)
     except Exception as e:
         log.warning("elastic index doc failed (fail-soft): %s", e)
-    finally:
-        if client is not None:
-            try:
-                client.close()
-            except Exception:
-                pass
 
 
 def reindex_toilet(toilet_id: str) -> None:
@@ -251,19 +255,12 @@ def search_ids(q: str, lat: float, lng: float,
             }},
         ],
     }
-    client = None
     try:
         client = _client()
         data = client.search(index=INDEX, body=body)
     except Exception as e:
         log.warning("elastic search failed (fallback SQL): %s", e)
         return None
-    finally:
-        if client is not None:
-            try:
-                client.close()
-            except Exception:
-                pass
     hits = data.get("hits", {})
     t = hits.get("total", 0)
     total = t.get("value", 0) if isinstance(t, dict) else int(t or 0)
@@ -272,7 +269,6 @@ def search_ids(q: str, lat: float, lng: float,
 
 
 def _under_pytest() -> bool:
-    import sys
     return "pytest" in sys.modules
 
 

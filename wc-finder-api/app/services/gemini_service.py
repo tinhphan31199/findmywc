@@ -5,8 +5,10 @@ FE gọi POST /toilets/ai-scan với location text + lat/lng optional.
 """
 import json
 import logging
+import math
 import os
 import re
+import time
 
 from app.core.config import get_settings
 
@@ -39,13 +41,6 @@ Yêu cầu:
 - Nêu rõ địa điểm này là gì, nằm ở đâu (địa chỉ/khu vực {location}), có gì đáng chú ý cho người cần dùng WC (miễn phí/có phí nếu biết, giờ mở cửa, tiện ích).
 - Chỉ trả về đoạn mô tả thuần, không markdown, không tiêu đề, không giải thích thêm.
 - Nếu không có thông tin gì, trả về đúng chuỗi: KHONG_TIM_THAY"""
-
-IMAGES_TEMPLATE = """Tìm tối đa {limit} URL ảnh trực tiếp liên quan tới địa điểm: {place}.
-Yêu cầu:
-- URL phải là link file ảnh trực tiếp (mở link là thấy ảnh ngay, đuôi .jpg/.jpeg/.png/.webp), ưu tiên ảnh chụp bên ngoài / mặt tiền / khu vực xung quanh địa điểm giúp người dùng dễ nhận biết.
-- Chỉ trả về JSON thuần, không markdown, không giải thích thêm.
-- Định dạng chính xác: {{"images": ["https://...", "https://..."]}}
-- Nếu không tìm được ảnh nào, trả về {{"images": []}}."""
 
 _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 
@@ -253,7 +248,6 @@ MAX_SCAN_DISTANCE_M = 10_000
 
 def _haversine_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
     """Khoảng cách great-circle (m) giữa 2 điểm WGS84."""
-    import math
     r = 6371000.0
     p1, p2 = math.radians(lat1), math.radians(lat2)
     dp = math.radians(lat2 - lat1)
@@ -375,67 +369,133 @@ def persist_scanned_toilets(db, items: list[dict], req_id: str = "-") -> dict:
     return {"saved": saved, "skipped": skipped}
 
 
-def _generate_text(prompt: str, *, use_search: bool = True) -> tuple[str, str]:
+# Cache client theo api_key: tạo mới mỗi request sẽ mở lại TLS + httpx
+# pool, tốn thêm ~vài trăm ms cho mỗi lần gọi Gemini.
+_genai_client = None
+_genai_key: str | None = None
+
+
+def _genai(api_key: str):
+    """Trả (types, client) của google-genai, cache client theo api_key."""
+    global _genai_client, _genai_key
+    try:
+        from google import genai
+        from google.genai import types
+    except ImportError as e:
+        raise RuntimeError(f"Chưa cài google-genai: {e}")
+    if _genai_client is None or _genai_key != api_key:
+        _genai_client = genai.Client(api_key=api_key)
+        _genai_key = api_key
+    return types, _genai_client
+
+
+def _run_gemini(prompt: str, *, use_search: bool = True,
+                req_id: str | None = None,
+                total_timeout: float | None = None,
+                attempt_timeout: float | None = None) -> tuple[str, str]:
     """Gọi Gemini với xoay vòng model, trả về (text, used_model).
 
+    Dùng chung cho scan/describe/images; req_id chỉ để gắn log ai-scan.
+    Có timeout từng model + deadline tổng để fallback không treo threadpool.
     Raises RuntimeError khi thiếu key / lỗi tất cả model.
     """
     settings = get_settings()
     api_key = settings.GEMINI_API_KEY or os.getenv("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
-
-    try:
-        from google import genai
-        from google.genai import types
-    except ImportError as e:
-        raise RuntimeError(f"Chưa cài google-genai: {e}")
-
-    client = genai.Client(api_key=api_key)
+    types, client = _genai(api_key)
     # Dùng typed Tool theo đúng google-genai SDK (dict cũng coerce được
     # nhưng typed an toàn hơn khi upgrade SDK).
     tools = [types.Tool(google_search=types.GoogleSearch())] if use_search else []
     # Chỉ dùng google_search grounding, không dùng function calling
     # -> tắt AFC để khỏi log "AFC is enabled..." + warning
     # "Direct use of AFC in Models.generate_content is not recommended".
-    afc_off = types.AutomaticFunctionCallingConfig(disable=True)
-    config = types.GenerateContentConfig(
-        tools=tools or None,
-        temperature=0.2,
-        automatic_function_calling=afc_off,
+    base_config_kwargs = {
+        "tools": tools or None,
+        "temperature": 0.2,
+        "automatic_function_calling": types.AutomaticFunctionCallingConfig(disable=True),
+    }
+
+    def _config_for(timeout_s: float):
+        # google-genai nhận timeout HTTP theo mili-giây. SDK cũ chưa hỗ trợ
+        # http_options trong GenerateContentConfig -> fallback config thường.
+        try:
+            return types.GenerateContentConfig(
+                **base_config_kwargs,
+                http_options=types.HttpOptions(timeout=max(1000, int(timeout_s * 1000))),
+            )
+        except Exception:
+            return types.GenerateContentConfig(**base_config_kwargs)
+
+    attempt_s = float(
+        attempt_timeout if attempt_timeout is not None
+        else (getattr(settings, "GEMINI_TIMEOUT_SECONDS", 20.0) or 20.0)
     )
+    budget_s = float(
+        total_timeout if total_timeout is not None
+        else (getattr(settings, "GEMINI_TOTAL_TIMEOUT_SECONDS", 45.0) or 45.0)
+    )
+    deadline = time.monotonic() + max(1.0, budget_s)
     candidates = _get_candidate_models(
         settings.GEMINI_MODEL,
         getattr(settings, "GEMINI_FALLBACK_MODELS", "") or os.getenv("GEMINI_FALLBACK_MODELS", ""),
     )
-
+    tag = f" req_id={req_id}" if req_id else ""
     errors: list[str] = []
     response = None
     used_model = candidates[0] if candidates else settings.GEMINI_MODEL
     for i, model in enumerate(candidates):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0.5:
+            errors.append(f"{model}: hết thời gian chờ {budget_s:.0f}s")
+            break
         try:
             response = client.models.generate_content(
                 model=model,
                 contents=prompt,
-                config=config,
+                config=_config_for(min(attempt_s, remaining)),
             )
             used_model = model
             if i > 0:
-                log.warning("Gemini fallback OK với model %s (sau %d lỗi)", model, i)
+                log.warning("Gemini%s fallback OK với model %s (sau %d lỗi)", tag, model, i)
             break
         except Exception as e:
             errors.append(f"{model}: {e}")
             is_last = i == len(candidates) - 1
-            if not is_last:
-                log.warning("Gemini model %s lỗi (%s), thử model tiếp theo %s",
-                            model, e, candidates[i + 1])
-                continue
-            log.exception("Gemini failed sau khi thử %d model", len(candidates))
-            raise RuntimeError(
-                f"Lỗi khi truy vấn Gemini (đã thử {len(candidates)} model): "
-                + " | ".join(errors)
-            )
+            # Hết ngân sách tổng -> dừng ngay thay vì thử tiếp model sau.
+            out_of_budget = deadline - time.monotonic() <= 0.5
+            if is_last or out_of_budget:
+                log.exception("Gemini%s failed sau khi thử %d model", tag, len(errors))
+                raise RuntimeError(
+                    f"Lỗi khi truy vấn Gemini (đã thử {len(errors)} model): "
+                    + " | ".join(errors)
+                )
+            next_model = candidates[i + 1]
+            if _is_not_found_error(e):
+                log.warning("Gemini%s model %s không tồn tại/không hỗ trợ (%s), xoay sang %s",
+                            tag, model, e, next_model)
+            elif _is_quota_error(e):
+                log.warning("Gemini%s model %s hết quota/quá tải (%s), xoay sang %s",
+                            tag, model, e, next_model)
+            else:
+                log.warning("Gemini%s model %s lỗi (%s), thử model tiếp theo %s",
+                            tag, model, e, next_model)
+    if response is None:
+        raise RuntimeError(
+            f"Lỗi khi truy vấn Gemini (đã thử {len(errors)} model): " + " | ".join(errors)
+        )
     return (getattr(response, "text", "") or ""), used_model
+
+
+def _generate_text(prompt: str, *, use_search: bool = True,
+                   total_timeout: float | None = None,
+                   attempt_timeout: float | None = None) -> tuple[str, str]:
+    """Gọi Gemini với xoay vòng model, trả về (text, used_model).
+
+    Raises RuntimeError khi thiếu key / lỗi tất cả model.
+    """
+    return _run_gemini(prompt, use_search=use_search,
+                       total_timeout=total_timeout, attempt_timeout=attempt_timeout)
 
 
 NOT_FOUND_MARKER = "KHONG_TIM_THAY"
@@ -458,7 +518,10 @@ def describe_toilet(name: str | None, address: str | None,
     prompt = DESCRIBE_TEMPLATE.format(place=place, location=location)
     if extra:
         prompt += f"\nThông tin thêm đã biết: {extra}"
-    text, _ = _generate_text(prompt)
+    # Auto-describe là tiện ích thêm (không bắt buộc): ngân sách ngắn để
+    # mobile timeout 15s vẫn nhận phản hồi thay vì chờ xoay vòng nhiều model.
+    budget = float(getattr(get_settings(), "GEMINI_DESCRIBE_TOTAL_TIMEOUT_SECONDS", 12.0) or 12.0)
+    text, _ = _generate_text(prompt, total_timeout=budget, attempt_timeout=min(budget, 8.0))
     # Bóc fence nếu có, bỏ lời dẫn thừa.
     t = (text or "").strip()
     m = _FENCE_RE.search(t)
@@ -467,49 +530,6 @@ def describe_toilet(name: str | None, address: str | None,
     if not t or NOT_FOUND_MARKER in t.upper().replace(" ", "_"):
         return None
     return t
-
-
-# Hậu tố file ảnh được chấp nhận khi Gemini trả URL (cho phép query string).
-_IMAGE_EXT_RE = re.compile(r"\.(jpe?g|png|webp|gif)(\?.*)?$", re.IGNORECASE)
-
-
-def fetch_place_images(name: str | None, address: str | None,
-                       latitude: float | None, longitude: float | None,
-                       limit: int = 5) -> list[str]:
-    """Tìm URL ảnh liên quan tới địa điểm bằng Gemini (google_search grounding).
-
-    Trả về danh sách URL ảnh trực tiếp đã validate (tối đa `limit`), rỗng
-    khi Gemini không tìm được. Raises RuntimeError khi thiếu key / Gemini lỗi.
-    """
-    bits = [b for b in [name, address] if b]
-    place = ", ".join(bits) if bits else "nhà vệ sinh công cộng"
-    if latitude is not None and longitude is not None:
-        place += f" (tọa độ {latitude},{longitude})"
-    prompt = IMAGES_TEMPLATE.format(place=place, limit=limit)
-    text, _ = _generate_text(prompt)
-    data = _extract_json(text)
-    raw = data.get("images") if isinstance(data, dict) else None
-    if not isinstance(raw, list):
-        return []
-    urls: list[str] = []
-    seen: set[str] = set()
-    for u in raw:
-        if not isinstance(u, str):
-            continue
-        u = u.strip()
-        if not u or u in seen:
-            continue
-        if len(u) > 2000:
-            continue
-        if not u.startswith(("http://", "https://")):
-            continue
-        if not _IMAGE_EXT_RE.search(u):
-            continue
-        seen.add(u)
-        urls.append(u)
-        if len(urls) >= limit:
-            break
-    return urls
 
 
 def scan_toilets(location: str, latitude: float | None = None,
@@ -532,25 +552,11 @@ def scan_toilets(location: str, latitude: float | None = None,
         log.warning("scan_toilets req_id=%s: thiếu GEMINI_API_KEY (location=%r)", req_id, location)
         raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
 
-    import time as _time
-    t0 = _time.perf_counter()
+    t0 = time.perf_counter()
     loc = location.strip()
     if latitude is not None and longitude is not None:
         loc = f"{loc} (tọa độ {latitude},{longitude})"
 
-    try:
-        from google import genai
-        from google.genai import types
-    except ImportError as e:
-        raise RuntimeError(f"Chưa cài google-genai: {e}")
-
-    client = genai.Client(api_key=api_key)
-    config = types.GenerateContentConfig(
-        tools=[types.Tool(google_search=types.GoogleSearch())],
-        temperature=0.2,
-        # Không dùng function calling -> tắt AFC để khỏi log/warning.
-        automatic_function_calling=types.AutomaticFunctionCallingConfig(disable=True),
-    )
     prompt = PROMPT_TEMPLATE.format(location=loc, limit=limit)
     candidates = _get_candidate_models(
         settings.GEMINI_MODEL,
@@ -559,66 +565,29 @@ def scan_toilets(location: str, latitude: float | None = None,
     log.info("scan_toilets START req_id=%s location=%r lat=%s lng=%s limit=%s models=%s prompt_len=%d",
              req_id, location, latitude, longitude, limit, candidates, len(prompt))
 
-    errors: list[str] = []
-    response = None
-    used_model = candidates[0] if candidates else settings.GEMINI_MODEL
-    t_gemini = _time.perf_counter()
-    for i, model in enumerate(candidates):
-        try:
-            response = client.models.generate_content(
-                model=model,
-                contents=prompt,
-                config=config,
-            )
-            used_model = model
-            if i > 0:
-                log.warning("Gemini ai-scan req_id=%s fallback OK với model %s (sau %d lỗi)",
-                            req_id, model, i)
-            break
-        except Exception as e:
-            errors.append(f"{model}: {e}")
-            # Model cuối trong vòng xoay mà vẫn lỗi -> thoát vòng, raise bên dưới.
-            is_last = i == len(candidates) - 1
-            if _is_not_found_error(e) and not is_last:
-                log.warning("Gemini ai-scan req_id=%s model %s không tồn tại/không hỗ trợ (%s), xoay sang %s",
-                            req_id, model, e, candidates[i + 1])
-                continue
-            if _is_quota_error(e) and not is_last:
-                log.warning("Gemini ai-scan req_id=%s model %s hết quota/quá tải (%s), xoay sang %s",
-                            req_id, model, e, candidates[i + 1])
-                continue
-            if not is_last:
-                log.warning("Gemini ai-scan req_id=%s model %s lỗi (%s), thử model tiếp theo %s",
-                            req_id, model, e, candidates[i + 1])
-                continue
-            log.exception("Gemini ai-scan req_id=%s failed for %r sau khi thử %d model",
-                          req_id, location, len(candidates))
-            raise RuntimeError(
-                f"Lỗi khi truy vấn Gemini (đã thử {len(candidates)} model): "
-                + " | ".join(errors)
-            )
-    gemini_ms = (_time.perf_counter() - t_gemini) * 1000
+    t_gemini = time.perf_counter()
+    text, used_model = _run_gemini(prompt, use_search=True, req_id=req_id)
+    gemini_ms = (time.perf_counter() - t_gemini) * 1000
 
-    text = getattr(response, "text", "") or ""
     data = _extract_json(text)
     items = _normalize_items(data, limit)
     n_no_coord = sum(1 for it in items if it.get("coordinates") is None)
     log.info("scan_toilets GEMINI req_id=%s model=%s %.1fms raw_len=%d parsed=%d thiếu_tọa_độ=%d raw_preview=%r",
              req_id, used_model, gemini_ms, len(text), len(items), n_no_coord, text[:500])
-    t_geo = _time.perf_counter()
+    t_geo = time.perf_counter()
     geocoded = _fill_missing_coordinates(items, location, req_id=req_id)
-    geo_ms = (_time.perf_counter() - t_geo) * 1000
+    geo_ms = (time.perf_counter() - t_geo) * 1000
     n_dropped_far = _filter_by_distance(items, latitude, longitude, req_id=req_id)
     saved, skipped = 0, 0
-    t_db = _time.perf_counter()
+    t_db = time.perf_counter()
     if db is not None and auto_save:
         try:
             stat = persist_scanned_toilets(db, items, req_id=req_id)
             saved, skipped = stat["saved"], stat["skipped"]
         except Exception as e:
             log.warning("scan_toilets req_id=%s auto-save toilets thất bại (%s)", req_id, e)
-    db_ms = (_time.perf_counter() - t_db) * 1000
-    total_ms = (_time.perf_counter() - t0) * 1000
+    db_ms = (time.perf_counter() - t_db) * 1000
+    total_ms = (time.perf_counter() - t0) * 1000
     items_preview = "; ".join(
         f"{it.get('name')!r}@{it.get('address')!r}{it.get('coordinates')}"
         for it in items[:10]

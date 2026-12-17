@@ -241,10 +241,7 @@ export function SettingsScreen({ navigation }: Props) {
       </View>
 
       <ScrollView
-        contentContainerStyle={[
-          styles.list,
-          { paddingBottom: spacing.xl + insets.bottom },
-        ]}
+        contentContainerStyle={styles.list}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -429,8 +426,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.lg,
   },
   title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
-  list: { padding: 16, gap: 16, paddingBottom: spacing.xl, flexGrow: 1, minWidth: 0 },
-  groupBox: { gap: 8, minWidth: 0, backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: 16 },
+  list: { padding: spacing.lg, gap: spacing.lg, paddingBottom: spacing.xl, flexGrow: 1, minWidth: 0 },
+  groupBox: { gap: spacing.sm, minWidth: 0, backgroundColor: colors.surface, borderRadius: 20, borderWidth: 1, borderColor: colors.line, padding: spacing.lg },
   group: {
     fontSize: 14,
     lineHeight: 20,

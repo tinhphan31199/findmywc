@@ -258,6 +258,9 @@ export function HomeScreen() {
   const headingTick = useRef(0);
   // Lớp dữ liệu giao thông của Google (showsTraffic), mặc định bật.
   const [trafficOn, setTrafficOn] = useState(true);
+  // Chiều cao topbar đo bằng onLayout: locationBanner căn theo để không
+  // lệch khi topbar cao/thấp khác nhau (chip huỷ đường đi, font scale...).
+  const [topbarH, setTopbarH] = useState(0);
   // Marker chỉ mount khi map ready + JS calm (600ms): snapshot bitmap
   // đầu trên Android mới đầy đủ. Mount cùng lúc storm khởi động là
   // nguyên nhân marker "bể" cả dev lẫn release trên máy thật.
@@ -802,6 +805,7 @@ export function HomeScreen() {
         longitude: nearest.longitude,
         id: nearest.id,
         name: nearest.name ?? null,
+        keepCenter: true,
       });
     }
     if (__DEV__) {
@@ -956,7 +960,9 @@ export function HomeScreen() {
       },
       { duration: 800 },
     );
-    setCenter({ latitude: focus.latitude, longitude: focus.longitude });
+    if (!focus.keepCenter) {
+      setCenter({ latitude: focus.latitude, longitude: focus.longitude });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusSeq]);
 
@@ -1085,7 +1091,12 @@ export function HomeScreen() {
   const pickAddress = (pick: AddressPick) => {
     const coords = { latitude: pick.latitude, longitude: pick.longitude };
     setCenter(coords);
-    focusOn({ ...coords, id: pick.id ?? undefined, name: pick.name ?? null });
+    focusOn({
+      ...coords,
+      id: pick.id ?? undefined,
+      name: pick.name ?? null,
+      keepCenter: true,
+    });
     addrRef.current?.close();
     useHistory
       .getState()
@@ -1368,12 +1379,13 @@ export function HomeScreen() {
       )}
 
       <View
+        onLayout={(e) => setTopbarH(e.nativeEvent.layout.height)}
         style={[
           styles.topbar,
           {
-            paddingTop: insets.top + 14,
-            left: 16 + insets.left,
-            right: 16 + insets.right,
+            paddingTop: insets.top + spacing.md,
+            left: spacing.lg + insets.left,
+            right: spacing.lg + insets.right,
           },
         ]}
       >
@@ -1484,8 +1496,10 @@ export function HomeScreen() {
           style={[
             styles.locationBanner,
             {
-              // +52 khi chip "Huỷ đường đi" chèn dưới hàng bộ lọc, tránh đè.
-              top: insets.top + 138 + (selected ? 52 : 0),
+              // Đo từ topbar (onLayout) để không lệch khi topbar đổi chiều cao.
+              top:
+                (topbarH > 0 ? topbarH : insets.top + 120 + (selected ? 52 : 0)) +
+                spacing.lg,
               left: spacing.lg + insets.left,
               right: spacing.lg + insets.right,
             },
@@ -1524,7 +1538,7 @@ export function HomeScreen() {
       {trafficOn && (
         <View
           pointerEvents="none"
-          style={[styles.legendWrap, { bottom: 12 + navClear }]}
+          style={[styles.legendWrap, { bottom: spacing.md + navClear }]}
         >
           <View style={styles.trafficLegend}>
             <View style={[styles.legendDot, { backgroundColor: colors.ok }]} />
@@ -1909,8 +1923,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderWidth: 2,
     borderColor: colors.primary,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.18,
     shadowRadius: 10,
@@ -1962,13 +1976,13 @@ const styles = StyleSheet.create({
     backgroundColor: scrim.deep20,
   },
   focusLabel: {
-    marginTop: 4,
+    marginTop: spacing.xs,
     backgroundColor: colors.surface,
     borderWidth: 2,
     borderColor: colors.seaBlue,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     maxWidth: 200,
   },
   focusLabelText: {
@@ -1984,9 +1998,7 @@ const styles = StyleSheet.create({
   topbar: {
     position: "absolute",
     top: 0,
-    left: 16,
-    right: 16,
-    gap: 12,
+    gap: spacing.md,
   },
   search: {
     flexDirection: "row",
@@ -1995,7 +2007,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     height: 52,
     paddingLeft: spacing.lg,
-    paddingRight: 6,
+    paddingRight: spacing.xs,
     gap: spacing.sm,
     minWidth: 0,
     borderWidth: 1,
@@ -2039,20 +2051,20 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   // Hàng lọc: scroll co giãn + nút Lọc ghim phải luôn thấy được.
-  chipRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
+  chipRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minWidth: 0 },
   chipScroll: { flex: 1, minWidth: 0, flexShrink: 1 },
   chips: {
     flexDirection: "row",
-    gap: 8,
+    gap: spacing.sm,
     minWidth: 0,
-    paddingRight: 4,
+    paddingRight: spacing.xs,
     alignItems: "center",
   },
   chip: {
     backgroundColor: colors.surface,
     borderRadius: 999,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
+    paddingVertical: spacing.xs,
+    paddingHorizontal: spacing.md,
     minHeight: 44,
     justifyContent: "center",
     flexShrink: 0,
@@ -2083,11 +2095,11 @@ const styles = StyleSheet.create({
   filterBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
+    gap: spacing.xs,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
     minHeight: 44,
     justifyContent: "center",
     flexShrink: 0,
@@ -2147,7 +2159,7 @@ const styles = StyleSheet.create({
     elevation: 2,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
   },
   bannerEmoji: { fontSize: 20 },
   bannerText: {
@@ -2170,7 +2182,7 @@ const styles = StyleSheet.create({
   bannerBtn: {
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.lg,
     minHeight: 44,
     justifyContent: "center",
     flexShrink: 0,
@@ -2204,8 +2216,8 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   railBtn: {
-    width: 40,
-    height: 36,
+    width: 44,
+    height: 44,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -2296,7 +2308,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: outline.aqua25,
     borderRadius: 16,
-    paddingVertical: 12,
+    paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
   },
   routeRow: {
@@ -2325,7 +2337,7 @@ const styles = StyleSheet.create({
   },
   legendWrap: {
     position: "absolute",
-    bottom: 12,
+    bottom: spacing.md,
     left: 0,
     right: 0,
     alignItems: "center",
@@ -2333,13 +2345,13 @@ const styles = StyleSheet.create({
   trafficLegend: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: spacing.xs,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: spacing.xs,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.14,
     shadowRadius: 12,
@@ -2360,9 +2372,9 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: spacing.xs,
     height: 40,
-    paddingHorizontal: 14,
+    paddingHorizontal: spacing.md,
     borderRadius: 999,
     backgroundColor: colors.danger,
     borderWidth: 1,
@@ -2384,12 +2396,12 @@ const styles = StyleSheet.create({
   startRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: outline.aqua25,
     borderRadius: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: spacing.md,
     minHeight: 44,
   },
   startPin: { fontSize: 14, lineHeight: 20 },
@@ -2426,7 +2438,7 @@ const styles = StyleSheet.create({
   stateBox: {
     padding: spacing.xl,
     alignItems: "center",
-    gap: 12,
+    gap: spacing.md,
   },
   // Skeleton loading cho list lần đầu.
   skelBox: { gap: spacing.md },

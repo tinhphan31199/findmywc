@@ -2,7 +2,7 @@ import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Image } from "expo-image";
 import { BUBBLE_MASCOT_ANIM } from "../assets/bubbleMascotSource";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { colors, fonts, outline, scrim } from "../theme";
+import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
 
 // Dialog xác nhận thoát app (thay vì đóng ngay khi bấm back ở màn chính):
 // card trắng cùng họ NotiDialog, logo là nhân vật động WebP (boomerang loop)
@@ -78,7 +78,7 @@ const styles = StyleSheet.create({
     backgroundColor: scrim.ink45,
     alignItems: "center",
     justifyContent: "center",
-    padding: 24,
+    padding: spacing.xl,
   },
   card: {
     width: "100%",
@@ -86,9 +86,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 24,
-    padding: 20,
-    gap: 12,
+    borderRadius: radius.card,
+    padding: spacing.xl,
+    gap: spacing.md,
     alignItems: "center",
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.25,
@@ -125,13 +125,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     textAlign: "center",
   },
-  actions: { gap: 8, alignSelf: "stretch", marginTop: 4 },
+  actions: { gap: spacing.sm, alignSelf: "stretch", marginTop: spacing.xs },
   btn: {
-    borderRadius: 999,
+    borderRadius: radius.pill,
     minHeight: 50,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 16,
+    paddingHorizontal: spacing.lg,
     borderWidth: 2,
     borderColor: outline.white65,
   },

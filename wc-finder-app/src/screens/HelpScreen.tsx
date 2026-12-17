@@ -82,7 +82,7 @@ export function HelpScreen({ navigation }: Props) {
       <ScrollView
         contentContainerStyle={[
           styles.body,
-          { paddingBottom: spacing.xl + insets.bottom },
+          { paddingBottom: spacing.xl },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -163,7 +163,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     textAlign: "center",
   },
-  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: 12 },
+  body: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.md },
   section: {
     fontSize: 14,
     lineHeight: 20,

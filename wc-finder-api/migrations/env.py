@@ -7,9 +7,7 @@ from alembic import context
 from sqlalchemy import create_engine
 from app.core.config import get_settings
 from app.core.database import Base
-import app.models.toilet  # noqa: F401 - register model metadata
-import app.models.user  # noqa: F401 - register model metadata
-import app.models.password_reset  # noqa: F401 - register model metadata
+import app.models  # noqa: F401 - register toàn bộ model vào metadata
 
 config = context.config
 target_metadata = Base.metadata

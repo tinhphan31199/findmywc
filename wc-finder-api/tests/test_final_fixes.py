@@ -1,21 +1,6 @@
 """Final-review must-fix batch tests (no network, no slow sleeps)."""
 import uuid
-from fastapi.testclient import TestClient
-from app.main import app
-from app.core.database import get_db
-from app.core.security import get_current_user
 from app.api.routes import toilets as toilets_routes
-
-client = TestClient(app, raise_server_exceptions=False)
-
-
-def _auth_override():
-    app.dependency_overrides[get_current_user] = lambda: "test-user"
-    return app.dependency_overrides
-
-
-def _clear():
-    app.dependency_overrides.clear()
 
 
 class FakeDB:
@@ -51,53 +36,41 @@ class FakeDB:
         pass
 
 
-def test_create_missing_coords_422():
-    _auth_override()
-    app.dependency_overrides[get_db] = lambda: FakeDB()
-    try:
-        r = client.post("/api/v1/toilets", json={"name": "x"})
-        assert r.status_code == 422, r.text
-    finally:
-        _clear()
+def test_create_missing_coords_422(client, auth_override, db_override):
+    auth_override()
+    db_override(FakeDB())
+    r = client.post("/api/v1/toilets", json={"name": "x"})
+    assert r.status_code == 422, r.text
 
 
-def test_create_trailing_slash_201(monkeypatch):
-    _auth_override()
+def test_create_trailing_slash_201(monkeypatch, client, auth_override, db_override):
+    auth_override()
     monkeypatch.setattr(toilets_routes, "search_nearby", lambda *a, **k: [])
     monkeypatch.setattr(toilets_routes, "invalidate_nearby_cache", lambda: 1)
-    app.dependency_overrides[get_db] = lambda: FakeDB()
-    try:
-        r = client.post("/api/v1/toilets/", json={"latitude": 10.77, "longitude": 106.70})
-        assert r.status_code == 201, r.text
-        assert r.json()["verification_status"] == "UNVERIFIED"
-    finally:
-        _clear()
+    db_override(FakeDB())
+    r = client.post("/api/v1/toilets/", json={"latitude": 10.77, "longitude": 106.70})
+    assert r.status_code == 201, r.text
+    assert r.json()["verification_status"] == "UNVERIFIED"
 
 
-def test_create_invalidates_cache(monkeypatch):
-    _auth_override()
+def test_create_invalidates_cache(monkeypatch, client, auth_override, db_override):
+    auth_override()
     monkeypatch.setattr(toilets_routes, "search_nearby", lambda *a, **k: [])
     called = {}
     monkeypatch.setattr(toilets_routes, "invalidate_nearby_cache", lambda: called.setdefault("hit", True) or 1)
-    app.dependency_overrides[get_db] = lambda: FakeDB()
-    try:
-        r = client.post("/api/v1/toilets", json={"latitude": 10.77, "longitude": 106.70})
-        assert r.status_code == 201, r.text
-        assert called.get("hit") is True
-    finally:
-        _clear()
+    db_override(FakeDB())
+    r = client.post("/api/v1/toilets", json={"latitude": 10.77, "longitude": 106.70})
+    assert r.status_code == 201, r.text
+    assert called.get("hit") is True
 
 
-def test_detail_malformed_404():
-    app.dependency_overrides[get_db] = lambda: FakeDB(toilet=None)
-    try:
-        r = client.get("/api/v1/toilets/not-a-uuid")
-        assert r.status_code == 404, r.text
-    finally:
-        _clear()
+def test_detail_malformed_404(client, db_override):
+    db_override(FakeDB(toilet=None))
+    r = client.get("/api/v1/toilets/not-a-uuid")
+    assert r.status_code == 404, r.text
 
 
-def test_detail_fuller_shape():
+def test_detail_fuller_shape(client, db_override):
     from app.models.toilet import Toilet
     t = Toilet(name="WC", address="addr", verification_status="UNVERIFIED")
     t.id = uuid.uuid4()
@@ -109,22 +82,19 @@ def test_detail_fuller_shape():
     t.bidet = True
     t.shower = False
     t.review_count = 3
-    app.dependency_overrides[get_db] = lambda: FakeDB(toilet=t)
-    try:
-        r = client.get(f"/api/v1/toilets/{t.id}")
-        assert r.status_code == 200, r.text
-        b = r.json()
-        assert b["location"] == {"latitude": 10.77, "longitude": 106.70}
-        assert b["features"] == {"wheelchair": True, "baby_changing": False, "bidet": True, "shower": False}
-        assert b["verification"]["status"] == "UNVERIFIED"
-        assert b["photos"] == []
-        assert b["open_now"] is True and "is_open_24h" not in b
-    finally:
-        _clear()
+    db_override(FakeDB(toilet=t))
+    r = client.get(f"/api/v1/toilets/{t.id}")
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["location"] == {"latitude": 10.77, "longitude": 106.70}
+    assert b["features"] == {"wheelchair": True, "baby_changing": False, "bidet": True, "shower": False}
+    assert b["verification"]["status"] == "UNVERIFIED"
+    assert b["photos"] == []
+    assert b["open_now"] is True and "is_open_24h" not in b
 
 
-def test_nearby_excludes_raw_flag(monkeypatch):
-    app.dependency_overrides[get_db] = lambda: None
+def test_nearby_excludes_raw_flag(monkeypatch, client, db_override):
+    db_override(None)
     real = [{
         "id": str(uuid.uuid4()), "name": "x", "latitude": 10.0, "longitude": 20.0,
         "distance_meters": 5.0, "walking_minutes": 0.1, "is_free": True,
@@ -136,32 +106,27 @@ def test_nearby_excludes_raw_flag(monkeypatch):
     monkeypatch.setattr(toilets_routes, "count_nearby", lambda *a, **k: len(real))
     monkeypatch.setattr(toilets_routes, "cache_get", lambda k: None)
     monkeypatch.setattr(toilets_routes, "cache_set", lambda *a, **k: None)
-    try:
-        r = client.get("/api/v1/toilets/nearby?lat=10&lng=20")
-        assert r.status_code == 200, r.text
-        assert "is_open_24h" not in r.json()["items"][0]
-        assert "open_now" in r.json()["items"][0]
-    finally:
-        _clear()
+    r = client.get("/api/v1/toilets/nearby?lat=10&lng=20")
+    assert r.status_code == 200, r.text
+    assert "is_open_24h" not in r.json()["items"][0]
+    assert "open_now" in r.json()["items"][0]
 
 
-def test_duplicates_radius_param(monkeypatch):
-    app.dependency_overrides[get_db] = lambda: None
+def test_duplicates_radius_param(monkeypatch, client, db_override):
+    db_override(None)
     seen = {}
     def fake(db, lat, lng, radius, limit, *a, **k):
         seen["radius"] = radius
         return []
     monkeypatch.setattr(toilets_routes, "search_nearby", fake)
-    try:
-        r = client.get("/api/v1/toilets/duplicates?lat=10&lng=20&radius=50")
-        assert r.status_code == 200 and seen["radius"] == 50
-        r2 = client.get("/api/v1/toilets/duplicates?lat=10&lng=20&radius=500")
-        assert r2.status_code == 422
-    finally:
-        _clear()
+    r = client.get("/api/v1/toilets/duplicates?lat=10&lng=20&radius=50")
+    assert r.status_code == 200 and seen["radius"] == 50
+    r2 = client.get("/api/v1/toilets/duplicates?lat=10&lng=20&radius=500")
+    assert r2.status_code == 422
 
 
 def test_rate_limit_config_exists():
+    from app.main import app
     assert getattr(app.state, "limiter", None) is not None
     # POST /toilets limited to 10/min and auth endpoints carry limits
     from app.core.rate_limit import limiter
@@ -170,7 +135,7 @@ def test_rate_limit_config_exists():
     assert RateLimitExceeded in app.exception_handlers  # -> 429 when exceeded
 
 
-def test_auth_token_alias_and_json_body():
+def test_auth_token_alias_and_json_body(client):
     r = client.post("/api/v1/auth/anonymous", json={"device_id": "d1"})
     assert r.status_code == 200 and "access_token" in r.json(), r.text
     r2 = client.post("/api/v1/auth/token", json={"device_id": "d1"})
@@ -179,22 +144,20 @@ def test_auth_token_alias_and_json_body():
     assert r3.status_code == 200, r3.text
 
 
-def test_nearby_new_filters_accepted(monkeypatch):
-    app.dependency_overrides[get_db] = lambda: None
+def test_nearby_new_filters_accepted(monkeypatch, client, db_override):
+    db_override(None)
     seen = {}
-    def fake(db, lat, lng, radius, limit, free_only=None, wheelchair=None, gender=None, open_now=None):
+    def fake(db, lat, lng, radius, limit, free_only=None, wheelchair=None, gender=None,
+             open_now=None, **kw):
         seen.update(gender=gender, open_now=open_now)
         return []
     monkeypatch.setattr(toilets_routes, "search_nearby", fake)
     monkeypatch.setattr(toilets_routes, "count_nearby", lambda *a, **k: 0)
     monkeypatch.setattr(toilets_routes, "cache_get", lambda k: None)
     monkeypatch.setattr(toilets_routes, "cache_set", lambda *a, **k: None)
-    try:
-        r = client.get("/api/v1/toilets/nearby?lat=10&lng=20&gender=female&open_now=true&sort=rating")
-        assert r.status_code == 200, r.text
-        assert seen == {"gender": "female", "open_now": True}
-    finally:
-        _clear()
+    r = client.get("/api/v1/toilets/nearby?lat=10&lng=20&gender=female&open_now=true&sort=rating")
+    assert r.status_code == 200, r.text
+    assert seen == {"gender": "female", "open_now": True}
 
 
 def test_model_has_new_columns():
@@ -221,49 +184,40 @@ def _describe_toilet(content=None):
     return t
 
 
-def test_describe_cached_no_gemini_call(monkeypatch):
+def test_describe_cached_no_gemini_call(monkeypatch, client, auth_override, db_override):
     from app.services import gemini_service
-    _auth_override()
+    auth_override()
     t = _describe_toilet(content="Mô tả sẵn")
-    app.dependency_overrides[get_db] = lambda: FakeDB(toilet=t)
+    db_override(FakeDB(toilet=t))
     def boom(*a, **k):
         raise AssertionError("không được gọi Gemini khi đã có content")
     monkeypatch.setattr(gemini_service, "describe_toilet", boom)
-    try:
-        r = client.post(f"/api/v1/toilets/{t.id}/describe")
-        assert r.status_code == 200, r.text
-        assert r.json() == {"id": str(t.id), "content": "Mô tả sẵn", "cached": True}
-    finally:
-        _clear()
+    r = client.post(f"/api/v1/toilets/{t.id}/describe")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"id": str(t.id), "content": "Mô tả sẵn", "cached": True}
 
 
-def test_describe_generates_and_saves(monkeypatch):
+def test_describe_generates_and_saves(monkeypatch, client, auth_override, db_override):
     from app.services import gemini_service
-    _auth_override()
+    auth_override()
     t = _describe_toilet()
-    app.dependency_overrides[get_db] = lambda: FakeDB(toilet=t)
+    db_override(FakeDB(toilet=t))
     monkeypatch.setattr(gemini_service, "describe_toilet", lambda *a, **k: "WC sạch trong TTTM.")
-    try:
-        r = client.post(f"/api/v1/toilets/{t.id}/describe")
-        assert r.status_code == 200, r.text
-        assert r.json()["content"] == "WC sạch trong TTTM."
-        assert r.json()["cached"] is False
-        assert t.content == "WC sạch trong TTTM."
-    finally:
-        _clear()
+    r = client.post(f"/api/v1/toilets/{t.id}/describe")
+    assert r.status_code == 200, r.text
+    assert r.json()["content"] == "WC sạch trong TTTM."
+    assert r.json()["cached"] is False
+    assert t.content == "WC sạch trong TTTM."
 
 
-def test_describe_no_info_404(monkeypatch):
+def test_describe_no_info_404(monkeypatch, client, auth_override, db_override):
     from app.services import gemini_service
-    _auth_override()
+    auth_override()
     t = _describe_toilet()
-    app.dependency_overrides[get_db] = lambda: FakeDB(toilet=t)
+    db_override(FakeDB(toilet=t))
     monkeypatch.setattr(gemini_service, "describe_toilet", lambda *a, **k: None)
-    try:
-        r = client.post(f"/api/v1/toilets/{t.id}/describe")
-        assert r.status_code == 404, r.text
-    finally:
-        _clear()
+    r = client.post(f"/api/v1/toilets/{t.id}/describe")
+    assert r.status_code == 404, r.text
 
 
 def test_describe_toilet_none_on_marker(monkeypatch):

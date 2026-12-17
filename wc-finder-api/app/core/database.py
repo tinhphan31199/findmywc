@@ -10,8 +10,11 @@ class Base(DeclarativeBase):
 engine = create_engine(
     get_settings().DATABASE_URL,
     pool_pre_ping=True,
-    pool_size=5,
-    max_overflow=10,
+    # Route sync chạy trong threadpool (~40 thread): pool 10+20 đủ cho tải
+    # đồng thời mà không phải xếp hàng chờ connection.
+    pool_size=10,
+    max_overflow=20,
+    pool_timeout=10,
     pool_recycle=1800,
 )
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)

@@ -1,24 +1,37 @@
-"""Đồng bộ file crawl Google Maps (địa điểm + đánh giá + ảnh) vào DB.
+"""Đồng bộ file crawl Google Maps (địa điểm + đánh giá + thảo luận + ảnh) vào DB.
 
 Usage:
     python -m app.workers.google_maps_import              # file seed mặc định
     python -m app.workers.google_maps_import --json <path>
+    python -m app.workers.fuel_retail_import              # job cây xăng + cửa hàng tiện lợi
 
 Mapping (định dạng file: metadata + dia_diem[]):
 - dia_diem[]      -> toilets. Ưu tiên khớp toilet đã có: source_id trùng
-  (lần sync trước) -> hàng xóm <= 30m; chỉ tạo mới (source GOOGLE_MAPS)
-  khi không khớp, hoặc khi toilet khớp đã bị địa điểm khác "nhận" trong
-  cùng lượt (tránh gộp 2 địa điểm khác nhau vào 1 toilet).
+  (lần sync trước, hoặc hàng OSM cùng id node/way) -> hàng xóm <= 30m; chỉ
+  tạo mới (source GOOGLE_MAPS) khi không khớp, hoặc khi toilet khớp đã bị
+  địa điểm khác "nhận" trong cùng lượt (tránh gộp 2 địa điểm khác nhau vào
+  1 toilet).
+- loai            -> toilet_type (cay_xang -> GAS_STATION,
+  cua_hang_tien_loi -> CONVENIENCE_STORE); file cũ không có loai thì fallback
+  theo trang_thai (found/found_toilet_listing -> PUBLIC).
+- trang_thai_dong_cua (dong_cua_vinh_vien / tam_dong_cua) hoặc gio_mo_cua
+  chứa "closed" -> bỏ qua địa điểm (không tạo, không enrich toilet đã đóng).
 - danh_gia_sao / so_luot_danh_gia -> toilets.rating / review_count
   (số tổng của Google, KHÔNG tính lại từ bình luận mẫu bên dưới).
 - gio_mo_cua      -> opening_hours/opening_time/closing_time/is_open_24h
   (chuẩn hoá "24/7" hoặc "HH:MM-HH:MM"; dạng mô tả không parse được thì bỏ).
 - binh_luan[]     -> reviews (user_id "google:<tên>", created_at ~ now -
   thời gian tương đối; bình luận không có số sao thì bỏ vì rating NOT NULL).
-- link_anh + link_anh_trong_binh_luan -> toilet_photos (giữ URL ngoài).
+- link_anh        -> toilet_photos (ảnh địa điểm, giữ URL ngoài).
+- link_anh_trong_binh_luan -> toilet_photos có review_id (ảnh thảo luận):
+  gắn vào review đã import của địa điểm để hiện trong modal "Thảo luận";
+  file không tách ảnh theo từng bình luận nên chia vòng theo thứ tự bình
+  luận. Địa điểm không có bình luận hợp lệ nào thì ảnh vẫn lưu ở mức địa
+  điểm (không gắn review_id).
 
 Idempotent: toilet khớp theo source_id/khoảng cách, review theo
-(user_id, nội dung), ảnh theo URL. Fail-soft từng địa điểm.
+(user_id, nội dung), ảnh theo URL (+ chỉ gắn review_id khi đang NULL).
+Fail-soft từng địa điểm.
 """
 import argparse
 import json
@@ -168,6 +181,41 @@ def _address(item: dict) -> str | None:
 
 
 _TOILET_TYPE_BY_STATUS = {"found": "PUBLIC", "found_toilet_listing": "PUBLIC"}
+_LOAI_TOILET_TYPE = {
+    "cay_xang": "GAS_STATION",
+    "cua_hang_tien_loi": "CONVENIENCE_STORE",
+}
+_LOAI_LABEL = {
+    "cay_xang": "Cây xăng",
+    "cua_hang_tien_loi": "Cửa hàng tiện lợi",
+}
+_CLOSED_STATUSES = {"dong_cua_vinh_vien", "tam_dong_cua"}
+
+
+def is_closed_item(item: dict) -> bool:
+    """Địa điểm đóng cửa vĩnh viễn/tạm thời -> bỏ qua khi import."""
+    if (item.get("trang_thai_dong_cua") or "").strip().lower() in _CLOSED_STATUSES:
+        return True
+    text = (item.get("gio_mo_cua") or "").lower()
+    return any(m in text for m in _CLOSED_MARKERS)
+
+
+def _toilet_type(item: dict) -> str | None:
+    loai = (item.get("loai") or "").strip().lower()
+    if loai in _LOAI_TOILET_TYPE:
+        return _LOAI_TOILET_TYPE[loai]
+    return _TOILET_TYPE_BY_STATUS.get((item.get("trang_thai") or "").strip())
+
+
+def _name(item: dict) -> str | None:
+    name = (item.get("ten") or "").strip()
+    if not name:
+        name = (item.get("ten_osm") or "").strip()
+    if not name:
+        brand = (item.get("thuong_hieu") or "").strip()
+        label = _LOAI_LABEL.get((item.get("loai") or "").strip().lower())
+        name = " ".join(p for p in (label, brand) if p)
+    return name[:255] or None
 
 
 def build_google_record(item: dict) -> dict:
@@ -186,13 +234,13 @@ def build_google_record(item: dict) -> dict:
     lat = (item.get("toa_do") or {}).get("lat")
     lng = (item.get("toa_do") or {}).get("lng")
     return {
-        "name": (item.get("ten") or "").strip()[:255] or None,
+        "name": _name(item),
         "address": _address(item),
         "latitude": lat,
         "longitude": lng,
         "rating": rating,
         "review_count": count,
-        "toilet_type": _TOILET_TYPE_BY_STATUS.get((item.get("trang_thai") or "").strip()),
+        "toilet_type": _toilet_type(item),
         "source": SOURCE,
         "source_id": (item.get("id") or "").strip() or None,
         **hours,
@@ -231,6 +279,14 @@ def _match_toilet(db, rec: dict, claimed: set):
         )).scalars().first()
         if t is not None:
             return t, "source_id"
+        # Bộ data cây xăng/tiện lợi dùng id OSM (node/..., way/...) trùng
+        # source_id của hàng OSM đã import -> enrich đúng toilet, tránh tạo
+        # bản trùng cách 0m.
+        t = db.execute(select(Toilet).where(
+            Toilet.source == "OSM", Toilet.source_id == rec["source_id"]
+        )).scalars().first()
+        if t is not None and str(t.id) not in claimed:
+            return t, "source_id"
     if rec["latitude"] is None or rec["longitude"] is None:
         return None, None
     cands = search_nearby(db, rec["latitude"], rec["longitude"], MATCH_RADIUS_M, 5)
@@ -247,13 +303,17 @@ def _match_toilet(db, rec: dict, claimed: set):
     return None, None
 
 
-def _import_reviews(db, toilet_id, item: dict, now: datetime, stats: dict) -> None:
+def _import_reviews(db, toilet_id, item: dict, now: datetime, stats: dict) -> list:
+    """Import binh_luan -> reviews; trả list review id theo thứ tự bình luận
+    hợp lệ (để gắn ảnh thảo luận)."""
     from sqlalchemy import select
     from app.models.review import Review
-    rows = db.execute(select(Review.user_id, Review.comment).where(
+    rows = db.execute(select(Review.id, Review.user_id, Review.comment).where(
         Review.toilet_id == toilet_id,
         Review.user_id.like(REVIEW_USER_PREFIX + "%"))).all()
-    seen = {(u, (c or "").strip()) for u, c in rows}
+    by_key = {(u, (c or "").strip()): rid for rid, u, c in rows}
+    order: list = []
+    pending: list = []
     for c in item.get("binh_luan") or []:
         if not isinstance(c, dict):
             continue
@@ -267,35 +327,72 @@ def _import_reviews(db, toilet_id, item: dict, now: datetime, stats: dict) -> No
             continue
         name = (c.get("nguoi") or "").strip() or DEFAULT_REVIEWER
         uid = (REVIEW_USER_PREFIX + name)[:255]
-        if (uid, text) in seen:
+        key = (uid, text)
+        known = by_key.get(key)
+        if known is not None:
             stats["reviews_existing"] += 1
+            order.append(known)
             continue
         created = parse_relative_time(c.get("thoi_gian"), now=now) or now
-        db.add(Review(toilet_id=toilet_id, user_id=uid, rating=int(sao),
-                      comment=text, created_at=created))
-        seen.add((uid, text))
+        r = Review(toilet_id=toilet_id, user_id=uid, rating=int(sao),
+                   comment=text, created_at=created)
+        db.add(r)
+        by_key[key] = r
+        order.append(r)
+        pending.append(r)
         stats["reviews_created"] += 1
+    if pending:
+        db.flush()
+        for r in pending:
+            by_key[(r.user_id, (r.comment or "").strip())] = r.id
+    return [getattr(x, "id", x) for x in order]
 
 
-def _import_photos(db, toilet_id, item: dict, stats: dict) -> None:
-    from sqlalchemy import select
-    from app.models.photo import ToiletPhoto
+def _clean_urls(raw) -> list[str]:
     urls: list[str] = []
-    for u in (item.get("link_anh") or []) + (item.get("link_anh_trong_binh_luan") or []):
+    for u in raw or []:
         u = str(u or "").strip()
         if u.startswith("http") and u not in urls:
             urls.append(u)
+    return urls
+
+
+def _import_photos(db, toilet_id, item: dict, stats: dict,
+                   review_ids: list | None = None) -> None:
+    """Import link_anh (ảnh địa điểm) + link_anh_trong_binh_luan (ảnh thảo
+    luận, gắn review_id để hiện trong modal "Thảo luận")."""
+    from sqlalchemy import select
+    from app.models.photo import ToiletPhoto
+    place_urls = _clean_urls(item.get("link_anh"))
+    discussion_urls = _clean_urls(item.get("link_anh_trong_binh_luan"))
+    urls = list(dict.fromkeys(place_urls + discussion_urls))
     if not urls:
         return
-    existing = set(db.execute(select(ToiletPhoto.url).where(
-        ToiletPhoto.toilet_id == toilet_id)).scalars().all())
+    existing = {p.url: p for p in db.execute(select(ToiletPhoto).where(
+        ToiletPhoto.toilet_id == toilet_id)).scalars().all()}
     for u in urls:
         if u in existing:
             stats["photos_existing"] += 1
             continue
-        db.add(ToiletPhoto(toilet_id=toilet_id, user_id=SOURCE, url=u))
-        existing.add(u)
+        p = ToiletPhoto(toilet_id=toilet_id, user_id=SOURCE, url=u)
+        db.add(p)
+        existing[u] = p
         stats["photos_created"] += 1
+    if not discussion_urls:
+        return
+    # File crawl không tách ảnh theo từng bình luận -> chia vòng theo thứ tự
+    # review của địa điểm. Ảnh đã có từ lần sync trước (review_id NULL) được
+    # gắn bù; ảnh đã gắn review khác giữ nguyên (idempotent).
+    if not review_ids:
+        stats["discussion_photos_unlinked"] += len(discussion_urls)
+        return
+    for i, u in enumerate(discussion_urls):
+        p = existing[u]
+        if p.review_id is None:
+            p.review_id = review_ids[i % len(review_ids)]
+            stats["discussion_photos_linked"] += 1
+        else:
+            stats["discussion_photos_existing"] += 1
 
 
 def sync_google_maps_json(json_path: str | Path = DEFAULT_JSON) -> dict:
@@ -322,15 +419,20 @@ def sync_google_maps_json(json_path: str | Path = DEFAULT_JSON) -> dict:
         log.warning("DB unreachable, skip google maps import (fail-soft): %s", e)
         return {"fetched": len(items), "error": "db unreachable"}
     now = datetime.now(timezone.utc)
-    stats = {"fetched": len(items), "matched": 0, "created": 0,
+    stats = {"fetched": len(items), "matched": 0, "created": 0, "closed_skipped": 0,
              "reviews_created": 0, "reviews_existing": 0, "reviews_skipped": 0,
-             "photos_created": 0, "photos_existing": 0, "errors": 0}
+             "photos_created": 0, "photos_existing": 0,
+             "discussion_photos_linked": 0, "discussion_photos_existing": 0,
+             "discussion_photos_unlinked": 0, "errors": 0}
     claimed: set[str] = set()
     try:
-        for item in items:
+        for idx, item in enumerate(items, 1):
             try:
                 if not isinstance(item, dict):
                     stats["errors"] += 1
+                    continue
+                if is_closed_item(item):
+                    stats["closed_skipped"] += 1
                     continue
                 rec = build_google_record(item)
                 t, how = _match_toilet(db, rec, claimed)
@@ -359,8 +461,16 @@ def sync_google_maps_json(json_path: str | Path = DEFAULT_JSON) -> dict:
                     if rec["review_count"] is not None:
                         t.review_count = rec["review_count"]
                     _apply_hours(t, rec)
-                _import_reviews(db, t.id, item, now, stats)
-                _import_photos(db, t.id, item, stats)
+                    # Bộ data có `loai`: ghi đè type chuẩn (GAS_STATION /
+                    # CONVENIENCE_STORE); file cũ chỉ bù khi toilet chưa có type.
+                    if rec["toilet_type"] and (item.get("loai") or not t.toilet_type):
+                        t.toilet_type = rec["toilet_type"]
+                    if rec["name"] and not (t.name or "").strip():
+                        t.name = rec["name"]
+                    if rec["address"] and not (t.address or "").strip():
+                        t.address = rec["address"]
+                review_ids = _import_reviews(db, t.id, item, now, stats)
+                _import_photos(db, t.id, item, stats, review_ids)
                 db.commit()
             except Exception as e:
                 db.rollback()
@@ -368,6 +478,8 @@ def sync_google_maps_json(json_path: str | Path = DEFAULT_JSON) -> dict:
                 log.warning("google maps item %r failed (fail-soft): %s",
                             (item or {}).get("id") if isinstance(item, dict) else item, e)
                 continue
+            if idx % 500 == 0:
+                log.info("google maps import progress %d/%d: %s", idx, len(items), stats)
     finally:
         try:
             db.close()

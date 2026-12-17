@@ -20,6 +20,9 @@ interface MapState {
     longitude: number;
     id?: string;
     name?: string | null;
+    // true: chỉ bay camera, không đổi query center (auto-find gần GPS —
+    // tránh trigger thêm 1 query /nearby trùng với query quanh GPS).
+    keepCenter?: boolean;
   } | null;
   focusSeq: number;
   setCenter: (c: { latitude: number; longitude: number }) => void;
@@ -37,6 +40,7 @@ interface MapState {
     longitude: number;
     id?: string;
     name?: string | null;
+    keepCenter?: boolean;
   }) => void;
   clearFocus: () => void;
 }

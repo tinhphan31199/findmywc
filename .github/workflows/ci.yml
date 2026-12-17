@@ -12,7 +12,7 @@ jobs:
           python-version: "3.12"
       - working-directory: wc-finder-api
         run: |
-          pip install -e . pytest ruff
+          pip install -e ".[dev]"
           ruff check app
           pytest -q
   app:

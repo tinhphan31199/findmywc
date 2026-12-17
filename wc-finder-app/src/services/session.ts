@@ -2,8 +2,8 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
 import {
   api,
-  getRefreshToken,
   getToken,
+  refreshAccessToken,
   setRefreshToken,
   setToken,
 } from "./api";
@@ -24,28 +24,28 @@ async function stableDeviceId(): Promise<string> {
   return id;
 }
 
-export async function ensureToken(): Promise<string> {
-  const existing = await getToken();
-  if (existing) return existing;
-  // Access hết hạn nhưng còn refresh -> đổi access mới, giữ danh tính.
-  const refresh = await getRefreshToken();
-  if (refresh) {
-    try {
-      const r = await api.post<{ access_token: string }>("/auth/refresh", {
-        refresh_token: refresh,
-      });
-      await setToken(r.access_token);
-      return r.access_token;
-    } catch {
-      // Refresh cũng hết hạn -> rơi xuống tạo danh tính mới.
-    }
-  }
-  const deviceId = await stableDeviceId();
-  const res = await api.post<{
-    access_token: string;
-    refresh_token?: string;
-  }>("/auth/token", { device_id: deviceId });
-  await setToken(res.access_token);
-  if (res.refresh_token) await setRefreshToken(res.refresh_token);
-  return res.access_token;
+let tokenInFlight: Promise<string> | null = null;
+
+// Single-flight: Splash/Onboarding/MainTabs gọi cùng lúc lúc khởi động chỉ
+// tạo 1 token ẩn danh thay vì nhiều request /auth/token trùng nhau.
+export function ensureToken(): Promise<string> {
+  if (tokenInFlight) return tokenInFlight;
+  tokenInFlight = (async () => {
+    const existing = await getToken();
+    if (existing) return existing;
+    // Access hết hạn nhưng còn refresh -> đổi access mới, giữ danh tính.
+    const refreshed = await refreshAccessToken();
+    if (refreshed) return refreshed;
+    const deviceId = await stableDeviceId();
+    const res = await api.post<{
+      access_token: string;
+      refresh_token?: string;
+    }>("/auth/token", { device_id: deviceId });
+    await setToken(res.access_token);
+    if (res.refresh_token) await setRefreshToken(res.refresh_token);
+    return res.access_token;
+  })().finally(() => {
+    tokenInFlight = null;
+  });
+  return tokenInFlight;
 }

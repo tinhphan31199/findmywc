@@ -62,7 +62,6 @@ export function useNearbyToilets(q?: string) {
     staleTime: 30_000,
     gcTime: 5 * 60_000,
     placeholderData: (prev) => prev,
-    retry: 2,
   });
 
   // Khoảng cách/thời gian đi bộ hiển thị luôn tính từ vị trí GPS của
@@ -70,12 +69,24 @@ export function useNearbyToilets(q?: string) {
   // Backend trả distance theo điểm truy vấn (map center) nên override
   // lại, đồng thời sắp xếp lại để "WC gần bạn" đúng thứ tự gần -> xa.
   const userLocation = useMapStore((s) => s.userLocation);
+  // Chỉ đổi gốc tính khoảng cách khi GPS dịch >=120m: GPS rung 75m không
+  // làm đổi thứ tự/remount marker hàng loạt, số km vẫn đủ chính xác.
+  const [distOrigin, setDistOrigin] = useState(userLocation);
+  useEffect(() => {
+    if (!userLocation) {
+      setDistOrigin(null);
+      return;
+    }
+    setDistOrigin((prev) =>
+      !prev || distanceMeters(prev, userLocation) >= 120 ? userLocation : prev,
+    );
+  }, [userLocation]);
   const items: NearbyToilet[] = useMemo(() => {
     const raw = query.data?.pages.flatMap((p) => p.items) ?? [];
-    if (!userLocation) return raw;
+    if (!distOrigin) return raw;
     return raw
       .map((t) => {
-        const d = distanceMeters(userLocation, {
+        const d = distanceMeters(distOrigin, {
           latitude: t.latitude,
           longitude: t.longitude,
         });
@@ -86,7 +97,7 @@ export function useNearbyToilets(q?: string) {
         };
       })
       .sort((a, b) => a.distance_meters - b.distance_meters);
-  }, [query.data, userLocation]);
+  }, [query.data, distOrigin]);
   const total = query.data?.pages[0]?.total ?? 0;
   // Điểm truy vấn mà data hiện tại thực sự thuộc về; null khi data chỉ là
   // placeholder của query trước (vừa đổi tâm map, fetch mới chưa xong).

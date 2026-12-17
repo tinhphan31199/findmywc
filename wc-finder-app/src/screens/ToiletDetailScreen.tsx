@@ -51,7 +51,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
 
 // Nhãn cảm xúc theo sao: feedback tức thì, user thấy được "giọng" đánh giá.
 const RATING_LABELS = [
-  "",
+  "Chạm vào sao để chấm điểm",
   "Tệ quá, cần cải thiện 😞",
   "Chưa ổn lắm 😐",
   "Tạm được 🙂",
@@ -59,11 +59,18 @@ const RATING_LABELS = [
   "Tuyệt vời, highly recommend! 🤩",
 ];
 
+// Nguồn dữ liệu rating nhập sẵn (khi chưa có đánh giá cộng đồng).
+const SOURCE_LABELS: Record<string, string> = {
+  GOOGLE_MAPS: "Google Maps",
+  OSM: "OpenStreetMap",
+  WCWAY: "WCWay",
+};
+
 export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { id } = route.params;
   const [navigateUrl, setNavigateUrl] = useState<string | null>(null);
-  const [stars, setStars] = useState(5);
+  const [stars, setStars] = useState(0);
   const [comment, setComment] = useState("");
   // Lightbox phóng to ảnh: chạm thumbnail để xem full-res + pinch-zoom.
   const [lightbox, setLightbox] = useState<{
@@ -84,15 +91,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     queryFn: () => toiletApi.detail(id),
     staleTime: 60_000,
     gcTime: 5 * 60_000,
-    retry: 2,
   });
+  //Ảnh + đánh giá chạy song song với detail thay vì nối tiếp theo detail.isSuccess.
   const photos = useQuery({
     queryKey: ["photos", id],
     queryFn: () => toiletApi.photos(id),
-    enabled: detail.isSuccess,
     staleTime: 60_000,
     gcTime: 5 * 60_000,
-    retry: 2,
   });
   // Phân trang đánh giá: BE mới trả total thật + nhận offset. BE cũ trả
   // total = độ dài trang nên loaded < total luôn sai → không hiện nút,
@@ -106,14 +111,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       const loaded = pages.reduce((n, p) => n + p.items.length, 0);
       return loaded < last.total ? loaded : undefined;
     },
-    enabled: detail.isSuccess,
     staleTime: 30_000,
-    retry: 2,
   });
   // Tự tạo Tổng quan bằng Gemini khi toilet chưa có content: gọi 1 lần
-  // khi detail về. BE đã lưu content vào DB (t.content + commit) nên ở đây
-  // chỉ vá vào cache để render ngay, rồi invalidate để lần đọc sau lấy
-  // đúng dữ liệu đã lưu trong DB.
+  // khi detail về. BE đã lưu content vào DB (t.content + commit) nên chỉ vá
+  // vào cache để render ngay — không cần GET lại detail.
   const describeStarted = useRef(false);
   const describe = useMutation({
     mutationFn: () => toiletApi.describe(id),
@@ -121,7 +123,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       qc.setQueryData(["toilet", id], (old: typeof detail.data) =>
         old ? { ...old, content: res.content } : old,
       );
-      qc.invalidateQueries({ queryKey: ["toilet", id] });
     },
   });
   useEffect(() => {
@@ -131,29 +132,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [detail.data]);
-  // Tự tìm ảnh liên quan bằng Gemini khi toilet chưa có ảnh: gọi 1 lần
-  // khi photos về rỗng. BE đã lưu URL vào DB nên ở đây chỉ invalidate
-  // để đọc lại và view lên.
-  const fetchImagesStarted = useRef(false);
-  const fetchImages = useMutation({
-    mutationFn: () => toiletApi.fetchImages(id),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["photos", id] });
-      qc.invalidateQueries({ queryKey: ["toilet", id] });
-    },
-  });
-  useEffect(() => {
-    if (
-      detail.isSuccess &&
-      photos.isSuccess &&
-      (photos.data?.items ?? []).length === 0 &&
-      !fetchImagesStarted.current
-    ) {
-      fetchImagesStarted.current = true;
-      fetchImages.mutate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [photos.isSuccess, photos.data]);
+  // Không tự tìm ảnh qua Gemini: ảnh web trả về thường lệch địa điểm
+  // (vd ảnh phòng khách sạn). Ảnh chỉ đến từ đóng góp của người dùng.
   // Mở camera / thư viện của thiết bị, nén về JPEG rồi trả về
   // {uri, mimeType} (null nếu hủy). Nén giúp ảnh 3-8MB còn vài trăm KB
   // và convert HEIC iPhone sang JPEG mà BE nhận được.
@@ -217,6 +197,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       if (!done) return;
       qc.invalidateQueries({ queryKey: ["photos", id] });
       qc.invalidateQueries({ queryKey: ["toilet", id] });
+      qc.invalidateQueries({ queryKey: ["me-stats"] });
       noti("Đã tải ảnh lên");
     },
     onError: (e) => {
@@ -283,23 +264,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         rating: stars,
         comment: sanitizeText(comment, 2000) || undefined,
       });
-      // Gửi đánh giá xong thì tải ảnh đính kèm lên, gắn vào review này.
-      let failedPhotos = 0;
-      for (const ph of reviewPhotos) {
-        try {
-          await toiletApi.uploadPhoto(id, ph.uri, ph.mimeType, res.id);
-        } catch {
-          failedPhotos += 1;
-        }
-      }
+      // Gửi đánh giá xong thì tải ảnh đính kèm lên song song, gắn vào review này.
+      const results = await Promise.allSettled(
+        reviewPhotos.map((ph) =>
+          toiletApi.uploadPhoto(id, ph.uri, ph.mimeType, res.id),
+        ),
+      );
+      const failedPhotos = results.filter((r) => r.status === "rejected").length;
       return { res, failedPhotos, photoCount: reviewPhotos.length };
     },
     onSuccess: ({ failedPhotos, photoCount }) => {
       setComment("");
       setReviewPhotos([]);
+      setStars(0);
       qc.invalidateQueries({ queryKey: ["reviews", id] });
       qc.invalidateQueries({ queryKey: ["toilet", id] });
       qc.invalidateQueries({ queryKey: ["photos", id] });
+      qc.invalidateQueries({ queryKey: ["me-stats"] });
       useHistory
         .getState()
         .log(
@@ -405,6 +386,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   const reviewItems = (reviews.data?.pages ?? []).flatMap((p) => p.items);
   const reviewTotal = reviews.data?.pages[0]?.total ?? 0;
+  // BE tính lại rating từ review trong app mỗi khi có đánh giá mới; chưa có
+  // review cộng đồng thì rating nhập sẵn đến từ nguồn dữ liệu gốc.
+  const ratingFromCommunity =
+    (reviews.data != null && reviewTotal > 0) ||
+    t.source === "COMMUNITY" ||
+    t.source === "AI";
+  const ratingSource = ratingFromCommunity
+    ? "cộng đồng Flushy"
+    : (t.source ? SOURCE_LABELS[t.source] : undefined) ?? null;
 
   return (
     <View style={[styles.root, { paddingLeft: insets.left, paddingRight: insets.right }]}>
@@ -542,7 +532,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         <View style={styles.ratingRow}>
           <Text style={styles.rating}>
             {t.rating != null
-              ? `★ ${t.rating.toFixed(1)} (${t.review_count} đánh giá)`
+              ? `★ ${t.rating.toFixed(1)} · ${t.review_count.toLocaleString("vi-VN")} lượt đánh giá${ratingSource ? ` (${ratingSource})` : ""}`
               : "★ Mới · chưa có đánh giá"}
           </Text>
         </View>
@@ -629,9 +619,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 {upload.isPending ? "Đang tải ảnh..." : "Chưa có ảnh"}
               </Text>
               <Text style={styles.photoEmptySub} numberOfLines={1}>
-                {fetchImages.isPending
-                  ? "Đang tìm ảnh liên quan..."
-                  : "Chia sẻ ảnh đầu tiên nhé"}
+                Chia sẻ ảnh đầu tiên nhé
               </Text>
             </View>
             <View style={styles.photoCta}>
@@ -651,12 +639,20 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               <Text style={styles.overviewText}>Đang kiểm tra thông tin...</Text>
             </View>
           ) : describe.isError ? (
-            <View style={styles.overviewError}>
-              <Text style={styles.overviewText}>Không tìm thấy thông tin</Text>
-              <TouchableOpacity onPress={() => describe.mutate()} hitSlop={12}>
-                <Text style={styles.overviewRetry}>Thử lại</Text>
-              </TouchableOpacity>
-            </View>
+            describe.error instanceof ApiError && describe.error.status === 404 ? (
+              <Text style={styles.overviewText}>
+                Chưa có thông tin tổng quan cho địa điểm này.
+              </Text>
+            ) : (
+              <View style={styles.overviewError}>
+                <Text style={styles.overviewText}>
+                  Không tải được thông tin tổng quan
+                </Text>
+                <TouchableOpacity onPress={() => describe.mutate()} hitSlop={12}>
+                  <Text style={styles.overviewRetry}>Thử lại</Text>
+                </TouchableOpacity>
+              </View>
+            )
           ) : (
             <Text style={styles.overviewText}>{placeIcon.label}</Text>
           )}
@@ -664,25 +660,28 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
         {/* Tiện ích: render đủ 5 mục kể cả phủ định (✓ có / — không /
             ? chưa rõ) để user phân biệt "không có" với "thiếu data". */}
-        <View style={styles.feats}>
-          {feats.map(([label, v]) => (
-            <Text
-              key={label}
-              style={[
-                styles.amenity,
-                v === true && styles.amenityOn,
-                v === false && styles.amenityOff,
-              ]}
-            >
-              {v === true ? "✓ " : v === false ? "— " : "? "}
-              {label}
-            </Text>
-          ))}
+        <View style={styles.featsBlock}>
+          <View style={styles.feats}>
+            {feats.map(([label, v]) => (
+              <Text
+                key={label}
+                style={[
+                  styles.amenity,
+                  v === true && styles.amenityOn,
+                  v === false && styles.amenityOff,
+                ]}
+              >
+                {v === true ? "✓ " : v === false ? "— " : "? "}
+                {label}
+              </Text>
+            ))}
+          </View>
+          <Text style={styles.featLegend}>✓ Có · — Không · ? Chưa rõ</Text>
         </View>
 
         {/* Reviews */}
         <Text style={styles.sectionTitle}>
-          Đánh giá{reviews.data ? ` (${reviewTotal})` : ""}
+          Đánh giá từ cộng đồng{reviews.data ? ` (${reviewTotal})` : ""}
         </Text>
         {/* Form đánh giá: nền tint teal để tách khỏi review của người khác. */}
         <View style={styles.formCard}>
@@ -759,9 +758,22 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </TouchableOpacity>
           </View>
           <PillButton
-            title={submitReview.isPending ? "Đang gửi..." : `Gửi đánh giá ${stars}★`}
+            title={
+              submitReview.isPending
+                ? "Đang gửi..."
+                : stars > 0
+                  ? `Gửi đánh giá ${stars}★`
+                  : "Gửi đánh giá"
+            }
             onPress={() => {
               if (submitReview.isPending) return;
+              if (stars < 1) {
+                noti(
+                  "Chưa chọn số sao",
+                  "Chạm vào số sao (1–5) để chấm điểm trước khi gửi nhé.",
+                );
+                return;
+              }
               if (!requireLogin(() => navigation.navigate("Login"), "gửi đánh giá"))
                 return;
               submitReview.mutate();
@@ -894,9 +906,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         style={[
           styles.footer,
           {
-            paddingBottom: 12 + insets.bottom,
-            paddingLeft: 20 + insets.left,
-            paddingRight: 20 + insets.right,
+            paddingBottom: spacing.md + insets.bottom,
+            paddingLeft: spacing.lg + insets.left,
+            paddingRight: spacing.lg + insets.right,
           },
         ]}
       >
@@ -1037,8 +1049,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 1,
     borderTopColor: colors.line,
-    paddingTop: 12,
-    gap: 8,
+    paddingTop: spacing.md,
+    gap: spacing.sm,
     flexDirection: "row",
     alignItems: "center",
     shadowColor: colors.primaryDark,
@@ -1477,6 +1489,13 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   // Kawaii amenities: pastel pills thay cho text trơn.
+  featsBlock: { gap: 6 },
+  featLegend: {
+    fontSize: 11,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+  },
   feats: {
     flexDirection: "row",
     flexWrap: "wrap",

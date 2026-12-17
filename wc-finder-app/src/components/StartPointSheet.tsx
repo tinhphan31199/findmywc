@@ -233,8 +233,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     fontWeight: "700",
     color: colors.error,
-    paddingVertical: 10,
-    paddingHorizontal: 4,
+    paddingVertical: spacing.md,
+    paddingHorizontal: spacing.xs,
   },
   inputRow: {
     flexDirection: "row",

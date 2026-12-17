@@ -1,6 +1,7 @@
-import { forwardRef, useEffect, useMemo, useState } from "react";
+import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  BackHandler,
   StyleSheet,
   Switch,
   Text,
@@ -8,9 +9,11 @@ import {
   View,
 } from "react-native";
 import BottomSheet, {
+  BottomSheetBackdrop,
   BottomSheetFlatList,
   BottomSheetScrollView,
   BottomSheetTextInput,
+  type BottomSheetBackdropProps,
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
@@ -55,6 +58,51 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
     const [scanItems, setScanItems] = useState<AiScannedToilet[]>([]);
     const [scannedFor, setScannedFor] = useState<string | null>(null);
     const insets = useSafeAreaInsets();
+
+    // Ref nội bộ để nút X / phím BACK đóng được sheet dù ref từ ngoài
+    // (HomeScreen) chỉ dùng để mở.
+    const innerRef = useRef<BottomSheet>(null);
+    const setSheetRef = useCallback(
+      (node: BottomSheet | null) => {
+        innerRef.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) (ref as { current: BottomSheet | null }).current = node;
+      },
+      [ref],
+    );
+    const [sheetOpen, setSheetOpen] = useState(false);
+    // Đóng sheet/unmount -> dừng poll AI nền thay vì gọi tiếp tới 180s.
+    const scanAliveRef = useRef(true);
+    useEffect(() => {
+      return () => {
+        scanAliveRef.current = false;
+      };
+    }, []);
+
+    // Phím BACK Android khi sheet đang mở: đóng sheet thay vì thoát màn.
+    useEffect(() => {
+      if (!sheetOpen) return;
+      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        innerRef.current?.close();
+        return true;
+      });
+      return () => sub.remove();
+    }, [sheetOpen]);
+
+    // Chạm vùng tối bên ngoài để đóng; không có backdrop thì sheet chỉ
+    // đóng được bằng cách kéo tay nắm.
+    const renderBackdrop = useCallback(
+      (props: BottomSheetBackdropProps) => (
+        <BottomSheetBackdrop
+          {...props}
+          appearsOnIndex={0}
+          disappearsOnIndex={-1}
+          pressBehavior="close"
+          opacity={0.45}
+        />
+      ),
+      [],
+    );
 
     // Sync local pickers with stored area (e.g. reopening the sheet).
     useEffect(() => {
@@ -261,7 +309,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       if (!province || scanning) return;
       setScanError(null);
       setScanning(true);
-      let alive = true;
+      scanAliveRef.current = true;
       try {
         let lat = ward?.latitude ?? province?.latitude ?? null;
         let lng = ward?.longitude ?? province?.longitude ?? null;
@@ -280,15 +328,15 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
           {
             intervalMs: 2000,
             onTick: (ms) => {
-              if (alive)
+              if (scanAliveRef.current)
                 setScanStatus(
                   `Đang tìm kiếm WC trong khu vực ${label}… (${Math.round(ms / 1000)}s)`,
                 );
             },
-            cancelled: () => !alive,
+            cancelled: () => !scanAliveRef.current,
           },
         );
-        if (!alive) return;
+        if (!scanAliveRef.current) return;
         if (job.status === "failed") {
           setScanError(job.error || "Quét WC thất bại. Thử lại.");
           return;
@@ -296,14 +344,14 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
         setScanItems(job.items);
         setScannedFor(job.location);
       } catch (e) {
-        if (!alive) return;
+        if (!scanAliveRef.current) return;
         if ((e as Error)?.message === "timeout") {
           setScanError("Quét WC quá lâu, thử lại sau.");
         } else {
           setScanError("Quét WC thất bại. Kiểm tra mạng/BE rồi thử lại.");
         }
       } finally {
-        alive = false;
+        scanAliveRef.current = false;
         setScanning(false);
         setScanStatus(null);
       }
@@ -311,10 +359,15 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
 
     return (
       <BottomSheet
-        ref={ref}
+        ref={setSheetRef}
         index={-1}
         snapPoints={snapPoints}
         enablePanDownToClose
+        onChange={(idx) => {
+          if (idx < 0) scanAliveRef.current = false;
+          setSheetOpen(idx >= 0);
+        }}
+        backdropComponent={renderBackdrop}
         // Manifest dùng adjustResize; nếu không khai báo ở đây, bottom-sheet
         // v4 tưởng adjustPan và tự dịch sheet theo bàn phím song song với OS
         // resize → sheet "bể" (toàn màn hình, list trắng) khi mở keyboard.
@@ -404,9 +457,20 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
             ]}
             keyboardShouldPersistTaps="handled"
           >
-            <Text style={styles.title}>
-              Bộ lọc{activeCount > 0 ? ` (${activeCount})` : ""}
-            </Text>
+            <View style={styles.titleRow}>
+              <Text style={styles.title}>
+                Bộ lọc{activeCount > 0 ? ` (${activeCount})` : ""}
+              </Text>
+              <TouchableOpacity
+                onPress={() => innerRef.current?.close()}
+                hitSlop={10}
+                style={styles.closeBtn}
+                accessibilityLabel="Đóng bộ lọc"
+                accessibilityRole="button"
+              >
+                <XMark size={16} color={colors.primaryDark} />
+              </TouchableOpacity>
+            </View>
 
             <Text style={styles.group}>Khu vực</Text>
             <TouchableOpacity
@@ -665,6 +729,23 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
+  },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   group: {
     marginTop: spacing.md,

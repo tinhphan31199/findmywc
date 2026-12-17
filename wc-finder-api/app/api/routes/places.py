@@ -8,6 +8,7 @@ from app.core.cache import (
     cache_get,
     cache_set,
     places_autocomplete_key,
+    places_detail_key,
 )
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
@@ -88,6 +89,10 @@ def autocomplete(
 def details(request: Request, place_id: str):
     if "/" in place_id:
         raise HTTPException(422, "place_id không hợp lệ")
+    ck = places_detail_key(place_id)
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
     try:
         resp = httpx.get(
             DETAILS_URL.format(place_id=place_id),
@@ -108,10 +113,12 @@ def details(request: Request, place_id: str):
         log.warning("places details lỗi: %s", e)
         raise HTTPException(502, "Google Places tạm lỗi, thử lại sau") from e
     loc = d.get("location") or {}
-    return {
+    out = {
         "placeId": d.get("id") or place_id,
         "name": (d.get("displayName") or {}).get("text"),
         "address": d.get("formattedAddress"),
         "latitude": loc.get("latitude"),
         "longitude": loc.get("longitude"),
     }
+    cache_set(ck, out, ttl=PLACES_CACHE_TTL)
+    return out
