@@ -1,5 +1,6 @@
 from contextlib import asynccontextmanager
 import logging
+import re
 import time
 import uuid
 from fastapi import FastAPI, HTTPException, Request
@@ -150,6 +151,28 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s %(levelname)s [%(name)s] %(message)s",
 )
+
+_SECRET_QUERY_RE = re.compile(r"([?&](?:api_key|key)=)[^&\s\"']+", re.IGNORECASE)
+
+
+class _RedactQuerySecrets(logging.Filter):
+    """Không để URL request của httpx làm lộ api_key/key trong log."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        try:
+            message = record.getMessage()
+        except Exception:
+            return True
+        redacted = _SECRET_QUERY_RE.sub(r"\1***", message)
+        if redacted != message:
+            record.msg = redacted
+            record.args = None
+        return True
+
+
+for _logger_name in ("httpx", "httpcore"):
+    logging.getLogger(_logger_name).addFilter(_RedactQuerySecrets())
+
 log = logging.getLogger("wc-finder.api")
 
 # Không log nhiễu từ healthcheck ở mức INFO.

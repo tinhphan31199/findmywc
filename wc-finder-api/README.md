@@ -8,7 +8,8 @@ Backend FastAPI cho app Flushy: tìm WC gần nhất, chi tiết địa điểm,
 - **Hạ tầng:** PostgreSQL/PostGIS (Docker `db`, port 5433), Redis (6380), MinIO/S3 (9000/9001)
 - **Tích hợp optional:** Gemini (`GEMINI_API_KEY`), OpenSearch (`ELASTICSEARCH_URL`),
   Google Sign-In (`GOOGLE_CLIENT_IDS` / `GOOGLE_CLIENT_SECRET_FILE`), SMTP (reset mật khẩu),
-  Google Places (`GOOGLE_PLACES_API_KEY`). Thiếu key thì tính năng tương ứng fail-soft / trả lỗi rõ ràng.
+  Places/Route (`MAP_PROVIDER=google|goong` + `GOOGLE_PLACES_API_KEY` / `GOONG_API_KEY`).
+  Thiếu key thì tính năng tương ứng fail-soft / trả lỗi rõ ràng.
 
 ## Chạy nhanh với Docker Compose
 
@@ -107,7 +108,7 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 | AI | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Model mặc định `gemini-3.5-flash-lite` |
 | Search | `ELASTICSEARCH_URL`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`, `ELASTICSEARCH_CA_CERT` | Không set URL → no-op, tự fallback PostGIS/ILIKE |
 | Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Dùng cho mã reset mật khẩu; thiếu → 503 |
-| Places | `GOOGLE_PLACES_API_KEY` | Autocomplete địa chỉ phía server cho màn Check-in |
+| Places/Route | `MAP_PROVIDER`, `GOOGLE_PLACES_API_KEY`, `GOONG_API_KEY` | `MAP_PROVIDER=google` (mặc định) hoặc `goong` (REST v2: autocomplete, place detail, distance matrix, directions). Goong không có dữ liệu giao thông realtime nên `/route/eta` trả `traffic=false`, `/route/traffic` chỉ trả tổng ETA/khoảng cách và `level=null`. Thiếu key provider → 503 |
 
 Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 
@@ -119,7 +120,7 @@ Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 - `/auth` — anonymous, register, login, Google, refresh, forgot, reset
 - `/users` — me, me/stats, delete me
 - `/provinces`, `/wards` — dữ liệu khu vực
-- `/places` — tìm kiếm địa chỉ; `/route` — chỉ đường
+- `/places` — tìm kiếm địa chỉ (Google Places / Goong REST v2); `/route` — chỉ đường, ETA, màu giao thông
 - `/health` — healthcheck
 
 ## Cấu trúc thư mục
@@ -135,7 +136,7 @@ wc-finder-api/
 │   ├── models/               # Toilet, Review, Report, ToiletPhoto, User, PasswordReset, Province, Ward
 │   ├── repositories/         # toilet_repository (PostGIS queries)
 │   ├── schemas/              # Pydantic: toilet, review, report, upload, auth, user
-│   ├── services/             # gemini_service, elastic_service, ai_scan_jobs, search_service, text_utils
+│   ├── services/             # gemini_service, elastic_service, ai_scan_jobs, search_service, text_utils, goong_service
 │   ├── seeds/                # JSON seed WC (wcway/Google Maps) + runner.py
 │   └── workers/              # wcway_import, google_maps_import, fuel_retail_import, province_sync, osm_import, province_bboxes
 ├── migrations/               # Alembic 0001–0015

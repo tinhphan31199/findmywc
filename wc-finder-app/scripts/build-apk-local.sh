@@ -67,12 +67,30 @@ assert 'AIza' in blob, 'THIEU gia tri AIza key'
 print('OK: APK co com.google.android.geo.API_KEY + AIza key')
 EOF
 
-echo "== 5. SHA-1 dang ky keystore (add vao Cloud Console neu key restrict) =="
-keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey \
-  -storepass android 2>/dev/null | grep -E 'SHA1|SHA-256' || true
+echo "== 5. SHA-1 cua cert ky APK (add vao Cloud Console neu key restrict) =="
+if [ -f android/keystore.properties ]; then
+  KS_FILE=$(sed -n 's/^storeFile=//p' android/keystore.properties | tr -d '\r' | head -1)
+  KS_PASS=$(sed -n 's/^storePassword=//p' android/keystore.properties | tr -d '\r' | head -1)
+  KS_ALIAS=$(sed -n 's/^keyAlias=//p' android/keystore.properties | tr -d '\r' | head -1)
+  case "$KS_FILE" in
+    /*) KS_PATH="$KS_FILE" ;;
+    *) KS_PATH="android/$KS_FILE" ;;
+  esac
+  echo "APK ky bang release keystore: $KS_PATH"
+  keytool -list -v -keystore "$KS_PATH" -storepass "$KS_PASS" -alias "$KS_ALIAS" 2>/dev/null \
+    | grep -E 'SHA1:|SHA256:' || true
+  echo "-> Them SHA-1 tren vao Google Cloud Console -> Credentials -> Maps API key"
+  echo "   -> Android apps: package com.wcfinder.app + SHA-1 tren."
+  echo "   -> Dung Google login: them SHA-1 nay vao OAuth Android client."
+  echo "   -> Play App Signing: them ca SHA-1 do Play Console cap."
+else
+  echo "APK ky bang debug keystore (chua co android/keystore.properties):"
+  keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey \
+    -storepass android 2>/dev/null | grep -E 'SHA1:|SHA256:' || true
+fi
 
 echo ""
 echo "XONG: $APK"
-echo "Neu map van mat style: Google Cloud Console -> Credentials -> key Android"
-echo "  1) Bat 'Maps SDK for Android'.  2) Restriction phai chua package"
-echo "     com.wcfinder.app + SHA-1 in o tren."
+echo "Neu map trong / logcat 'Authorization failure': Google Cloud Console"
+echo "  -> Credentials -> Maps API key -> Android apps: package com.wcfinder.app"
+echo "     + SHA-1 cua cert ky APK in o tren; bat 'Maps SDK for Android'."
