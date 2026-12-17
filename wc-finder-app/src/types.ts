@@ -162,7 +162,7 @@ export interface ReviewItem {
   cleanliness: number | null;
   comment: string | null;
   created_at: string | null;
-  user: { id: string; name: string | null; email: string | null } | null;
+  user: { id: string; name: string | null } | null;
   photos: { id: string; url: string }[];
 }
 

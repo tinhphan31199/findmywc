@@ -81,13 +81,8 @@
       ],
       "expo-image-picker",
       "expo-web-browser",
-      [
-        "@sentry/react-native/expo",
-        {
-          "disableAutoUpload": true
-        }
-      ],
       "./plugins/withAndroidMapsKey",
+      "./plugins/withAndroidGradleTuning",
       "./plugins/withIosMinDeploymentTarget",
       [
         "react-native-google-mobile-ads",

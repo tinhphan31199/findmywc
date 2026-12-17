@@ -20,7 +20,7 @@ from app.services.search_service import (
 from app.services.text_utils import display_name
 from app.core.cache import cache_key, cache_get, cache_set, invalidate_nearby_cache
 from app.schemas.toilet import ToiletCreate
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
 from app.workers.osm_import import parse_opening_hours
 
 router = APIRouter(prefix="/toilets", tags=["toilets"])
@@ -222,6 +222,7 @@ def _do_create(payload: ToiletCreate, user_id: str, db: Session,
 
 @router.post("", status_code=201)
 @limiter.limit("10/minute")
+@limiter.limit("3/minute", key_func=user_or_ip_key)
 def create_toilet(request: Request, payload: ToiletCreate, background: BackgroundTasks,
                   user_id: str = Depends(get_current_user),
                   db: Session = Depends(get_db)):
@@ -230,6 +231,7 @@ def create_toilet(request: Request, payload: ToiletCreate, background: Backgroun
 
 @router.post("/", status_code=201, include_in_schema=False)
 @limiter.limit("10/minute")
+@limiter.limit("3/minute", key_func=user_or_ip_key)
 def create_toilet_slash(request: Request, payload: ToiletCreate, background: BackgroundTasks,
                         user_id: str = Depends(get_current_user),
                         db: Session = Depends(get_db)):

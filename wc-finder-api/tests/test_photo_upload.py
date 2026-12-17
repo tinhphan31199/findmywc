@@ -1,6 +1,8 @@
+import io
 import uuid
 
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app.main import app
 from app.core import config
@@ -9,7 +11,15 @@ import app.api.routes.uploads as uploads
 
 client = TestClient(app)
 GOOD_ID = str(uuid.uuid4())
-JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 100
+
+
+def _make_jpeg() -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", (16, 16), (10, 120, 200)).save(buf, format="JPEG")
+    return buf.getvalue()
+
+
+JPEG = _make_jpeg()
 
 
 class FakeToilet:

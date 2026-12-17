@@ -6,6 +6,7 @@ import {
   API_BASE,
   ASSET_BASE,
 } from "./api";
+import { ensureToken } from "./session";
 import type {
   AiScanAccepted,
   AiScanJob,
@@ -83,18 +84,20 @@ export const toiletApi = {
   },
 
   /** Quét AI bất đồng bộ: POST nhận job ngay (202), rồi poll job mỗi 2s. */
-  aiScan(location: string, latitude?: number, longitude?: number, limit = 10) {
-    return api.post<AiScanAccepted>("/toilets/ai-scan", {
-      location,
-      latitude,
-      longitude,
-      limit,
-    });
+  async aiScan(location: string, latitude?: number, longitude?: number, limit = 10) {
+    await ensureToken().catch(() => null);
+    return api.post<AiScanAccepted>(
+      "/toilets/ai-scan",
+      { location, latitude, longitude, limit },
+      true,
+    );
   },
 
-  aiScanJob(jobId: string) {
+  async aiScanJob(jobId: string) {
+    await ensureToken().catch(() => null);
     return api.get<AiScanJob>(
       `/toilets/ai-scan/jobs/${encodeURIComponent(jobId)}`,
+      true,
     );
   },
 

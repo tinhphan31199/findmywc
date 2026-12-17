@@ -801,7 +801,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ) : (
           <>
             {reviewItems.map((r) => {
-            const displayName = r.user?.name || r.user?.email?.split("@")[0] || "Khách";
+            const displayName = r.user?.name || "Khách";
             const avatarBg = avatarTile(displayName);
             return (
               <Card

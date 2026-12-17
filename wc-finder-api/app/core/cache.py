@@ -156,3 +156,67 @@ def invalidate_province_cache() -> int:
     """Xóa cache provinces/wards sau khi sync danh mục. Fail-open."""
     n = invalidate_pattern("provinces:*")
     return n + invalidate_pattern("wards:*")
+
+
+# --- Raw helpers cho auth hardening (fail-open y như cache) ---
+
+def raw_get(key: str) -> str | None:
+    if not _available():
+        return None
+    try:
+        return client().get(key)
+    except Exception:
+        _mark_down()
+        return None
+
+
+def raw_set(key: str, value: str, ttl: int) -> None:
+    if not _available():
+        return
+    try:
+        client().set(key, value, ex=ttl)
+    except Exception:
+        _mark_down()
+
+
+def raw_incr(key: str, ttl: int) -> int | None:
+    if not _available():
+        return None
+    try:
+        c = client()
+        n = int(c.incr(key))
+        if n == 1:
+            c.expire(key, ttl)
+        return n
+    except Exception:
+        _mark_down()
+        return None
+
+
+def raw_delete(key: str) -> None:
+    if not _available():
+        return
+    try:
+        client().delete(key)
+    except Exception:
+        _mark_down()
+
+
+def _revoked_key(user_id: str) -> str:
+    return f"auth:revoked:{user_id}"
+
+
+def revoke_user_tokens(user_id: str) -> None:
+    """Thu hồi mọi access/refresh token cấp trước thời điểm hiện tại."""
+    ttl = (max(1, get_settings().REFRESH_TOKEN_EXPIRE_DAYS) + 1) * 86400
+    raw_set(_revoked_key(user_id), str(time.time()), ttl)
+
+
+def token_revoked_at(user_id: str) -> float | None:
+    v = raw_get(_revoked_key(user_id))
+    if not v:
+        return None
+    try:
+        return float(v)
+    except ValueError:
+        return None

@@ -1,7 +1,8 @@
 import logging
+import re
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.cache import (
     PLACES_CACHE_TTL,
@@ -11,7 +12,8 @@ from app.core.cache import (
     places_detail_key,
 )
 from app.core.config import get_settings
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
+from app.core.security import get_current_user
 
 router = APIRouter(prefix="/places", tags=["places"])
 
@@ -22,6 +24,7 @@ DETAILS_URL = "https://places.googleapis.com/v1/places/{place_id}"
 DETAILS_FIELDS = "id,displayName,formattedAddress,location"
 # Bán kính bias gợi ý gần vị trí hiện tại (~20km, tương đương module native cũ).
 BIAS_RADIUS_M = 20000.0
+PLACE_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,512}$")
 
 
 def _api_key() -> str:
@@ -33,11 +36,13 @@ def _api_key() -> str:
 
 @router.get("/autocomplete")
 @limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=user_or_ip_key)
 def autocomplete(
     request: Request,
     q: str = Query(min_length=2, max_length=200),
     lat: float | None = Query(None, ge=-90, le=90),
     lng: float | None = Query(None, ge=-180, le=180),
+    user_id: str = Depends(get_current_user),
 ):
     ck = places_autocomplete_key(q, lat, lng)
     hit = cache_get(ck)
@@ -86,8 +91,10 @@ def autocomplete(
 
 @router.get("/{place_id}")
 @limiter.limit("60/minute")
-def details(request: Request, place_id: str):
-    if "/" in place_id:
+@limiter.limit("60/minute", key_func=user_or_ip_key)
+def details(request: Request, place_id: str,
+            user_id: str = Depends(get_current_user)):
+    if not PLACE_ID_RE.match(place_id):
         raise HTTPException(422, "place_id không hợp lệ")
     ck = places_detail_key(place_id)
     hit = cache_get(ck)

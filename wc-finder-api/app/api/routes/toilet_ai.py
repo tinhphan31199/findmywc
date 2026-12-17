@@ -1,19 +1,24 @@
+import logging
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
+from app.core.security import get_current_user
 from app.models.toilet import Toilet
 from app.services import gemini_service
 from app.services.text_utils import display_name
 
 router = APIRouter(prefix="/toilets", tags=["toilets"])
+log = logging.getLogger(__name__)
 
 
 @router.post("/{toilet_id}/describe")
 @limiter.limit("10/minute")
+@limiter.limit("5/minute", key_func=user_or_ip_key)
 def describe(request: Request, toilet_id: str,
+             user_id: str = Depends(get_current_user),
              db: Session = Depends(get_db)):
     """Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content.
 
@@ -44,8 +49,11 @@ def describe(request: Request, toilet_id: str,
         )
     except RuntimeError as e:
         msg = str(e)
-        status = 503 if "GEMINI_API_KEY" in msg or "google-genai" in msg else 502
-        raise HTTPException(status, msg)
+        config_missing = "GEMINI_API_KEY" in msg or "google-genai" in msg
+        log.warning("describe ai failed toilet_id=%s err=%s", toilet_id, msg[:300])
+        if config_missing:
+            raise HTTPException(503, "Tính năng AI chưa được cấu hình")
+        raise HTTPException(502, "Không tạo được mô tả lúc này, thử lại sau")
     if not content:
         raise HTTPException(404, "no info")
     t.content = content

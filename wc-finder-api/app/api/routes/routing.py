@@ -1,11 +1,12 @@
 import logging
 
 import httpx
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.cache import cache_get, cache_set
 from app.core.config import get_settings
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
+from app.core.security import get_current_user
 
 router = APIRouter(prefix="/route", tags=["route"])
 
@@ -28,11 +29,13 @@ def _api_key() -> str:
 
 @router.get("/eta")
 @limiter.limit("20/minute")
+@limiter.limit("20/minute", key_func=user_or_ip_key)
 def traffic_eta(
     request: Request,
     origin_lat: float = Query(ge=-90, le=90),
     origin_lng: float = Query(ge=-180, le=180),
     dests: str = Query(min_length=3, max_length=800),
+    user_id: str = Depends(get_current_user),
 ):
     """ETA lái xe theo giao thông hiện tại (Google Distance Matrix).
 
@@ -115,9 +118,11 @@ def traffic_eta(
 
 @router.get("/traffic")
 @limiter.limit("20/minute")
+@limiter.limit("20/minute", key_func=user_or_ip_key)
 def route_traffic(
     request: Request,
     points: str = Query(min_length=3, max_length=800),
+    user_id: str = Depends(get_current_user),
 ):
     """Màu giao thông từng khúc dọc tuyến đang vẽ (Google Directions).
 

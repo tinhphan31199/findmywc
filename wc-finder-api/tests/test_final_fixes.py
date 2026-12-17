@@ -136,11 +136,12 @@ def test_rate_limit_config_exists():
 
 
 def test_auth_token_alias_and_json_body(client):
-    r = client.post("/api/v1/auth/anonymous", json={"device_id": "d1"})
+    dev = "device-12345678"
+    r = client.post("/api/v1/auth/anonymous", json={"device_id": dev})
     assert r.status_code == 200 and "access_token" in r.json(), r.text
-    r2 = client.post("/api/v1/auth/token", json={"device_id": "d1"})
+    r2 = client.post("/api/v1/auth/token", json={"device_id": dev})
     assert r2.status_code == 200 and "access_token" in r2.json(), r2.text
-    r3 = client.post("/api/v1/auth/anonymous?device_id=d1")
+    r3 = client.post(f"/api/v1/auth/anonymous?device_id={dev}")
     assert r3.status_code == 200, r3.text
 
 

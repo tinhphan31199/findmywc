@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { ensureToken } from "./session";
 
 export interface PlaceSuggestion {
   placeId: string;
@@ -27,12 +28,15 @@ export async function autocomplete(
     params.set("lat", String(latitude));
     params.set("lng", String(longitude));
   }
+  await ensureToken().catch(() => null);
   const r = await api.get<{ items: PlaceSuggestion[] }>(
     `/places/autocomplete?${params.toString()}`,
+    true,
   );
   return r.items ?? [];
 }
 
 export async function placeDetails(placeId: string): Promise<PlaceDetails> {
-  return api.get<PlaceDetails>(`/places/${encodeURIComponent(placeId)}`);
+  await ensureToken().catch(() => null);
+  return api.get<PlaceDetails>(`/places/${encodeURIComponent(placeId)}`, true);
 }

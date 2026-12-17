@@ -32,10 +32,12 @@ def _key(job_id: str) -> str:
 
 
 def create_job(location: str, latitude: float | None,
-               longitude: float | None, limit: int) -> dict:
+               longitude: float | None, limit: int,
+               owner: str | None = None) -> dict:
     now = time.time()
     job = {
         "job_id": uuid.uuid4().hex,
+        "owner": owner,
         "status": QUEUED,
         "location": location,
         "latitude": latitude,

@@ -1,7 +1,6 @@
 import { Component, type ReactNode } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import * as Updates from "expo-updates";
-import { reportError } from "../services/sentry";
 import { colors, fonts } from "../theme";
 
 interface Props {
@@ -20,7 +19,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error) {
-    reportError(error);
     if (__DEV__) console.log("[ErrorBoundary]", error);
   }
 

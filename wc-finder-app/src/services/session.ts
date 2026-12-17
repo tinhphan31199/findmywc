@@ -1,5 +1,6 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Crypto from "expo-crypto";
+import * as SecureStore from "expo-secure-store";
 import {
   api,
   getToken,
@@ -15,11 +16,31 @@ const DEVICE_KEY = "wc_device_id";
 // device_id ổn định theo máy (không đổi mỗi lần mở app), nếu không
 // mỗi access token 15 phút hết hạn là user ẩn danh thành người mới,
 // kéo theo kho yêu thích / lịch sử bị đổi liên tục.
+// Lưu trong SecureStore; máy đã có id cũ trong AsyncStorage thì migrate
+// sang rồi xoá bản plaintext. SecureStore lỗi -> giữ fallback AsyncStorage.
 async function stableDeviceId(): Promise<string> {
-  let id = await AsyncStorage.getItem(DEVICE_KEY);
-  if (!id) {
-    id = Crypto.randomUUID();
-    await AsyncStorage.setItem(DEVICE_KEY, id);
+  try {
+    const sec = await SecureStore.getItemAsync(DEVICE_KEY);
+    if (sec) return sec;
+  } catch {
+    // rơi xuống fallback
+  }
+  let id: string | null = null;
+  try {
+    id = await AsyncStorage.getItem(DEVICE_KEY);
+  } catch {
+    id = null;
+  }
+  if (!id) id = Crypto.randomUUID();
+  try {
+    await SecureStore.setItemAsync(DEVICE_KEY, id);
+    AsyncStorage.removeItem(DEVICE_KEY).catch(() => {});
+  } catch {
+    try {
+      await AsyncStorage.setItem(DEVICE_KEY, id);
+    } catch {
+      // không lưu được: vẫn dùng id tạm cho phiên này
+    }
   }
   return id;
 }

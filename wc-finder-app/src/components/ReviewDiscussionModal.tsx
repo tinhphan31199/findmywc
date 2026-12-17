@@ -19,7 +19,7 @@ import { timeAgo } from "../utils/format";
 import { colors, fonts, spacing } from "../theme";
 
 function authorName(r: ReviewItem): string {
-  return r.user?.name || r.user?.email?.split("@")[0] || "Khách";
+  return r.user?.name || "Khách";
 }
 
 // Hermes không đảm bảo Intl cho toLocaleDateString -> tự format dd/mm/yyyy.

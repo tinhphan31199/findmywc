@@ -1,7 +1,8 @@
 import json
 import logging
+import re
 import uuid
-from urllib.parse import quote, urlparse, urlunparse
+from urllib.parse import parse_qs, quote, urlparse, urlunparse
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import select
@@ -9,10 +10,11 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
 from app.models.photo import ToiletPhoto
 from app.models.review import Review
 from app.models.toilet import Toilet
+from app.models.user import User
 from app.schemas.upload import PresignRequest, PhotoCreate
 
 log = logging.getLogger("uploads")
@@ -20,6 +22,12 @@ log = logging.getLogger("uploads")
 router = APIRouter(tags=["uploads"])
 EXT = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}
 MAX_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_PIXELS = 25_000_000
+ALLOWED_KEY_RE = re.compile(
+    r"^toilets/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+    r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\.(jpg|jpeg|png|webp)$"
+)
+_HOST_RE = re.compile(r"^[A-Za-z0-9.\-:\[\]]+$")
 
 _s3_client = None
 _s3_cfg: tuple | None = None
@@ -49,6 +57,10 @@ def _s3():
     return _s3_client
 
 
+def _is_prod() -> bool:
+    return get_settings().is_production()
+
+
 def _public_base(request: Request) -> str | None:
     """Public base URL for the phone to reach object storage.
 
@@ -63,7 +75,8 @@ def _public_base(request: Request) -> str | None:
     try:
         req_host = (request.headers.get("host") or "").split(":")[0].split(",")[0].strip()
         parsed = urlparse(s.S3_PUBLIC_URL)
-        if parsed.hostname in ("localhost", "127.0.0.1", "minio") and req_host:
+        if (not _is_prod() and parsed.hostname in ("localhost", "127.0.0.1", "minio")
+                and req_host and re.match(r"^[A-Za-z0-9.\-]+$", req_host)):
             netloc = f"{req_host}:{parsed.port or 9000}"
             return urlunparse(parsed._replace(netloc=netloc))
     except Exception:
@@ -71,23 +84,50 @@ def _public_base(request: Request) -> str | None:
     return s.S3_PUBLIC_URL
 
 
+def _origin_allowed(origin: str, request_origin: str) -> bool:
+    allow = get_settings().asset_base_allowlist()
+    if allow:
+        return origin.lower() in allow
+    # Production mặc định: chỉ cho phép asset_base cùng origin với request.
+    return bool(request_origin) and origin.lower() == request_origin.lower()
+
+
 def _asset_base(request: Request, explicit: str | None) -> str:
     """Public origin của API do FE truyền vào (?asset_base=...),
     VD https tunnel cloudflare. Fallback: origin suy từ request
     (tôn trọng X-Forwarded-Proto khi chạy sau proxy/tunnel)."""
-    v = (explicit or "").strip().rstrip("/")
-    if v.startswith("http://") or v.startswith("https://"):
-        # Cho phép truyền cả origin lẫn origin + /api/v1.
-        if v.lower().endswith("/api/v1"):
-            v = v[: -len("/api/v1")].rstrip("/")
-        return v
     host = (request.headers.get("host") or "").split(",")[0].strip()
+    if host and not _HOST_RE.match(host):
+        host = ""
+    request_origin = ""
     if host:
         proto = ((request.headers.get("x-forwarded-proto")
-                  or request.url.scheme or "http").split(",")[0].strip()
+                  or request.url.scheme or "http").split(",")[0].strip().lower()
                  or "http")
-        return f"{proto}://{host}"
-    return ""
+        if proto not in ("http", "https"):
+            proto = "http"
+        request_origin = f"{proto}://{host}"
+    v = (explicit or "").strip().rstrip("/")
+    # Cho phép truyền cả origin lẫn origin + /api/v1, nhưng chỉ nhận origin.
+    if v.lower().endswith("/api/v1"):
+        v = v[: -len("/api/v1")].rstrip("/")
+    if (v.startswith("http://") or v.startswith("https://")) and len(v) <= 300:
+        try:
+            parsed = urlparse(v)
+            valid = (
+                parsed.scheme in ("http", "https")
+                and bool(parsed.netloc)
+                and parsed.username is None
+                and parsed.password is None
+                and not parsed.fragment
+                and not parsed.query
+                and parsed.path in ("", "/")
+            )
+        except ValueError:
+            valid = False
+        if valid and (not _is_prod() or _origin_allowed(v, request_origin)):
+            return v
+    return request_origin
 
 
 def _view_url(key: str, base: str) -> str:
@@ -95,17 +135,32 @@ def _view_url(key: str, base: str) -> str:
     return f"{base.rstrip('/')}/api/v1/photos/view?key={quote(key, safe='')}"
 
 
-def _to_key(url_or_key: str, bucket: str) -> str:
-    """Chuẩn hóa về S3 key để lưu DB. Full URL cũ (chứa /<bucket>/)
-    -> cắt lấy key; external URL (ảnh AI) và key giữ nguyên."""
-    v = (url_or_key or "").strip().split("?")[0]
-    marker = f"/{bucket}/"
-    i = v.find(marker)
-    if i >= 0:
-        return v[i + len(marker):].lstrip("/")
-    if "://" in v:
-        return url_or_key.strip()  # external, giữ nguyên
-    return v.lstrip("/")
+def _extract_internal_key(url_or_key: str, bucket: str) -> str | None:
+    """Chỉ chấp nhận key nội bộ toilets/<uuid>.<ext>: key trần, URL S3
+    cùng bucket, hoặc URL /photos/view?key=... của BE. External URL -> None."""
+    raw = (url_or_key or "").strip()
+    if not raw or len(raw) > 1000:
+        return None
+    if "://" not in raw:
+        key = raw.lstrip("/")
+    else:
+        try:
+            parsed = urlparse(raw)
+        except ValueError:
+            return None
+        if parsed.scheme not in ("http", "https"):
+            return None
+        q = parse_qs(parsed.query or "")
+        if q.get("key"):
+            key = (q["key"][0] or "").lstrip("/")
+        else:
+            marker = f"/{bucket}/"
+            path = parsed.path or ""
+            i = path.find(marker)
+            if i < 0:
+                return None
+            key = path[i + len(marker):].lstrip("/")
+    return key if ALLOWED_KEY_RE.match(key) else None
 
 
 def _resolve_url(stored: str, base: str, bucket: str) -> str:
@@ -131,12 +186,12 @@ _bucket_ready: tuple[str, str] | None = None
 
 
 def ensure_bucket() -> bool:
-    """Create the S3 bucket if missing + allow public reads of objects.
+    """Create the S3 bucket if missing. Bucket private mặc định (ảnh chỉ
+    xem qua API /photos/view); chỉ gắn public-read policy khi S3_PUBLIC_READ=true.
 
     Fail-soft: False when unconfigured or any error (caller logs, app
-    keeps running; presign still signs). Without a public-read policy,
-    uploaded photos upload fine but GET returns 403 -> app shows nothing.
-    Chỉ kiểm tra/tạo 1 lần cho mỗi (endpoint, bucket) trong process.
+    keeps running; presign still signs). Chỉ kiểm tra/tạo 1 lần cho mỗi
+    (endpoint, bucket) trong process.
     """
     global _bucket_ready
     s = get_settings()
@@ -155,18 +210,26 @@ def ensure_bucket() -> bool:
             except Exception as e:
                 log.warning("bucket ensure failed (fail-soft): %s", e)
                 return False
-        try:
-            client.put_bucket_policy(Bucket=s.S3_BUCKET, Policy=json.dumps({
-                "Version": "2012-10-17",
-                "Statement": [{
-                    "Effect": "Allow",
-                    "Principal": {"AWS": "*"},
-                    "Action": ["s3:GetObject"],
-                    "Resource": [f"arn:aws:s3:::{s.S3_BUCKET}/*"],
-                }],
-            }))
-        except Exception as e:
-            log.warning("bucket policy failed (fail-soft): %s", e)
+        if s.S3_PUBLIC_READ:
+            try:
+                client.put_bucket_policy(Bucket=s.S3_BUCKET, Policy=json.dumps({
+                    "Version": "2012-10-17",
+                    "Statement": [{
+                        "Effect": "Allow",
+                        "Principal": {"AWS": "*"},
+                        "Action": ["s3:GetObject"],
+                        "Resource": [f"arn:aws:s3:::{s.S3_BUCKET}/*"],
+                    }],
+                }))
+            except Exception as e:
+                log.warning("bucket policy failed (fail-soft): %s", e)
+        else:
+            # Gỡ public-read policy cũ nếu trước đây đã bật (fail-soft:
+            # bucket mới chưa có policy sẽ báo lỗi, bỏ qua).
+            try:
+                client.delete_bucket_policy(Bucket=s.S3_BUCKET)
+            except Exception:
+                pass
         _bucket_ready = key
         return True
     except HTTPException:
@@ -177,27 +240,39 @@ def ensure_bucket() -> bool:
 
 @router.post("/uploads/presign")
 @limiter.limit("10/minute")
+@limiter.limit("3/minute", key_func=user_or_ip_key)
 def presign(request: Request, payload: PresignRequest,
-            user_id: str = Depends(get_current_user)):
+            user_id: str = Depends(get_current_user),
+            db: Session = Depends(get_db)):
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")
+    # Luồng presign cũ: chỉ cho tài khoản thật (không cho token ẩn danh).
+    try:
+        uid = uuid.UUID(str(user_id))
+    except (ValueError, AttributeError):
+        raise HTTPException(403, "login required")
+    if db.get(User, uid) is None:
+        raise HTTPException(403, "login required")
     key = f"toilets/{uuid.uuid4()}.{EXT[payload.content_type]}"
     post = _s3().generate_presigned_post(
         s.S3_BUCKET, key,
         Conditions=[["content-length-range", 1, MAX_BYTES],
                     {"Content-Type": payload.content_type}],
         ExpiresIn=3600)
-    base = _public_base(request) or s.S3_ENDPOINT
+    s3_public = _public_base(request) or s.S3_ENDPOINT
     upload_url = post["url"]
-    if base and s.S3_ENDPOINT and upload_url.startswith(s.S3_ENDPOINT):
-        upload_url = base + upload_url[len(s.S3_ENDPOINT):]
+    if s3_public and s.S3_ENDPOINT and upload_url.startswith(s.S3_ENDPOINT):
+        upload_url = s3_public + upload_url[len(s.S3_ENDPOINT):]
+    base = _asset_base(request, None)
+    file_url = _view_url(key, base) if base else f"{s.S3_ENDPOINT}/{s.S3_BUCKET}/{key}"
     return {"upload_url": upload_url, "fields": post["fields"],
-            "key": key, "file_url": f"{base}/{s.S3_BUCKET}/{key}",
+            "key": key, "file_url": file_url,
             "expires_in": 3600}
 
 @router.post("/toilets/{toilet_id}/photos", status_code=201)
 @limiter.limit("10/minute")
+@limiter.limit("5/minute", key_func=user_or_ip_key)
 def add_photo(request: Request, toilet_id: str, payload: PhotoCreate,
               user_id: str = Depends(get_current_user),
               db: Session = Depends(get_db)):
@@ -207,8 +282,20 @@ def add_photo(request: Request, toilet_id: str, payload: PhotoCreate,
         raise HTTPException(404, "not found")
     if not db.get(Toilet, tid):
         raise HTTPException(404, "not found")
-    # DB chỉ lưu key/path; domain do FE gửi lên lúc đọc.
-    key = _to_key(str(payload.url), get_settings().S3_BUCKET)
+    s = get_settings()
+    if not s.S3_ENDPOINT:
+        raise HTTPException(501, "storage not configured")
+    # Chỉ nhận ảnh đã upload vào bucket nội bộ (presign/upload), không
+    # nhận URL ngoài để chèn ảnh lạ vào toilet.
+    key = _extract_internal_key(str(payload.url), s.S3_BUCKET)
+    if not key:
+        raise HTTPException(422, "photo url không hợp lệ")
+    try:
+        head = _s3().head_object(Bucket=s.S3_BUCKET, Key=key)
+    except Exception:
+        raise HTTPException(404, "photo not found")
+    if int(head.get("ContentLength") or 0) > MAX_BYTES:
+        raise HTTPException(413, "image larger than 5MB")
     p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=key)
     db.add(p)
     db.commit()
@@ -226,13 +313,30 @@ def _sniff_ext(data: bytes) -> str | None:
     return None
 
 
+def _read_limited(stream, max_bytes: int = MAX_BYTES) -> bytes:
+    """Đọc upload theo chunk, chặn quá max_bytes (không buffer vô hạn)."""
+    chunks: list[bytes] = []
+    total = 0
+    while True:
+        chunk = stream.read(64 * 1024)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(413, "image larger than 5MB")
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
 def _strip_exif(data: bytes) -> bytes:
     """P2: lột EXIF (GPS, thiết bị) trước khi lưu S3 — spec §29.
-    Re-encode qua Pillow, fail-soft trả raw khi Pillow thiếu/lỗi."""
+    Re-encode qua Pillow; ảnh lỗi/không decode được -> 400 thay vì lưu raw."""
     try:
         import io
         from PIL import Image
         img = Image.open(io.BytesIO(data))
+        if img.width * img.height > MAX_IMAGE_PIXELS:
+            raise HTTPException(413, "image too large (pixels)")
         # Chuẩn hoá về RGB để JPEG không lỗi alpha, bỏ mọi metadata.
         if img.mode in ("RGBA", "LA", "PA"):
             bg = Image.new("RGB", img.size, (255, 255, 255))
@@ -243,12 +347,15 @@ def _strip_exif(data: bytes) -> bytes:
         out = io.BytesIO()
         img.save(out, format="JPEG", quality=85, optimize=True)
         return out.getvalue()
+    except HTTPException:
+        raise
     except Exception:
-        return data
+        raise HTTPException(400, "file is not a valid JPG/PNG/WEBP image")
 
 
 @router.post("/toilets/{toilet_id}/photos/upload", status_code=201)
 @limiter.limit("10/minute")
+@limiter.limit("5/minute", key_func=user_or_ip_key)
 def upload_photo(request: Request, toilet_id: str,
                  file: UploadFile = File(...),
                  review_id: str | None = Form(default=None),
@@ -273,11 +380,9 @@ def upload_photo(request: Request, toilet_id: str,
     content_type = (file.content_type or "").split(";")[0].strip().lower()
     if content_type not in EXT:
         raise HTTPException(400, f"unsupported image type: {content_type or 'unknown'} (only JPG/PNG/WEBP)")
-    data = file.file.read()
+    data = _read_limited(file.file)
     if not data:
         raise HTTPException(400, "empty file")
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "image larger than 5MB")
     sniffed = _sniff_ext(data)
     if sniffed is None or EXT[content_type] != sniffed:
         raise HTTPException(400, "file is not a valid JPG/PNG/WEBP image")
@@ -287,10 +392,8 @@ def upload_photo(request: Request, toilet_id: str,
         raise HTTPException(413, "image larger than 5MB after processing")
     content_type = "image/jpeg"
     key = f"toilets/{uuid.uuid4()}.jpg"
-    # Đảm bảo bucket + policy public-read ngay lúc upload (fail-soft, đã
-    # cache sau lần đầu): nếu API start trước MinIO thì ensure lúc lifespan
-    # đã hụt, PUT vẫn thành công nhưng GET ảnh sẽ 403 -> app upload xong mà
-    # không render.
+    # Đảm bảo bucket tồn tại + giữ đúng private/public policy (fail-soft,
+    # đã cache sau lần đầu).
     ensure_bucket()
     try:
         _s3().put_object(Bucket=s.S3_BUCKET, Key=key, Body=data,
@@ -302,7 +405,7 @@ def upload_photo(request: Request, toilet_id: str,
         raise HTTPException(502, "storage upload failed")
     base = _asset_base(request, None)
     file_url = _view_url(key, base) if base else f"{s.S3_ENDPOINT}/{s.S3_BUCKET}/{key}"
-    # Gắn ảnh vào review (nếu có): phải thuộc đúng toilet này.
+    # Gắn ảnh vào review (nếu có): phải thuộc đúng toilet này và của chính user.
     rid = None
     if review_id:
         try:
@@ -312,6 +415,8 @@ def upload_photo(request: Request, toilet_id: str,
         rev = db.get(Review, rid)
         if not rev or rev.toilet_id != tid:
             raise HTTPException(404, "review not found")
+        if str(rev.user_id) != str(user_id):
+            raise HTTPException(403, "review not yours")
     p = ToiletPhoto(toilet_id=tid, user_id=user_id, url=key, review_id=rid)
     db.add(p)
     db.commit()
@@ -388,6 +493,8 @@ def _make_thumb(data: bytes, max_edge: int = 400) -> tuple[bytes, str]:
         import io
         from PIL import Image
         img = Image.open(io.BytesIO(data))
+        if img.width * img.height > MAX_IMAGE_PIXELS:
+            return data, "image/jpeg"
         if img.mode in ("RGBA", "LA", "PA"):
             bg = Image.new("RGB", img.size, (255, 255, 255))
             bg.paste(img, mask=img.split()[-1])
@@ -400,6 +507,34 @@ def _make_thumb(data: bytes, max_edge: int = 400) -> tuple[bytes, str]:
         return out.getvalue(), "image/jpeg"
     except Exception:
         return data, "image/jpeg"
+
+
+def delete_photo_objects(urls: list[str]) -> None:
+    """Xoá object S3 của ảnh user (best-effort, fail-soft) khi xoá tài khoản.
+    Bỏ qua URL external (ảnh import Google) và key không đúng chuẩn."""
+    s = get_settings()
+    if not s.S3_ENDPOINT or not urls:
+        return
+    keys: list[str] = []
+    for u in urls:
+        k = _extract_internal_key(u, s.S3_BUCKET)
+        if not k:
+            continue
+        keys.append(k)
+        keys.append(f"thumbs/{k}")
+    if not keys:
+        return
+    try:
+        client = _s3()
+        for k in keys:
+            try:
+                client.delete_object(Bucket=s.S3_BUCKET, Key=k)
+            except Exception:
+                continue
+    except HTTPException:
+        return
+    except Exception as e:
+        log.warning("s3 delete failed (fail-soft): %s", e)
 
 
 @router.get("/toilets/{toilet_id}/photos")

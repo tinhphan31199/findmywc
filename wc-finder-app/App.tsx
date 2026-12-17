@@ -1,15 +1,12 @@
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-  useFonts,
-} from "@expo-google-fonts/inter";
+import { useFonts } from "expo-font";
+import { Inter_400Regular } from "@expo-google-fonts/inter/400Regular";
+import { Inter_500Medium } from "@expo-google-fonts/inter/500Medium";
+import { Inter_600SemiBold } from "@expo-google-fonts/inter/600SemiBold";
+import { Inter_700Bold } from "@expo-google-fonts/inter/700Bold";
+import { Inter_800ExtraBold } from "@expo-google-fonts/inter/800ExtraBold";
 import { StatusBar } from "expo-status-bar";
-import * as Sentry from "@sentry/react-native";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useEffect } from "react";
 import mobileAds from "react-native-google-mobile-ads";
@@ -17,10 +14,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation } from "./src/navigation";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { useOTAUpdate } from "./src/hooks/useOTAUpdate";
-import { initSentry } from "./src/services/sentry";
 import { colors } from "./src/theme";
-
-initSentry();
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -34,7 +28,7 @@ const queryClient = new QueryClient({
   },
 });
 
-export default Sentry.wrap(App);
+export default App;
 
 function App() {
   // Nạp Inter trước khi render để Android/iOS dùng chung một font,

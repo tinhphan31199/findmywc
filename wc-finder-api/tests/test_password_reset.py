@@ -34,10 +34,13 @@ def _register(email: str, password: str = "secret123"):
     assert r.status_code == 200, r.text
 
 
-def test_forgot_unknown_email_returns_200():
+def test_forgot_unknown_email_no_enumeration(monkeypatch):
+    # Thiếu SMTP -> 503 cho MỌI email (kể cả email chưa đăng ký) để không lộ
+    # email nào tồn tại trong hệ thống.
+    monkeypatch.setattr(auth_routes, "send_reset_code", auth_routes.mailer_mod.send_reset_code)
+    monkeypatch.setattr(auth_routes.mailer_mod, "smtp_configured", lambda: False)
     r = client.post("/api/v1/auth/forgot", json={"email": "nobody@wc.app"})
-    assert r.status_code == 200
-    assert r.json() == {"ok": True}
+    assert r.status_code == 503
 
 
 def test_forgot_without_smtp_returns_503():

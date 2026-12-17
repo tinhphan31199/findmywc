@@ -84,6 +84,18 @@ class Settings(BaseSettings):
     # Auto-describe chạy nền khi mở chi tiết WC: ngân sách ngắn để mobile
     # (timeout 15s) luôn nhận phản hồi thay vì chờ fallback nhiều model.
     GEMINI_DESCRIBE_TOTAL_TIMEOUT_SECONDS: float = 12.0
+    # Rate limit chỉ tin header CF-Connecting-IP / X-Forwarded-For khi peer
+    # kết nối trực tiếp nằm trong các dải proxy này (loopback + private cho
+    # cloudflared/nginx/docker gateway). Rỗng = không tin header nào.
+    TRUSTED_PROXY_IPS: str = (
+        "127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+    )
+    # Bucket S3 public-read? Mặc định false (private): ảnh chỉ xem qua API
+    # /api/v1/photos/view. Bật true chỉ khi thật sự cần CDN trực tiếp.
+    S3_PUBLIC_READ: bool = False
+    # Origin (scheme://host[:port]) được phép truyền ?asset_base=... khi
+    # production. Rỗng = chỉ chấp nhận asset_base cùng origin với request.
+    ASSET_BASE_ALLOWLIST: str = ""
 
     @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOOGLE_PLACES_API_KEY",
                      "ELASTICSEARCH_URL", "ELASTICSEARCH_USERNAME", "ELASTICSEARCH_PASSWORD",
@@ -98,6 +110,16 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]
 
+    def asset_base_allowlist(self) -> list[str]:
+        return [
+            o.strip().rstrip("/").lower()
+            for o in self.ASSET_BASE_ALLOWLIST.split(",")
+            if o.strip()
+        ]
+
+    def is_production(self) -> bool:
+        return (self.ENVIRONMENT or "").strip().lower() in ("prod", "production")
+
 
 @lru_cache
 def get_settings() -> Settings:
@@ -107,12 +129,17 @@ def get_settings() -> Settings:
 def validate_production_settings(s: Settings | None = None) -> None:
     """Fail-fast khi chạy production mà thiếu secret thật."""
     s = s or get_settings()
-    if (s.ENVIRONMENT or "").lower() not in ("prod", "production"):
+    if not s.is_production():
         return
     problems: list[str] = []
     if not s.JWT_SECRET or s.JWT_SECRET in ("change-me", "dev-only-change-me"):
         problems.append("JWT_SECRET chưa set cho production")
     if not s.S3_SECRET_KEY or s.S3_SECRET_KEY in ("minio12345", "minio12345-dev-only"):
         problems.append("S3_SECRET_KEY chưa set cho production")
+    origins = s.cors_origin_list()
+    if not origins:
+        problems.append("CORS_ORIGINS chưa set cho production")
+    elif "*" in origins:
+        problems.append("CORS_ORIGINS không được chứa '*'")
     if problems:
         raise RuntimeError("Cấu hình production thiếu: " + "; ".join(problems))

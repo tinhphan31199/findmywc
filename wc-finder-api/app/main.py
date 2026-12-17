@@ -2,7 +2,7 @@ from contextlib import asynccontextmanager
 import logging
 import time
 import uuid
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.responses import JSONResponse
@@ -21,6 +21,7 @@ from app.api.routes.provinces import router as provinces_router
 from app.api.routes.provinces import ward_router as wards_router
 from app.api.routes.places import router as places_router
 from app.api.routes.routing import router as routing_router
+from app.core.config import get_settings
 from app.core.rate_limit import limiter
 
 def _run_migrations() -> None:
@@ -72,15 +73,64 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Flushy API", lifespan=lifespan)
+_IS_PROD = get_settings().is_production()
+
+app = FastAPI(
+    title="Flushy API",
+    lifespan=lifespan,
+    docs_url=None if _IS_PROD else "/docs",
+    redoc_url=None if _IS_PROD else "/redoc",
+    openapi_url=None if _IS_PROD else "/openapi.json",
+)
 app.state.limiter = limiter
 
 
+class _BodyLimitMiddleware:
+    """Chặn body quá lớn: API JSON tối đa 1MB, upload ảnh tối đa 6MB."""
+
+    API_MAX = 1 * 1024 * 1024
+    UPLOAD_MAX = 6 * 1024 * 1024
+    UPLOAD_SUFFIX = "/photos/upload"
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        path = (scope.get("path") or "").rstrip("/")
+        limit = self.UPLOAD_MAX if path.endswith(self.UPLOAD_SUFFIX) else self.API_MAX
+        headers = dict(scope.get("headers") or [])
+        cl = headers.get(b"content-length")
+        if cl is not None:
+            try:
+                if int(cl) > limit:
+                    resp = JSONResponse(status_code=413, content={"detail": "request body too large"})
+                    return await resp(scope, receive, send)
+            except ValueError:
+                pass
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            msg = await receive()
+            if msg.get("type") == "http.request":
+                received += len(msg.get("body", b""))
+                if received > limit:
+                    raise HTTPException(413, "request body too large")
+            return msg
+
+        await self.app(scope, limited_receive, send)
+
+
+app.add_middleware(_BodyLimitMiddleware)
+
+
 def _cors_origins() -> list[str]:
-    from app.core.config import get_settings
-    origins = get_settings().cors_origin_list()
+    settings = get_settings()
+    origins = settings.cors_origin_list()
     # Dev mặc định cho phép Expo/Metro; production bắt buộc set CORS_ORIGINS.
-    if not origins and (get_settings().ENVIRONMENT or "").lower() not in ("prod", "production"):
+    if not origins and not settings.is_production():
         return ["http://localhost:8081", "http://localhost:19006"]
     return origins
 
@@ -114,9 +164,9 @@ async def log_requests(request: Request, call_next):
     client = request.client.host if request.client else "-"
     skip_info = request.url.path in _SKIP_INFO_PATHS
     if not skip_info:
-        log.info("-> %s %s client=%s req_id=%s query=%s",
+        log.info("-> %s %s client=%s req_id=%s query_len=%d",
                  request.method, request.url.path, client, req_id,
-                 str(request.url.query)[:500] or "-")
+                 len(request.url.query or ""))
     try:
         response = await call_next(request)
     except Exception:
@@ -130,6 +180,15 @@ async def log_requests(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    path = request.url.path
+    if path.startswith("/api/v1/auth") or path in ("/api/v1/users/me", "/api/v1/users/me/stats"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    if _IS_PROD and (
+        request.url.scheme == "https"
+        or request.headers.get("x-forwarded-proto", "").lower() == "https"
+    ):
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     if not skip_info:
         log.info("<- %s %s status=%s req_id=%s %.1fms",
                  request.method, request.url.path,

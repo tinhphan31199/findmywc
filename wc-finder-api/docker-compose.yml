@@ -2,48 +2,64 @@ services:
   db:
     image: postgis/postgis:15-3.4
     environment:
-      POSTGRES_USER: wc
-      POSTGRES_PASSWORD: wc
-      POSTGRES_DB: wcfinder
-    ports: ["5433:5432"]
+      POSTGRES_USER: ${POSTGRES_USER:-wc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wc}
+      POSTGRES_DB: ${POSTGRES_DB:-wcfinder}
+    ports: ["127.0.0.1:5433:5432"]
     volumes: [pgdata:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U wc -d wcfinder"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-wc} -d ${POSTGRES_DB:-wcfinder}"]
       interval: 5s
       timeout: 5s
       retries: 10
   redis:
     image: redis:7
-    ports: ["6380:6379"]
+    ports: ["127.0.0.1:6380:6379"]
   minio:
     image: quay.io/minio/minio:latest
     command: server /data --console-address :9001
-    ports: ["9000:9000", "9001:9001"]
+    ports: ["127.0.0.1:9000:9000", "127.0.0.1:9001:9001"]
     environment:
-      MINIO_ROOT_USER: minio
-      MINIO_ROOT_PASSWORD: minio12345
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minio}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minio12345}
     volumes: [miniodata:/data]
   api:
     build: .
     ports: ["8000:8000"]
     environment:
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-development}
       SEED_SYNC_ON_STARTUP: ${SEED_SYNC_ON_STARTUP:-true}
       SEED_OSM_BBOX: ${SEED_OSM_BBOX:-}
       SEED_OSM_PROVINCES: ${SEED_OSM_PROVINCES:-}
-      DATABASE_URL: postgresql+psycopg2://wc:wc@db:5432/wcfinder
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-wc}:${POSTGRES_PASSWORD:-wc}@db:5432/${POSTGRES_DB:-wcfinder}
       REDIS_URL: redis://redis:6379/0
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me}
       CORS_ORIGINS: ${CORS_ORIGINS:-}
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       AWS_ENDPOINT_URL_S3: ${AWS_ENDPOINT_URL_S3:-}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-}
       AWS_REGION: ${AWS_REGION:-}
       S3_PUBLIC_URL: ${S3_PUBLIC_URL:-}
       S3_BUCKET: ${S3_BUCKET:-wc-finder}
+      S3_PUBLIC_READ: ${S3_PUBLIC_READ:-false}
+      ASSET_BASE_ALLOWLIST: ${ASSET_BASE_ALLOWLIST:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_FALLBACK_MODELS: ${GEMINI_FALLBACK_MODELS:-gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash}
       GOOGLE_CLIENT_SECRET_FILE: ${GOOGLE_CLIENT_SECRET_FILE:-/code/secrets/google_client_secret.json}
       GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
+      GOOGLE_PLACES_API_KEY: ${GOOGLE_PLACES_API_KEY:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      ELASTICSEARCH_URL: ${ELASTICSEARCH_URL:-}
+      ELASTICSEARCH_USERNAME: ${ELASTICSEARCH_USERNAME:-}
+      ELASTICSEARCH_PASSWORD: ${ELASTICSEARCH_PASSWORD:-}
+      ELASTICSEARCH_VERIFY: ${ELASTICSEARCH_VERIFY:-true}
+      ELASTICSEARCH_CA_CERT: ${ELASTICSEARCH_CA_CERT:-}
     volumes:
       - ./secrets:/code/secrets:ro
       # Mount code live: sửa app/ rồi `docker compose restart api` là chạy,

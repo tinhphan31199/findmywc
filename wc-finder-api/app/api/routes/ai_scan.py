@@ -3,7 +3,8 @@ import logging
 import time
 from sqlalchemy.orm import Session
 from app.core.database import SessionLocal, get_db
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
+from app.core.security import get_current_user
 from app.schemas.toilet import (
     AiScanJob,
     AiScanJobAccepted,
@@ -31,8 +32,8 @@ def _run_ai_scan_job(job_id: str, location: str,
     job["status"] = ai_scan_jobs.RUNNING
     ai_scan_jobs.save_job(job)
     start = time.perf_counter()
-    log.info("ai-scan JOB START job_id=%s req_id=%s location=%r lat=%s lng=%s limit=%s",
-             job_id, req_id, location, latitude, longitude, limit)
+    log.info("ai-scan JOB START job_id=%s req_id=%s location_len=%s lat=%s lng=%s limit=%s",
+             job_id, req_id, len(location or ""), latitude, longitude, limit)
     db: Session | None = None
     try:
         db = SessionLocal()
@@ -41,16 +42,21 @@ def _run_ai_scan_job(job_id: str, location: str,
         )
     except RuntimeError as e:
         msg = str(e)
+        config_missing = "GEMINI_API_KEY" in msg or "google-genai" in msg
         job["status"] = ai_scan_jobs.FAILED
-        job["error"] = msg[:500]
+        job["error"] = (
+            "Tính năng AI chưa được cấu hình"
+            if config_missing
+            else "Không thể quét AI lúc này, thử lại sau"
+        )
         ai_scan_jobs.save_job(job)
         dur = (time.perf_counter() - start) * 1000
-        log.warning("ai-scan JOB FAILED job_id=%s req_id=%s location=%r %.1fms err=%s",
-                    job_id, req_id, location, dur, msg[:500])
+        log.warning("ai-scan JOB FAILED job_id=%s req_id=%s %.1fms err=%s",
+                    job_id, req_id, dur, msg[:500])
         return
-    except Exception as e:
+    except Exception:
         job["status"] = ai_scan_jobs.FAILED
-        job["error"] = f"Lỗi nội bộ: {e}"[:500]
+        job["error"] = "Lỗi hệ thống, thử lại sau"
         ai_scan_jobs.save_job(job)
         log.exception("ai-scan JOB ERROR job_id=%s req_id=%s", job_id, req_id)
         return
@@ -74,20 +80,18 @@ def _run_ai_scan_job(job_id: str, location: str,
         "error": None,
     })
     ai_scan_jobs.save_job(job)
-    preview = "; ".join(
-        f"{i+1}.{it.get('name')!r}@{it.get('address')!r}{it.get('coordinates')}"
-        for i, it in enumerate(items[:10])
-    )[:2000]
-    log.info("ai-scan JOB DONE job_id=%s req_id=%s location=%r model=%s total=%s saved=%s skipped=%s geocoded=%s dropped_far=%s %.1fms items=[%s]",
-             job_id, req_id, location, result.get("model"), result.get("total"),
+    log.info("ai-scan JOB DONE job_id=%s req_id=%s model=%s total=%s saved=%s skipped=%s geocoded=%s dropped_far=%s %.1fms",
+             job_id, req_id, result.get("model"), result.get("total"),
              result.get("saved"), result.get("skipped"), result.get("geocoded"),
-             result.get("dropped_far"), dur, preview)
+             result.get("dropped_far"), dur)
 
 
 @router.post("/ai-scan", response_model=AiScanJobAccepted, status_code=202)
 @limiter.limit("10/minute")
+@limiter.limit("3/minute", key_func=user_or_ip_key)
 def ai_scan(request: Request, payload: AiScanRequest,
             background: BackgroundTasks,
+            user_id: str = Depends(get_current_user),
             db: Session = Depends(get_db)):
     """Nhận yêu cầu quét WC, trả job ngay (202) để FE poll kết quả.
 
@@ -100,9 +104,8 @@ def ai_scan(request: Request, payload: AiScanRequest,
     req_id = getattr(request.state, "request_id", "-")
     client = request.client.host if request.client else "-"
     ua = request.headers.get("user-agent", "-")[:200]
-    log.info("ai-scan ACCEPT req_id=%s client=%s ua=%r location=%r lat=%s lng=%s limit=%s body=%s",
-             req_id, client, ua, payload.location, payload.latitude,
-             payload.longitude, payload.limit, payload.model_dump_json()[:1000])
+    log.info("ai-scan ACCEPT req_id=%s client=%s ua=%r location_len=%s limit=%s",
+             req_id, client, ua, len(payload.location or ""), payload.limit)
     # db param chỉ để giữ dependency/get_db nhất quán (health check DB sớm);
     # worker sẽ mở session riêng. Đóng session request ngay để khỏi giữ connection.
     try:
@@ -111,6 +114,7 @@ def ai_scan(request: Request, payload: AiScanRequest,
         pass
     job = ai_scan_jobs.create_job(
         payload.location, payload.latitude, payload.longitude, payload.limit,
+        owner=user_id,
     )
     background.add_task(
         _run_ai_scan_job, job["job_id"],
@@ -122,9 +126,11 @@ def ai_scan(request: Request, payload: AiScanRequest,
 
 @router.get("/ai-scan/jobs/{job_id}", response_model=AiScanJob)
 @limiter.limit("60/minute")
-def ai_scan_job(request: Request, job_id: str):
+@limiter.limit("60/minute", key_func=user_or_ip_key)
+def ai_scan_job(request: Request, job_id: str,
+                user_id: str = Depends(get_current_user)):
     """FE poll mỗi 2s: queued/running -> chờ, done -> view items, failed -> báo lỗi."""
     job = ai_scan_jobs.get_job(job_id)
-    if job is None:
+    if job is None or job.get("owner") != user_id:
         raise HTTPException(404, "job not found hoặc đã hết hạn")
     return job

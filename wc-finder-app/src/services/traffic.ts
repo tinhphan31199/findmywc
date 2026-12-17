@@ -1,4 +1,5 @@
 import { api } from "./api";
+import { ensureToken } from "./session";
 import type { LatLng } from "./directions";
 
 export interface TrafficEta {
@@ -29,8 +30,10 @@ export async function fetchTrafficEtas(
     const q = dests
       .map((d) => `${d.latitude.toFixed(6)},${d.longitude.toFixed(6)}`)
       .join(";");
+    await ensureToken().catch(() => null);
     const res = await api.get<EtaResponse>(
       `/route/eta?origin_lat=${origin.latitude.toFixed(6)}&origin_lng=${origin.longitude.toFixed(6)}&dests=${q}`,
+      true,
     );
     return res.results.map((r) =>
       r && r.eta_seconds != null
@@ -74,7 +77,8 @@ export async function fetchRouteTraffic(
     const q = anchors
       .map((p) => `${p.latitude.toFixed(6)},${p.longitude.toFixed(6)}`)
       .join(";");
-    const res = await api.get<TrafficLegsResponse>(`/route/traffic?points=${q}`);
+    await ensureToken().catch(() => null);
+    const res = await api.get<TrafficLegsResponse>(`/route/traffic?points=${q}`, true);
     return res.legs.map((l) => {
       const lv = l?.level;
       return {

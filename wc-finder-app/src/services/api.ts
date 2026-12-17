@@ -136,9 +136,12 @@ export function refreshAccessToken(): Promise<string | null> {
       if (r.ok) {
         const data = (await r.json().catch(() => null)) as {
           access_token?: string;
+          refresh_token?: string;
         } | null;
         if (data?.access_token) {
           await setToken(data.access_token);
+          // BE có thể xoay refresh token mới -> lưu luôn để không mất phiên.
+          if (data.refresh_token) await setRefreshToken(data.refresh_token);
           return data.access_token;
         }
         return null;
@@ -191,7 +194,15 @@ async function request<T>(
     if (refreshed) return request<T>(path, init, auth, true);
   }
   const text = await res.text().catch(() => "");
-  const body = text ? JSON.parse(text) : null;
+  let body: unknown = null;
+  if (text) {
+    try {
+      body = JSON.parse(text);
+    } catch {
+      // Proxy/tunnel có thể trả HTML/text (502...) -> giữ nguyên text làm detail.
+      body = { detail: text.slice(0, 500) };
+    }
+  }
   if (!res.ok) throw new ApiError(res.status, body ?? { detail: text });
   return (body as T) ?? ({} as T);
 }

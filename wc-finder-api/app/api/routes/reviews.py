@@ -7,7 +7,7 @@ from app.api.routes.uploads import _asset_base, _resolve_url
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import get_current_user
-from app.core.rate_limit import limiter
+from app.core.rate_limit import limiter, user_or_ip_key
 from app.models.photo import ToiletPhoto
 from app.models.review import Review
 from app.models.toilet import Toilet
@@ -19,15 +19,20 @@ router = APIRouter(tags=["reviews"])
 
 def recalc_toilet_rating(db: Session, toilet_id: uuid.UUID) -> None:
     agg = db.execute(
-        select(func.avg(Review.rating), func.count(Review.id), func.avg(Review.cleanliness))
+        select(
+            func.avg(Review.rating),
+            func.count(Review.id),
+            func.avg(Review.cleanliness),
+            func.count(func.distinct(Review.user_id)),
+        )
         .where(Review.toilet_id == toilet_id)
     ).first()
-    avg_rating, count, avg_clean = agg
+    avg_rating, count, avg_clean, distinct_users = agg
     t = db.get(Toilet, toilet_id)
     t.rating = round(float(avg_rating), 2) if avg_rating is not None else None
     t.review_count = int(count or 0)
     t.cleanliness_score = round(float(avg_clean), 2) if avg_clean is not None else None
-    if (t.verification_status == "UNVERIFIED" and t.review_count >= 3
+    if (t.verification_status == "UNVERIFIED" and int(distinct_users or 0) >= 3
             and (t.rating or 0) >= 3.0):
         t.verification_status = "COMMUNITY_VERIFIED"
         t.last_verified_at = datetime.now(timezone.utc)
@@ -43,6 +48,7 @@ def recalc_toilets_ratings(db: Session, toilet_ids: list[uuid.UUID]) -> None:
             func.avg(Review.rating),
             func.count(Review.id),
             func.avg(Review.cleanliness),
+            func.count(func.distinct(Review.user_id)),
         ).where(Review.toilet_id.in_(toilet_ids)).group_by(Review.toilet_id)
     ).all()
     agg = {r[0]: r for r in rows}
@@ -53,10 +59,11 @@ def recalc_toilets_ratings(db: Session, toilet_ids: list[uuid.UUID]) -> None:
         avg_rating = row[1] if row is not None else None
         count = row[2] if row is not None else 0
         avg_clean = row[3] if row is not None else None
+        distinct_users = row[4] if row is not None else 0
         t.rating = round(float(avg_rating), 2) if avg_rating is not None else None
         t.review_count = int(count or 0)
         t.cleanliness_score = round(float(avg_clean), 2) if avg_clean is not None else None
-        if (t.verification_status == "UNVERIFIED" and t.review_count >= 3
+        if (t.verification_status == "UNVERIFIED" and int(distinct_users or 0) >= 3
                 and (t.rating or 0) >= 3.0):
             t.verification_status = "COMMUNITY_VERIFIED"
             t.last_verified_at = now
@@ -75,6 +82,7 @@ def _toilet_or_404(db: Session, toilet_id: str) -> Toilet:
 
 @router.post("/toilets/{toilet_id}/reviews", status_code=201)
 @limiter.limit("10/minute")
+@limiter.limit("5/minute", key_func=user_or_ip_key)
 def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
                   user_id: str = Depends(get_current_user),
                   db: Session = Depends(get_db)):
@@ -122,13 +130,13 @@ def list_reviews(request: Request, toilet_id: str, limit: int = Query(20, ge=1, 
             continue
     if uids:
         for u in db.execute(select(User).where(User.id.in_(uids))).scalars().all():
-            names[str(u.id)] = {"id": str(u.id), "name": u.name, "email": u.email}
+            names[str(u.id)] = {"id": str(u.id), "name": u.name}
     # Review import từ Google Maps: user_id dạng "google:<tên hiển thị>",
     # không có hàng trong users -> trả tên gốc để FE không hiện "Khách".
     for r in rows:
         sid = str(r.user_id)
         if sid.startswith("google:") and sid not in names:
-            names[sid] = {"id": sid, "name": sid.split(":", 1)[1] or None, "email": None}
+            names[sid] = {"id": sid, "name": sid.split(":", 1)[1] or None}
     # Ảnh đính kèm từng review (DB lưu key, ghép domain FE gửi lên).
     _s = get_settings()
     _base = _asset_base(request, asset_base)

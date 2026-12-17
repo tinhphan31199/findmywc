@@ -3,6 +3,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import delete as sa_delete, func, select
 from sqlalchemy.orm import Session
 from app.api.routes.reviews import recalc_toilets_ratings
+from app.api.routes.uploads import delete_photo_objects
+from app.core.cache import revoke_user_tokens
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rate_limit import limiter
@@ -100,10 +102,16 @@ def delete_me(request: Request,
             select(Review.toilet_id).where(Review.user_id == uid).distinct()
         )
     ]
+    photo_urls = list(db.execute(
+        select(ToiletPhoto.url).where(ToiletPhoto.user_id == uid)
+    ).scalars().all())
     db.execute(sa_delete(Review).where(Review.user_id == uid))
     db.execute(sa_delete(ToiletPhoto).where(ToiletPhoto.user_id == uid))
     db.execute(sa_delete(Report).where(Report.user_id == uid))
     recalc_toilets_ratings(db, toilet_ids)
     db.delete(user)
     db.commit()
+    # Token cũ của user bị thu hồi; ảnh trên S3 xoá best-effort.
+    revoke_user_tokens(uid)
+    delete_photo_objects(photo_urls)
     return {"ok": True}

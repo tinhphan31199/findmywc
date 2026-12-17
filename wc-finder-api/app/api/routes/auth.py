@@ -2,9 +2,11 @@ from fastapi import APIRouter, BackgroundTasks, Query, Body, Depends, HTTPExcept
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
+import hashlib
 import httpx
 import logging
 import secrets
+import time
 import uuid
 from app.core import mailer as mailer_mod
 from app.core.cache import (
@@ -12,6 +14,10 @@ from app.core.cache import (
     cache_get,
     cache_set,
     google_token_cache_key,
+    raw_delete,
+    raw_get,
+    raw_incr,
+    revoke_user_tokens,
 )
 from app.core.database import get_db
 from app.core.google import GoogleConfigError, google_client_ids
@@ -33,6 +39,9 @@ from app.schemas.auth import (
 
 RESET_CODE_TTL_MINUTES = 10
 RESET_CODE_MAX_ATTEMPTS = 5
+RESET_COOLDOWN_SECONDS = 60
+LOGIN_FAIL_LIMIT = 10
+LOGIN_FAIL_WINDOW_SECONDS = 900
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 log = logging.getLogger(__name__)
@@ -48,7 +57,7 @@ def _issue(device_id: str):
 @router.post("/anonymous")
 @limiter.limit("30/minute")
 def anonymous(request: Request,
-              device_id: str | None = Query(default=None),
+              device_id: str | None = Query(default=None, min_length=8, max_length=128),
               body: DeviceBody | None = Body(default=None)):
     did = (body.device_id if body and body.device_id else device_id)
     if not did:
@@ -103,13 +112,27 @@ def register(request: Request, body: RegisterBody, db: Session = Depends(get_db)
     return _auth_payload(user)
 
 
+def _fail_key(email: str) -> str:
+    h = hashlib.sha256(email.encode()).hexdigest()[:32]
+    return f"auth:fail:{h}"
+
+
 @router.post("/login")
 @limiter.limit("30/minute")
 def login(request: Request, body: LoginBody, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
+    fail_key = _fail_key(email)
+    try:
+        fails = int(raw_get(fail_key) or 0)
+    except ValueError:
+        fails = 0
+    if fails >= LOGIN_FAIL_LIMIT:
+        raise HTTPException(429, "too many failed attempts, thử lại sau")
     user = db.query(User).filter(User.email == email).first()
     if not user or not user.password_hash or not verify_password(body.password, user.password_hash):
+        raw_incr(fail_key, LOGIN_FAIL_WINDOW_SECONDS)
         raise HTTPException(401, "invalid email or password")
+    raw_delete(fail_key)
     return _auth_payload(user)
 
 
@@ -120,6 +143,12 @@ def google(request: Request, body: GoogleBody, db: Session = Depends(get_db)):
     # theo hash id_token để các lần login lại trong TTL không gọi mạng.
     token_cache_key = google_token_cache_key(body.id_token)
     claims = cache_get(token_cache_key)
+    if isinstance(claims, dict) and claims.get("exp") is not None:
+        try:
+            if float(claims["exp"]) < time.time():
+                claims = None
+        except (TypeError, ValueError):
+            claims = None
     if not isinstance(claims, dict):
         try:
             resp = httpx.get(
@@ -127,7 +156,8 @@ def google(request: Request, body: GoogleBody, db: Session = Depends(get_db)):
                 params={"id_token": body.id_token},
                 timeout=10,
             )
-            claims = resp.json()
+            data = resp.json()
+            claims = data if isinstance(data, dict) else {}
         except Exception:
             raise HTTPException(502, "google verification failed")
         if resp.status_code != 200 or "sub" not in claims:
@@ -136,23 +166,37 @@ def google(request: Request, body: GoogleBody, db: Session = Depends(get_db)):
             cache_set(token_cache_key, claims, ttl=GOOGLE_TOKEN_CACHE_TTL)
     try:
         allowed = google_client_ids()
-    except GoogleConfigError as e:
-        raise HTTPException(500, str(e))
-    if allowed and claims.get("aud") not in allowed:
+    except GoogleConfigError:
+        log.exception("google client config lỗi")
+        raise HTTPException(503, "Google sign-in chưa được cấu hình")
+    if not allowed:
+        raise HTTPException(503, "Google sign-in chưa được cấu hình")
+    if claims.get("aud") not in allowed:
         raise HTTPException(401, "google token audience mismatch")
+    verified = claims.get("email_verified")
+    if not (verified is True or str(verified).lower() == "true"):
+        raise HTTPException(401, "google email not verified")
     email = (claims.get("email") or "").lower().strip()
     if not email:
         raise HTTPException(401, "google account has no email")
-    user = db.query(User).filter(User.google_sub == claims["sub"]).first()
+    sub = str(claims["sub"])
+    user = db.query(User).filter(User.google_sub == sub).first()
     if not user:
         user = db.query(User).filter(User.email == email).first()
     if not user:
-        user = User(email=email, name=claims.get("name"), google_sub=claims["sub"])
+        name = (claims.get("name") or None)
+        user = User(email=email, name=(str(name)[:120] if name else None), google_sub=sub)
         db.add(user)
+    elif user.google_sub and user.google_sub != sub:
+        raise HTTPException(409, "email đã liên kết với tài khoản Google khác")
     elif not user.google_sub:
-        user.google_sub = claims["sub"]
+        # Không tự động liên kết Google vào tài khoản mật khẩu đã có
+        # (tránh chiếm tài khoản qua email trùng).
+        if user.password_hash:
+            raise HTTPException(409, "email đã có tài khoản mật khẩu, hãy đăng nhập bằng mật khẩu")
+        user.google_sub = sub
         if not user.name and claims.get("name"):
-            user.name = claims["name"]
+            user.name = str(claims.get("name"))[:120]
     db.commit()
     db.refresh(user)
     return _auth_payload(user)
@@ -176,12 +220,26 @@ def _send_reset_email(email: str, code: str) -> None:
 @limiter.limit("10/minute")
 def forgot(request: Request, body: ForgotBody, background: BackgroundTasks,
            db: Session = Depends(get_db)):
-    # Always 200 so attackers can't enumerate registered emails.
+    # SMTP chưa cấu hình (và không phải hàm gửi được thay trong test)
+    # -> 503 cho mọi email, không lộ email nào đã đăng ký.
+    if send_reset_code is mailer_mod.send_reset_code and not mailer_mod.smtp_configured():
+        raise HTTPException(503, "email chưa cấu hình, liên hệ quản trị viên")
+    # Luôn 200 như nhau cho email tồn tại/không tồn tại.
     email = body.email.lower().strip()
+    now = datetime.now(timezone.utc)
     user = db.query(User).filter(User.email == email).first()
     if user:
+        recent = (
+            db.query(PasswordReset)
+            .filter(
+                PasswordReset.user_id == user.id,
+                PasswordReset.created_at > now - timedelta(seconds=RESET_COOLDOWN_SECONDS),
+            )
+            .first()
+        )
+        if recent:
+            return {"ok": True}
         code = f"{secrets.randbelow(900000) + 100000:06d}"
-        now = datetime.now(timezone.utc)
         db.add(PasswordReset(
             user_id=user.id,
             code_hash=hash_password(code),
@@ -190,10 +248,6 @@ def forgot(request: Request, body: ForgotBody, background: BackgroundTasks,
             created_at=now,
         ))
         db.commit()
-        # SMTP chưa cấu hình (và không phải hàm gửi được thay trong test)
-        # -> 503 ngay để người dùng biết mà liên hệ quản trị viên.
-        if send_reset_code is mailer_mod.send_reset_code and not mailer_mod.smtp_configured():
-            raise HTTPException(503, "email chưa cấu hình, liên hệ quản trị viên")
         background.add_task(_send_reset_email, email, code)
     return {"ok": True}
 
@@ -233,4 +287,5 @@ def reset_password(request: Request, body: ResetBody, db: Session = Depends(get_
     user.password_hash = hash_password(body.new_password)
     reset.used_at = now
     db.commit()
+    revoke_user_tokens(str(user.id))
     return {"ok": True}
