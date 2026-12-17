@@ -7,12 +7,12 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ENVIRONMENT: str = "development"
-    # Chạy worker sync (province_sync + osm_import) khi app start — chạy nền,
-    # idempotent. Tắt nếu không muốn gọi open-api.vn/Overpass mỗi lần boot.
+    # Chạy job seed fuel_retail_import (cây xăng + cửa hàng tiện lợi) khi
+    # app start — chạy nền, idempotent. Tắt nếu không muốn đồng bộ dữ liệu
+    # này mỗi lần boot.
     SEED_SYNC_ON_STARTUP: bool = True
-    # Bbox cho OSM import khi sync startup. Rỗng = DEFAULT_BBOX (TP.HCM).
+    # Chỉ dùng khi chạy tay `osm_import` CLI (startup không còn gọi OSM).
     SEED_OSM_BBOX: str = ""
-    # Khi SEED_OSM_BBOX quá lớn (>3°): sync lần lượt từng tỉnh/thành.
     # Lọc theo tên, cách nhau dấu phẩy, không dấu cũng khớp; rỗng = cả 34.
     SEED_OSM_PROVINCES: str = ""
     DATABASE_URL: str = "postgresql+psycopg2://wc:wc@localhost:5433/wcfinder"
