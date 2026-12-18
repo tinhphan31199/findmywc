@@ -27,9 +27,6 @@
         "NSCameraUsageDescription": "Flushy cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
         "NSPhotoLibraryUsageDescription": "Flushy cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },
-      "config": {
-        "googleMapsApiKey": "$GOOGLE_MAPS_IOS_KEY"
-      },
       "scheme": [
         "com.googleusercontent.apps.983487728984-hbjjcpk9751ev1ag0pgfgi0e8fu57vja"
       ]
@@ -63,14 +60,7 @@
           ],
           "category": ["DEFAULT", "BROWSABLE"]
         }
-      ],
-      "config": {
-        "google": {
-          "maps": {
-            "apiKey": "$GOOGLE_MAPS_ANDROID_KEY"
-          }
-        }
-      }
+      ]
     },
     "plugins": [
       [
@@ -81,7 +71,8 @@
       ],
       "expo-image-picker",
       "expo-web-browser",
-      "./plugins/withAndroidMapsKey",
+      "@maplibre/maplibre-react-native",
+      "./plugins/withAndroidCleartext",
       "./plugins/withAndroidGradleTuning",
       "./plugins/withIosMinDeploymentTarget",
       [

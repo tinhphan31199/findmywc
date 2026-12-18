@@ -9,25 +9,41 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import {
+  Camera,
+  LineLayer,
+  MapView,
+  PointAnnotation,
+  ShapeSource,
+  type CameraRef,
+} from "@maplibre/maplibre-react-native";
 import { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
 import type BottomSheet from "@gorhom/bottom-sheet";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
-import { trafficLevelColor, useRouteTraffic } from "../hooks/useRouteTraffic";
+import { useRouteTraffic } from "../hooks/useRouteTraffic";
 import type { RouteMode } from "../services/directions";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
-import { colors, fonts, kawaiiMapStyle, outline, scrim, spacing } from "../theme";
+import { colors, fonts, outline, scrim, spacing } from "../theme";
 import { PillButton } from "../components/ui";
 import { BackButton, TrafficGlyph } from "../components/icons";
 import { APP_LOGO } from "../assets/logoSource";
 import { ToiletArt } from "../components/markerArt";
-import { useSnapshotFreeze } from "../components/home/HomePins";
+import { GoongMapFallback } from "../components/GoongMapFallback";
 import { StartPointSheet } from "../components/StartPointSheet";
+import {
+  fitMapCamera,
+  GOONG_MAP_STYLE_URL,
+  HOME_ZOOM,
+  lineFeature,
+  MAX_MAP_ZOOM,
+  MIN_MAP_ZOOM,
+  trafficFeatureCollection,
+} from "../utils/goongMap";
 import {
   displayPlaceName,
   formatDistance,
@@ -67,11 +83,8 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lat = detail.data?.location.latitude;
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
-  const mapRef = useRef<MapView>(null);
+  const cameraRef = useRef<CameraRef>(null);
   const startRef = useRef<BottomSheet>(null);
-  // Freeze snapshot marker sau 600ms như HomePins: pan/zoom map không
-  // raster lại view marker mỗi frame (jank trên Android).
-  const pinsFrozen = useSnapshotFreeze();
 
   // Đường đi tới WC này (OSRM theo phương tiện đang chọn, fallback đường thẳng).
   // Điểm đi: GPS nếu có; GPS tắt thì điểm đi nhập tay (không còn tự lấy
@@ -90,7 +103,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const trip = useRoute(origin, dest, mode);
   // Lớp giao thông + chú thích: bật mặc định ở mọi phương tiện, có nút tắt.
   // Khúc tuyến tô màu kẹt cho mọi mode; ETA theo giao thông chỉ khi Ô tô —
-  // ETA Google là thời gian lái xe, gắn lên tuyến đi bộ/xe đạp sẽ sai nghĩa.
+  // ETA giao thông là thời gian lái xe, gắn lên tuyến đi bộ/xe đạp sẽ sai nghĩa.
   const [trafficOn, setTrafficOn] = useState(true);
   // Đáy pill trạng thái (đo bằng onLayout) để modeBar/trafficBtn luôn nằm
   // dưới pill, kể cả khi tripLine xuống 2 dòng.
@@ -100,14 +113,22 @@ export function DirectionsScreen({ navigation, route }: Props) {
     trafficEnabled && trip.data && !trip.data.fallback ? trip.data.coords : null,
   );
   const currentMode = MODES.find((m) => m.key === mode) ?? MODES[0];
+  const routeLine = useMemo(
+    () =>
+      trip.data && trip.data.coords.length >= 2
+        ? lineFeature(trip.data.coords)
+        : null,
+    [trip.data],
+  );
+  const routeTrafficLines = useMemo(
+    () => (routeTraffic ? trafficFeatureCollection(routeTraffic.chunks) : null),
+    [routeTraffic],
+  );
 
   useEffect(() => {
     const coords = trip.data?.coords;
     if (!coords || coords.length < 2) return;
-    mapRef.current?.fitToCoordinates(coords, {
-      edgePadding: { top: 60, right: 60, bottom: 60, left: 60 },
-      animated: true,
-    });
+    fitMapCamera(cameraRef.current, coords, [60, 60, 60, 60], 500);
   }, [trip.data]);
 
   const openExternal = () => {
@@ -189,104 +210,117 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </View>
         ) : hasCoords ? (
           <>
-            <MapView
-              ref={mapRef}
-              style={styles.map}
-              provider={PROVIDER_GOOGLE}
-              customMapStyle={kawaiiMapStyle}
-              zoomEnabled
-              scrollEnabled
-              pitchEnabled
-              rotateEnabled
-              minZoomLevel={10}
-              maxZoomLevel={20}
-              showsTraffic={trafficEnabled}
-              initialRegion={{
-                latitude: lat!,
-                longitude: lng!,
-                latitudeDelta: 0.012,
-                longitudeDelta: 0.012,
-              }}
-            >
-              {trip.data && trip.data.coords.length >= 2 && (
-                <>
-                  <Polyline
-                    coordinates={trip.data.coords}
-                    strokeWidth={9}
-                    strokeColor={outline.white95}
-                    lineCap="round"
-                    lineJoin="round"
-                  />
-                  {routeTraffic ? (
-                    routeTraffic.chunks.map((c, i) => (
-                      <Polyline
-                        key={`dtt-${i}`}
-                        coordinates={c.coords}
-                        strokeWidth={5}
-                        strokeColor={trafficLevelColor(c.level)}
-                        lineCap="round"
-                        lineJoin="round"
-                      />
-                    ))
-                  ) : (
-                    <Polyline
-                      coordinates={trip.data.coords}
-                      strokeWidth={5}
-                      strokeColor={colors.primary}
-                      lineCap="round"
-                      lineJoin="round"
-                    />
-                  )}
-                </>
-              )}
-              {userLocation && (
-                <Marker
-                  coordinate={{
-                    latitude: userLocation.latitude,
-                    longitude: userLocation.longitude,
-                  }}
-                  anchor={{ x: 0.5, y: 0.5 }}
-                  tracksViewChanges={!pinsFrozen}
-                >
-                  <View style={styles.halo}>
-                    <View style={styles.ring}>
-                      <View style={styles.core} />
-                    </View>
-                  </View>
-                </Marker>
-              )}
-              {/* GPS tắt: chấm điểm đi nhập tay (cùng visual UserDot). */}
-              {!userLocation && routeStart && (
-                <Marker
-                  coordinate={{
-                    latitude: routeStart.latitude,
-                    longitude: routeStart.longitude,
-                  }}
-                  anchor={{ x: 0.5, y: 0.5 }}
-                  tracksViewChanges={!pinsFrozen}
-                >
-                  <View style={styles.halo}>
-                    <View style={styles.ring}>
-                      <View style={styles.core} />
-                    </View>
-                  </View>
-                </Marker>
-              )}
-              <Marker
-                coordinate={{ latitude: lat!, longitude: lng! }}
-                tracksViewChanges={!pinsFrozen}
+            {GOONG_MAP_STYLE_URL ? (
+              <MapView
+                style={styles.map}
+                mapStyle={GOONG_MAP_STYLE_URL}
+                regionDidChangeDebounceTime={0}
+                zoomEnabled
+                scrollEnabled
+                pitchEnabled
+                rotateEnabled
+                attributionEnabled
+                logoEnabled={false}
+                compassEnabled={false}
               >
-                {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
-                  nhiều child / tràn bound đo là Android cắt marker. */}
-                <View style={styles.destWrap}>
-                  <View style={styles.pin}>
-                    <View style={[styles.pinCap, { backgroundColor: colors.open }]} />
-                    <ToiletArt size={24} />
+                <Camera
+                  ref={cameraRef}
+                  defaultSettings={{
+                    centerCoordinate: [lng!, lat!],
+                    zoomLevel: HOME_ZOOM,
+                  }}
+                  minZoomLevel={MIN_MAP_ZOOM}
+                  maxZoomLevel={MAX_MAP_ZOOM}
+                />
+                {routeLine && (
+                  <>
+                    <ShapeSource id="directions-route" shape={routeLine}>
+                      <LineLayer
+                        id="directions-route-outline"
+                        style={{
+                          lineColor: outline.white95,
+                          lineWidth: 9,
+                          lineCap: "round",
+                          lineJoin: "round",
+                        }}
+                      />
+                    </ShapeSource>
+                    {routeTrafficLines ? (
+                      <ShapeSource
+                        id="directions-route-traffic"
+                        shape={routeTrafficLines}
+                      >
+                        <LineLayer
+                          id="directions-route-traffic-line"
+                          style={{
+                            lineColor: ["get", "color"] as const,
+                            lineWidth: 5,
+                            lineCap: "round",
+                            lineJoin: "round",
+                          }}
+                        />
+                      </ShapeSource>
+                    ) : (
+                      <ShapeSource id="directions-route-base" shape={routeLine}>
+                        <LineLayer
+                          id="directions-route-base-line"
+                          style={{
+                            lineColor: colors.primary,
+                            lineWidth: 5,
+                            lineCap: "round",
+                            lineJoin: "round",
+                          }}
+                        />
+                      </ShapeSource>
+                    )}
+                  </>
+                )}
+                {userLocation && (
+                  <PointAnnotation
+                    id="directions-user"
+                    coordinate={[userLocation.longitude, userLocation.latitude]}
+                  >
+                    <View style={styles.halo}>
+                      <View style={styles.ring}>
+                        <View style={styles.core} />
+                      </View>
+                    </View>
+                  </PointAnnotation>
+                )}
+                {/* GPS tắt: chấm điểm đi nhập tay (cùng visual UserDot). */}
+                {!userLocation && routeStart && (
+                  <PointAnnotation
+                    id="directions-start"
+                    coordinate={[routeStart.longitude, routeStart.latitude]}
+                  >
+                    <View style={styles.halo}>
+                      <View style={styles.ring}>
+                        <View style={styles.core} />
+                      </View>
+                    </View>
+                  </PointAnnotation>
+                )}
+                <PointAnnotation
+                  id="directions-dest"
+                  coordinate={[lng!, lat!]}
+                  anchor={{ x: 0.5, y: 1 }}
+                >
+                  {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
+                    nhiều child / tràn bound đo là Android cắt marker. */}
+                  <View style={styles.destWrap}>
+                    <View style={styles.pin}>
+                      <View
+                        style={[styles.pinCap, { backgroundColor: colors.open }]}
+                      />
+                      <ToiletArt size={24} />
+                    </View>
+                    <View style={styles.ground} />
                   </View>
-                  <View style={styles.ground} />
-                </View>
-              </Marker>
-            </MapView>
+                </PointAnnotation>
+              </MapView>
+            ) : (
+              <GoongMapFallback style={styles.map} />
+            )}
             {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu + thử lại
               khi lỗi/ngoại tuyến. */}
             <View
@@ -332,7 +366,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 </TouchableOpacity>
               ))}
             </View>
-            {/* Bật/tắt lớp giao thông Google ngay trên map chỉ đường. */}
+            {/* Bật/tắt dữ liệu giao thông tô màu tuyến đường. */}
             <TouchableOpacity
               onPress={() => setTrafficOn((v) => !v)}
               style={[styles.trafficBtn, { top: overlayTop }, trafficOn && styles.trafficBtnOn]}
@@ -343,7 +377,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
             >
               <TrafficGlyph size={20} color={trafficOn ? colors.surface : colors.ink} />
             </TouchableOpacity>
-            {/* Chú thích màu giao thông (khớp lớp traffic nền + màu khúc). */}
+            {/* Chú thích màu giao thông tuyến đường (khớp màu khúc trên map). */}
             {trafficEnabled && (
               <View pointerEvents="none" style={styles.legendWrap}>
                 <View style={styles.trafficLegend}>
@@ -628,7 +662,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   // Điểm đến: mini WC house cùng họ ToiletMarker (mái hiên xanh mở).
-  // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
+  // Trong <PointAnnotation>: bỏ elevation trên Android để khỏi cắt bitmap.
   destWrap: {
     paddingTop: 19,
     paddingHorizontal: 12,
@@ -683,7 +717,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
+    // Trong <PointAnnotation>: bỏ elevation trên Android để khỏi cắt bitmap.
     elevation: Platform.OS === "android" ? 0 : 5,
   },
   core: {

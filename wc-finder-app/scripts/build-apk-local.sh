@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build APK local bang gradle (khong dung EAS), kem tu kiem tra Maps key.
+# Build APK local bang gradle (khong dung EAS), kem tu kiem tra Goong Maptiles key.
 # Dung: ./scripts/build-apk-local.sh
 set -e
 cd "$(dirname "$0")/.."
@@ -7,10 +7,11 @@ cd "$(dirname "$0")/.."
 echo "== 1. Nap .env =="
 if [ ! -f .env ]; then echo "THIEU .env (copy tu .env.example)"; exit 1; fi
 set -a; . ./.env; set +a
-case "$GOOGLE_MAPS_ANDROID_KEY" in
-  ""|\$*) echo "LOI: GOOGLE_MAPS_ANDROID_KEY rong hoac dang literal (\$...) -> APK se MAT customMapStyle."; exit 1;;
-  AIza*) echo "OK: key prefix ${GOOGLE_MAPS_ANDROID_KEY%????????????????????????????}...";;
-  *) echo "LOI: key khong dung dinh dang AIza..."; exit 1;;
+case "$EXPO_PUBLIC_GOONG_MAPTILES_KEY" in
+  ""|\$*|*"..."*) echo "LOI: EXPO_PUBLIC_GOONG_MAPTILES_KEY rong / literal / placeholder. Can Goong Maptiles Key (khong phai REST API key)."; exit 1;;
+  [Yy][Oo][Uu][Rr]*|[Rr][Ee][Pp][Ll][Aa][Cc][Ee]*|[Cc][Hh][Aa][Nn][Gg][Ee]*|[Ee][Xx][Aa][Mm][Pp][Ll][Ee]*)
+    echo "LOI: EXPO_PUBLIC_GOONG_MAPTILES_KEY con placeholder."; exit 1;;
+  *) echo "OK: da co Goong Maptiles key.";;
 esac
 
 echo "== 1b. Kiem tra API URL (bake vao JS bundle luc build) =="
@@ -45,29 +46,15 @@ else
   echo "WARN: thieu curl -> bo qua ping API."
 fi
 
-echo "== 2. Prebuild android (nap key vao Manifest) =="
+echo "== 2. Prebuild android (nap MapLibre native + plugin) =="
 npx expo prebuild -p android
-grep -q 'com.google.android.geo.API_KEY" android:value="AIza' android/app/src/main/AndroidManifest.xml \
-  && echo "OK: Manifest co API key that" \
-  || { echo "LOI: Manifest thieu key"; exit 1; }
 
 echo "== 3. Gradle assembleRelease =="
 ./android/gradlew -p android assembleRelease
 APK="android/app/build/outputs/apk/release/app-release.apk"
 [ -f "$APK" ] || { echo "LOI: khong thay $APK"; exit 1; }
 
-echo "== 4. Verify key trong APK =="
-python3 - "$APK" <<'EOF'
-import sys, zipfile, struct
-z = zipfile.ZipFile(sys.argv[1])
-raw = z.read('AndroidManifest.xml')
-blob = raw.decode('utf-16-le', 'ignore')
-assert 'com.google.android.geo.API_KEY' in blob, 'THIEU meta-data API_KEY'
-assert 'AIza' in blob, 'THIEU gia tri AIza key'
-print('OK: APK co com.google.android.geo.API_KEY + AIza key')
-EOF
-
-echo "== 5. SHA-1 cua cert ky APK (add vao Cloud Console neu key restrict) =="
+echo "== 4. SHA-1 cua cert ky APK (cho Google login neu can) =="
 if [ -f android/keystore.properties ]; then
   KS_FILE=$(sed -n 's/^storeFile=//p' android/keystore.properties | tr -d '\r' | head -1)
   KS_PASS=$(sed -n 's/^storePassword=//p' android/keystore.properties | tr -d '\r' | head -1)
@@ -79,9 +66,7 @@ if [ -f android/keystore.properties ]; then
   echo "APK ky bang release keystore: $KS_PATH"
   keytool -list -v -keystore "$KS_PATH" -storepass "$KS_PASS" -alias "$KS_ALIAS" 2>/dev/null \
     | grep -E 'SHA1:|SHA256:' || true
-  echo "-> Them SHA-1 tren vao Google Cloud Console -> Credentials -> Maps API key"
-  echo "   -> Android apps: package com.wcfinder.app + SHA-1 tren."
-  echo "   -> Dung Google login: them SHA-1 nay vao OAuth Android client."
+  echo "-> Dung Google login: them SHA-1 nay vao OAuth Android client."
   echo "   -> Play App Signing: them ca SHA-1 do Play Console cap."
 else
   echo "APK ky bang debug keystore (chua co android/keystore.properties):"
@@ -91,6 +76,6 @@ fi
 
 echo ""
 echo "XONG: $APK"
-echo "Neu map trong / logcat 'Authorization failure': Google Cloud Console"
-echo "  -> Credentials -> Maps API key -> Android apps: package com.wcfinder.app"
-echo "     + SHA-1 cua cert ky APK in o tren; bat 'Maps SDK for Android'."
+echo "Ban do nen Goong duoc bake luc build tu EXPO_PUBLIC_GOONG_MAPTILES_KEY."
+echo "Neu map trong: kiem tra dang dung Goong Maptiles Key (khong phai REST API key),"
+echo "  key con han muc va da build lai app native sau khi doi key."

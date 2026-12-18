@@ -116,66 +116,6 @@ export const type = {
   display: 22,
 } as const;
 
-// Kawaii pastel map style: khử bão hòa Google Maps mặc định
-// (spec cấm Google Maps-like) — đường trắng bo mềm, nước aqua nhạt,
-// công viên mint, địa điểm pastel. Dùng cho mọi MapView qua prop
-// customMapStyle.
-export const kawaiiMapStyle: {
-  elementType?: string;
-  featureType?: string;
-  stylers: { color?: string; visibility?: string }[];
-}[] = [
-  { elementType: "geometry", stylers: [{ color: "#EAF5F4" }] },
-  { elementType: "labels.text.fill", stylers: [{ color: "#5F7A93" }] },
-  { elementType: "labels.text.stroke", stylers: [{ color: "#FFFFFF" }] },
-  {
-    featureType: "water",
-    elementType: "geometry",
-    stylers: [{ color: "#BFE3F2" }],
-  },
-  {
-    featureType: "landscape.natural",
-    elementType: "geometry",
-    stylers: [{ color: "#DFF3E7" }],
-  },
-  {
-    featureType: "road",
-    elementType: "geometry",
-    stylers: [{ color: "#FFFFFF" }],
-  },
-  {
-    featureType: "road.arterial",
-    elementType: "geometry",
-    stylers: [{ color: "#FFF6E3" }],
-  },
-  {
-    featureType: "poi",
-    elementType: "geometry",
-    stylers: [{ color: "#DFF6F4" }],
-  },
-  // Ẩn POI business + nhãn transit: bớt cảm giác Google Maps,
-  // chừa sân khấu cho các toy WC landmark của app.
-  {
-    featureType: "poi.business",
-    stylers: [{ visibility: "off" }],
-  },
-  {
-    featureType: "transit",
-    elementType: "labels",
-    stylers: [{ visibility: "off" }],
-  },
-  {
-    featureType: "poi.park",
-    elementType: "geometry",
-    stylers: [{ color: "#BDEBD8" }],
-  },
-  {
-    featureType: "transit",
-    elementType: "geometry",
-    stylers: [{ color: "#E2D9FD" }],
-  },
-];
-
 // Soft tinted-teal shadow presets (8-point grid friendly).
 // Dùng thay cho shadow xám thuần: shadowColor luôn ăn theo background.
 export const shadow = {

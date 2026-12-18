@@ -9,11 +9,12 @@
     "tsc": "tsc --noEmit",
     "typecheck": "tsc --noEmit",
     "lint": "expo lint",
-    "postinstall": "node scripts/patch-react-native-maps.js && node scripts/patch-google-mobile-ads.js && node scripts/patch-expo-image-avif.js"
+    "postinstall": "node scripts/patch-google-mobile-ads.js && node scripts/patch-expo-image-avif.js"
   },
   "dependencies": {
     "@expo-google-fonts/inter": "^0.4.2",
     "@gorhom/bottom-sheet": "^4.6.3",
+    "@maplibre/maplibre-react-native": "10.4.2",
     "@react-native-async-storage/async-storage": "2.1.2",
     "@react-native-community/datetimepicker": "8.4.1",
     "@react-navigation/native": "^6.1.18",
@@ -41,7 +42,6 @@
     "react-native": "0.79.6",
     "react-native-gesture-handler": "~2.24.0",
     "react-native-google-mobile-ads": "16.5.0",
-    "react-native-maps": "1.20.1",
     "react-native-reanimated": "~3.17.4",
     "react-native-safe-area-context": "5.4.0",
     "react-native-screens": "~4.11.1",
@@ -49,6 +49,7 @@
     "zustand": "^4.5.4"
   },
   "devDependencies": {
+    "@types/geojson": "^7946.0.16",
     "@types/react": "~19.0.10",
     "react-native-svg-transformer": "^1.5.3",
     "typescript": "~5.8.3"

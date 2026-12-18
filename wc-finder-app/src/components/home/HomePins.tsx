@@ -1,35 +1,19 @@
-import { memo, useEffect, useState } from "react";
+import { memo } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
-import { Marker } from "react-native-maps";
+import { PointAnnotation } from "@maplibre/maplibre-react-native";
 import { ToiletMarker } from "../ToiletMarker";
-import { useMapStore } from "../../stores/mapStore";
 import { colors, fonts, outline } from "../../theme";
 import type { NearbyToilet } from "../../types";
 
-// Android snapshot nội dung Marker thành bitmap. tracksViewChanges=true sẽ
-// raster LẠI toàn bộ view marker mỗi frame khi kéo/zoom map — với hàng chục
-// pin nhiều lớp view đây là nguồn jank chính (gfxinfo: slow draw commands).
-// Chiến lược: freeze snapshot (tracksViewChanges=false) để pan/zoom chỉ kéo
-// bitmap đã cache; mọi thay đổi hiển thị (selected/focused/tipped/scale/
-// label/khoảng cách/màu trạng thái) được đưa vào React key ở HomeScreen để
-// REMOUNT marker -> snapshot mới.
-// QUAN TRỌNG: không freeze NGAY lúc mount. Trên máy thật, snapshot chụp
-// trong storm mount (hàng trăm marker cùng lúc, map vừa init) có thể ra
-// bitmap RỖNG và vì đã freeze nên không bao giờ vẽ lại -> marker tàng hình
-// (vẫn bấm được). Vì vậy mount với tracksViewChanges=true, sau ~600ms nội
-// dung vẽ xong mới đóng băng (useSnapshotFreeze). Remount do key cũng lặp
-// lại chu kỳ live ngắn này.
-export function useSnapshotFreeze(delayMs = 600): boolean {
-  const [frozen, setFrozen] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setFrozen(true), delayMs);
-    return () => clearTimeout(t);
-  }, [delayMs]);
-  return frozen;
-}
+// PointAnnotation trên Android raster child view thành bitmap lúc mount/layout.
+// Đổi trạng thái hiển thị (selected/focused/tipped/scale/label/màu) -> HomeScreen
+// đổi key + annotationId để remount annotation -> bitmap mới (không có cơ
+// chế tracksViewChanges như react-native-maps cũ).
+// Không truyền onDeselected: Android chỉ bắn onDeselected khi chạm lại marker
+// đang active (không bắn onSelected), nên HomeScreen remount pin vừa chạm bằng
+// epoch trong key/id để lần chạm sau luôn vào onSelected.
 
-// Chấm GPS: hình không bao giờ đổi -> freeze vĩnh viễn, vị trí do prop
-// coordinate cập nhật native, không cần re-snapshot.
+// Chấm GPS: hình không đổi, chỉ cập nhật coordinate native.
 export const UserDot = memo(function UserDot({
   latitude,
   longitude,
@@ -37,16 +21,9 @@ export const UserDot = memo(function UserDot({
   latitude: number;
   longitude: number;
 }) {
-  const frozen = useSnapshotFreeze();
   return (
-    <Marker
-      coordinate={{ latitude, longitude }}
-      anchor={{ x: 0.5, y: 0.5 }}
-      tracksViewChanges={!frozen}
-      // Chấm GPS luôn nổi trên pin toilet (không là bị che "khuyết").
-      zIndex={100}
-    >
-      {/* Padding trong suốt: native đo hụt thì ăn pixel trong suốt,
+    <PointAnnotation id="home-user-dot" coordinate={[longitude, latitude]}>
+      {/* Padding trong suốt: bitmap đo hụt thì ăn pixel trong suốt,
           không khuyết chấm GPS (đối xứng nên anchor vẫn trúng tâm). */}
       <View style={styles.dotPad}>
         <View style={styles.halo}>
@@ -57,13 +34,14 @@ export const UserDot = memo(function UserDot({
           </View>
         </View>
       </View>
-    </Marker>
+    </PointAnnotation>
   );
 });
 
-// Pin toilet: memo theo (toilet, selected, focused) nên bấm marker này
-// chỉ vẽ lại đúng pin đó, các pin còn lại + chấm GPS giữ nguyên.
+// Pin toilet: memo theo (toilet, selected, focused, scale, tipped, annotationId)
+// nên bấm marker này chỉ vẽ lại đúng pin đó.
 export const ToiletPin = memo(function ToiletPin({
+  annotationId,
   toilet: t,
   selected,
   focused,
@@ -71,6 +49,7 @@ export const ToiletPin = memo(function ToiletPin({
   tipped = false,
   onSelect,
 }: {
+  annotationId: string;
   toilet: NearbyToilet;
   selected: boolean;
   focused: boolean;
@@ -78,20 +57,11 @@ export const ToiletPin = memo(function ToiletPin({
   tipped?: boolean;
   onSelect: (t: NearbyToilet) => void;
 }) {
-  const frozen = useSnapshotFreeze();
   return (
-    <Marker
-      coordinate={{ latitude: t.latitude, longitude: t.longitude }}
-      anchor={{ x: 0.5, y: 0.5 }}
-      // Live ngắn để chụp snapshot rồi freeze; đổi trạng thái ->
-      // HomeScreen đổi key -> remount (lặp lại chu kỳ live ngắn).
-      tracksViewChanges={!frozen}
-      // Không set title/description: bỏ callout native của marker.
-      // Tên WC đã hiện qua tooltip overlay riêng trong HomeScreen.
-      // Pin đang chọn/focus/đang có tooltip nổi lên trên cụm pin thường.
-      zIndex={tipped ? 300 : selected || focused ? 200 : 2}
-      onPress={() => onSelect(t)}
-      onDeselect={() => useMapStore.getState().select(null)}
+    <PointAnnotation
+      id={annotationId}
+      coordinate={[t.longitude, t.latitude]}
+      onSelected={() => onSelect(t)}
     >
       <ToiletMarker
         toilet={t}
@@ -100,33 +70,31 @@ export const ToiletPin = memo(function ToiletPin({
         scale={scale}
         tipped={tipped}
       />
-    </Marker>
+    </PointAnnotation>
   );
 });
 
 // Cụm marker zoom xa: 1 bubble đếm số WC gần nhau (do HomeScreen gom
 // theo lưới toạ độ). Bấm bubble -> HomeScreen zoom tới tâm cụm.
 export const ClusterPin = memo(function ClusterPin({
+  annotationId,
   latitude,
   longitude,
   count,
   onPress,
 }: {
+  annotationId: string;
   latitude: number;
   longitude: number;
   count: number;
   onPress: () => void;
 }) {
   const size = count >= 100 ? 60 : count >= 10 ? 52 : 44;
-  const frozen = useSnapshotFreeze();
   return (
-    <Marker
-      coordinate={{ latitude, longitude }}
-      anchor={{ x: 0.5, y: 0.5 }}
-      // Live ngắn rồi freeze; count đổi -> key đổi (HomeScreen) -> remount.
-      tracksViewChanges={!frozen}
-      zIndex={3}
-      onPress={onPress}
+    <PointAnnotation
+      id={annotationId}
+      coordinate={[longitude, latitude]}
+      onSelected={onPress}
     >
       <View
         accessibilityLabel={`Cụm ${count} nhà vệ sinh`}
@@ -136,19 +104,21 @@ export const ClusterPin = memo(function ClusterPin({
           {count}
         </Text>
       </View>
-    </Marker>
+    </PointAnnotation>
   );
 });
 
 const styles = StyleSheet.create({
-  // Cụm pin khi zoom xa (kiểu Google Maps): bubble teal đếm số WC bên
-  // trong, to dần theo độ đông để user ước lượng mật độ từ xa.
+  // Cụm pin khi zoom xa: bubble teal đếm số WC bên trong, to dần theo
+  // độ đông để user ước lượng mật độ từ xa.
   cluster: {
     backgroundColor: colors.primaryDark,
     borderWidth: 3,
     borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
+    // Bitmap annotation trên Android sẽ vỡ bóng nếu elevation > 0.
+    elevation: 0,
   },
   clusterText: {
     includeFontPadding: false,
@@ -181,8 +151,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     shadowOffset: { width: 0, height: 3 },
-    // Nằm trong Marker: Android snapshot thành bitmap nên elevation gây
-    // cắt/vỡ bóng — chỉ giữ shadow cho iOS, Android để 0.
+    // Bitmap annotation: bỏ elevation trên Android để không cắt/vỡ bóng.
     elevation: Platform.OS === "android" ? 0 : 5,
   },
   core: {

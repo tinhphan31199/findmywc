@@ -24,10 +24,29 @@ EXPO_PUBLIC_API_URL=http://localhost:8000/api/v1 npx expo start
 - Add: form + kiểm tra trùng 30m → gợi ý mở xem (§12, §20)
 - Review (§13), Report (§14)
 
+## Bản đồ nền Goong (MapLibre)
+
+App dùng `@maplibre/maplibre-react-native` + Goong vector style
+`https://tiles.goong.io/assets/goong_map_web.json?api_key=...`.
+
+1. Tạo **Goong Maptiles Key** trong Goong Maps (không phải REST API key của
+   backend) và thêm vào `.env`:
+   ```bash
+   EXPO_PUBLIC_GOONG_MAPTILES_KEY=<maptiles_key>
+   ```
+   EAS cloud build: thêm cùng tên vào EAS environment (secret/env).
+2. Key được bake lúc build nên sau khi `npm install` / đổi key phải prebuild +
+   build lại app native (không chạy trên Expo Go):
+   ```bash
+   npx expo prebuild -p android   # hoặc -p ios
+   ./scripts/build-apk-local.sh   # hoặc npx expo run:android
+   ```
+3. Thiếu key: app hiện hướng dẫn thay vì bản đồ trắng. Goong không có lớp
+   traffic nền như Google; tuyến đường vẫn tô màu theo giao thông (nếu API
+   trả dữ liệu) và ETA vẫn hoạt động.
+
 ## Ghi chú
 
-- Tiles dev dùng `demotiles.maplibre.org` (không cần key). Production thay bằng
-  style MapLibre/Mapbox riêng.
 - Token ẩn danh lưu AsyncStorage, tự cấp khi thao tác ghi đầu tiên (§26).
 - Chưa verify chạy máy thật ở đây (cần simulator + `npm install`); code đã review
   tay khớp API backend (nearby/detail/create/reviews/reports/presign/photos).

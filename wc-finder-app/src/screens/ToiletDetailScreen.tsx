@@ -12,7 +12,11 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import MapView, { Marker, PROVIDER_GOOGLE } from "react-native-maps";
+import {
+  Camera,
+  MapView,
+  PointAnnotation,
+} from "@maplibre/maplibre-react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
@@ -37,7 +41,14 @@ import { useHistory } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
-import { colors, fonts, kawaiiMapStyle, outline, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
+import { GoongMapFallback } from "../components/GoongMapFallback";
+import {
+  GOONG_MAP_STYLE_URL,
+  MAP_DETAIL_ZOOM,
+  MAX_MAP_ZOOM,
+  MIN_MAP_ZOOM,
+} from "../utils/goongMap";
 import {
   displayPlaceName,
   openLabel,
@@ -401,38 +412,55 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       {/* Pen Map area h255 */}
       <View style={styles.mapArea}>
         {hasCoords ? (
-          <MapView
-            style={styles.map}
-            provider={PROVIDER_GOOGLE}
-            customMapStyle={kawaiiMapStyle}
-            initialRegion={{
-              latitude: dLat!,
-              longitude: dLng!,
-              latitudeDelta: 0.012,
-              longitudeDelta: 0.012,
-            }}
-          >
-            <Marker coordinate={{ latitude: dLat!, longitude: dLng! }}>
-              {/* pinPad chứa mái pinCap nhô lên (top -5): tràn bound đo
-                  là Android cắt nóc marker trên bản release. */}
-              <View style={styles.pinPad}>
-                <View style={styles.pin}>
-                  <View
-                    style={[
-                      styles.pinCap,
-                      {
-                        backgroundColor: statusColor({
-                          open_now: t.open_now,
-                          verification_status: t.verification.status,
-                        }),
-                      },
-                    ]}
-                  />
-                  <MarkerGlyph kind={t.toilet_type} size={26} />
+          GOONG_MAP_STYLE_URL ? (
+            <MapView
+              style={styles.map}
+              mapStyle={GOONG_MAP_STYLE_URL}
+              regionDidChangeDebounceTime={0}
+              zoomEnabled
+              scrollEnabled
+              pitchEnabled
+              rotateEnabled
+              attributionEnabled
+              logoEnabled={false}
+              compassEnabled={false}
+            >
+              <Camera
+                defaultSettings={{
+                  centerCoordinate: [dLng!, dLat!],
+                  zoomLevel: MAP_DETAIL_ZOOM,
+                }}
+                minZoomLevel={MIN_MAP_ZOOM}
+                maxZoomLevel={MAX_MAP_ZOOM}
+              />
+              <PointAnnotation
+                id="detail-dest"
+                coordinate={[dLng!, dLat!]}
+                anchor={{ x: 0.5, y: 1 }}
+              >
+                {/* pinPad chứa mái pinCap nhô lên (top -5): tràn bound đo
+                    là Android cắt nóc marker trên bản release. */}
+                <View style={styles.pinPad}>
+                  <View style={styles.pin}>
+                    <View
+                      style={[
+                        styles.pinCap,
+                        {
+                          backgroundColor: statusColor({
+                            open_now: t.open_now,
+                            verification_status: t.verification.status,
+                          }),
+                        },
+                      ]}
+                    />
+                    <MarkerGlyph kind={t.toilet_type} size={26} />
+                  </View>
                 </View>
-              </View>
-            </Marker>
-          </MapView>
+              </PointAnnotation>
+            </MapView>
+          ) : (
+            <GoongMapFallback style={styles.map} compact />
+          )
         ) : (
           <View style={styles.mapFallback}>
             <Image source={APP_LOGO} style={styles.mapFallbackLogo} />
@@ -996,7 +1024,7 @@ const styles = StyleSheet.create({
     // shadowOpacity: 0.25,
     // shadowRadius: 10,
     // shadowOffset: { width: 0, height: 5 },
-    // Trong <Marker>: bỏ elevation trên Android để khỏi cắt bitmap.
+    // Trong <PointAnnotation>: bỏ elevation trên Android để khỏi cắt bitmap.
     elevation: Platform.OS === "android" ? 0 : 6,
   },
   pinCap: {

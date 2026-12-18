@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
   },
   // Thân nhà đồ chơi: tile pastel + viền trắng dày như viền sticker.
-  // Render trong <Marker> nên Android snapshot thành bitmap: elevation
+  // Render trong <PointAnnotation> nên Android snapshot thành bitmap: elevation
   // gây cắt/vỡ bóng -> chỉ giữ shadow cho iOS, Android để 0.
   toy: {
     width: 46,

@@ -15,7 +15,15 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from "react-native-maps";
+import {
+  Camera,
+  LineLayer,
+  MapView,
+  PointAnnotation,
+  ShapeSource,
+  type CameraRef,
+  type MapViewRef,
+} from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -27,6 +35,7 @@ import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import { PillButton } from "../components/ui";
 import { FilterSheet } from "../components/FilterSheet";
 import { PlaceRow } from "../components/PlaceRow";
+import { GoongMapFallback } from "../components/GoongMapFallback";
 import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
 import {
   CompassGlyph,
@@ -44,12 +53,26 @@ import { APP_LOGO } from "../assets/logoSource";
 import { BUBBLE_MASCOT_ANIM } from "../assets/bubbleMascotSource";
 import { Image as ExpoImage } from "expo-image";
 import { distanceMeters } from "../utils/distance";
+import {
+  DEFAULT_LATITUDE_DELTA,
+  easeMapCamera,
+  fitMapCamera,
+  GOONG_MAP_STYLE_URL,
+  HOME_ZOOM,
+  lineFeature,
+  MAP_AREA_ZOOM,
+  MAP_FOCUS_ZOOM,
+  MAP_RECENTER_ZOOM,
+  MAX_MAP_ZOOM,
+  MIN_MAP_ZOOM,
+  regionFromFeature,
+  trafficFeatureCollection,
+} from "../utils/goongMap";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
 import { useTrafficEta } from "../hooks/useTrafficEta";
 import { useRouteTraffic } from "../hooks/useRouteTraffic";
-import { trafficLevelColor } from "../hooks/useRouteTraffic";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
@@ -59,7 +82,6 @@ import { useToast } from "../stores/toast";
 import {
   colors,
   fonts,
-  kawaiiMapStyle,
   motion,
   outline,
   radius,
@@ -141,10 +163,10 @@ function pickAutoWc(
   return nearestPublic ?? nearest;
 }
 
-// ~zoom 15 Google Maps.
-const DELTA = 0.012;
-const MIN_ZOOM = 10;
-const MAX_ZOOM = 20;
+// ~zoom 15.5 MapLibre (tương đương ~zoom 15 Google Maps trên khung nhìn dọc).
+const DELTA = DEFAULT_LATITUDE_DELTA;
+const MIN_ZOOM = MIN_MAP_ZOOM;
+const MAX_ZOOM = MAX_MAP_ZOOM;
 // Kéo map dưới ngưỡng này thì giữ nguyên query center -> không fetch.
 // Tránh fetch liên tục khi dịch chuyển nhẹ; chỉ fetch khi kéo xa hẳn.
 const MIN_FETCH_DISTANCE_M = 500;
@@ -166,35 +188,29 @@ type ClusterPoint = {
   count: number;
 };
 
-// Pin focus (kết quả AI không có trong list nearby). Mount với
-// tracksViewChanges=true để snapshot chụp đúng nội dung rồi freeze sau
-// ~600ms — freeze ngay lúc mount có thể ra bitmap rỗng (marker tàng hình,
-// xem chú thích useSnapshotFreeze trong HomePins). Remount qua key
-// `focus-${focusSeq}` sẽ lặp lại chu kỳ live ngắn.
+// Pin focus (kết quả AI không có trong list nearby). PointAnnotation trên
+// Android raster child view thành bitmap lúc mount; HomeScreen đổi key + id
+// `focus-${focusSeq}-${focusTapEpoch}` để remount khi đổi điểm focus hoặc
+// sau khi chạm (Android không bắn onSelected lần 2 nếu marker vẫn active).
 function FocusPinMarker({
+  annotationId,
   latitude,
   longitude,
   name,
   onPress,
 }: {
+  annotationId: string;
   latitude: number;
   longitude: number;
   name?: string | null;
   onPress: () => void;
 }) {
-  const [frozen, setFrozen] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setFrozen(true), 600);
-    return () => clearTimeout(t);
-  }, []);
   return (
-    <Marker
-      coordinate={{ latitude, longitude }}
-      zIndex={1000}
-      tracksViewChanges={!frozen}
-      // Không set title/description: bỏ callout native; tên đã hiện
-      // qua focusLabel ngay dưới pin.
-      onPress={onPress}
+    <PointAnnotation
+      id={annotationId}
+      coordinate={[longitude, latitude]}
+      anchor={{ x: 0.5, y: 1 }}
+      onSelected={onPress}
     >
       <View style={styles.focusWrap}>
         <View style={styles.focusPin}>
@@ -209,7 +225,7 @@ function FocusPinMarker({
           </View>
         )}
       </View>
-    </Marker>
+    </PointAnnotation>
   );
 }
 
@@ -247,7 +263,8 @@ export function HomeScreen() {
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
   const startRef = useRef<BottomSheet>(null);
-  const mapRef = useRef<MapView>(null);
+  const mapRef = useRef<MapViewRef>(null);
+  const cameraRef = useRef<CameraRef>(null);
   // La bàn: xoay bản đồ theo hướng điện thoại (kiểu Google Maps).
   // headingAnim chạy bằng native driver (góc kim đã unwrap, không giật
   // khi heading vượt 0/360); camHeading là heading camera đang áp.
@@ -256,17 +273,26 @@ export function HomeScreen() {
   const needleDeg = useRef(0);
   const camHeading = useRef(0);
   const headingTick = useRef(0);
-  // Lớp dữ liệu giao thông của Google (showsTraffic), mặc định bật.
+  // Tô màu tuyến theo giao thông + ETA (Goong không có lớp traffic nền),
+  // mặc định bật.
   const [trafficOn, setTrafficOn] = useState(true);
   // Chiều cao topbar đo bằng onLayout: locationBanner căn theo để không
   // lệch khi topbar cao/thấp khác nhau (chip huỷ đường đi, font scale...).
   const [topbarH, setTopbarH] = useState(0);
-  // Marker chỉ mount khi map ready + JS calm (600ms): snapshot bitmap
-  // đầu trên Android mới đầy đủ. Mount cùng lúc storm khởi động là
-  // nguyên nhân marker "bể" cả dev lẫn release trên máy thật.
+  // Chỉ mount marker sau khi style bản đồ load xong (onDidFinishLoadingMap)
+  // để annotation bitmap không mount trong lúc native map còn khởi tạo.
   const [markersReady, setMarkersReady] = useState(false);
+  // Android PointAnnotation: chạm lại đúng marker đang active chỉ bắn
+  // onDeselected (không bắn onSelected). Đổi epoch trong key/id để remount
+  // marker vừa chạm, lần chạm sau luôn vào onSelected.
+  const [pinTap, setPinTap] = useState<{ id: string | null; epoch: number }>({
+    id: null,
+    epoch: 0,
+  });
+  const [clusterEpoch, setClusterEpoch] = useState(0);
+  const [focusTapEpoch, setFocusTapEpoch] = useState(0);
   // Tooltip tiêu đề WC gần tâm map nhất sau khi kéo map dừng (x/y là toạ độ
-  // dp của marker trong MapView, lấy từ pointForCoordinate; dist là khoảng
+  // dp của marker trong MapView, lấy từ getPointInView; dist là khoảng
   // cách vị trí user -> marker, đơn vị mét, GPS tắt thì fallback tâm map).
   const [tip, setTip] = useState<{
     id: string;
@@ -276,10 +302,10 @@ export function HomeScreen() {
     y: number;
   } | null>(null);
   const [tipSize, setTipSize] = useState({ w: 0, h: 0 });
-  // Chống race: pointForCoordinate là async, kéo tiếp thì bỏ kết quả cũ.
+  // Chống race: getPointInView là async, kéo tiếp thì bỏ kết quả cũ.
   const tipSeq = useRef(0);
   // Region gesture gần nhất: nguồn delta cho zoom bằng nút (+/-), vì
-  // animateCamera không phát onRegionChangeComplete trên Android.
+  // setCamera không đảm bảo phát onRegionDidChange kịp cho animation ngắn.
   const lastRegionRef = useRef<{ latitudeDelta: number } | null>(null);
   // latitudeDelta hiện tại dạng state: cụm pin cần render lại khi đổi zoom
   // (ref lastRegionRef không trigger render được).
@@ -405,10 +431,11 @@ export function HomeScreen() {
         );
       }
       if (u) {
-        mapRef.current?.animateCamera(
-          { center: { latitude: u.latitude, longitude: u.longitude }, zoom: 15 },
-          { duration: 800 },
-        );
+        easeMapCamera(cameraRef.current, {
+          centerCoordinate: [u.longitude, u.latitude],
+          zoomLevel: MAP_RECENTER_ZOOM,
+          animationDuration: 800,
+        });
       }
     }
   }, [locationState]);
@@ -474,7 +501,7 @@ export function HomeScreen() {
     return s.userLocation ?? s.routeStart ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, routeStart]);
-  // ETA giao thông Google (12 WC gần nhất + WC đang chọn): xếp hạng lại
+  // ETA giao thông (12 WC gần nhất + WC đang chọn): xếp hạng lại
   // danh sách theo thời gian di chuyển thực tế, không chỉ khoảng cách.
   // Server thiếu endpoint / key chưa bật Distance Matrix -> etaMap rỗng,
   // danh sách giữ nguyên thứ tự khoảng cách.
@@ -514,6 +541,17 @@ export function HomeScreen() {
   // là đường thật, không phải fallback đường thẳng). null = giữ 1 màu.
   const routeTraffic = useRouteTraffic(
     trafficOn && route.data && !route.data.fallback ? route.data.coords : null,
+  );
+  const routeLine = useMemo(
+    () =>
+      route.data && route.data.coords.length >= 2
+        ? lineFeature(route.data.coords)
+        : null,
+    [route.data],
+  );
+  const routeTrafficLines = useMemo(
+    () => (routeTraffic ? trafficFeatureCollection(routeTraffic.chunks) : null),
+    [routeTraffic],
   );
 
   // Map vẽ thẳng từng pin (không gom cụm): 500 gần nhất, memo theo
@@ -601,10 +639,10 @@ export function HomeScreen() {
         return;
       }
       try {
-        const pt = await mapRef.current?.pointForCoordinate({
-          latitude: best.latitude,
-          longitude: best.longitude,
-        });
+        const pt = await mapRef.current?.getPointInView([
+          best.longitude,
+          best.latitude,
+        ]);
         if (seq !== tipSeq.current) return;
         if (!pt) {
           setTip(null);
@@ -623,8 +661,8 @@ export function HomeScreen() {
           id: best.id,
           name,
           dist,
-          x: pt.x,
-          y: pt.y,
+          x: pt[0],
+          y: pt[1],
         });
       } catch {
         if (seq === tipSeq.current) setTip(null);
@@ -660,10 +698,7 @@ export function HomeScreen() {
       return;
     }
     fittedId.current = selected.id;
-    mapRef.current?.fitToCoordinates(coords, {
-      edgePadding: { top: 150, right: 50, bottom: 340, left: 50 },
-      animated: true,
-    });
+    fitMapCamera(cameraRef.current, coords, [150, 50, 340, 50], 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.data, selected]);
 
@@ -752,16 +787,11 @@ export function HomeScreen() {
         latitude: userLocation.latitude,
         longitude: userLocation.longitude,
       });
-      mapRef.current?.animateCamera(
-        {
-          center: {
-            latitude: userLocation.latitude,
-            longitude: userLocation.longitude,
-          },
-          zoom: 15,
-        },
-        { duration: 800 },
-      );
+      easeMapCamera(cameraRef.current, {
+        centerCoordinate: [userLocation.longitude, userLocation.latitude],
+        zoomLevel: MAP_RECENTER_ZOOM,
+        animationDuration: 800,
+      });
       return;
     }
     const canRefocus =
@@ -889,16 +919,11 @@ export function HomeScreen() {
         latitude: st.userLocation.latitude,
         longitude: st.userLocation.longitude,
       });
-      mapRef.current?.animateCamera(
-        {
-          center: {
-            latitude: st.userLocation.latitude,
-            longitude: st.userLocation.longitude,
-          },
-          zoom: 15,
-        },
-        { duration: 500 },
-      );
+      easeMapCamera(cameraRef.current, {
+        centerCoordinate: [st.userLocation.longitude, st.userLocation.latitude],
+        zoomLevel: MAP_RECENTER_ZOOM,
+        animationDuration: 500,
+      });
     }
     useToast.getState().show("Đang tìm WC quanh vị trí của bạn…");
   };
@@ -926,13 +951,11 @@ export function HomeScreen() {
   // Fly to picked area: animate camera + move query center (nearby reloads).
   useEffect(() => {
     if (!area) return;
-    mapRef.current?.animateCamera(
-      {
-        center: { latitude: area.latitude, longitude: area.longitude },
-        zoom: 14,
-      },
-      { duration: 800 },
-    );
+    easeMapCamera(cameraRef.current, {
+      centerCoordinate: [area.longitude, area.latitude],
+      zoomLevel: MAP_AREA_ZOOM,
+      animationDuration: 800,
+    });
     setCenter({ latitude: area.latitude, longitude: area.longitude });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [areaKey]);
@@ -953,13 +976,11 @@ export function HomeScreen() {
   // Focus a single WC (e.g. tapped in AI scan results): center camera on it.
   useEffect(() => {
     if (!focus || focusSeq === 0) return;
-    mapRef.current?.animateCamera(
-      {
-        center: { latitude: focus.latitude, longitude: focus.longitude },
-        zoom: 16,
-      },
-      { duration: 800 },
-    );
+    easeMapCamera(cameraRef.current, {
+      centerCoordinate: [focus.longitude, focus.latitude],
+      zoomLevel: MAP_FOCUS_ZOOM,
+      animationDuration: 800,
+    });
     if (!focus.keepCenter) {
       setCenter({ latitude: focus.latitude, longitude: focus.longitude });
     }
@@ -994,13 +1015,11 @@ export function HomeScreen() {
     if (!target) return;
     // Đồng bộ query center để list nearby reload theo vị trí GPS.
     setCenter({ latitude: target.latitude, longitude: target.longitude });
-    mapRef.current?.animateCamera(
-      {
-        center: { latitude: target.latitude, longitude: target.longitude },
-        zoom: 15,
-      },
-      { duration: 500 },
-    );
+    easeMapCamera(cameraRef.current, {
+      centerCoordinate: [target.longitude, target.latitude],
+      zoomLevel: MAP_RECENTER_ZOOM,
+      animationDuration: 500,
+    });
   };
 
   // Theo dõi la bàn khi bật: kim + camera xoay theo hướng điện thoại.
@@ -1032,7 +1051,10 @@ export function HomeScreen() {
       if (delta < 2) return;
       headingTick.current = now;
       camHeading.current = deg;
-      mapRef.current?.animateCamera({ heading: deg }, { duration: 150 });
+      easeMapCamera(cameraRef.current, {
+        heading: deg,
+        animationDuration: 150,
+      });
     })
       .then((s) => {
         if (cancelled) s.remove();
@@ -1052,7 +1074,10 @@ export function HomeScreen() {
     if (compassOn) {
       setCompassOn(false);
       camHeading.current = 0;
-      mapRef.current?.animateCamera({ heading: 0 }, { duration: 300 });
+      easeMapCamera(cameraRef.current, {
+        heading: 0,
+        animationDuration: 300,
+      });
       const diff = ((0 - needleDeg.current + 540) % 360) - 180;
       needleDeg.current += diff;
       Animated.timing(headingAnim, {
@@ -1066,23 +1091,18 @@ export function HomeScreen() {
     setCompassOn(true);
   };
 
-  // initialRegion của MapView chỉ ăn 1 lần lúc mount, trong khi GPS tươi
+  // defaultSettings của Camera chỉ ăn 1 lần lúc mount, trong khi GPS tươi
   // thường về sau -> tự bay camera tới GPS lần đầu có, không bắt user
   // bấm recenter tay.
   const firstFix = useRef(false);
   useEffect(() => {
     if (!userLocation || firstFix.current) return;
     firstFix.current = true;
-    mapRef.current?.animateCamera(
-      {
-        center: {
-          latitude: userLocation.latitude,
-          longitude: userLocation.longitude,
-        },
-        zoom: 15,
-      },
-      { duration: 800 },
-    );
+    easeMapCamera(cameraRef.current, {
+      centerCoordinate: [userLocation.longitude, userLocation.latitude],
+      zoomLevel: MAP_RECENTER_ZOOM,
+      animationDuration: 800,
+    });
   }, [userLocation]);
 
   // WC tìm bằng AI theo địa chỉ -> focus đúng điểm đó trên bản đồ.
@@ -1103,26 +1123,33 @@ export function HomeScreen() {
       .log("search", `Tìm theo địa chỉ "${pick.name ?? "vị trí đã chọn"}"`);
   };
 
-  // Bấm marker: vào thẳng màn chi tiết toilet.
+  // Bấm marker: vào thẳng màn chi tiết toilet. Đổi epoch của pin để key/id
+  // đổi -> PointAnnotation remount sau khi quay lại (reset active marker).
   const handleMarkerPress = useCallback(
     (t: NearbyToilet) => {
+      setPinTap((prev) => ({ id: t.id, epoch: prev.epoch + 1 }));
       navigation.navigate("Detail", { id: t.id });
     },
     [navigation],
   );
 
   const zoomBy = async (delta: number) => {
-    // animateCamera trên Android không phát onRegionChangeComplete:
-    // tự ẩn tooltip rồi tính lại theo camera mới sau khi animation xong.
+    // Tự ẩn tooltip rồi tính lại theo camera mới sau khi animation xong.
     tipSeq.current += 1;
     setTip(null);
     try {
-      const cam = await mapRef.current?.getCamera();
-      const cur = cam?.zoom ?? 15;
+      const [zoom, center] = await Promise.all([
+        mapRef.current?.getZoom(),
+        mapRef.current?.getCenter(),
+      ]);
+      const cur = zoom ?? HOME_ZOOM;
       const next = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cur + delta));
       const step = next - cur;
-      mapRef.current?.animateCamera({ zoom: next }, { duration: 300 });
-      if (step !== 0 && cam?.center) {
+      easeMapCamera(cameraRef.current, {
+        zoomLevel: next,
+        animationDuration: 300,
+      });
+      if (step !== 0 && center) {
         // Mỗi nấc zoom ±1 = delta chia/nhân đôi; cộng dồn vào
         // lastRegionRef để nhiều nấc liên tiếp vẫn đúng.
         const base = lastRegionRef.current?.latitudeDelta ?? DELTA;
@@ -1132,8 +1159,8 @@ export function HomeScreen() {
         setRegionDelta(latitudeDelta);
         setTimeout(() => {
           showNearestTip({
-            latitude: cam.center.latitude,
-            longitude: cam.center.longitude,
+            latitude: center[1],
+            longitude: center[0],
             latitudeDelta,
           });
         }, 360);
@@ -1146,16 +1173,17 @@ export function HomeScreen() {
   // Bấm bubble cụm: bay tới tâm cụm + zoom thêm 2 nấc (delta /4) để cụm
   // tách thành pin lẻ; về vùng gần thì tooltip cũng được tính lại.
   const zoomToCluster = async (c: ClusterPoint) => {
+    setClusterEpoch((n) => n + 1);
     tipSeq.current += 1;
     setTip(null);
     try {
-      const cam = await mapRef.current?.getCamera();
-      const cur = cam?.zoom ?? 15;
+      const cur = (await mapRef.current?.getZoom()) ?? HOME_ZOOM;
       const next = Math.min(MAX_ZOOM, cur + 2);
-      mapRef.current?.animateCamera(
-        { center: { latitude: c.latitude, longitude: c.longitude }, zoom: next },
-        { duration: 350 },
-      );
+      easeMapCamera(cameraRef.current, {
+        centerCoordinate: [c.longitude, c.latitude],
+        zoomLevel: next,
+        animationDuration: 350,
+      });
       const step = next - cur;
       if (step > 0) {
         const base = lastRegionRef.current?.latitudeDelta ?? regionDelta;
@@ -1201,148 +1229,174 @@ export function HomeScreen() {
 
   return (
     <View style={styles.root} onLayout={(e) => setRootH(e.nativeEvent.layout.height)}>
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        provider={PROVIDER_GOOGLE}
-        customMapStyle={kawaiiMapStyle}
-        onMapReady={() => {
-          setTimeout(() => setMarkersReady(true), 600);
-        }}
-        zoomEnabled
-        scrollEnabled
-        pitchEnabled
-        rotateEnabled
-        minZoomLevel={MIN_ZOOM}
-        maxZoomLevel={MAX_ZOOM}
-        showsTraffic={trafficOn}
-        showsCompass={false}
-        initialRegion={{
-          latitude: center.latitude,
-          longitude: center.longitude,
-          latitudeDelta: DELTA,
-          longitudeDelta: DELTA,
-        }}
-        onRegionChangeComplete={(r) => {
-          lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
-          // Chỉ cập nhật state khi zoom thật sự đổi (>0.4%): pan thường
-          // giữ nguyên delta, tránh re-render toàn màn mỗi lần thả tay.
-          if (
-            Math.abs(r.latitudeDelta - lastStateDelta.current) >
-            lastStateDelta.current * 0.004
-          ) {
-            lastStateDelta.current = r.latitudeDelta;
-            setRegionDelta(r.latitudeDelta);
-          }
-          showNearestTip(r);
-          const next = { latitude: r.latitude, longitude: r.longitude };
-          // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
-          // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
-          const prev = useMapStore.getState().center;
-          if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M) return;
-          setCenter(next);
-        }}
-        onPanDrag={() => {
-          // Đang kéo: ẩn tooltip ngay, thả tay sẽ tính lại theo tâm mới.
-          // Không có tooltip thì bỏ qua (onPanDrag bắn liên tục khi kéo).
-          if (!tip) return;
-          tipSeq.current += 1;
-          setTip(null);
-        }}
-        onPress={() => {
-          clearFocus();
-          select(null);
-        }}
-      >
-        {markersReady && userLocation && (
-          <UserDot latitude={userLocation.latitude} longitude={userLocation.longitude} />
-        )}
-        {markersReady &&
-          clusterPoints.map((c) => (
-            <ClusterPin
-              // count vào key: bubble đổi số -> remount để snapshot mới.
-              key={`cluster-${c.key}:${c.count}`}
-              latitude={c.latitude}
-              longitude={c.longitude}
-              count={c.count}
-              onPress={() => zoomToCluster(c)}
-            />
-          ))}
-        {markersReady &&
-          singlePins.map((t) => (
-            <ToiletPin
-              // Key chứa mọi thứ ảnh hưởng hiển thị: Android freeze snapshot
-              // marker (tracksViewChanges=false), prop đổi tại chỗ không chắc
-              // repaint -> key đổi để remount + snapshot mới. Gồm: scale theo
-              // nấc zoom, chọn/focus/tooltip, label khoảng cách, màu trạng
-              // thái, loại điểm (màu tile).
-              key={`${t.id}:${markerScale}:${
-                selected?.id === t.id ? 1 : 0
-              }${focusMatch?.id === t.id ? 1 : 0}${tip?.id === t.id ? 1 : 0}:${
-                distanceBubble(t.walking_minutes, t.distance_meters).label
-              }:${statusColor(t)}:${t.toilet_type ?? ""}`}
-              toilet={t}
-              selected={selected?.id === t.id}
-              focused={focusMatch?.id === t.id}
-              scale={markerScale}
-              tipped={tip?.id === t.id}
-              onSelect={handleMarkerPress}
-            />
-          ))}
-        {/* Pin focus riêng khi WC được focus không có trong list nearby:
-            icon to + xanh biển, nổi trên cùng. */}
-        {focus && !focusMatch && (
-          <FocusPinMarker
-            // focusSeq vào key: đổi điểm focus -> remount + snapshot mới
-            // (marker freeze bitmap, xem chú thích FocusPinMarker).
-            key={`focus-${focusSeq}`}
-            latitude={focus.latitude}
-            longitude={focus.longitude}
-            name={focus.name}
-            // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
-            // không thì chạm để tắt focus (fallback MapView onPress).
-            onPress={() => {
-              if (focus.id) navigation.navigate("Detail", { id: focus.id });
-              else clearFocus();
+      {GOONG_MAP_STYLE_URL ? (
+        <MapView
+          ref={mapRef}
+          style={styles.map}
+          mapStyle={GOONG_MAP_STYLE_URL}
+          regionDidChangeDebounceTime={0}
+          onDidFinishLoadingMap={() => setMarkersReady(true)}
+          zoomEnabled
+          scrollEnabled
+          pitchEnabled
+          rotateEnabled
+          attributionEnabled
+          logoEnabled={false}
+          compassEnabled={false}
+          onRegionDidChange={(f) => {
+            const r = regionFromFeature(f);
+            lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
+            // Chỉ cập nhật state khi zoom thật sự đổi (>0.4%): pan thường
+            // giữ nguyên delta, tránh re-render toàn màn mỗi lần thả tay.
+            if (
+              Math.abs(r.latitudeDelta - lastStateDelta.current) >
+              lastStateDelta.current * 0.004
+            ) {
+              lastStateDelta.current = r.latitudeDelta;
+              setRegionDelta(r.latitudeDelta);
+            }
+            showNearestTip(r);
+            const next = { latitude: r.latitude, longitude: r.longitude };
+            // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
+            // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
+            const prev = useMapStore.getState().center;
+            if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M) return;
+            setCenter(next);
+          }}
+          onRegionWillChange={(f) => {
+            // Chỉ ẩn tooltip khi user kéo bản đồ; animation camera tự động
+            // không làm mất tooltip.
+            if (!f.properties?.isUserInteraction || !tip) return;
+            tipSeq.current += 1;
+            setTip(null);
+          }}
+          onPress={() => {
+            clearFocus();
+            select(null);
+          }}
+        >
+          <Camera
+            ref={cameraRef}
+            defaultSettings={{
+              centerCoordinate: [center.longitude, center.latitude],
+              zoomLevel: HOME_ZOOM,
             }}
+            minZoomLevel={MIN_ZOOM}
+            maxZoomLevel={MAX_ZOOM}
           />
-        )}
-        {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi màu theo giao
-            thông từng khúc (xanh thoáng / cam đông / đỏ ùn tắc); chưa có
-            dữ liệu thì lõi primary như cũ.
-            Guard selected vì route.data cũ vẫn còn cache sau khi bỏ chọn. */}
-        {selected && route.data && route.data.coords.length >= 2 && (
-          <>
-            <Polyline
-              coordinates={route.data.coords}
-              strokeWidth={9}
-              strokeColor={outline.white95}
-              lineCap="round"
-              lineJoin="round"
+          {markersReady && userLocation && (
+            <UserDot
+              latitude={userLocation.latitude}
+              longitude={userLocation.longitude}
             />
-            {routeTraffic ? (
-              routeTraffic.chunks.map((c, i) => (
-                <Polyline
-                  key={`rtt-${i}`}
-                  coordinates={c.coords}
-                  strokeWidth={5}
-                  strokeColor={trafficLevelColor(c.level)}
-                  lineCap="round"
-                  lineJoin="round"
+          )}
+          {markersReady &&
+            clusterPoints.map((c) => {
+              const annotationId = `cluster-${c.key}-${c.count}-${clusterEpoch}`;
+              return (
+                <ClusterPin
+                  key={annotationId}
+                  annotationId={annotationId}
+                  latitude={c.latitude}
+                  longitude={c.longitude}
+                  count={c.count}
+                  onPress={() => zoomToCluster(c)}
                 />
-              ))
-            ) : (
-              <Polyline
-                coordinates={route.data.coords}
-                strokeWidth={5}
-                strokeColor={colors.primary}
-                lineCap="round"
-                lineJoin="round"
-              />
-            )}
-          </>
-        )}
-      </MapView>
+              );
+            })}
+          {markersReady &&
+            singlePins.map((t) => {
+              const tapEpoch = pinTap.id === t.id ? pinTap.epoch : 0;
+              const annotationId = `toilet-${t.id}-${tapEpoch}`;
+              return (
+                <ToiletPin
+                  // Key chứa mọi thứ ảnh hưởng bitmap annotation: scale theo
+                  // nấc zoom, chọn/focus/tooltip, label khoảng cách, màu
+                  // trạng thái, loại điểm + epoch chạm để Android remount
+                  // thay vì giữ marker active cũ.
+                  key={`${annotationId}:${markerScale}:${
+                    selected?.id === t.id ? 1 : 0
+                  }${focusMatch?.id === t.id ? 1 : 0}${tip?.id === t.id ? 1 : 0}:${
+                    distanceBubble(t.walking_minutes, t.distance_meters).label
+                  }:${statusColor(t)}:${t.toilet_type ?? ""}`}
+                  annotationId={annotationId}
+                  toilet={t}
+                  selected={selected?.id === t.id}
+                  focused={focusMatch?.id === t.id}
+                  scale={markerScale}
+                  tipped={tip?.id === t.id}
+                  onSelect={handleMarkerPress}
+                />
+              );
+            })}
+          {/* Pin focus riêng khi WC được focus không có trong list nearby:
+              icon to + xanh biển, nổi trên cùng. */}
+          {focus && !focusMatch && (
+            <FocusPinMarker
+              // focusSeq + focusTapEpoch vào key: đổi điểm focus hoặc chạm
+              // lại -> remount annotation để bitmap và trạng thái active mới.
+              key={`focus-${focusSeq}-${focusTapEpoch}`}
+              annotationId={`focus-${focusSeq}-${focusTapEpoch}`}
+              latitude={focus.latitude}
+              longitude={focus.longitude}
+              name={focus.name}
+              // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
+              // không thì chạm để tắt focus (fallback MapView onPress).
+              onPress={() => {
+                setFocusTapEpoch((n) => n + 1);
+                if (focus.id) navigation.navigate("Detail", { id: focus.id });
+                else clearFocus();
+              }}
+            />
+          )}
+          {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi màu theo giao
+              thông từng khúc (xanh thoáng / cam đông / đỏ ùn tắc); chưa có
+              dữ liệu thì lõi primary như cũ.
+              Guard selected vì route.data cũ vẫn còn cache sau khi bỏ chọn. */}
+          {selected && routeLine && (
+            <>
+              <ShapeSource id="home-route" shape={routeLine}>
+                <LineLayer
+                  id="home-route-outline"
+                  style={{
+                    lineColor: outline.white95,
+                    lineWidth: 9,
+                    lineCap: "round",
+                    lineJoin: "round",
+                  }}
+                />
+              </ShapeSource>
+              {routeTrafficLines ? (
+                <ShapeSource id="home-route-traffic" shape={routeTrafficLines}>
+                  <LineLayer
+                    id="home-route-traffic-line"
+                    style={{
+                      lineColor: ["get", "color"] as const,
+                      lineWidth: 5,
+                      lineCap: "round",
+                      lineJoin: "round",
+                    }}
+                  />
+                </ShapeSource>
+              ) : (
+                <ShapeSource id="home-route-base" shape={routeLine}>
+                  <LineLayer
+                    id="home-route-base-line"
+                    style={{
+                      lineColor: colors.primary,
+                      lineWidth: 5,
+                      lineCap: "round",
+                      lineJoin: "round",
+                    }}
+                  />
+                </ShapeSource>
+              )}
+            </>
+          )}
+        </MapView>
+      ) : (
+        <GoongMapFallback style={styles.map} />
+      )}
 
       {/* Tooltip tên WC gần tâm map (hiện khi kéo map dừng gần một pin):
           bubble kawaii nổi phía trên pin, pointerEvents none để không chặn
@@ -1534,7 +1588,7 @@ export function HomeScreen() {
         </View>
       )}
 
-      {/* Chú thích màu giao thông Google (khớp lớp showsTraffic). */}
+      {/* Chú thích màu giao thông tuyến đường (khớp màu khúc trên map). */}
       {trafficOn && (
         <View
           pointerEvents="none"
@@ -2326,7 +2380,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
-  // Dòng ETA xe hơi theo giao thông Google khi đã chọn WC.
+  // Dòng ETA xe hơi theo giao thông tuyến đường khi đã chọn WC.
   routeTraffic: {
     includeFontPadding: false,
     fontSize: type.caption,
