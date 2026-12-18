@@ -64,7 +64,7 @@ async def lifespan(app: FastAPI):
                 "startup sync failed (fail-soft)")
     # Đồng bộ Elasticsearch chạy nền khi start (fail-soft). Đợi thread
     # sync OSM/province xong để index cả dữ liệu mới nhập.
-    if settings.ELASTICSEARCH_URL:
+    if settings.ELASTICSEARCH_SYNC_ON_STARTUP and settings.ELASTICSEARCH_URL:
         try:
             from app.services.elastic_service import start_sync_background as start_es_sync
             start_es_sync(wait_for=sync_thread)
