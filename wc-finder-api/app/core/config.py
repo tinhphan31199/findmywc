@@ -7,10 +7,6 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     ENVIRONMENT: str = "development"
-    # Chạy job seed fuel_retail_import (cây xăng + cửa hàng tiện lợi) khi
-    # app start — chạy nền, idempotent. Mặc định tắt; bật true nếu muốn
-    # đồng bộ dữ liệu này mỗi lần boot.
-    SEED_SYNC_ON_STARTUP: bool = False
     # Chỉ dùng khi chạy tay `osm_import` CLI (startup không còn gọi OSM).
     SEED_OSM_BBOX: str = ""
     # Lọc theo tên, cách nhau dấu phẩy, không dấu cũng khớp; rỗng = cả 34.

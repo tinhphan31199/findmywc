@@ -1,4 +1,6 @@
 import asyncio
+import sys
+import types
 from types import SimpleNamespace
 
 import app.core.config as config_mod
@@ -13,19 +15,22 @@ def _run_lifespan(monkeypatch, settings):
     monkeypatch.setattr(config_mod, "get_settings", lambda: settings)
 
     import app.api.routes.uploads as uploads_mod
-    import app.seeds.runner as seed_runner
     import app.services.elastic_service as elastic_mod
 
     monkeypatch.setattr(uploads_mod, "ensure_bucket", lambda: None)
+
+    fake_seed_runner = types.ModuleType("app.seeds.runner")
 
     def fake_seed():
         calls["seed"] += 1
         return None
 
+    fake_seed_runner.start_sync_background = fake_seed
+    monkeypatch.setitem(sys.modules, "app.seeds.runner", fake_seed_runner)
+
     def fake_elastic(wait_for=None):
         calls["elastic"] += 1
 
-    monkeypatch.setattr(seed_runner, "start_sync_background", fake_seed)
     monkeypatch.setattr(elastic_mod, "start_sync_background", fake_elastic)
 
     async def go():
@@ -36,27 +41,25 @@ def _run_lifespan(monkeypatch, settings):
     return calls
 
 
-def test_startup_sync_flags_default_false(monkeypatch):
-    monkeypatch.delenv("SEED_SYNC_ON_STARTUP", raising=False)
-    monkeypatch.delenv("ELASTICSEARCH_SYNC_ON_STARTUP", raising=False)
+def test_legacy_seed_sync_env_is_ignored(monkeypatch):
+    monkeypatch.setenv("SEED_SYNC_ON_STARTUP", "true")
     s = Settings(_env_file=None)
-    assert s.SEED_SYNC_ON_STARTUP is False
-    assert s.ELASTICSEARCH_SYNC_ON_STARTUP is False
+    assert not hasattr(s, "SEED_SYNC_ON_STARTUP")
 
 
-def test_lifespan_skips_startup_sync_with_defaults(monkeypatch):
+def test_lifespan_never_runs_seed_sync_even_with_legacy_flag(monkeypatch):
     settings = SimpleNamespace(
-        SEED_SYNC_ON_STARTUP=False,
+        SEED_SYNC_ON_STARTUP=True,
         ELASTICSEARCH_URL="https://search.example",
         ELASTICSEARCH_SYNC_ON_STARTUP=False,
     )
     assert _run_lifespan(monkeypatch, settings) == {"seed": 0, "elastic": 0}
 
 
-def test_lifespan_runs_startup_sync_when_explicitly_enabled(monkeypatch):
+def test_lifespan_runs_elastic_sync_only_when_explicitly_enabled(monkeypatch):
     settings = SimpleNamespace(
         SEED_SYNC_ON_STARTUP=True,
         ELASTICSEARCH_URL="https://search.example",
         ELASTICSEARCH_SYNC_ON_STARTUP=True,
     )
-    assert _run_lifespan(monkeypatch, settings) == {"seed": 1, "elastic": 1}
+    assert _run_lifespan(monkeypatch, settings) == {"seed": 0, "elastic": 1}

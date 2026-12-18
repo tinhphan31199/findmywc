@@ -28,7 +28,6 @@ services:
     ports: ["8000:8000"]
     environment:
       ENVIRONMENT: ${ENVIRONMENT:-development}
-      SEED_SYNC_ON_STARTUP: ${SEED_SYNC_ON_STARTUP:-false}
       SEED_OSM_BBOX: ${SEED_OSM_BBOX:-}
       SEED_OSM_PROVINCES: ${SEED_OSM_PROVINCES:-}
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-wc}:${POSTGRES_PASSWORD:-wc}@db:5432/${POSTGRES_DB:-wcfinder}

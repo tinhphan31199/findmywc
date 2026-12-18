@@ -33,10 +33,7 @@ Khi API start, `lifespan` trong `app/main.py` tự động:
 1. Validate cấu hình production (`validate_production_settings`).
 2. Chạy `alembic upgrade head` (tự apply migration mới).
 3. Tạo bucket S3 nếu có cấu hình.
-4. Nếu `SEED_SYNC_ON_STARTUP=true` (mặc định tắt): chạy nền job seed mới nhất
-   `fuel_retail_import` (cây xăng + cửa hàng tiện lợi: toilet, ảnh, đánh giá,
-   thảo luận, ảnh thảo luận). Các worker cũ (`wcway_import`,
-   `google_maps_import`, `province_sync`, `osm_import`) đã tắt khỏi startup,
+4. Không tự chạy seed/import dữ liệu khi startup (kể cả `fuel_retail_import`);
    chỉ chạy tay qua CLI khi cần.
 5. Nếu `ELASTICSEARCH_SYNC_ON_STARTUP=true` (mặc định tắt) và có
    `ELASTICSEARCH_URL`: đồng bộ index Elasticsearch chạy nền.
@@ -91,8 +88,8 @@ Chạy trong container (`docker compose exec api python -m ...`) hoặc venv loc
 | `python -m app.workers.province_sync [--province-code N] [--skip-geocode] [--geocode-wards] [--max-wards N]` | Đồng bộ tỉnh/thành + phường/xã (open-api.vn) và geocode (Nominatim ~1 req/s) |
 | `python -m app.workers.osm_import [--bbox S,W,N,E \| --city "Tên" \| --wcway-json FILE \| --provinces ["a,b"]] [--only all\|fuel\|toilets]` | Import WC/trạm xăng từ OpenStreetMap Overpass |
 
-Ghi chú: mặc định startup không tự đồng bộ; chỉ `fuel_retail_import` auto chạy lúc startup
-khi bật `SEED_SYNC_ON_STARTUP=true`; các worker cũ vẫn chạy tay qua CLI. `osm_import --provinces` (không truyền tên) chạy lần lượt
+Ghi chú: startup không tự đồng bộ dữ liệu (kể cả `fuel_retail_import`); tất cả
+worker chỉ chạy tay qua CLI. `osm_import --provinces` (không truyền tên) chạy lần lượt
 34 tỉnh/thành; `province_sync --geocode-wards` chậm (~1 req/s), có thể chạy lại để resume.
 
 ## Biến môi trường
@@ -102,7 +99,7 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 | Nhóm | Biến | Mặc định / ghi chú |
 | --- | --- | --- |
 | Chung | `ENVIRONMENT` | `development`; production bắt buộc `JWT_SECRET`, `S3_SECRET_KEY`; `CORS_ORIGINS` chỉ cần khi có web client (rỗng = tắt CORS, không chấp nhận `*`) |
-| Seed | `SEED_SYNC_ON_STARTUP`, `SEED_OSM_BBOX`, `SEED_OSM_PROVINCES` | `false` (startup không tự sync; bật `true` để chạy `fuel_retail_import`) / OSM vars chỉ dùng cho CLI `osm_import` |
+| Seed | `SEED_OSM_BBOX`, `SEED_OSM_PROVINCES` | Chỉ dùng cho CLI `osm_import`; startup không tự đồng bộ |
 | DB / Cache | `DATABASE_URL`, `REDIS_URL` | `postgresql+psycopg2://wc:wc@localhost:5433/wcfinder`, `redis://localhost:6380/0` |
 | Auth | `JWT_SECRET`, `CORS_ORIGINS`, `GOOGLE_CLIENT_IDS`, `GOOGLE_CLIENT_SECRET_FILE` | Secret dev chỉ dùng local; production fail-fast nếu secret chưa đổi; `CORS_ORIGINS` không chấp nhận `*` |
 | Storage | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_PUBLIC_URL` | Nhận alias `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_S3_PUBLIC_URL` |
