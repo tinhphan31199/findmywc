@@ -2,7 +2,6 @@ import {
   ActivityIndicator,
   BackHandler,
   Image,
-  Linking,
   Platform,
   StyleSheet,
   Text,
@@ -25,13 +24,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RootStackParamList } from "../navigation/types";
 import { useRoute } from "../hooks/useRoute";
-import { useRouteTraffic } from "../hooks/useRouteTraffic";
+import { useEtaEstimate } from "../hooks/useEtaEstimate";
 import type { RouteMode } from "../services/directions";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
 import { PillButton } from "../components/ui";
-import { BackButton, TrafficGlyph } from "../components/icons";
+import { BackButton } from "../components/icons";
 import { APP_LOGO } from "../assets/logoSource";
 import { ToiletArt } from "../components/markerArt";
 import { GoongMapFallback } from "../components/GoongMapFallback";
@@ -43,7 +42,6 @@ import {
   lineFeature,
   MAX_MAP_ZOOM,
   MIN_MAP_ZOOM,
-  trafficFeatureCollection,
 } from "../utils/goongMap";
 import {
   displayPlaceName,
@@ -58,17 +56,15 @@ type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
 // EXPO_PUBLIC_ADMOB_BANNER_UNIT trong .env để thay unit id thật.
 const AD_BANNER_UNIT = process.env.EXPO_PUBLIC_ADMOB_BANNER_UNIT || TestIds.BANNER;
 
-// Phương tiện: mỗi mode có profile OSRM riêng + travelmode tương ứng khi mở
-// Google Maps (deep link).
+// Phương tiện: mỗi mode có profile OSRM riêng (đi bộ / xe đạp / ô tô).
 const MODES: {
   key: RouteMode;
   label: string;
   emoji: string;
-  travel: string;
 }[] = [
-  { key: "foot", label: "Đi bộ", emoji: "🚶", travel: "walking" },
-  { key: "bike", label: "Xe đạp", emoji: "🚲", travel: "bicycling" },
-  { key: "car", label: "Ô tô", emoji: "🚗", travel: "driving" },
+  { key: "foot", label: "Đi bộ", emoji: "🚶" },
+  { key: "bike", label: "Xe đạp", emoji: "🚲" },
+  { key: "car", label: "Ô tô", emoji: "🚗" },
 ];
 
 export function DirectionsScreen({ navigation, route }: Props) {
@@ -114,17 +110,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const origin = gpsOriginAtOpen ?? routeStart;
   const dest = lat != null && lng != null ? { latitude: lat, longitude: lng } : null;
   const trip = useRoute(origin, dest, mode);
-  // Lớp giao thông + chú thích: bật mặc định ở mọi phương tiện, có nút tắt.
-  // Khúc tuyến tô màu kẹt cho mọi mode; ETA theo giao thông chỉ khi Ô tô —
-  // ETA giao thông là thời gian lái xe, gắn lên tuyến đi bộ/xe đạp sẽ sai nghĩa.
-  const [trafficOn, setTrafficOn] = useState(true);
-  // Đáy pill trạng thái (đo bằng onLayout) để modeBar/trafficBtn luôn nằm
-  // dưới pill, kể cả khi tripLine xuống 2 dòng.
+  // Ô tô dùng thêm ETA lái xe ước tính (Goong Distance Matrix qua server);
+  // Đi bộ/Xe đạp lấy thời gian từ tuyến OSRM. Goong không có dữ liệu giao
+  // thông thời gian thực nên đây chỉ là ước tính theo điều kiện thường.
+  const carEta = useEtaEstimate(origin, mode === "car" ? dest : null);
+  // Đáy pill trạng thái (đo bằng onLayout) để modeBar luôn nằm dưới pill,
+  // kể cả khi tripLine xuống 2 dòng.
   const [pillBottom, setPillBottom] = useState(0);
-  const trafficEnabled = trafficOn;
-  const routeTraffic = useRouteTraffic(
-    trafficEnabled && trip.data && !trip.data.fallback ? trip.data.coords : null,
-  );
   const currentMode = MODES.find((m) => m.key === mode) ?? MODES[0];
   const routeLine = useMemo(
     () =>
@@ -133,29 +125,12 @@ export function DirectionsScreen({ navigation, route }: Props) {
         : null,
     [trip.data],
   );
-  const routeTrafficLines = useMemo(
-    () => (routeTraffic ? trafficFeatureCollection(routeTraffic.chunks) : null),
-    [routeTraffic],
-  );
 
   useEffect(() => {
     const coords = trip.data?.coords;
     if (!coords || coords.length < 2) return;
     fitMapCamera(cameraRef.current, coords, [60, 60, 60, 60], 500);
   }, [trip.data]);
-
-  const openExternal = () => {
-    if (!hasCoords) return;
-    // GPS tắt + có điểm đi nhập tay: Google Maps bắt đầu từ điểm đó.
-    const fromParam =
-      !userLocation && routeStart
-        ? `&origin=${routeStart.latitude},${routeStart.longitude}`
-        : "";
-    Linking.openURL(
-      `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}` +
-        `&travelmode=${currentMode.travel}${fromParam}`,
-    );
-  };
 
   // Dòng trạng thái lộ trình: dùng chung cho pill nổi trên map + summary.
   // Có nhánh lỗi riêng (trước đây lỗi là treo "Đang tính..." mãi).
@@ -174,10 +149,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
           ? "Ngoại tuyến · đường chim bay (ước tính)"
           : arrived
             ? "📍 Đã đến điểm hẹn"
-            : mode === "car" && routeTraffic?.etaSeconds != null
-              ? `🚗 ${formatWalking(routeTraffic.etaSeconds / 60)} · ${formatDistance(
-                  routeTraffic.distanceMeters ?? trip.data.distanceMeters,
-                )} theo giao thông`
+            : mode === "car" && carEta?.etaSeconds != null
+              ? `🚗 ${formatWalking(carEta.etaSeconds / 60)} · ${formatDistance(
+                  carEta.distanceMeters ?? trip.data.distanceMeters,
+                )} (ước tính)`
               : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
   const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
   const overlayTop = pillBottom > 0 ? pillBottom + spacing.sm : 64;
@@ -258,34 +233,17 @@ export function DirectionsScreen({ navigation, route }: Props) {
                         }}
                       />
                     </ShapeSource>
-                    {routeTrafficLines ? (
-                      <ShapeSource
-                        id="directions-route-traffic"
-                        shape={routeTrafficLines}
-                      >
-                        <LineLayer
-                          id="directions-route-traffic-line"
-                          style={{
-                            lineColor: ["get", "color"] as const,
-                            lineWidth: 5,
-                            lineCap: "round",
-                            lineJoin: "round",
-                          }}
-                        />
-                      </ShapeSource>
-                    ) : (
-                      <ShapeSource id="directions-route-base" shape={routeLine}>
-                        <LineLayer
-                          id="directions-route-base-line"
-                          style={{
-                            lineColor: colors.primary,
-                            lineWidth: 5,
-                            lineCap: "round",
-                            lineJoin: "round",
-                          }}
-                        />
-                      </ShapeSource>
-                    )}
+                    <ShapeSource id="directions-route-base" shape={routeLine}>
+                      <LineLayer
+                        id="directions-route-base-line"
+                        style={{
+                          lineColor: colors.primary,
+                          lineWidth: 5,
+                          lineCap: "round",
+                          lineJoin: "round",
+                        }}
+                      />
+                    </ShapeSource>
                   </>
                 )}
                 {userLocation && (
@@ -379,30 +337,6 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 </TouchableOpacity>
               ))}
             </View>
-            {/* Bật/tắt dữ liệu giao thông tô màu tuyến đường. */}
-            <TouchableOpacity
-              onPress={() => setTrafficOn((v) => !v)}
-              style={[styles.trafficBtn, { top: overlayTop }, trafficOn && styles.trafficBtnOn]}
-              activeOpacity={0.8}
-              accessibilityLabel={
-                trafficOn ? "Tắt dữ liệu giao thông" : "Bật dữ liệu giao thông"
-              }
-            >
-              <TrafficGlyph size={20} color={trafficOn ? colors.surface : colors.ink} />
-            </TouchableOpacity>
-            {/* Chú thích màu giao thông tuyến đường (khớp màu khúc trên map). */}
-            {trafficEnabled && (
-              <View pointerEvents="none" style={styles.legendWrap}>
-                <View style={styles.trafficLegend}>
-                  <View style={[styles.legendDot, { backgroundColor: colors.ok }]} />
-                  <Text style={styles.legendText}>Thoáng</Text>
-                  <View style={[styles.legendDot, { backgroundColor: colors.star }]} />
-                  <Text style={styles.legendText}>Đông xe</Text>
-                  <View style={[styles.legendDot, { backgroundColor: colors.closed }]} />
-                  <Text style={styles.legendText}>Ùn tắc</Text>
-                </View>
-              </View>
-            )}
           </>
         ) : (
           <View style={styles.errorBox}>
@@ -480,12 +414,6 @@ export function DirectionsScreen({ navigation, route }: Props) {
               </View>
             )}
           </View>
-          <PillButton
-            title={`Bắt đầu đi thôi ${currentMode.emoji}`}
-            onPress={openExternal}
-            disabled={!hasCoords}
-            style={[styles.start, !hasCoords && styles.startDisabled]}
-          />
         </View>
         {/* Banner quảng cáo đáy màn hình (adaptive, co giãn theo bề ngang). */}
         <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
@@ -601,24 +529,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   modeChipOn: { backgroundColor: colors.primary },
-  // Nút tròn bật/tắt traffic, đứng cạnh thanh chọn phương tiện.
-  trafficBtn: {
-    position: "absolute",
-    right: spacing.md,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-    elevation: 6,
-  },
-  trafficBtnOn: {
-    backgroundColor: colors.primary,
-    borderColor: colors.primary,
-  },
   modeChipText: {
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -628,34 +538,6 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   modeChipTextOn: { color: colors.surface },
-  // Chú thích màu giao thông nổi giữa đáy map (chỉ khi chọn Ô tô).
-  legendWrap: {
-    position: "absolute",
-    bottom: spacing.md,
-    left: 0,
-    right: 0,
-    alignItems: "center",
-  },
-  trafficLegend: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    elevation: 4,
-  },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: {
-    includeFontPadding: false,
-    fontSize: 11,
-    lineHeight: 14,
-    fontFamily: fonts.semiBold,
-    color: colors.body,
-  },
   // Error không tọa độ: illustration + CTA quay lại.
   errorBox: {
     flex: 1,
@@ -804,7 +686,7 @@ const styles = StyleSheet.create({
     flexShrink: 1,
   },
   // Meta pills: giá + giờ mở — mùi thông tin trước khi đi. Wrap để pill
-  // không tràn xuống dưới nút CTA khi màn hẹp / chữ dài.
+  // không tràn khi màn hẹp / chữ dài.
   metaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 },
   metaPill: {
     backgroundColor: colors.surfaceTint,
@@ -829,6 +711,4 @@ const styles = StyleSheet.create({
   metaOpenText: { color: colors.okDark },
   metaClosedText: { color: colors.error },
   metaMutedText: { color: colors.body },
-  start: { flexShrink: 0 },
-  startDisabled: { opacity: 0.5 },
 });

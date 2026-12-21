@@ -79,7 +79,7 @@ const styles = StyleSheet.create({
   primary: { backgroundColor: colors.primaryDark },
   // CTA chữ dùng cỡ body 14 (đúng thang type 12/14/18/22).
   primaryText: {includeFontPadding: false, textAlignVertical: "center",  color: colors.surface, fontWeight: "700", fontFamily: fonts.bold, fontSize: 14, lineHeight: 20 },
-  // Secondary: nút trắng viền aqua cho hành động phụ (mở Google Maps...).
+  // Secondary: nút trắng viền aqua cho hành động phụ (huỷ, thử lại...).
   secondary: {
     backgroundColor: colors.surface,
     borderWidth: 2,

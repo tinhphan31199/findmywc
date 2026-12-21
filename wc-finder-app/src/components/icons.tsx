@@ -696,52 +696,6 @@ export function CompassGlyph({
   );
 }
 
-// Đèn giao thông: thân bo tròn + 3 đèn đỏ/vàng/xanh — nút bật/tắt
-// lớp dữ liệu giao thông của Google Maps.
-export function TrafficGlyph({
-  size = 22,
-  color = colors.primaryDark,
-}: {
-  size?: number;
-  color?: string;
-}) {
-  const w = Math.round(size * 0.6);
-  const t = Math.max(2, Math.round(size / 10));
-  const d = Math.max(3, Math.round(size * 0.17));
-  const dot = (bg: string) => ({
-    width: d,
-    height: d,
-    borderRadius: d / 2,
-    backgroundColor: bg,
-  });
-  return (
-    <View
-      style={{
-        width: size,
-        height: size,
-        alignItems: "center",
-        justifyContent: "center",
-      }}
-    >
-      <View
-        style={{
-          width: w,
-          height: size,
-          borderRadius: w * 0.35,
-          borderWidth: t,
-          borderColor: color,
-          justifyContent: "space-evenly",
-          alignItems: "center",
-        }}
-      >
-        <View style={dot(colors.closed)} />
-        <View style={dot(colors.star)} />
-        <View style={dot(colors.ok)} />
-      </View>
-    </View>
-  );
-}
-
 // Phễu lọc: 3 thanh ngắn dần (thay ⚙/⧩ — biểu tượng "Lọc" quen thuộc).
 export function FunnelGlyph({
   size = 16,

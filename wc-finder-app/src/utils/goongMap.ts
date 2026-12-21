@@ -3,13 +3,9 @@ import type {
   CameraStop,
   RegionPayload,
 } from "@maplibre/maplibre-react-native";
-import type { Feature, FeatureCollection, LineString, Point } from "geojson";
-import {
-  trafficLevelColor,
-  type ColoredRouteChunk,
-} from "../hooks/useRouteTraffic";
+import type { Feature, LineString, Point } from "geojson";
 
-// Zoom MapLibre ≈ zoom Google Maps - 1 (cùng khung nhìn với DELTA 0.012).
+// Zoom MapLibre ≈ zoom bản đồ web - 1 (cùng khung nhìn với DELTA 0.012).
 export const HOME_ZOOM = 15.5;
 export const MAP_RECENTER_ZOOM = 14;
 export const MAP_DETAIL_ZOOM = 14;
@@ -94,22 +90,6 @@ export function lineFeature(
       type: "LineString",
       coordinates: toLngLat(coords),
     },
-  };
-}
-
-export function trafficFeatureCollection(
-  chunks: readonly ColoredRouteChunk[],
-): FeatureCollection<LineString, { color: string }> {
-  return {
-    type: "FeatureCollection",
-    features: chunks.map((chunk) => ({
-      type: "Feature",
-      properties: { color: trafficLevelColor(chunk.level) },
-      geometry: {
-        type: "LineString",
-        coordinates: toLngLat(chunk.coords),
-      },
-    })),
   };
 }
 

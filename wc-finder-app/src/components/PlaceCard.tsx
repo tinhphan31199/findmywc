@@ -19,7 +19,7 @@ export function PlaceCard({
   onPress: () => void;
   isFavorite?: boolean;
   onToggleFavorite?: () => void;
-  /** Phút lái xe theo giao thông hiện tại (Google ETA); bỏ trống nếu chưa có. */
+  /** Phút lái xe ước tính (Goong Distance Matrix); bỏ trống nếu chưa có. */
   etaMinutes?: number;
 }) {
   const icon = getPlaceIcon(toilet.toilet_type, toilet.name);

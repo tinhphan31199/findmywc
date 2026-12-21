@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
-  Linking,
   Platform,
   ScrollView,
   StyleSheet,
@@ -80,7 +79,6 @@ const SOURCE_LABELS: Record<string, string> = {
 export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { id } = route.params;
-  const [navigateUrl, setNavigateUrl] = useState<string | null>(null);
   const [stars, setStars] = useState(0);
   const [comment, setComment] = useState("");
   // Lightbox phóng to ảnh: chạm thumbnail để xem full-res + pinch-zoom.
@@ -320,14 +318,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       }
     },
   });
-
-  useEffect(() => {
-    const lat = detail.data?.location.latitude;
-    const lng = detail.data?.location.longitude;
-    if (lat != null && lng != null) {
-      setNavigateUrl(`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`);
-    }
-  }, [detail.data]);
 
   if (detail.isLoading) {
     return (
@@ -946,13 +936,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             onPress={() => navigation.navigate("Directions", { id })}
           />
         </View>
-        {navigateUrl && (
-          <PillButton
-            title="Google Maps ↗"
-            variant="secondary"
-            onPress={() => Linking.openURL(navigateUrl)}
-          />
-        )}
       </View>
     </View>
   );

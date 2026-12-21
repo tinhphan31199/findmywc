@@ -4,7 +4,6 @@ GOONG_BASE_URL = "https://rsapi.goong.io/v2"
 GOONG_AUTOCOMPLETE_URL = f"{GOONG_BASE_URL}/place/autocomplete"
 GOONG_DETAIL_URL = f"{GOONG_BASE_URL}/place/detail"
 GOONG_DISTANCE_MATRIX_URL = f"{GOONG_BASE_URL}/distancematrix"
-GOONG_DIRECTIONS_URL = f"{GOONG_BASE_URL}/direction"
 
 
 def autocomplete(
@@ -44,27 +43,6 @@ def distance_matrix(
         params={
             "origins": origin,
             "destinations": destinations,
-            "vehicle": vehicle,
-            "api_key": api_key,
-        },
-        timeout=timeout,
-    )
-    resp.raise_for_status()
-    return resp.json()
-
-
-def directions(
-    origin: str,
-    destination: str,
-    api_key: str,
-    vehicle: str = "car",
-    timeout: float = 8,
-) -> dict:
-    resp = httpx.get(
-        GOONG_DIRECTIONS_URL,
-        params={
-            "origin": origin,
-            "destination": destination,
             "vehicle": vehicle,
             "api_key": api_key,
         },

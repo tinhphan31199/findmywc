@@ -22,12 +22,8 @@ class Settings(BaseSettings):
     CORS_ORIGINS: str = ""
     GOOGLE_CLIENT_IDS: str = ""
     GOOGLE_CLIENT_SECRET_FILE: str | None = None
-    # Key Google Places API (New) phía server cho autocomplete địa chỉ ở màn
-    # Check-in. Phải là key không bị giới hạn theo Android app (key maps
-    # nhúng trong APK không gọi được từ server).
-    GOOGLE_PLACES_API_KEY: str | None = None
-    # Provider cho Places + Route: "google" (mặc định) hoặc "goong" (REST v2).
-    MAP_PROVIDER: str = "google"
+    # Goong REST API v2: autocomplete/detail địa chỉ + ETA lái xe ước tính.
+    # Thiếu key -> các endpoint /places, /route trả 503.
     GOONG_API_KEY: str | None = None
     SMTP_HOST: str | None = None
     SMTP_PORT: int = 587
@@ -98,8 +94,8 @@ class Settings(BaseSettings):
     # production. Rỗng = chỉ chấp nhận asset_base cùng origin với request.
     ASSET_BASE_ALLOWLIST: str = ""
 
-    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOOGLE_PLACES_API_KEY",
-                     "GOONG_API_KEY", "ELASTICSEARCH_URL", "ELASTICSEARCH_USERNAME",
+    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOONG_API_KEY",
+                     "ELASTICSEARCH_URL", "ELASTICSEARCH_USERNAME",
                      "ELASTICSEARCH_PASSWORD", "ELASTICSEARCH_CA_CERT", mode="before")
     @classmethod
     def _empty_to_none(cls, v):
@@ -107,14 +103,6 @@ class Settings(BaseSettings):
         if v == "":
             return None
         return v
-
-    @field_validator("MAP_PROVIDER", mode="before")
-    @classmethod
-    def _normalize_map_provider(cls, v):
-        value = str(v or "google").strip().lower()
-        if value not in ("google", "goong"):
-            raise ValueError("MAP_PROVIDER phải là 'google' hoặc 'goong'")
-        return value
 
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.CORS_ORIGINS.split(",") if o.strip()]

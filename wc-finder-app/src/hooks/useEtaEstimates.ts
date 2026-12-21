@@ -1,24 +1,24 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { fetchTrafficEtas } from "../services/traffic";
+import { fetchEtas } from "../services/eta";
 import type { LatLng } from "../services/directions";
 import type { NearbyToilet } from "../types";
 
 const MAX_CANDIDATES = 12;
 
-export interface TrafficEtaEntry {
+export interface EtaEstimateEntry {
   etaSeconds: number;
   distanceMeters: number;
 }
 
-// ETA giao thông cho ~12 WC gần nhất (theo khoảng cách) + WC đang chọn.
-// Dùng để xếp hạng "WC gần bạn" theo thời gian di chuyển thực tế thay vì
-// chỉ khoảng cách. Server thiếu endpoint -> data null -> map rỗng.
-export function useTrafficEta(
+// ETA lái xe ước tính cho ~12 WC gần nhất (theo khoảng cách) + WC đang chọn.
+// Dùng để xếp hạng "WC gần bạn" theo thời gian di chuyển thay vì chỉ khoảng
+// cách. Server lỗi/thiếu key -> data null -> map rỗng.
+export function useEtaEstimates(
   origin: LatLng | null,
   toilets: NearbyToilet[],
   selectedId?: string,
-): Record<string, TrafficEtaEntry> {
+): Record<string, EtaEstimateEntry> {
   const candidates = useMemo(() => {
     const top = toilets.slice(0, MAX_CANDIDATES);
     const picked =
@@ -38,9 +38,9 @@ export function useTrafficEta(
   const ids = candidates.map((t) => t.id).join(",");
 
   const query = useQuery({
-    queryKey: ["trafficEta", oLat, oLng, ids],
+    queryKey: ["etaEstimates", oLat, oLng, ids],
     queryFn: () =>
-      fetchTrafficEtas(
+      fetchEtas(
         origin as LatLng,
         candidates.map((t) => ({
           latitude: t.latitude,
@@ -53,7 +53,7 @@ export function useTrafficEta(
   });
 
   return useMemo(() => {
-    const map: Record<string, TrafficEtaEntry> = {};
+    const map: Record<string, EtaEstimateEntry> = {};
     if (query.data) {
       query.data.forEach((r, i) => {
         if (r && candidates[i]) {

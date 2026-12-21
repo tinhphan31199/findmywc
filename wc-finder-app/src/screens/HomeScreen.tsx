@@ -47,7 +47,6 @@ import {
   PlusGlyph,
   SearchGlyph,
   ToiletGlyph,
-  TrafficGlyph,
   XMark,
 } from "../components/icons";
 import { ToiletArt } from "../components/markerArt";
@@ -68,13 +67,11 @@ import {
   MAX_MAP_ZOOM,
   MIN_MAP_ZOOM,
   regionFromFeature,
-  trafficFeatureCollection,
 } from "../utils/goongMap";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
-import { useTrafficEta } from "../hooks/useTrafficEta";
-import { useRouteTraffic } from "../hooks/useRouteTraffic";
+import { useEtaEstimates } from "../hooks/useEtaEstimates";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
@@ -165,7 +162,7 @@ function pickAutoWc(
   return nearestPublic ?? nearest;
 }
 
-// ~zoom 15.5 MapLibre (tương đương ~zoom 15 Google Maps trên khung nhìn dọc).
+// ~zoom 15.5 MapLibre (tương đương ~zoom 15 trên bản đồ web, khung nhìn dọc).
 const DELTA = DEFAULT_LATITUDE_DELTA;
 const MIN_ZOOM = MIN_MAP_ZOOM;
 const MAX_ZOOM = MAX_MAP_ZOOM;
@@ -178,7 +175,7 @@ const TIP_LIFT = 64;
 // Tooltip chỉ chạy khi zoom đủ gần (latitudeDelta nhỏ, ~zoom >= 14).
 // Zoom ra xa quá (nhìn cả vùng/thành phố) thì tắt để khỏi rối bản đồ.
 const TIP_MAX_LATITUDE_DELTA = 0.03;
-// Gôm cụm pin kiểu Google Maps: chỉ khi zoom xa hơn ngưỡng tooltip (2 chế
+// Gôm cụm pin: chỉ khi zoom xa hơn ngưỡng tooltip (2 chế
 // độ tách bạch: gần = pin lẻ + tooltip, xa = bubble đếm). Khung nhìn chia
 // thành lưới CLUSTER_CELLS ô dọc; pin chung ô (>=2) gộp thành 1 cụm.
 const CLUSTER_CELLS = 8;
@@ -277,7 +274,7 @@ export function HomeScreen() {
   useSheetBack(startOpen, () => startRef.current?.close());
   const mapRef = useRef<MapViewRef>(null);
   const cameraRef = useRef<CameraRef>(null);
-  // La bàn: xoay bản đồ theo hướng điện thoại (kiểu Google Maps).
+  // La bàn: xoay bản đồ theo hướng điện thoại.
   // headingAnim chạy bằng native driver (góc kim đã unwrap, không giật
   // khi heading vượt 0/360); camHeading là heading camera đang áp.
   const [compassOn, setCompassOn] = useState(false);
@@ -285,9 +282,6 @@ export function HomeScreen() {
   const needleDeg = useRef(0);
   const camHeading = useRef(0);
   const headingTick = useRef(0);
-  // Tô màu tuyến theo giao thông + ETA (Goong không có lớp traffic nền),
-  // mặc định bật.
-  const [trafficOn, setTrafficOn] = useState(true);
   // Chiều cao topbar đo bằng onLayout: locationBanner căn theo để không
   // lệch khi topbar cao/thấp khác nhau (chip huỷ đường đi, font scale...).
   const [topbarH, setTopbarH] = useState(0);
@@ -513,14 +507,14 @@ export function HomeScreen() {
     return s.userLocation ?? s.routeStart ?? null;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, routeStart]);
-  // ETA giao thông (12 WC gần nhất + WC đang chọn): xếp hạng lại
-  // danh sách theo thời gian di chuyển thực tế, không chỉ khoảng cách.
-  // Server thiếu endpoint / key chưa bật Distance Matrix -> etaMap rỗng,
-  // danh sách giữ nguyên thứ tự khoảng cách.
+  // ETA lái xe ước tính (12 WC gần nhất + WC đang chọn): xếp hạng lại
+  // danh sách theo thời gian di chuyển ước tính, không chỉ khoảng cách.
+  // Server lỗi / thiếu GOONG_API_KEY -> etaMap rỗng, danh sách giữ nguyên
+  // thứ tự khoảng cách.
   // Ưu tiên origin đã chốt của WC đang chọn; chưa chọn thì dùng fix phiên
   // GPS (không phải userLocation live) để không gọi lại ETA liên tục.
   const etaOrigin = routeOrigin ?? gpsOrigin ?? routeStart ?? center;
-  const etaMap = useTrafficEta(trafficOn ? etaOrigin : null, toilets, selectedId);
+  const etaMap = useEtaEstimates(etaOrigin, toilets, selectedId);
   const sortedToilets = useMemo(() => {
     if (!toilets.length) return toilets;
     const eta = (t: NearbyToilet) => etaMap[t.id]?.etaSeconds;
@@ -549,21 +543,12 @@ export function HomeScreen() {
     ? { latitude: selected.latitude, longitude: selected.longitude }
     : null;
   const route = useRoute(routeOrigin, dest);
-  // Tô màu khúc kẹt trên tuyến đang vẽ (chỉ khi bật lớp giao thông và tuyến
-  // là đường thật, không phải fallback đường thẳng). null = giữ 1 màu.
-  const routeTraffic = useRouteTraffic(
-    trafficOn && route.data && !route.data.fallback ? route.data.coords : null,
-  );
   const routeLine = useMemo(
     () =>
       route.data && route.data.coords.length >= 2
         ? lineFeature(route.data.coords)
         : null,
     [route.data],
-  );
-  const routeTrafficLines = useMemo(
-    () => (routeTraffic ? trafficFeatureCollection(routeTraffic.chunks) : null),
-    [routeTraffic],
   );
 
   // Map vẽ thẳng từng pin (không gom cụm): 500 gần nhất, memo theo
@@ -572,7 +557,7 @@ export function HomeScreen() {
 
   // Gôm cụm khi zoom xa hơn ngưỡng tooltip: chia khung nhìn thành lưới
   // CLUSTER_CELLS ô; pin chung ô gộp thành 1 bubble đếm (toạ độ trung
-  // bình). Pin đang chọn cũng gộp luôn (kiểu Google Maps): để riêng thì
+  // bình). Pin đang chọn cũng gộp luôn: để riêng thì
   // bubble núp sau pin to trông chồng chéo; zoom vào là pin hiện lại.
   const { clusterPoints, singlePins } = useMemo(() => {
     const clusters: ClusterPoint[] = [];
@@ -1009,17 +994,10 @@ export function HomeScreen() {
     clearFocus();
   };
 
-  // Nút Bắt đầu (giống màn Chỉ đường): mở Google Maps dẫn tới WC đang chọn.
-  // GPS tắt + có điểm đi nhập tay: bắt đầu từ điểm đó.
-  const openExternal = () => {
+  // Nút Bắt đầu: mở màn Chỉ đường trong app cho WC đang chọn.
+  const startDirections = () => {
     if (!selected) return;
-    const fromParam =
-      !userLocation && routeStart
-        ? `&origin=${routeStart.latitude},${routeStart.longitude}`
-        : "";
-    Linking.openURL(
-      `https://www.google.com/maps/dir/?api=1&destination=${selected.latitude},${selected.longitude}${fromParam}`,
-    );
+    navigation.navigate("Directions", { id: selected.id });
   };
 
   const recenter = () => {
@@ -1361,9 +1339,7 @@ export function HomeScreen() {
               }}
             />
           )}
-          {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi màu theo giao
-              thông từng khúc (xanh thoáng / cam đông / đỏ ùn tắc); chưa có
-              dữ liệu thì lõi primary như cũ.
+          {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi primary.
               Guard selected vì route.data cũ vẫn còn cache sau khi bỏ chọn. */}
           {selected && routeLine && (
             <>
@@ -1378,31 +1354,17 @@ export function HomeScreen() {
                   }}
                 />
               </ShapeSource>
-              {routeTrafficLines ? (
-                <ShapeSource id="home-route-traffic" shape={routeTrafficLines}>
-                  <LineLayer
-                    id="home-route-traffic-line"
-                    style={{
-                      lineColor: ["get", "color"] as const,
-                      lineWidth: 5,
-                      lineCap: "round",
-                      lineJoin: "round",
-                    }}
-                  />
-                </ShapeSource>
-              ) : (
-                <ShapeSource id="home-route-base" shape={routeLine}>
-                  <LineLayer
-                    id="home-route-base-line"
-                    style={{
-                      lineColor: colors.primary,
-                      lineWidth: 5,
-                      lineCap: "round",
-                      lineJoin: "round",
-                    }}
-                  />
-                </ShapeSource>
-              )}
+              <ShapeSource id="home-route-base" shape={routeLine}>
+                <LineLayer
+                  id="home-route-base-line"
+                  style={{
+                    lineColor: colors.primary,
+                    lineWidth: 5,
+                    lineCap: "round",
+                    lineJoin: "round",
+                  }}
+                />
+              </ShapeSource>
             </>
           )}
         </MapView>
@@ -1609,24 +1571,6 @@ export function HomeScreen() {
         </View>
       )}
 
-      {/* Chú thích màu giao thông tuyến đường (khớp màu khúc trên map).
-          Chỉ hiện khi đang có tuyến được tô màu — đỡ rối màn Home. */}
-      {trafficOn && routeLine && selected && (
-        <View
-          pointerEvents="none"
-          style={[styles.legendWrap, { bottom: spacing.md + navClear }]}
-        >
-          <View style={styles.trafficLegend}>
-            <View style={[styles.legendDot, { backgroundColor: colors.ok }]} />
-            <Text style={styles.legendText}>Thoáng</Text>
-            <View style={[styles.legendDot, { backgroundColor: colors.star }]} />
-            <Text style={styles.legendText}>Đông xe</Text>
-            <View style={[styles.legendDot, { backgroundColor: colors.closed }]} />
-            <Text style={styles.legendText}>Ùn tắc</Text>
-          </View>
-        </View>
-      )}
-
       {/* Rail điều khiển bản đồ: gom zoom + GPS thành 1 cụm duy nhất. */}
       <View
         style={[
@@ -1652,17 +1596,6 @@ export function HomeScreen() {
             color={autoFind ? colors.surface : colors.primaryDark}
             fill={autoFind ? colors.primary : colors.surface}
           />
-        </TouchableOpacity>
-        <View style={styles.railDiv} />
-        <TouchableOpacity
-          style={[styles.railBtn, trafficOn && styles.railTrafficOn]}
-          onPress={() => setTrafficOn((v) => !v)}
-          activeOpacity={0.8}
-          accessibilityLabel={
-            trafficOn ? "Tắt dữ liệu giao thông" : "Bật dữ liệu giao thông"
-          }
-        >
-          <TrafficGlyph size={20} color={trafficOn ? colors.surface : colors.ink} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1791,8 +1724,8 @@ export function HomeScreen() {
               </TouchableOpacity>
             </View>
             {selectedEta != null && (
-              <Text style={styles.routeTraffic} numberOfLines={1}>
-                Lái xe {formatWalking(selectedEta.etaSeconds / 60)} theo giao thông hiện tại
+              <Text style={styles.routeEta} numberOfLines={1}>
+                Lái xe {formatWalking(selectedEta.etaSeconds / 60)} (ước tính)
               </Text>
             )}
             {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
@@ -1816,8 +1749,8 @@ export function HomeScreen() {
             ) : null}
             <PillButton
               title="Bắt đầu đi thôi"
-              onPress={openExternal}
-              accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
+              onPress={startDirections}
+              accessibilityLabel="Bắt đầu chỉ đường"
             />
           </Animated.View>
         )}
@@ -2318,9 +2251,6 @@ const styles = StyleSheet.create({
   railFindOn: {
     backgroundColor: colors.primary,
   },
-  railTrafficOn: {
-    backgroundColor: colors.primary,
-  },
   railCompassOn: {
     backgroundColor: colors.primary,
     borderBottomLeftRadius: 16,
@@ -2406,45 +2336,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primaryDark,
   },
-  // Dòng ETA xe hơi theo giao thông tuyến đường khi đã chọn WC.
-  routeTraffic: {
+  // Dòng ETA lái xe ước tính khi đã chọn WC.
+  routeEta: {
     includeFontPadding: false,
     fontSize: type.caption,
     lineHeight: 16,
     fontWeight: "600",
     fontFamily: fonts.semiBold,
     color: colors.primary,
-  },
-  legendWrap: {
-    position: "absolute",
-    bottom: spacing.md,
-    left: 0,
-    right: 0,
-    alignItems: "center",
-  },
-  trafficLegend: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: spacing.xs,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.14,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  legendDot: { width: 8, height: 8, borderRadius: 4 },
-  legendText: {
-    includeFontPadding: false,
-    fontSize: 11,
-    lineHeight: 14,
-    fontFamily: fonts.semiBold,
-    color: colors.body,
   },
   // Chip huỷ đường đi: nằm trong topbar ngay dưới hàng bộ lọc; nền đỏ +
   // chữ trắng để nổi bật như một hành động cảnh báo.

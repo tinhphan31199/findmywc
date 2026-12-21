@@ -8,7 +8,7 @@ Backend FastAPI cho app Flushy: tìm WC gần nhất, chi tiết địa điểm,
 - **Hạ tầng:** PostgreSQL/PostGIS (Docker `db`, port 5433), Redis (6380), MinIO/S3 (9000/9001)
 - **Tích hợp optional:** Gemini (`GEMINI_API_KEY`), OpenSearch (`ELASTICSEARCH_URL`),
   Google Sign-In (`GOOGLE_CLIENT_IDS` / `GOOGLE_CLIENT_SECRET_FILE`), SMTP (reset mật khẩu),
-  Places/Route (`MAP_PROVIDER=google|goong` + `GOOGLE_PLACES_API_KEY` / `GOONG_API_KEY`).
+  Places/Route (`GOONG_API_KEY` — Goong REST v2).
   Thiếu key thì tính năng tương ứng fail-soft / trả lỗi rõ ràng.
 
 ## Chạy nhanh với Docker Compose
@@ -106,7 +106,7 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 | AI | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Model mặc định `gemini-3.5-flash-lite` |
 | Search | `ELASTICSEARCH_URL`, `ELASTICSEARCH_SYNC_ON_STARTUP`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`, `ELASTICSEARCH_CA_CERT` | Không set URL → no-op, tự fallback PostGIS/ILIKE; `ELASTICSEARCH_SYNC_ON_STARTUP=false` mặc định tắt sync lúc start |
 | Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Dùng cho mã reset mật khẩu; thiếu → 503 |
-| Places/Route | `MAP_PROVIDER`, `GOOGLE_PLACES_API_KEY`, `GOONG_API_KEY` | `MAP_PROVIDER=google` (mặc định) hoặc `goong` (REST v2: autocomplete, place detail, distance matrix, directions). Goong không có dữ liệu giao thông realtime nên `/route/eta` trả `traffic=false`, `/route/traffic` chỉ trả tổng ETA/khoảng cách và `level=null`. Thiếu key provider → 503 |
+| Places/Route | `GOONG_API_KEY` | Goong REST v2 là nhà cung cấp duy nhất (autocomplete, place detail, distance matrix). Goong không có dữ liệu giao thông thời gian thực nên `/route/eta` trả ETA lái xe ước tính (`eta_seconds`, `distance_meters`). Thiếu key → 503 |
 
 Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 
@@ -118,7 +118,7 @@ Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 - `/auth` — anonymous, register, login, Google, refresh, forgot, reset
 - `/users` — me, me/stats, delete me
 - `/provinces`, `/wards` — dữ liệu khu vực
-- `/places` — tìm kiếm địa chỉ (Google Places / Goong REST v2); `/route` — chỉ đường, ETA, màu giao thông
+- `/places` — tìm kiếm địa chỉ (Goong REST v2); `/route/eta` — ETA lái xe ước tính (Goong Distance Matrix)
 - `/health` — healthcheck
 
 ## Cấu trúc thư mục
