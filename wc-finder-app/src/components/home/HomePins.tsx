@@ -25,7 +25,7 @@ export const UserDot = memo(function UserDot({
     <PointAnnotation id="home-user-dot" coordinate={[longitude, latitude]}>
       {/* Padding trong suốt: bitmap đo hụt thì ăn pixel trong suốt,
           không khuyết chấm GPS (đối xứng nên anchor vẫn trúng tâm). */}
-      <View style={styles.dotPad}>
+      <View style={styles.dotPad} collapsable={false}>
         <View style={styles.halo}>
           <View style={styles.ring}>
             <View style={styles.core}>
@@ -99,6 +99,7 @@ export const ClusterPin = memo(function ClusterPin({
       <View
         accessibilityLabel={`Cụm ${count} nhà vệ sinh`}
         style={[styles.cluster, { width: size, height: size, borderRadius: size / 2 }]}
+        collapsable={false}
       >
         <Text style={[styles.clusterText, count >= 100 && styles.clusterTextSm]}>
           {count}

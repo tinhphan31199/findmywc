@@ -1,5 +1,6 @@
 import {
   ActivityIndicator,
+  BackHandler,
   Image,
   Linking,
   Platform,
@@ -85,6 +86,18 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const hasCoords = lat != null && lng != null;
   const cameraRef = useRef<CameraRef>(null);
   const startRef = useRef<BottomSheet>(null);
+  const [startOpen, setStartOpen] = useState(false);
+
+  // Back cứng khi sheet điểm đi đang mở: đóng sheet thay vì pop màn
+  // (màn này được push lên stack, không có handler thoát app của MainTabs).
+  useEffect(() => {
+    if (!startOpen) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      startRef.current?.close();
+      return true;
+    });
+    return () => sub.remove();
+  }, [startOpen]);
 
   // Đường đi tới WC này (OSRM theo phương tiện đang chọn, fallback đường thẳng).
   // Điểm đi: GPS nếu có; GPS tắt thì điểm đi nhập tay (không còn tự lấy
@@ -307,7 +320,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 >
                   {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
                     nhiều child / tràn bound đo là Android cắt marker. */}
-                  <View style={styles.destWrap}>
+                  <View style={styles.destWrap} collapsable={false}>
                     <View style={styles.pin}>
                       <View
                         style={[styles.pinCap, { backgroundColor: colors.open }]}
@@ -478,7 +491,11 @@ export function DirectionsScreen({ navigation, route }: Props) {
         <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
       </View>
 
-      <StartPointSheet ref={startRef} onDone={() => startRef.current?.close()} />
+      <StartPointSheet
+        ref={startRef}
+        onDone={() => startRef.current?.close()}
+        onOpenChange={setStartOpen}
+      />
     </View>
   );
 }

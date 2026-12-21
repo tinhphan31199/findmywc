@@ -15,7 +15,6 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import * as ImagePicker from "expo-image-picker";
-import * as Location from "expo-location";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
@@ -30,11 +29,7 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, spacing } from "../theme";
-import {
-  autocomplete as placesAutocomplete,
-  placeDetails as fetchPlaceDetails,
-  type PlaceSuggestion,
-} from "../services/places";
+import { searchAddress, type GeocodeHit } from "../services/geocode";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
@@ -74,17 +69,6 @@ function toHHMM(d: Date): string {
   return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 }
 
-// getCurrentPositionAsync có thể treo vô hạn khi GPS chưa có fix -> race timeout.
-const GPS_TIMEOUT_MS = 10000;
-function getPositionWithTimeout() {
-  return Promise.race([
-    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
-    new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error("GPS_TIMEOUT")), GPS_TIMEOUT_MS),
-    ),
-  ]);
-}
-
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 // Màn check-in: chụp ảnh toilet -> nhập thông tin -> bấm Lưu.
@@ -92,20 +76,17 @@ export function CheckinScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const qc = useQueryClient();
-  const userLocation = useMapStore((s) => s.userLocation);
-  const center = useMapStore((s) => s.center);
 
   const [photoUri, setPhotoUri] = useState<string | null>(null);
   const [photoType, setPhotoType] = useState("image/jpeg");
   const [compressing, setCompressing] = useState(false);
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
-  // Autocomplete địa chỉ (Google Places): gợi ý khi gõ, chọn gợi ý thì lấy
-  // toạ độ của địa điểm đó làm vị trí check-in (thay GPS).
-  const [suggestions, setSuggestions] = useState<PlaceSuggestion[]>([]);
+  // Gõ địa chỉ -> API tìm kiếm trả kèm toạ độ; chọn gợi ý thì lấy luôn
+  // toạ độ đó để lưu cùng check-in (không cần ghim vị trí GPS).
+  const [suggestions, setSuggestions] = useState<GeocodeHit[]>([]);
   const [suggLoading, setSuggLoading] = useState(false);
   const [suggError, setSuggError] = useState(false);
-  const [pickingId, setPickingId] = useState<string | null>(null);
   const [picked, setPicked] = useState<{
     latitude: number;
     longitude: number;
@@ -120,12 +101,6 @@ export function CheckinScreen() {
   const [closeTime, setCloseTime] = useState("");
   const [hoursError, setHoursError] = useState<string | null>(null);
   const [pickerFor, setPickerFor] = useState<"open" | "close" | null>(null);
-  // Tọa độ GPS tươi lấy lúc mở màn (ưu tiên hơn tâm bản đồ).
-  const [gps, setGps] = useState<{
-    latitude: number;
-    longitude: number;
-  } | null>(null);
-  const [locating, setLocating] = useState(false);
   // Lightbox xem lại ảnh đã chụp trước khi lưu.
   const [previewOpen, setPreviewOpen] = useState(false);
   // Màn ăn mừng sau khi lưu thành công (Peak-End): thay vì toast khô + đóng.
@@ -146,50 +121,11 @@ export function CheckinScreen() {
     scrollRef.current?.scrollTo({ y: Math.max(y - 16, 0), animated: true });
   };
 
-  const locateGps = async () => {
-    setLocating(true);
-    try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== "granted") {
-        noti(
-          "Cần quyền vị trí",
-          "Cho phép app dùng GPS để lấy tọa độ check-in.",
-        );
-        return;
-      }
-      const pos = await getPositionWithTimeout();
-      const coords = {
-        latitude: pos.coords.latitude,
-        longitude: pos.coords.longitude,
-      };
-      setGps(coords);
-      // Đo lại GPS nghĩa là bỏ ghim vị trí theo địa chỉ autocomplete.
-      setPicked(null);
-      // Đồng bộ vào store để bản đồ cũng biết vị trí mới.
-      useMapStore.getState().setUserLocation(coords);
-    } catch (e) {
-      if (e instanceof Error && e.message === "GPS_TIMEOUT") {
-        noti(
-          "GPS chưa bắt được vị trí",
-          "Ra nơi thoáng hơn hoặc kiểm tra GPS rồi bấm lấy lại vị trí.",
-        );
-      } else {
-        noti("Chưa lấy được GPS", "Kiểm tra GPS rồi bấm lấy lại vị trí.");
-      }
-    } finally {
-      setLocating(false);
-    }
-  };
-
-  useEffect(() => {
-    locateGps();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Gõ địa chỉ -> gọi Places autocomplete (debounce 350ms, bỏ kết quả cũ).
+  // Gõ địa chỉ -> gọi API tìm kiếm địa chỉ (debounce 500ms, bỏ kết quả cũ).
   // Text trùng địa chỉ vừa chọn thì không gọi lại.
   useEffect(() => {
     const q = address.trim();
+    const seq = ++searchSeq.current;
     if (pickedTextRef.current !== null && q === pickedTextRef.current) {
       setSuggestions([]);
       setSuggLoading(false);
@@ -202,56 +138,40 @@ export function CheckinScreen() {
       setSuggError(false);
       return;
     }
-    const seq = ++searchSeq.current;
+    setSuggestions([]);
     setSuggLoading(true);
     setSuggError(false);
     const timer = setTimeout(async () => {
-      try {
-        const st = useMapStore.getState();
-        const bias = gps ?? st.userLocation ?? st.center;
-        const list = await placesAutocomplete(q, bias?.latitude, bias?.longitude);
-        if (searchSeq.current === seq) setSuggestions(list.slice(0, 5));
-      } catch (e) {
-        if (__DEV__) console.warn("[places] autocomplete lỗi:", e);
-        if (searchSeq.current === seq) {
-          setSuggestions([]);
-          setSuggError(true);
-        }
-      } finally {
-        if (searchSeq.current === seq) setSuggLoading(false);
-      }
-    }, 350);
+      const st = useMapStore.getState();
+      const bias = st.userLocation ?? st.center;
+      const list = await searchAddress(q, bias);
+      if (searchSeq.current !== seq) return;
+      setSuggestions(list.slice(0, 5));
+      setSuggLoading(false);
+      if (list.length === 0) setSuggError(true);
+    }, 500);
     return () => clearTimeout(timer);
-  }, [address, gps]);
+  }, [address]);
 
-  // Sửa text sau khi đã chọn gợi ý -> bỏ toạ độ đã ghim (quay về GPS).
+  // Sửa text sau khi đã chọn gợi ý -> bỏ toạ độ đã chọn.
   const onAddressChange = (t: string) => {
-    if (picked) setPicked(null);
+    if (t !== pickedTextRef.current) {
+      pickedTextRef.current = null;
+      if (picked) setPicked(null);
+    }
     setAddress(t);
   };
 
-  // Chọn gợi ý: điền địa chỉ đầy đủ + ghim toạ độ địa điểm đó cho check-in.
-  const pickSuggestion = async (s: PlaceSuggestion) => {
+  // Chọn gợi ý: điền địa chỉ đầy đủ + lưu toạ độ API trả về để gửi khi Lưu.
+  const pickSuggestion = (h: GeocodeHit) => {
+    searchSeq.current++;
+    const text = h.full.slice(0, 255);
+    pickedTextRef.current = text;
+    setAddress(text);
+    setPicked({ latitude: h.latitude, longitude: h.longitude });
     setSuggestions([]);
-    setPickingId(s.placeId);
-    try {
-      const d = await fetchPlaceDetails(s.placeId);
-      if (d.latitude == null || d.longitude == null) throw new Error("NO_COORDS");
-      const text = d.address || s.description;
-      pickedTextRef.current = text;
-      setAddress(text);
-      setPicked({ latitude: d.latitude, longitude: d.longitude });
-    } catch {
-      if (__DEV__) console.warn("[places] placeDetails lỗi cho", s.placeId);
-      pickedTextRef.current = s.description;
-      setAddress(s.description);
-      noti(
-        "Chưa lấy được toạ độ",
-        "Địa chỉ đã điền, vị trí check-in sẽ dùng GPS hiện tại.",
-      );
-    } finally {
-      setPickingId(null);
-    }
+    setSuggLoading(false);
+    setSuggError(false);
   };
 
   // Bấm là mở thẳng camera / thư viện của thiết bị, không qua dialog trung gian.
@@ -322,31 +242,13 @@ export function CheckinScreen() {
         if (!po || !pc) throw new Error("BAD_HOURS");
         openingHours = `${po}-${pc}`;
       }
-      // API lưu: POST /toilets với tọa độ GPS đang dùng.
-      // Ưu tiên: toạ độ địa chỉ chọn từ autocomplete > GPS tươi vừa đo >
-      // vị trí đã lưu trong store > tâm bản đồ.
-      let coords = picked ?? gps ?? userLocation ?? center;
-      if (!coords) {
-        // Chưa có tọa độ nào: đo GPS ngay lúc bấm Lưu.
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") throw new Error("NO_LOCATION");
-        let pos: Location.LocationObject;
-        try {
-          pos = await getPositionWithTimeout();
-        } catch {
-          throw new Error("NO_LOCATION");
-        }
-        coords = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-        };
-        setGps(coords);
-      }
+      // Toạ độ lấy từ gợi ý địa chỉ của API tìm kiếm và lưu cùng check-in.
+      if (!picked) throw new Error("NO_ADDRESS");
       await ensureToken();
       const created = await toiletApi.create({
         name: cleanName,
-        latitude: coords.latitude,
-        longitude: coords.longitude,
+        latitude: picked.latitude,
+        longitude: picked.longitude,
         address: sanitizeText(address, 255) || undefined,
         type: type.value,
         is_free: isFree ?? undefined,
@@ -398,11 +300,12 @@ export function CheckinScreen() {
       } else if (e instanceof Error && e.message === "BAD_HOURS") {
         setHoursError("Chọn đủ giờ mở và giờ đóng, hoặc bỏ trống cả hai.");
         scrollToSection("info");
-      } else if (e instanceof Error && e.message === "NO_LOCATION") {
+      } else if (e instanceof Error && e.message === "NO_ADDRESS") {
         noti(
-          "Chưa có vị trí",
-          "Bật GPS và bấm lấy lại vị trí rồi thử lại.",
+          "Chưa có toạ độ",
+          "Chọn địa chỉ từ danh sách gợi ý để lấy toạ độ check-in.",
         );
+        scrollToSection("info");
       } else if (e instanceof ApiError && e.status === 409) {
         noti(
           "Gần đây đã có toilet",
@@ -456,8 +359,6 @@ export function CheckinScreen() {
     );
   }
 
-  const coordsReady = !!(picked ?? gps ?? userLocation ?? center);
-
   return (
     <KeyboardAvoidingView
       style={[styles.root, { paddingTop: insets.top }]}
@@ -477,10 +378,9 @@ export function CheckinScreen() {
         <View style={{ width: 44 }} />
       </View>
 
-      {/* Tiến trình 3 bước: bấm vào là nhảy tới section tương ứng. */}
+      {/* Tiến trình 2 bước: bấm vào là nhảy tới section tương ứng. */}
       <StepPills
         photo={!!photoUri}
-        location={!locating && coordsReady}
         info={
           name.trim() !== "" ||
           address.trim() !== "" ||
@@ -594,31 +494,35 @@ export function CheckinScreen() {
             ) : null}
             {suggestions.length === 0 && !suggLoading && suggError ? (
               <Text style={styles.suggLoading}>
-                Không tìm được gợi ý địa chỉ — bạn vẫn có thể nhập tay.
+                Không tìm thấy địa chỉ phù hợp — thử nhập chi tiết hơn.
               </Text>
             ) : null}
-            {suggestions.map((s) => (
+            {suggestions.map((s, i) => (
               <TouchableOpacity
-                key={s.placeId}
+                key={`${s.latitude},${s.longitude}-${i}`}
                 style={styles.suggRow}
                 activeOpacity={0.7}
                 onPress={() => pickSuggestion(s)}
-                disabled={pickingId != null}
               >
                 <Text style={styles.suggPin}>📍</Text>
                 <View style={styles.suggTexts}>
                   <Text style={styles.suggPrimary} numberOfLines={1}>
-                    {pickingId === s.placeId ? "Đang lấy toạ độ…" : s.primary}
+                    {s.label}
                   </Text>
-                  {s.secondary ? (
-                    <Text style={styles.suggSecondary} numberOfLines={1}>
-                      {s.secondary}
+                  {s.full && s.full !== s.label ? (
+                    <Text style={styles.suggSecondary} numberOfLines={2}>
+                      {s.full}
                     </Text>
                   ) : null}
                 </View>
               </TouchableOpacity>
             ))}
           </View>
+        ) : null}
+        {picked ? (
+          <Text style={styles.pickedHint}>
+            ✓ Đã lấy toạ độ ({picked.latitude.toFixed(5)}, {picked.longitude.toFixed(5)})
+          </Text>
         ) : null}
 
         <Text style={styles.label}>Loại toilet</Text>
@@ -761,40 +665,6 @@ export function CheckinScreen() {
           ))}
         </View>
         </View>
-
-        {/* Trạng thái vị trí: pill thân thiện thay cho tọa độ thô. */}
-        <View
-          style={styles.locBox}
-          onLayout={(e) => {
-            sectionY.current.location = e.nativeEvent.layout.y;
-          }}
-        >
-          <View
-            style={[
-              styles.locPill,
-              coordsReady && !locating && styles.locPillOk,
-            ]}
-          >
-            <Text style={styles.locHint}>
-              {locating
-                ? "📡 Đang đo vị trí..."
-                : picked
-                  ? "📍 Vị trí check-in theo địa chỉ đã chọn"
-                  : (gps ?? userLocation ?? center)
-                    ? "📍 Đã ghim vị trí check-in"
-                    : "📍 Chưa có vị trí"}
-            </Text>
-          </View>
-          {!locating ? (
-            <TouchableOpacity
-              onPress={locateGps}
-              hitSlop={8}
-              style={styles.locRefreshBtn}
-            >
-              <Text style={styles.locRefresh}>Lấy lại vị trí</Text>
-            </TouchableOpacity>
-          ) : null}
-        </View>
       </ScrollView>
 
       {/* Sticky CTA thumb-zone + lightbox xem lại ảnh. */}
@@ -831,26 +701,23 @@ export function CheckinScreen() {
   );
 }
 
-// Tiến trình 3 bước check-in: bấm vào là nhảy tới section tương ứng.
+// Tiến trình 2 bước check-in: bấm vào là nhảy tới section tương ứng.
 // Trạng thái: xong (mint ✓) / đang làm (viền teal đậm) / chưa tới (xám).
 function StepPills({
   photo,
-  location,
   info,
   onPress,
   focusedKey,
 }: {
   photo: boolean;
-  location: boolean;
   info: boolean;
   onPress: (key: string) => void;
   focusedKey: string | null;
 }) {
-  // Thứ tự pill khớp DOM bên dưới: Ảnh -> Thông tin -> Vị trí.
+  // Thứ tự pill khớp DOM bên dưới: Ảnh -> Thông tin.
   const steps = [
     { key: "photo", label: "Ảnh", done: photo },
     { key: "info", label: "Thông tin", done: info },
-    { key: "location", label: "Vị trí", done: location },
   ];
   const currentIdx = steps.findIndex((s) => !s.done);
   // Bấm pill nào thì highlight pill đó; chưa bấm thì highlight bước
@@ -1072,7 +939,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
     backgroundColor: colors.surface,
   },
-  // Dropdown gợi ý địa chỉ Google Places.
+  // Dropdown gợi ý địa chỉ từ API tìm kiếm.
   suggBox: {
     borderWidth: 1,
     borderColor: colors.line,
@@ -1111,6 +978,13 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: fonts.regular,
     color: colors.body,
+  },
+  pickedHint: {
+    includeFontPadding: false,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
   },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   hoursRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
@@ -1213,38 +1087,5 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: -6 },
     elevation: 8,
-  },
-  locBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
-  },
-  locPill: {
-    flex: 1,
-    minWidth: 0,
-    backgroundColor: colors.amberBg,
-    borderWidth: 1,
-    borderColor: colors.amberLine,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  locPillOk: { backgroundColor: colors.accentSoft, borderColor: outline.aqua35 },
-  locHint: { fontSize: 13, lineHeight: 18, fontFamily: fonts.semiBold, color: colors.body },
-  locRefreshBtn: {
-    minWidth: 44,
-    minHeight: 44,
-    justifyContent: "center",
-    paddingHorizontal: 8,
-    flexShrink: 0,
-  },
-  locRefresh: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.primaryDark,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
   },
 });

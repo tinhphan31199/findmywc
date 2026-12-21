@@ -1,7 +1,6 @@
 import { forwardRef, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  BackHandler,
   StyleSheet,
   Switch,
   Text,
@@ -24,6 +23,7 @@ import { Chevron, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
+import { useSheetBack } from "../hooks/useSheetBack";
 import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
@@ -79,15 +79,8 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
       };
     }, []);
 
-    // Phím BACK Android khi sheet đang mở: đóng sheet thay vì thoát màn.
-    useEffect(() => {
-      if (!sheetOpen) return;
-      const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-        innerRef.current?.close();
-        return true;
-      });
-      return () => sub.remove();
-    }, [sheetOpen]);
+    // Phím BACK Android khi sheet đang mở: đóng sheet thay vì thoát app.
+    useSheetBack(sheetOpen, () => innerRef.current?.close());
 
     // Chạm vùng tối bên ngoài để đóng; không có backdrop thì sheet chỉ
     // đóng được bằng cách kéo tay nắm.

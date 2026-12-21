@@ -34,12 +34,14 @@ import { StartPointSheet } from "../components/StartPointSheet";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import { PillButton } from "../components/ui";
 import { FilterSheet } from "../components/FilterSheet";
+import { useSheetBack } from "../hooks/useSheetBack";
 import { PlaceRow } from "../components/PlaceRow";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
 import {
   CompassGlyph,
   FunnelGlyph,
+  GearGlyph,
   GpsGlyph,
   MinusGlyph,
   PlusGlyph,
@@ -212,7 +214,7 @@ function FocusPinMarker({
       anchor={{ x: 0.5, y: 1 }}
       onSelected={onPress}
     >
-      <View style={styles.focusWrap}>
+      <View style={styles.focusWrap} collapsable={false}>
         <View style={styles.focusPin}>
           <ToiletArt size={32} color={colors.surface} />
         </View>
@@ -263,6 +265,16 @@ export function HomeScreen() {
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
   const startRef = useRef<BottomSheet>(null);
+  // Sheet tìm WC theo địa chỉ đang mở: ẩn topbar Home để không hiện
+  // 2 thanh tìm kiếm cùng lúc.
+  const [addrOpen, setAddrOpen] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [startOpen, setStartOpen] = useState(false);
+  // Đăng ký các sheet với stack Back của MainTabs: hardware Back đóng sheet
+  // trên cùng thay vì bật dialog thoát app.
+  useSheetBack(listOpen, () => listRef.current?.close());
+  useSheetBack(addrOpen, () => addrRef.current?.close());
+  useSheetBack(startOpen, () => startRef.current?.close());
   const mapRef = useRef<MapViewRef>(null);
   const cameraRef = useRef<CameraRef>(null);
   // La bàn: xoay bản đồ theo hướng điện thoại (kiểu Google Maps).
@@ -1222,7 +1234,7 @@ export function HomeScreen() {
         </View>
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
-        <Text style={styles.loadingSub}>Chuẩn bị bản đồ toy 🗺️</Text>
+        <Text style={styles.loadingSub}>Chuẩn bị bản đồ toy</Text>
       </View>
     );
   }
@@ -1426,18 +1438,22 @@ export function HomeScreen() {
               {tip.name}
             </Text>
             <Text numberOfLines={1} style={styles.tipDist}>
-              {formatDistance(tip.dist)} từ vị trí của bạn
+              {formatDistance(tip.dist)}{" "}
+              {userLocation ? "từ vị trí của bạn" : "từ tâm bản đồ"}
             </Text>
           </View>
         </View>
       )}
 
+      {!addrOpen && (
       <View
         onLayout={(e) => setTopbarH(e.nativeEvent.layout.height)}
         style={[
           styles.topbar,
           {
-            paddingTop: insets.top + spacing.md,
+            // Sát safe-area như thanh search native iOS: insets.top đã chứa
+            // vùng tai thỏ, chỉ cần ~4dp thở thay vì 12dp (cụm bị đẩy thấp).
+            paddingTop: insets.top + spacing.xs,
             left: spacing.lg + insets.left,
             right: spacing.lg + insets.right,
           },
@@ -1476,7 +1492,7 @@ export function HomeScreen() {
           >
             {area && (
               <Chip
-                label={`📍 ${area.wardName ?? area.provinceName}`}
+                label={area.wardName ?? area.provinceName ?? "Khu vực đang xem"}
                 on
                 onPress={() => filterRef.current?.snapToIndex(0)}
               />
@@ -1529,8 +1545,10 @@ export function HomeScreen() {
           </TouchableOpacity>
         </View>
         {/* Huỷ đường đi đang vẽ (gồm đường tự vẽ tới WC gần nhất):
-            nằm dưới hàng bộ lọc, nền đỏ để dễ nhận ra. */}
-        {selected && (
+            nằm dưới hàng bộ lọc, nền đỏ để dễ nhận ra. Chỉ hiện khi
+            thật sự có đường được vẽ — trước đây chip mồ côi hiện cả khi
+            chưa có lộ trình (GPS tắt). */}
+        {selected && routeLine && (
           <TouchableOpacity
             onPress={cancelRoute}
             activeOpacity={0.85}
@@ -1544,6 +1562,7 @@ export function HomeScreen() {
           </TouchableOpacity>
         )}
       </View>
+      )}
 
       {locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone && (
         <View
@@ -1559,7 +1578,9 @@ export function HomeScreen() {
             },
           ]}
         >
-          <Text style={styles.bannerEmoji}>📡</Text>
+          <View style={styles.bannerEmoji}>
+            <GpsGlyph size={22} color={colors.primaryDark} />
+          </View>
           <Text style={styles.bannerText} numberOfLines={2}>
             {locationState === "DISABLED"
               ? "GPS đang tắt — bật GPS để xem vị trí của bạn."
@@ -1588,8 +1609,9 @@ export function HomeScreen() {
         </View>
       )}
 
-      {/* Chú thích màu giao thông tuyến đường (khớp màu khúc trên map). */}
-      {trafficOn && (
+      {/* Chú thích màu giao thông tuyến đường (khớp màu khúc trên map).
+          Chỉ hiện khi đang có tuyến được tô màu — đỡ rối màn Home. */}
+      {trafficOn && routeLine && selected && (
         <View
           pointerEvents="none"
           style={[styles.legendWrap, { bottom: spacing.md + navClear }]}
@@ -1716,6 +1738,7 @@ export function HomeScreen() {
         index={-1}
         snapPoints={listSnaps}
         enablePanDownToClose
+        onChange={(idx) => setListOpen(idx >= 0)}
         handleHeight={17}
         handleStyle={styles.sheetHandleWrap}
         backgroundStyle={styles.sheetBg}
@@ -1744,7 +1767,7 @@ export function HomeScreen() {
                 <ActivityIndicator size="small" color={colors.primary} />
               ) : route.data && !route.data.fallback ? (
                 <Text style={styles.routeText} numberOfLines={1}>
-                  🚶 {formatWalking(route.data.durationSeconds / 60)} ·{" "}
+                  Đi bộ {formatWalking(route.data.durationSeconds / 60)} ·{" "}
                   {formatDistance(route.data.distanceMeters)} tới{" "}
                   {displayPlaceName(selected.name)}
                 </Text>
@@ -1769,7 +1792,7 @@ export function HomeScreen() {
             </View>
             {selectedEta != null && (
               <Text style={styles.routeTraffic} numberOfLines={1}>
-                🚗 {formatWalking(selectedEta.etaSeconds / 60)} theo giao thông hiện tại
+                Lái xe {formatWalking(selectedEta.etaSeconds / 60)} theo giao thông hiện tại
               </Text>
             )}
             {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
@@ -1784,7 +1807,7 @@ export function HomeScreen() {
                     : "Nhập điểm đi"
                 }
               >
-                <Text style={styles.startPin}>📍</Text>
+                <GpsGlyph size={16} color={colors.primary} />
                 <Text style={styles.startText} numberOfLines={1}>
                   {routeStart ? routeStart.label : "GPS đang tắt — nhập điểm đi"}
                 </Text>
@@ -1792,7 +1815,7 @@ export function HomeScreen() {
               </TouchableOpacity>
             ) : null}
             <PillButton
-              title="Bắt đầu đi thôi 🚶"
+              title="Bắt đầu đi thôi"
               onPress={openExternal}
               accessibilityLabel="Bắt đầu chỉ đường bằng Google Maps"
             />
@@ -1801,7 +1824,7 @@ export function HomeScreen() {
         {isError ? (
           <View style={styles.stateBox}>
             <View style={styles.stateTile}>
-              <Text style={styles.stateEmoji}>🛠️</Text>
+              <GearGlyph size={34} color={colors.body} />
             </View>
             <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
             <Text style={styles.stateDesc}>
@@ -1849,7 +1872,7 @@ export function HomeScreen() {
                   <View style={styles.stateTile}>
                     <Image source={APP_LOGO} style={styles.stateLogo} />
                   </View>
-                  <Text style={styles.stateTitle}>Chưa thấy WC quanh đây 🗺️</Text>
+                  <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
                   <Text style={styles.stateDesc}>
                     Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                   </Text>
@@ -1876,6 +1899,8 @@ export function HomeScreen() {
           nhưng vẫn trong Home nên BottomNav bên dưới còn thấy được. */}
       <AddressSearchSheet
         ref={addrRef}
+        bias={center}
+        onOpenChange={setAddrOpen}
         onClose={() => addrRef.current?.close()}
         onPick={pickAddress}
       />
@@ -1884,6 +1909,7 @@ export function HomeScreen() {
       <StartPointSheet
         ref={startRef}
         onDone={() => startRef.current?.close()}
+        onOpenChange={setStartOpen}
         extraBottomPad={navClear}
       />
     </View>
@@ -2061,7 +2087,7 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     height: 52,
     paddingLeft: spacing.lg,
-    paddingRight: spacing.xs,
+    paddingRight: spacing.sm,
     gap: spacing.sm,
     minWidth: 0,
     borderWidth: 1,
@@ -2215,7 +2241,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  bannerEmoji: { fontSize: 20 },
+  bannerEmoji: { width: 24, alignItems: "center", justifyContent: "center" },
   bannerText: {
     includeFontPadding: false,
     flex: 1,

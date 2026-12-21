@@ -221,9 +221,37 @@ def test_describe_no_info_404(monkeypatch, client, auth_override, db_override):
     assert r.status_code == 404, r.text
 
 
+def test_describe_guest_allowed(monkeypatch, client, db_override):
+    """Màn chi tiết public tự gọi describe cho cả khách -> không được 401."""
+    from app.services import gemini_service
+    t = _describe_toilet()
+    db_override(FakeDB(toilet=t))
+    monkeypatch.setattr(gemini_service, "describe_toilet", lambda *a, **k: "WC sạch.")
+    r = client.post(f"/api/v1/toilets/{t.id}/describe")
+    assert r.status_code == 200, r.text
+    assert r.json()["content"] == "WC sạch."
+
+
 def test_describe_toilet_none_on_marker(monkeypatch):
     from app.services import gemini_service
     monkeypatch.setattr(gemini_service, "_generate_text", lambda *a, **k: ("KHONG_TIM_THAY", "m"))
     assert gemini_service.describe_toilet("WC", "addr", 10.7, 106.7) is None
     monkeypatch.setattr(gemini_service, "_generate_text", lambda *a, **k: ("  WC sạch, miễn phí.  ", "m"))
     assert gemini_service.describe_toilet("WC", "addr", 10.7, 106.7) == "WC sạch, miễn phí."
+
+
+def test_row_to_item_rating_is_json_number():
+    """Numeric(3,2) -> Decimal; nếu để nguyên thì JSON/cache biến thành chuỗi
+    ('4.40') và FE gọi .toFixed sẽ crash. Phải ép float."""
+    from decimal import Decimal
+    from app.repositories.toilet_repository import _row_to_item
+    row = {
+        "id": "x", "name": "WC", "toilet_type": "PUBLIC", "address": None,
+        "latitude": 10.0, "longitude": 20.0, "distance_meters": 5.0,
+        "is_free": True, "rating": Decimal("4.40"), "review_count": 3,
+        "verification_status": "UNVERIFIED", "is_open_24h": True,
+        "opening_hours": None, "last_verified_at": None,
+    }
+    item = _row_to_item(row)
+    assert isinstance(item["rating"], float) and item["rating"] == 4.4
+    assert _row_to_item({**row, "rating": None})["rating"] is None

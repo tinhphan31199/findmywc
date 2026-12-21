@@ -1,4 +1,5 @@
 import { Animated, StyleSheet, TouchableOpacity, View } from "react-native";
+import { Path, Svg } from "react-native-svg";
 import { colors } from "../theme";
 import type { PlaceKind } from "../utils/placeIcon";
 
@@ -360,6 +361,92 @@ export function BellGlyph({
       {/* Quả lắc */}
       <View style={dot(10 * u, 18.4 * u, 4 * u, color)} />
     </Frame>
+  );
+}
+
+// Tim vẽ tay: 2 vòng tròn + ô vuông xoay 45° (thay ♥ text lệch nét).
+export function HeartGlyph({
+  size = 24,
+  color = colors.danger,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  const u = size / 24;
+  return (
+    <View style={{ width: size, height: size }}>
+      <View style={dot(1 * u, 2 * u, 11.5 * u, color)} />
+      <View style={dot(11.5 * u, 2 * u, 11.5 * u, color)} />
+      <View
+        style={{
+          position: "absolute",
+          left: 6.25 * u,
+          top: 5.5 * u,
+          width: 11.5 * u,
+          height: 11.5 * u,
+          backgroundColor: color,
+          transform: [{ rotate: "45deg" }],
+        }}
+      />
+    </View>
+  );
+}
+
+// Máy ảnh: thân bo tròn + ống kính + đèn nháy (thay 📷/📸).
+export function CameraGlyph({
+  size = 22,
+  color = colors.primaryDark,
+  fill = colors.surface,
+}: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Đỉnh camera */}
+      <View style={bar(8 * u, 3.5 * u, 8 * u, 4 * u, 1.5 * u, color)} />
+      {/* Thân máy */}
+      <View style={bar(2 * u, 6 * u, 20 * u, 14 * u, 3 * u, fill, B)} />
+      {/* Ống kính */}
+      <View
+        style={{
+          position: "absolute",
+          left: 7.5 * u,
+          top: 9 * u,
+          width: 9 * u,
+          height: 9 * u,
+          borderRadius: 4.5 * u,
+          borderWidth: 2,
+          borderColor: color,
+        }}
+      />
+      <View style={dot(11 * u, 12.5 * u, 2 * u, color)} />
+      {/* Đèn nháy */}
+      <View style={dot(17.5 * u, 8 * u, 1.8 * u, color)} />
+    </Frame>
+  );
+}
+
+// Logo Google chính thức (4 màu) cho nút đăng nhập — SVG, đúng brand.
+export function GoogleGlyph({ size = 20 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Path
+        fill="#4285F4"
+        d="M45.12 24.5c0-1.56-.14-3.06-.4-4.5H24v8.51h11.84c-.51 2.75-2.06 5.08-4.39 6.64v5.52h7.11c4.16-3.83 6.56-9.47 6.56-16.17z"
+      />
+      <Path
+        fill="#34A853"
+        d="M24 46c5.94 0 10.92-1.97 14.56-5.33l-7.11-5.52c-1.97 1.32-4.49 2.1-7.45 2.1-5.73 0-10.58-3.87-12.31-9.07H4.34v5.7C7.96 41.07 15.4 46 24 46z"
+      />
+      <Path
+        fill="#FBBC05"
+        d="M11.69 28.18C11.25 26.86 11 25.45 11 24s.25-2.86.69-4.18v-5.7H4.34C2.85 17.09 2 20.45 2 24c0 3.55.85 6.91 2.34 9.88l7.35-5.7z"
+      />
+      <Path
+        fill="#EA4335"
+        d="M24 10.75c3.23 0 6.13 1.11 8.41 3.29l6.31-6.31C34.91 4.18 29.93 2 24 2 15.4 2 7.96 6.93 4.34 14.12l7.35 5.7c1.73-5.2 6.58-9.07 12.31-9.07z"
+      />
+    </Svg>
   );
 }
 

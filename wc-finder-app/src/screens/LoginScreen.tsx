@@ -35,6 +35,7 @@ import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
 import { APP_LOGO } from "../assets/logoSource";
+import { BackButton, GoogleGlyph } from "../components/icons";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -115,6 +116,19 @@ export function LoginScreen({ navigation }: Props) {
       <View style={[styles.blob, styles.blobAqua]} />
       <View style={[styles.blob, styles.blobMint]} />
 
+      {/* Nút quay lại: màn đăng nhập mở từ gate/Profile — trước đây chỉ còn
+          lối thoát là link "Bắt đầu tìm WC ngay" ở đáy, dễ tưởng bị kẹt. */}
+      {navigation.canGoBack() ? (
+        <View
+          style={[
+            styles.backWrap,
+            { top: insets.top + spacing.sm, left: spacing.lg + insets.left },
+          ]}
+        >
+          <BackButton onPress={() => navigation.goBack()} />
+        </View>
+      ) : null}
+
       <KeyboardAvoidingView
         style={styles.flex}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
@@ -139,7 +153,7 @@ export function LoginScreen({ navigation }: Props) {
               style={styles.mascotLogo}
             />
           </View>
-          <Text style={styles.title}>Chào mừng trở lại 👋</Text>
+          <Text style={styles.title}>Chào mừng trở lại</Text>
           <Text style={styles.desc}>
             Đăng nhập để tìm WC sạch gần bạn
           </Text>
@@ -252,7 +266,7 @@ export function LoginScreen({ navigation }: Props) {
                 disabled={busy !== null}
               >
                 <View style={styles.gBadge}>
-                  <Text style={styles.gText}>G</Text>
+                  <GoogleGlyph size={18} />
                 </View>
                 <Text style={styles.googleText}>Tiếp tục với Google</Text>
               </TouchableOpacity>
@@ -277,7 +291,7 @@ export function LoginScreen({ navigation }: Props) {
             onPress={continueAsGuest}
             disabled={busy !== null || guestBusy}
             style={styles.guestWrap}
-            accessibilityLabel="Bắt đầu tìm WC không cần đăng nhập"
+            accessibilityLabel="Bắt đầu tìm WC ngay"
           >
             <Text style={styles.guest}>
               {guestBusy ? "Đang chuẩn bị..." : "Bắt đầu tìm WC ngay →"}
@@ -369,7 +383,7 @@ function GoogleSignInButton({
       disabled={disabled || busy || !gRequest}
     >
       <View style={styles.gBadge}>
-        <Text style={styles.gText}>G</Text>
+        <GoogleGlyph size={18} />
       </View>
       <Text style={styles.googleText}>
         {busy ? "Đang mở Google..." : "Tiếp tục với Google"}
@@ -381,6 +395,7 @@ function GoogleSignInButton({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
+  backWrap: { position: "absolute", zIndex: 10 },
   blob: { position: "absolute", opacity: 0.5 },
   blobAqua: {
     width: 240,
@@ -599,18 +614,11 @@ const styles = StyleSheet.create({
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: colors.google,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
-  },
-  gText: {
-    color: colors.surface,
-    fontSize: 16,
-    lineHeight: 20,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    includeFontPadding: false,
-    textAlignVertical: "center",
   },
   googleText: {
     includeFontPadding: false,

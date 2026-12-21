@@ -12,10 +12,11 @@ import BottomSheet, {
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
+import { searchAddress, type GeocodeHit } from "../services/geocode";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
-import { SearchGlyph, ToiletGlyph } from "./icons";
+import { Chevron, ClockGlyph, GpsGlyph, SearchGlyph, ToiletGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
 export interface AddressPick {
@@ -46,8 +47,18 @@ export function parseAddressCoords(item: AiScannedToilet): AddressPick | null {
 // nằm trong Home, nổi trên BottomNav, vuốt xuống để đóng.
 export const AddressSearchSheet = forwardRef<
   BottomSheet,
-  { onClose: () => void; onPick: (pick: AddressPick) => void }
->(function AddressSearchSheet({ onClose, onPick }, ref) {
+  {
+    onClose: () => void;
+    onPick: (pick: AddressPick) => void;
+    // Bias quanh vùng đang xem cho fallback tìm địa chỉ thường.
+    bias?: { latitude: number; longitude: number } | null;
+    // Báo Home ẩn thanh tìm kiếm phía trên khi sheet mở (tránh 2 ô search).
+    onOpenChange?: (open: boolean) => void;
+  }
+>(function AddressSearchSheet(
+  { onClose, onPick, bias, onOpenChange },
+  ref,
+) {
   const snapPoints = useMemo(() => ["85%"], []);
   const insets = useSafeAreaInsets();
   const [address, setAddress] = useState("");
@@ -55,6 +66,9 @@ export const AddressSearchSheet = forwardRef<
   const [searchStatus, setSearchStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<AiScannedToilet[]>([]);
+  // Fallback khi AI lỗi: kết quả tìm địa chỉ thường (Nominatim) để user
+  // vẫn di chuyển được tới khu vực thay vì màn hình dead-end.
+  const [fallbacks, setFallbacks] = useState<GeocodeHit[]>([]);
   const [searched, setSearched] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   // Cờ sống ngoài closure: đóng sheet/unmount -> dừng poll AI ngay thay vì
@@ -66,6 +80,12 @@ export const AddressSearchSheet = forwardRef<
       aliveRef.current = false;
     };
   }, []);
+
+  // AI lỗi -> thử tìm địa chỉ thường; có kết quả thì gợi ý chọn để bay tới.
+  const tryFallback = async (q: string) => {
+    const hits = await searchAddress(q, bias ?? null);
+    if (aliveRef.current) setFallbacks(hits.slice(0, 4));
+  };
 
   // Gợi ý chọn nhanh (Selection over manual input): chạm là quét luôn.
   // POST nhận job ngay rồi poll mỗi 2s, hiện "đang tìm kiếm…" tới khi có KQ.
@@ -81,6 +101,7 @@ export const AddressSearchSheet = forwardRef<
     }
     if (loading) return;
     setError(null);
+    setFallbacks([]);
     setLoading(true);
     setSearchStatus(`Đang tìm kiếm WC trong khu vực ${q}…`);
     aliveRef.current = true;
@@ -101,6 +122,7 @@ export const AddressSearchSheet = forwardRef<
         setSearched(true);
         setItems([]);
         setError(job.error || "Tìm WC thất bại. Thử lại.");
+        await tryFallback(q);
         return;
       }
       setItems(job.items ?? []);
@@ -117,6 +139,7 @@ export const AddressSearchSheet = forwardRef<
           ? "Tìm WC quá lâu, thử lại sau."
           : "Tìm WC thất bại. Kiểm tra mạng/BE rồi thử lại.",
       );
+      await tryFallback(q);
     } finally {
       aliveRef.current = false;
       setLoading(false);
@@ -129,15 +152,20 @@ export const AddressSearchSheet = forwardRef<
       ref={ref}
       index={-1}
       snapPoints={snapPoints}
+      // Chừa status bar khi bàn phím đẩy sheet lên: trước đây tiêu đề
+      // trượt lên đè đồng hồ máy.
+      topInset={insets.top}
       enablePanDownToClose
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
       onClose={() => {
         aliveRef.current = false;
+        onOpenChange?.(false);
         onClose();
       }}
       onChange={(idx) => {
         if (idx < 0) aliveRef.current = false;
+        onOpenChange?.(idx >= 0);
       }}
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.sheetHandle}
@@ -183,7 +211,7 @@ export const AddressSearchSheet = forwardRef<
             {/* Chưa tìm: gợi ý chạm-nhanh thay vì ô trống. */}
             {!searched && !loading && (
               <View style={styles.suggest}>
-                <Text style={styles.suggestTitle}>Thử ngay ✨</Text>
+                <Text style={styles.suggestTitle}>Thử ngay</Text>
                 <View style={styles.suggestChips}>
                   {["Chợ Bến Thành", "Phố Nguyễn Huệ", "Bến xe Miền Đông"].map((s) => (
                     <TouchableOpacity
@@ -208,13 +236,13 @@ export const AddressSearchSheet = forwardRef<
               {loading ? (
                 <ActivityIndicator color={colors.surface} />
               ) : (
-                <Text style={styles.findText}>✨ Tìm WC bằng AI</Text>
+                <Text style={styles.findText}>Tìm WC bằng AI</Text>
               )}
             </TouchableOpacity>
 
             {error ? (
               <View style={styles.errorBox}>
-                <Text style={styles.error}>⚠️ {error}</Text>
+                <Text style={styles.error}>{error}</Text>
                 <TouchableOpacity
                   onPress={() => search()}
                   style={styles.retryBtn}
@@ -225,15 +253,49 @@ export const AddressSearchSheet = forwardRef<
               </View>
             ) : null}
 
+            {/* AI lỗi: vẫn gợi ý địa chỉ tìm thường để không dead-end. */}
+            {fallbacks.length > 0 && (
+              <View style={styles.fallbackBox}>
+                <Text style={styles.fallbackTitle}>
+                  Tạm thời tìm bằng địa chỉ thường
+                </Text>
+                {fallbacks.map((h, i) => (
+                  <TouchableOpacity
+                    key={`${h.full}-${i}`}
+                    style={styles.fallbackRow}
+                    activeOpacity={0.75}
+                    onPress={() =>
+                      onPick({
+                        latitude: h.latitude,
+                        longitude: h.longitude,
+                        name: h.full,
+                      })
+                    }
+                  >
+                    <GpsGlyph size={16} color={colors.primary} />
+                    <View style={styles.fallbackTextWrap}>
+                      <Text style={styles.fallbackLabel} numberOfLines={1}>
+                        {h.label}
+                      </Text>
+                      <Text style={styles.fallbackFull} numberOfLines={2}>
+                        {h.full}
+                      </Text>
+                    </View>
+                    <Chevron direction="right" size={11} color={colors.muted} />
+                  </TouchableOpacity>
+                ))}
+              </View>
+            )}
+
             {searched && !loading && !error && items.length > 0 && (
               <Text style={styles.count}>
-                ✨ Tìm thấy {items.length} WC — chạm để xem trên bản đồ
+                Tìm thấy {items.length} WC — chạm để xem trên bản đồ
               </Text>
             )}
 
             {loading && (
               <Text style={styles.scanning}>
-                {searchStatus ?? "🧹 AI đang quét quanh địa chỉ này..."}
+                {searchStatus ?? "AI đang quét quanh địa chỉ này..."}
               </Text>
             )}
 
@@ -262,23 +324,29 @@ export const AddressSearchSheet = forwardRef<
                 </Text>
               </View>
               {!!item.address && (
-                <Text style={styles.line} numberOfLines={3}>
-                  📍 {item.address}
-                </Text>
+                <View style={styles.lineRow}>
+                  <GpsGlyph size={14} color={colors.body} />
+                  <Text style={styles.line} numberOfLines={3}>
+                    {item.address}
+                  </Text>
+                </View>
               )}
               {!!item.opening_hours && (
-                <Text style={styles.line} numberOfLines={2}>
-                  🕐 {item.opening_hours}
-                </Text>
+                <View style={styles.lineRow}>
+                  <ClockGlyph size={14} color={colors.body} />
+                  <Text style={styles.line} numberOfLines={2}>
+                    {item.opening_hours}
+                  </Text>
+                </View>
               )}
               {!!item.description && (
-                <Text style={styles.line} numberOfLines={4}>
-                  📝 {item.description}
+                <Text style={[styles.line, styles.linePlain]} numberOfLines={4}>
+                  {item.description}
                 </Text>
               )}
               {target ? (
                 <View style={styles.goPill}>
-                  <Text style={styles.go}>🗺️ Xem trên bản đồ</Text>
+                  <Text style={styles.go}>Xem trên bản đồ</Text>
                 </View>
               ) : (
                 <Text style={styles.noCoords}>Chưa có tọa độ</Text>
@@ -404,6 +472,43 @@ const styles = StyleSheet.create({
   count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
   scanning: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
   empty: { color: colors.body, fontSize: 14, lineHeight: 20, textAlign: "center" },
+  // Gợi ý địa chỉ thường khi AI lỗi: nền kem nhạt + hàng chạm được.
+  fallbackBox: {
+    backgroundColor: colors.amberBg,
+    borderWidth: 1,
+    borderColor: colors.amberLine,
+    borderRadius: 16,
+    padding: 12,
+    gap: 4,
+  },
+  fallbackTitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.amber,
+  },
+  fallbackRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    minHeight: 44,
+    paddingVertical: 4,
+  },
+  fallbackTextWrap: { flex: 1, minWidth: 0 },
+  fallbackLabel: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  fallbackFull: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
   item: {
     borderWidth: 1,
     borderColor: colors.line,
@@ -435,6 +540,8 @@ const styles = StyleSheet.create({
   rankText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 14, lineHeight: 18, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.amber },
   name: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, lineHeight: 22, flexShrink: 1, flex: 1, minWidth: 0 },
   line: {includeFontPadding: false, color: colors.body, fontSize: 14, flexShrink: 1, lineHeight: 20 },
+  lineRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
+  linePlain: { includeFontPadding: false, color: colors.body, fontSize: 14, lineHeight: 20 },
   goPill: {
     marginTop: 4,
     backgroundColor: colors.accentSoft,

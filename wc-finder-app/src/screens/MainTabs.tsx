@@ -15,6 +15,7 @@ import { useNotifications } from "../stores/notifications";
 import { userApi } from "../services/user";
 import { requireLogin } from "../utils/requireAuth";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { closeTopSheetOnBack } from "../hooks/useSheetBack";
 import { colors, motion } from "../theme";
 import { FavoritesScreen } from "./FavoritesScreen";
 import { HomeScreen } from "./HomeScreen";
@@ -123,6 +124,10 @@ export function MainTabs(_props: Props) {
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        // Sheet đang mở trên tab Trang chủ (danh sách / tìm địa chỉ / điểm
+        // đi / bộ lọc): Back đóng sheet trên cùng trước, chưa có sheet nào
+        // mới hỏi thoát app.
+        if (activeTab === "home" && closeTopSheetOnBack()) return true;
         setAskExit(true);
         return true;
       });
@@ -130,7 +135,7 @@ export function MainTabs(_props: Props) {
         sub.remove();
         setAskExit(false);
       };
-    }, []),
+    }, [activeTab]),
   );
 
   // Check-in cần tài khoản: khách bấm -> modal bắt đăng nhập,

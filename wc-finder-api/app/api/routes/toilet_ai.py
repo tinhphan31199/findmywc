@@ -5,7 +5,6 @@ from sqlalchemy import text
 from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.rate_limit import limiter, user_or_ip_key
-from app.core.security import get_current_user
 from app.models.toilet import Toilet
 from app.services import gemini_service
 from app.services.text_utils import display_name
@@ -18,13 +17,13 @@ log = logging.getLogger(__name__)
 @limiter.limit("10/minute")
 @limiter.limit("5/minute", key_func=user_or_ip_key)
 def describe(request: Request, toilet_id: str,
-             user_id: str = Depends(get_current_user),
              db: Session = Depends(get_db)):
     """Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content.
 
-    Có content rồi thì trả luôn (cached). Chưa có -> gọi Gemini theo
-    tên + tọa độ, lưu vào cột content rồi trả về. Gemini không có thông
-    tin -> 404 để FE báo "không tìm thấy thông tin".
+    Public (màn chi tiết tự gọi cho cả khách) — chặn spam bằng rate limit
+    theo user/IP. Có content rồi thì trả luôn (cached). Chưa có -> gọi
+    Gemini theo tên + tọa độ, lưu vào cột content rồi trả về. Gemini
+    không có thông tin -> 404 để FE báo "không tìm thấy thông tin".
     """
     try:
         tid = uuid.UUID(str(toilet_id))

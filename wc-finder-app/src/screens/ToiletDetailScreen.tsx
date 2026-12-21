@@ -23,7 +23,7 @@ import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton, PopHeart } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { ReviewDiscussionModal } from "../components/ReviewDiscussionModal";
-import { PlaceGlyph, BackButton, XMark } from "../components/icons";
+import { PlaceGlyph, BackButton, XMark, CameraGlyph } from "../components/icons";
 import { APP_LOGO } from "../assets/logoSource";
 import { MarkerGlyph } from "../components/markerArt";
 import { CachedImage } from "../components/CachedImage";
@@ -302,11 +302,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         );
       if (photoCount > 0 && failedPhotos > 0) {
         noti(
-          "Đã gửi đánh giá ✨",
+          "Đã gửi đánh giá",
           `Cảm ơn bạn! Đánh giá đã lưu, nhưng ${failedPhotos}/${photoCount} ảnh tải lên thất bại.`,
         );
       } else {
-        noti("🎉 Cảm ơn bạn!", "Đánh giá của bạn giúp cộng đồng tìm được WC sạch hơn.");
+        noti("Cảm ơn bạn!", "Đánh giá của bạn giúp cộng đồng tìm được WC sạch hơn.");
       }
     },
     onError: (e) => {
@@ -440,7 +440,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               >
                 {/* pinPad chứa mái pinCap nhô lên (top -5): tràn bound đo
                     là Android cắt nóc marker trên bản release. */}
-                <View style={styles.pinPad}>
+                <View style={styles.pinPad} collapsable={false}>
                   <View style={styles.pin}>
                     <View
                       style={[
@@ -569,22 +569,22 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             đủ để quyết định "đi được không" trước khi đọc mô tả dài. */}
         <Card>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>🕐 Giờ mở</Text>
+            <Text style={styles.infoKey}>Giờ mở</Text>
             <Text style={styles.infoVal} numberOfLines={1}>
               {openLabel(t.open_now)}
               {t.opening_hours ? ` · ${t.opening_hours}` : ""}
             </Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>💰 Giá</Text>
+            <Text style={styles.infoKey}>Giá</Text>
             <Text style={styles.infoVal}>{priceLabel}</Text>
           </View>
           <View style={styles.infoRow}>
-            <Text style={styles.infoKey}>🚻 Giới tính</Text>
+            <Text style={styles.infoKey}>Giới tính</Text>
             <Text style={styles.infoVal}>{genderLabel}</Text>
           </View>
           <View style={[styles.infoRow, styles.infoRowLast]}>
-            <Text style={styles.infoKey}>✅ Xác minh</Text>
+            <Text style={styles.infoKey}>Xác minh</Text>
             <Text style={styles.infoVal} numberOfLines={1}>
               {verificationLabel(t.verification.status)}
               {t.verification.last_verified_at
@@ -640,7 +640,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             accessibilityLabel="Thêm ảnh đầu tiên"
           >
             <View style={styles.photoEmptyTile}>
-              <Text style={styles.photoEmptyEmoji}>📸</Text>
+              <CameraGlyph size={22} color={colors.primaryDark} />
             </View>
             <View style={styles.photoEmptyBody}>
               <Text style={styles.photoEmptyTitle}>
@@ -651,7 +651,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               </Text>
             </View>
             <View style={styles.photoCta}>
-              <Text style={styles.photoCtaText}>Thêm ảnh 📸</Text>
+              <Text style={styles.photoCtaText}>Thêm ảnh</Text>
             </View>
           </TouchableOpacity>
         )}
@@ -713,7 +713,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </Text>
         {/* Form đánh giá: nền tint teal để tách khỏi review của người khác. */}
         <View style={styles.formCard}>
-          <Text style={styles.formLabel}>WC này thế nào với bạn? 💬</Text>
+          <Text style={styles.formLabel}>WC này thế nào với bạn?</Text>
           <View style={styles.starRow}>
             {[1, 2, 3, 4, 5].map((s) => (
               <TouchableOpacity
@@ -775,14 +775,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               activeOpacity={0.8}
               style={styles.attachBtn}
             >
-              <Text style={styles.attachBtnText}>📷 Chụp ảnh</Text>
+              <Text style={styles.attachBtnText}>Chụp ảnh</Text>
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => attachReviewPhoto("library")}
               activeOpacity={0.8}
               style={[styles.attachBtn, styles.attachBtnGhost]}
             >
-              <Text style={styles.attachBtnGhostText}>🖼 Thư viện</Text>
+              <Text style={styles.attachBtnGhostText}>Thư viện</Text>
             </TouchableOpacity>
           </View>
           <PillButton
@@ -823,7 +823,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ) : reviewItems.length === 0 ? (
           <View style={styles.stateMini}>
             <Text style={styles.stateMiniText}>
-              Chưa có đánh giá nào — hãy là người đầu tiên nhé! ✨
+              Chưa có đánh giá nào — hãy là người đầu tiên nhé!
             </Text>
           </View>
         ) : (
@@ -858,7 +858,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                   </View>
                 </View>
                 {r.cleanliness != null && (
-                  <Text style={styles.cleanPill}>🧼 Sạch sẽ {r.cleanliness}/5</Text>
+                  <Text style={styles.cleanPill}>Sạch sẽ {r.cleanliness}/5</Text>
                 )}
                 {r.comment ? (
                   <Text style={styles.line} selectable>
@@ -1412,7 +1412,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  photoEmptyEmoji: { fontSize: 20 },
   photoEmptyBody: { flex: 1, minWidth: 0 },
   photoEmptyTitle: {
     fontSize: 14,

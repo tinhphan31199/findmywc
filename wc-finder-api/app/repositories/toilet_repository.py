@@ -66,7 +66,7 @@ def _row_to_item(d: dict):
             "walking_minutes": to_walking_minutes(d["distance_meters"]),
             "is_free": d.get("is_free"),
             "open_now": resolved_open,
-            "rating": d.get("rating"),
+            "rating": float(d["rating"]) if d.get("rating") is not None else None,
             "review_count": d.get("review_count"),
             "verification_status": d.get("verification_status"),
             "last_verified_at": lv.isoformat() if lv is not None and hasattr(lv, "isoformat") else lv,

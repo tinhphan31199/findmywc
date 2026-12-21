@@ -44,7 +44,9 @@ export const ToiletMarker = memo(function ToiletMarker({
   const tipPad = sz(7, 4);
   const tipPadSize = tileSize + tipPad * 2;
   return (
-    <View style={styles.wrap}>
+    // collapsable={false}: Fabric flatten root sẽ khiến MapLibre Android chỉ
+    // lấy child cuối (bóng đổ) làm bitmap annotation.
+    <View style={styles.wrap} collapsable={false}>
       {tipped && (
         <View
           style={[

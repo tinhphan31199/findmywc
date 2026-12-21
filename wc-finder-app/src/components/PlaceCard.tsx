@@ -34,6 +34,19 @@ export function PlaceCard({
       ? `🚗 ${Math.max(1, Math.round(etaMinutes))} min`
       : bubble.label;
   const displayName = displayPlaceName(toilet.name);
+  // API có thể trả rating dạng chuỗi (Decimal N(3,2) sau vòng cache JSON)
+  // -> ép số trước khi format, tránh toFixed trên string.
+  const rating = toilet.rating != null ? Number(toilet.rating) : null;
+  const reviewCount =
+    toilet.review_count != null ? Number(toilet.review_count) : null;
+  const ratingText =
+    rating != null && Number.isFinite(rating)
+      ? `★ ${rating.toFixed(1)}${
+          reviewCount != null && Number.isFinite(reviewCount)
+            ? ` (${reviewCount.toLocaleString("vi-VN")})`
+            : ""
+        }`
+      : "★ Mới";
   // OSM hay trả address = tên chuỗi (vd "Circle K"); đừng lặp lại dưới tiêu đề.
   const showAddress =
     !!toilet.address &&
@@ -88,9 +101,7 @@ export function PlaceCard({
         <View style={styles.meta}>
           <View style={styles.ratingPill}>
             <Text style={styles.rating} numberOfLines={1}>
-              {toilet.rating != null
-                ? `★ ${toilet.rating}${toilet.review_count != null ? ` (${toilet.review_count})` : ""}`
-                : "★ Mới"}
+              {ratingText}
             </Text>
           </View>
           {toilet.open_now != null && (
@@ -167,11 +178,11 @@ const styles = StyleSheet.create({
   },
   heart: {
     position: "absolute",
-    top: -6,
-    right: -6,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    top: -8,
+    right: -8,
+    width: 34,
+    height: 34,
+    borderRadius: 17,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
@@ -184,7 +195,7 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   heartText: {
-    fontSize: 14,
+    fontSize: 17,
     color: colors.muted,
     includeFontPadding: false,
     textAlignVertical: "center",

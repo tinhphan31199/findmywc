@@ -15,7 +15,7 @@ import { useNavigation, useRoute, type RouteProp } from "@react-navigation/nativ
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { PillButton } from "../components/ui";
-import { BackButton, SearchGlyph } from "../components/icons";
+import { BackButton, GearGlyph, SearchGlyph } from "../components/icons";
 import { SEARCH_ART } from "../assets/screenArt";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
@@ -152,7 +152,9 @@ export function SearchScreen() {
         </View>
       ) : isError ? (
         <View style={styles.noResult}>
-          <Text style={styles.noResultEmoji}>🛠️</Text>
+          <View style={styles.noResultEmoji}>
+            <GearGlyph size={40} color={colors.body} />
+          </View>
           <Text style={styles.noResultTitle}>Tải danh sách thất bại</Text>
           <Text style={styles.noResultDesc}>
             Kiểm tra mạng rồi thử lại nhé.
@@ -219,7 +221,7 @@ export function SearchScreen() {
                   </View>
                 )}
                 <View style={styles.suggestGroup}>
-                  <Text style={styles.suggestTitle}>Gợi ý cho bạn ✨</Text>
+                  <Text style={styles.suggestTitle}>Gợi ý cho bạn</Text>
                   <View style={styles.suggestChips}>
                     {["Miễn phí", "Có vòi xịt", "Trung tâm thương mại", "Gần công viên"].map(
                       (s) => (
@@ -245,7 +247,7 @@ export function SearchScreen() {
                 </View>
                 {popular.length > 0 && (
                   <View style={styles.suggestGroup}>
-                    <Text style={styles.suggestTitle}>Được yêu thích gần đây 💧</Text>
+                    <Text style={styles.suggestTitle}>Được yêu thích gần đây</Text>
                     <View style={styles.popularList}>
                       {popular.map((t) => (
                         <PlaceRow key={t.id} toilet={t} />
@@ -352,7 +354,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
   },
-  noResultEmoji: { fontSize: 40 },
+  noResultEmoji: { minHeight: 44, alignItems: "center", justifyContent: "center" },
   // Mascot Flova (style app icon) — trang trí, screen reader bỏ qua.
   noResultArt: { width: 120, height: 120, borderRadius: 40 },
   noResultTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },

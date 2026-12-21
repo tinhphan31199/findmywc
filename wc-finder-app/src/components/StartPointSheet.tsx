@@ -20,8 +20,12 @@ import { XMark } from "./icons";
 // chạm là ghim làm origin lộ trình thay cho tâm bản đồ.
 export const StartPointSheet = forwardRef<
   BottomSheet,
-  { onDone: () => void; extraBottomPad?: number }
->(function StartPointSheet({ onDone, extraBottomPad = 0 }, ref) {
+  {
+    onDone: () => void;
+    extraBottomPad?: number;
+    onOpenChange?: (open: boolean) => void;
+  }
+>(function StartPointSheet({ onDone, extraBottomPad = 0, onOpenChange }, ref) {
   const insets = useSafeAreaInsets();
   const routeStart = useMapStore((s) => s.routeStart);
   const setRouteStart = useMapStore((s) => s.setRouteStart);
@@ -78,6 +82,7 @@ export const StartPointSheet = forwardRef<
       index={-1}
       snapPoints={["72%"]}
       enablePanDownToClose
+      onChange={(idx) => onOpenChange?.(idx >= 0)}
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
       backgroundStyle={styles.sheetBg}

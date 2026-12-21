@@ -219,8 +219,10 @@ const styles = StyleSheet.create({
   // Nav nổi trên nội dung (overlay): body của MainTabs phủ toàn màn hình,
   // bar neo đáy tuyệt đối -> bản đồ Home chạy xuống hết màn hình và nằm
   // phía sau nav. Wrapper vẫn giữ FAB (absolute top 0) trong biên.
+  // paddingTop = phần FAB trồi lên khỏi mép bar (host cao lên, bar vẫn neo
+  // đáy) — thiếu padding này thì FAB chìm ngang mép bar, nhìn như bị cắt.
   // zIndex cao: Android/Fabric cần nó để thắng lớp map trong cây bên cạnh.
-  host: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10 },
+  host: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 10, paddingTop: 22 },
   // Bar giờ chỉ lo layout (row + padding), không background/bo góc/shadow.
   bar: {
     flexDirection: "row",
@@ -247,8 +249,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingVertical: 4,
-    minHeight: 56,
+    paddingVertical: 2,
+    minHeight: 52,
   },
   // Khối tab: pill aqua khi active, trong suốt khi inactive.
   // Border luôn 1px (transparent khi inactive) để active không nhảy 2px.
@@ -256,11 +258,11 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 12,
-    minWidth: 68,
+    minWidth: 60,
     maxWidth: "100%",
-    minHeight: 52,
+    minHeight: 46,
     flexShrink: 1,
     borderWidth: 1,
     borderColor: "transparent",

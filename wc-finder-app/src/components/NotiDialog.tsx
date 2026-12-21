@@ -1,7 +1,24 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
-import { useNotiDialog } from "../stores/dialog";
+import { useNotiDialog, type DialogIcon } from "../stores/dialog";
 import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
-import { BellGlyph } from "./icons";
+import { BellGlyph, ClockGlyph, GearGlyph, HeartGlyph, PlusGlyph } from "./icons";
+
+// Icon đầu thẻ đổi theo ngữ cảnh dialog (chuông/tim/đồng hồ/điểm…)
+// thay vì luôn là chuông như trước.
+function DialogGlyph({ icon }: { icon: DialogIcon }) {
+  switch (icon) {
+    case "heart":
+      return <HeartGlyph size={26} />;
+    case "clock":
+      return <ClockGlyph size={26} />;
+    case "plus":
+      return <PlusGlyph size={26} />;
+    case "gear":
+      return <GearGlyph size={26} />;
+    default:
+      return <BellGlyph size={28} />;
+  }
+}
 
 // Popup xác nhận dùng chung (thay Alert.alert nhiều nút):
 // thẻ trắng bo tròn + tile icon + tiêu đề + nội dung, cùng họ Noti.
@@ -10,6 +27,7 @@ export function NotiDialog() {
   const visible = useNotiDialog((s) => s.visible);
   const title = useNotiDialog((s) => s.title);
   const body = useNotiDialog((s) => s.body);
+  const icon = useNotiDialog((s) => s.icon);
   const actions = useNotiDialog((s) => s.actions);
   const press = useNotiDialog((s) => s.press);
   const hide = useNotiDialog((s) => s.hide);
@@ -29,7 +47,7 @@ export function NotiDialog() {
       >
         <TouchableOpacity activeOpacity={1} style={styles.card}>
           <View style={styles.icon}>
-            <BellGlyph size={28} />
+            <DialogGlyph icon={icon} />
           </View>
           <Text style={styles.title} numberOfLines={2}>
             {title}
