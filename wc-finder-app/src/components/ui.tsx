@@ -10,6 +10,8 @@ import {
   ViewStyle,
 } from "react-native";
 import { useReducedMotion } from "../hooks/useReducedMotion";
+import { ArtIcon } from "./ArtIcon";
+import type { ArtIconName } from "../assets/iconArtSource";
 import { colors, fonts, outline, radius, spacing } from "../theme";
 
 export function PillButton({
@@ -20,6 +22,7 @@ export function PillButton({
   style,
   disabled = false,
   accessibilityLabel,
+  icon,
 }: {
   title: string;
   onPress: () => void;
@@ -28,7 +31,9 @@ export function PillButton({
   style?: StyleProp<ViewStyle>;
   disabled?: boolean;
   accessibilityLabel?: string;
+  icon?: ArtIconName;
 }) {
+  const chipSize = size === "sm" ? 28 : 32;
   return (
     <TouchableOpacity
       onPress={onPress}
@@ -46,6 +51,16 @@ export function PillButton({
       accessibilityState={disabled ? { disabled: true } : undefined}
       accessibilityLabel={accessibilityLabel}
     >
+      {icon ? (
+        <View
+          style={[
+            styles.iconChip,
+            { width: chipSize, height: chipSize, borderRadius: chipSize / 2 },
+          ]}
+        >
+          <ArtIcon name={icon} size={chipSize - 8} />
+        </View>
+      ) : null}
       <Text
         style={[
           variant === "primary" ? styles.primaryText : styles.coloredText,
@@ -65,6 +80,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.pill,
     height: 52,
     paddingHorizontal: spacing.xxl,
+    flexDirection: "row",
+    gap: spacing.sm,
     alignItems: "center",
     justifyContent: "center",
     // Trắng viền mỏng tạo cảm giác bóng đồ chơi 3D trên nền teal.
@@ -104,6 +121,14 @@ const styles = StyleSheet.create({
   // Size sm: 44pt chuẩn tap-target cho nút phụ trong hàng.
   sm: { height: 44, paddingHorizontal: spacing.lg },
   smText: { fontSize: 14, lineHeight: 20 },
+  // Khung tròn trắng sau icon 3D: giữ icon sạch trên nền teal đậm và tạo
+  // cảm giác huy hiệu đồ chơi.
+  iconChip: {
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
 });
 
 export function Card({

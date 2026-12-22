@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -34,16 +33,20 @@ import { colors, fonts, outline, spacing } from "../theme";
 import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
-import { APP_LOGO } from "../assets/logoSource";
+import { AUTH_HERO } from "../assets/heroArtSource";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
 import { BackButton, GoogleGlyph } from "../components/icons";
 
 WebBrowser.maybeCompleteAuthSession();
 
 type Props = NativeStackScreenProps<RootStackParamList, "Login">;
 
-export function LoginScreen({ navigation }: Props) {
+export function LoginScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
-  const [email, setEmail] = useState("");
+  // Bị đá về đây do phiên hết hạn: báo rõ lý do và điền sẵn email cũ.
+  const expired = route.params?.reason === "expired";
+  const [email, setEmail] = useState(route.params?.email ?? "");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [remember, setRemember] = useState(true);
@@ -147,16 +150,24 @@ export function LoginScreen({ navigation }: Props) {
           showsVerticalScrollIndicator={false}
         >
           {/* Chào mừng: mascot mini + headline thân thiện. */}
-          <View style={styles.mascot}>
-            <Image
-              source={APP_LOGO}
-              style={styles.mascotLogo}
-            />
-          </View>
+          <ArtTile
+            artUri={AUTH_HERO.uri}
+            size={84}
+            radius={28}
+            style={styles.mascot}
+          />
           <Text style={styles.title}>Chào mừng trở lại</Text>
           <Text style={styles.desc}>
             Đăng nhập để tìm WC sạch gần bạn
           </Text>
+
+          {expired ? (
+            <View style={styles.expiredBox} accessibilityRole="alert">
+              <Text style={styles.expiredText}>
+                Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.
+              </Text>
+            </View>
+          ) : null}
 
           <View style={styles.form}>
             <View style={styles.field}>
@@ -238,6 +249,9 @@ export function LoginScreen({ navigation }: Props) {
             style={styles.button}
             disabled={busy !== null}
           >
+            <View style={styles.btnChip}>
+              <ArtIcon name="user" size={24} />
+            </View>
             <Text style={styles.buttonText}>
               {busy === "login" ? "Đang đăng nhập..." : "Đăng nhập"}
             </Text>
@@ -414,29 +428,8 @@ const styles = StyleSheet.create({
     left: -60,
   },
   scroll: { flexGrow: 1, gap: 16, minWidth: 0 },
-  // Mascot chào mừng: tile trắng + glyph mặt cười + bóng đổ.
-  mascot: {
-    width: 84,
-    height: 84,
-    borderRadius: 30,
-    backgroundColor: colors.surface,
-    borderWidth: 3,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    marginTop: 8,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  mascotLogo: {
-    width: 78,
-    height: 78,
-    borderRadius: 27,
-  },
+  // Mascot chào mừng: ArtTile tự có khung trắng + bóng đổ.
+  mascot: { alignSelf: "center", marginTop: 8 },
   title: {
     fontSize: 24,
     lineHeight: 30,
@@ -525,6 +518,20 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     textAlign: "center",
   },
+  expiredBox: {
+    backgroundColor: colors.sunny,
+    borderWidth: 1,
+    borderColor: colors.amberLine,
+    borderRadius: 16,
+    padding: 12,
+  },
+  expiredText: {
+    color: colors.amber,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    textAlign: "center",
+  },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -560,6 +567,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
   },
   button: {
+    flexDirection: "row",
+    gap: spacing.sm,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
     height: 56,
@@ -573,6 +582,14 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
+  },
+  btnChip: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   buttonText: {
     includeFontPadding: false,

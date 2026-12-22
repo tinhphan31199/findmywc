@@ -36,6 +36,9 @@ import { clearLocalData } from "../utils/localData";
 import { colors, fonts, spacing } from "../theme";
 import { PillButton } from "../components/ui";
 import { BackButton, Chevron } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { HeroBanner } from "../components/HeroBanner";
+import { SETTINGS_HERO } from "../assets/heroArtSource";
 import { noti } from "../utils/noti";
 import { useNotiDialog } from "../stores/dialog";
 
@@ -245,10 +248,14 @@ export function SettingsScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
+        <HeroBanner artUri={SETTINGS_HERO.uri} height={148} />
         <View style={styles.groupBox}>
           <Text style={styles.group}>Tài khoản</Text>
 
           <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "profile" }}>
+            <View style={styles.rowIcon}>
+              <ArtIcon name="user" size={24} />
+            </View>
             <Text style={styles.rowLabel}>Thông tin cá nhân</Text>
             <Text style={styles.rowValue} numberOfLines={1}>{name}</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
@@ -266,11 +273,14 @@ export function SettingsScreen({ navigation }: Props) {
               />
               <Text style={styles.fieldLabel}>Email (gắn với tài khoản)</Text>
               <Text style={styles.email}>{email}</Text>
-              <PillButton title="Lưu tên" onPress={saveName} />
+              <PillButton title="Lưu tên" icon="check" onPress={saveName} />
             </View>
           ) : null}
 
           <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "password" }}>
+            <View style={styles.rowIcon}>
+              <ArtIcon name="lock" size={24} />
+            </View>
             <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
@@ -285,6 +295,7 @@ export function SettingsScreen({ navigation }: Props) {
                   </Text>
                   <PillButton
                     title={passBusy ? "Đang gửi..." : "Gửi mã xác nhận"}
+                    icon="mail"
                     onPress={sendCode}
                     disabled={passBusy}
                     style={passBusy && styles.btnDisabled}
@@ -314,6 +325,7 @@ export function SettingsScreen({ navigation }: Props) {
                   />
                   <PillButton
                     title={passBusy ? "Đang đổi..." : "Đổi mật khẩu"}
+                    icon="lock"
                     onPress={submitNewPass}
                     disabled={passBusy}
                     style={passBusy && styles.btnDisabled}
@@ -330,6 +342,9 @@ export function SettingsScreen({ navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Xóa tài khoản"
           >
+            <View style={[styles.rowIcon, styles.rowIconDanger]}>
+              <ArtIcon name="trash" size={24} />
+            </View>
             <Text style={[styles.rowLabel, styles.danger]}>Xóa tài khoản</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
@@ -380,6 +395,9 @@ export function SettingsScreen({ navigation }: Props) {
             ))}
           </View>
           <TouchableOpacity onPress={clearCache} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
+            <View style={styles.rowIcon}>
+              <ArtIcon name="broom" size={24} />
+            </View>
             <Text style={styles.rowLabel}>Xóa bộ nhớ đệm</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
@@ -390,6 +408,9 @@ export function SettingsScreen({ navigation }: Props) {
             accessibilityRole="button"
             accessibilityLabel="Xóa dữ liệu lưu trên máy"
           >
+            <View style={[styles.rowIcon, styles.rowIconDanger]}>
+              <ArtIcon name="trash" size={24} />
+            </View>
             <Text style={[styles.rowLabel, styles.danger]}>
               Xóa dữ liệu lưu trên máy
             </Text>
@@ -400,14 +421,23 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.groupBox}>
           <Text style={styles.group}>Khác</Text>
           <TouchableOpacity onPress={() => navigation.navigate("Legal", { doc: "terms" })} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
+            <View style={styles.rowIcon}>
+              <ArtIcon name="document" size={24} />
+            </View>
             <Text style={styles.rowLabel}>Điều khoản sử dụng</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
           <TouchableOpacity onPress={() => navigation.navigate("Legal", { doc: "privacy" })} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
+            <View style={styles.rowIcon}>
+              <ArtIcon name="shield" size={24} />
+            </View>
             <Text style={styles.rowLabel}>Chính sách bảo mật</Text>
             <Chevron direction="right" size={13} color={colors.primary} />
           </TouchableOpacity>
           <View style={styles.row}>
+            <View style={styles.rowIcon}>
+              <ArtIcon name="gear" size={24} />
+            </View>
             <Text style={styles.rowLabel}>Phiên bản</Text>
             <Text style={styles.rowValue}>{APP_VERSION}</Text>
           </View>
@@ -438,10 +468,20 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    minHeight: 48,
+    minHeight: 52,
     minWidth: 0,
-    gap: 8,
+    gap: 10,
   },
+  rowIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  rowIconDanger: { backgroundColor: colors.roseBg },
   rowLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
   rowValue: { fontSize: 12, color: colors.body, maxWidth: 140, fontFamily: fonts.regular },
   danger: { color: colors.closed, fontFamily: fonts.semiBold },

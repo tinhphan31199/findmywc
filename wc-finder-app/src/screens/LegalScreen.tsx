@@ -4,6 +4,9 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, spacing } from "../theme";
 import { BackButton } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { HeroBanner } from "../components/HeroBanner";
+import { LEGAL_HERO } from "../assets/heroArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Legal">;
 
@@ -36,7 +39,13 @@ export function LegalScreen({ navigation, route }: Props) {
       ]}
     >
       <BackButton onPress={() => navigation.goBack()} />
-      <Text style={styles.title}>{doc.title}</Text>
+      <View style={styles.titleRow}>
+        <ArtIcon
+          name={route.params.doc === "privacy" ? "shield" : "document"}
+          size={34}
+        />
+        <Text style={styles.title}>{doc.title}</Text>
+      </View>
       <ScrollView
         contentContainerStyle={[
           styles.scroll,
@@ -44,6 +53,7 @@ export function LegalScreen({ navigation, route }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        <HeroBanner artUri={LEGAL_HERO.uri} height={148} />
         <View style={styles.card}>
           <Text style={styles.body} selectable>
             {doc.body}
@@ -57,15 +67,21 @@ export function LegalScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  titleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    marginTop: spacing.md,
+    marginBottom: spacing.md,
+    paddingHorizontal: spacing.lg,
+  },
   title: {
-    fontSize: 24,
-    lineHeight: 30,
+    flex: 1,
+    fontSize: 22,
+    lineHeight: 28,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
-    marginTop: spacing.lg,
-    marginBottom: spacing.md,
-    paddingHorizontal: spacing.lg,
   },
   scroll: { paddingHorizontal: spacing.lg, gap: spacing.md },
   card: {

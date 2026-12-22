@@ -1,22 +1,22 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useNotiDialog, type DialogIcon } from "../stores/dialog";
 import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
-import { BellGlyph, ClockGlyph, GearGlyph, HeartGlyph, PlusGlyph } from "./icons";
+import { ArtIcon } from "./ArtIcon";
 
 // Icon đầu thẻ đổi theo ngữ cảnh dialog (chuông/tim/đồng hồ/điểm…)
 // thay vì luôn là chuông như trước.
 function DialogGlyph({ icon }: { icon: DialogIcon }) {
   switch (icon) {
     case "heart":
-      return <HeartGlyph size={26} />;
+      return <ArtIcon name="heart" size={32} />;
     case "clock":
-      return <ClockGlyph size={26} />;
+      return <ArtIcon name="clock" size={32} />;
     case "plus":
-      return <PlusGlyph size={26} />;
+      return <ArtIcon name="plus" size={32} />;
     case "gear":
-      return <GearGlyph size={26} />;
+      return <ArtIcon name="gear" size={32} />;
     default:
-      return <BellGlyph size={28} />;
+      return <ArtIcon name="bell" size={34} />;
   }
 }
 

@@ -8,12 +8,15 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BackButton, Chevron, ClockGlyph, FunnelGlyph, PlusGlyph, SearchGlyph, XMark } from "../components/icons";
+import { BackButton, Chevron, XMark } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { EmptyArtCard } from "../components/EmptyArtCard";
+import type { ArtIconName } from "../assets/iconArtSource";
+import { HISTORY_EMPTY_BG } from "../assets/emptyBgSource";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory, type HistoryEntry } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
-import { PillButton } from "../components/ui";
 import { colors, fonts, spacing } from "../theme";
 import { timeAgo } from "../utils/format";
 
@@ -28,23 +31,17 @@ const TYPE_META: Record<HistoryEntry["type"], { label: string }> = {
   checkin: { label: "Check-in" },
 };
 
-// Icon chrome vẽ tay; ♥︎/♡︎/★ giữ dạng ký tự vì là biểu tượng
-// đánh giá/yêu thích dùng xuyên suốt app (cùng font Inter hiển thị ổn định).
+const TYPE_ICON: Record<string, ArtIconName> = {
+  search: "search",
+  filter: "funnel",
+  checkin: "plus",
+  review: "star",
+  favorite: "heart",
+  unfavorite: "close",
+};
+
 function TypeIcon({ type }: { type: HistoryEntry["type"] }) {
-  switch (type) {
-    case "search":
-      return <SearchGlyph size={18} color={colors.primaryDark} />;
-    case "filter":
-      return <FunnelGlyph size={16} color={colors.primaryDark} />;
-    case "checkin":
-      return <PlusGlyph size={18} color={colors.primaryDark} />;
-    default:
-      return (
-        <Text style={styles.iconGlyph}>
-          {type === "review" ? "★" : type === "favorite" ? "♥︎" : "♡︎"}
-        </Text>
-      );
-  }
+  return <ArtIcon name={TYPE_ICON[type] ?? "clock"} size={32} />;
 }
 
 // Màn Lịch sử hoạt động: tìm kiếm / lọc / yêu thích / đánh giá / check-in.
@@ -117,19 +114,15 @@ export function HistoryScreen({ navigation }: Props) {
           <ActivityIndicator color={colors.primary} />
         </View>
       ) : items.length === 0 ? (
-        <View style={styles.empty}>
-          <ClockGlyph size={44} color={colors.primary} />
-          <Text style={styles.emptyText}>Chưa có hoạt động nào.</Text>
-          <Text style={styles.emptySub}>
-            Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây.
-          </Text>
-          <PillButton
-            title="Khám phá ngay →"
-            variant="secondary"
-            size="sm"
-            onPress={() => navigation.navigate("Search", undefined)}
-          />
-        </View>
+        <EmptyArtCard
+          artUri={HISTORY_EMPTY_BG.uri}
+          title="Chưa có hoạt động nào."
+          desc="Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây."
+          ctaTitle="Khám phá ngay"
+          ctaIcon="compass"
+          onPressCta={() => navigation.navigate("Search", undefined)}
+          tip="Mẹo: chạm vào một hoạt động để mở lại tìm kiếm hoặc WC đó"
+        />
       ) : (
         <FlatList
           data={items}
@@ -233,7 +226,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  iconGlyph: { fontSize: 20, color: colors.primaryDark },
   info: { flex: 1, minWidth: 0, gap: 4 },
   itemTitle: {
     fontSize: 14,
@@ -253,6 +245,4 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12, padding: spacing.xl },
-  emptyText: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  emptySub: { fontSize: 14, lineHeight: 20, color: colors.body, textAlign: "center", fontFamily: fonts.regular },
 });

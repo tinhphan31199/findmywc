@@ -1,7 +1,6 @@
 import {
   ActivityIndicator,
   BackHandler,
-  Image,
   Platform,
   StyleSheet,
   Text,
@@ -31,11 +30,15 @@ import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
 import { PillButton } from "../components/ui";
 import { BackButton } from "../components/icons";
-import { APP_LOGO } from "../assets/logoSource";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
+import { ONBOARD_ART_1 } from "../assets/slideArtSource";
 import { ToiletArt } from "../components/markerArt";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { StartPointSheet } from "../components/StartPointSheet";
 import {
+  clearNativeCameraStop,
+  clearNativeCameraStopOnRegionChange,
   fitMapCamera,
   GOONG_MAP_STYLE_URL,
   HOME_ZOOM,
@@ -81,6 +84,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
   const cameraRef = useRef<CameraRef>(null);
+  // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; giữ tham chiếu ổn
+  // định để memo của Camera không vỡ khi màn re-render (xem HomeScreen).
+  const cameraDefaultSettings = useMemo(
+    () =>
+      lat != null && lng != null
+        ? { centerCoordinate: [lng, lat], zoomLevel: HOME_ZOOM }
+        : undefined,
+    [lat, lng],
+  );
   const startRef = useRef<BottomSheet>(null);
   const [startOpen, setStartOpen] = useState(false);
 
@@ -179,18 +191,19 @@ export function DirectionsScreen({ navigation, route }: Props) {
       <View style={styles.mapWrap}>
         {detail.isLoading ? (
           <View style={styles.loadingBox}>
-            <Image source={APP_LOGO} style={styles.artLogo} />
+            <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
             <ActivityIndicator color={colors.primary} />
             <Text style={styles.loadingText}>Đang tải địa điểm...</Text>
           </View>
         ) : detail.isError ? (
           <View style={styles.errorBox}>
-            <Image source={APP_LOGO} style={styles.artLogo} />
+            <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
             <Text style={styles.errorTitle}>Không tải được địa điểm 😵</Text>
             <Text style={styles.errorDesc}>Kiểm tra mạng rồi thử lại nhé.</Text>
-            <PillButton title="Thử lại" onPress={() => detail.refetch()} />
+            <PillButton title="Thử lại" icon="refresh" onPress={() => detail.refetch()} />
             <PillButton
               title="Quay lại"
+              icon="close"
               onPress={() => navigation.goBack()}
               variant="secondary"
               size="sm"
@@ -210,13 +223,20 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 attributionEnabled
                 logoEnabled={false}
                 compassEnabled={false}
+                onRegionWillChange={(f) => {
+                  if (!f.properties?.isUserInteraction) return;
+                  clearNativeCameraStop(cameraRef.current);
+                }}
+                onRegionDidChange={(f) => {
+                  clearNativeCameraStopOnRegionChange(
+                    cameraRef.current,
+                    !!f.properties?.isUserInteraction,
+                  );
+                }}
               >
                 <Camera
                   ref={cameraRef}
-                  defaultSettings={{
-                    centerCoordinate: [lng!, lat!],
-                    zoomLevel: HOME_ZOOM,
-                  }}
+                  defaultSettings={cameraDefaultSettings}
                   minZoomLevel={MIN_MAP_ZOOM}
                   maxZoomLevel={MAX_MAP_ZOOM}
                 />
@@ -340,12 +360,12 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </>
         ) : (
           <View style={styles.errorBox}>
-            <Image source={APP_LOGO} style={styles.artLogo} />
+            <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
             <Text style={styles.errorTitle}>Chưa có tọa độ 🗺️</Text>
             <Text style={styles.errorDesc}>
               Địa điểm này thiếu vị trí nên không vẽ đường được.
             </Text>
-            <PillButton title="Quay lại" onPress={() => navigation.goBack()} />
+            <PillButton title="Quay lại" icon="close" onPress={() => navigation.goBack()} />
           </View>
         )}
       </View>
@@ -361,7 +381,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
               routeStart ? `Đổi điểm đi, đang đi từ ${routeStart.label}` : "Nhập điểm đi"
             }
           >
-            <Text style={styles.startPin}>📍</Text>
+            <ArtIcon name="pin" size={20} />
             <Text style={styles.startText} numberOfLines={1}>
               {routeStart ? `Đi từ: ${routeStart.label}` : "GPS đang tắt — nhập điểm đi"}
             </Text>
@@ -453,7 +473,6 @@ const styles = StyleSheet.create({
   map: { flex: 1 },
   // Loading giữa map: mascot + spinner + copy thân thiện.
   loadingBox: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
-  artLogo: { width: 72, height: 72, borderRadius: 25 },
   loadingText: {
     fontSize: 14,
     lineHeight: 20,
@@ -653,7 +672,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.md,
     minHeight: 44,
   },
-  startPin: { fontSize: 14, lineHeight: 20 },
   startText: {
     flex: 1,
     minWidth: 0,

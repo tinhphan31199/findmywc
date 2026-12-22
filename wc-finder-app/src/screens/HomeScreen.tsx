@@ -1,13 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   Easing,
-  Image,
-  Linking,
   PanResponder,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -41,7 +37,6 @@ import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
 import {
   CompassGlyph,
   FunnelGlyph,
-  GearGlyph,
   GpsGlyph,
   MinusGlyph,
   PlusGlyph,
@@ -49,12 +44,17 @@ import {
   ToiletGlyph,
   XMark,
 } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
 import { ToiletArt } from "../components/markerArt";
-import { APP_LOGO } from "../assets/logoSource";
+import { AUTH_HERO } from "../assets/heroArtSource";
+import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
 import { BUBBLE_MASCOT_ANIM } from "../assets/bubbleMascotSource";
 import { Image as ExpoImage } from "expo-image";
 import { distanceMeters } from "../utils/distance";
 import {
+  clearNativeCameraStop,
+  clearNativeCameraStopOnRegionChange,
   DEFAULT_LATITUDE_DELTA,
   easeMapCamera,
   fitMapCamera,
@@ -77,7 +77,9 @@ import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
+import { askPermission } from "../stores/permissionDialog";
 import { useToast } from "../stores/toast";
+import { openLocationSettings } from "../utils/permissions";
 import {
   colors,
   fonts,
@@ -99,17 +101,6 @@ import {
 import type { NearbyToilet } from "../types";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
-
-// Mở thẳng trang bật định vị của hệ thống (openSettings chỉ mở App Info).
-function openLocationSettings() {
-  if (Platform.OS === "android") {
-    Linking.sendIntent("android.settings.LOCATION_SOURCE_SETTINGS").catch(() =>
-      Linking.openSettings(),
-    );
-  } else {
-    Linking.openSettings();
-  }
-}
 
 // Data nearby hiện tại có thuộc vùng quanh GPS không: điểm gần GPS nhất
 // trong list <= 1km, hoặc tâm truy vấn cách GPS <= 800m. Có GPS mà list
@@ -233,7 +224,8 @@ export function HomeScreen() {
   // Khoảng bị BottomNav (overlay) che ở đáy màn: bar + safe-area.
   const navClear = BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8);
   const navigation = useNavigation<Nav>();
-  const locationState = useLocation();
+  const { state: locationState, requestAccess: requestLocationAccess } =
+    useLocation();
   const {
     items: toilets,
     total,
@@ -274,6 +266,20 @@ export function HomeScreen() {
   useSheetBack(startOpen, () => startRef.current?.close());
   const mapRef = useRef<MapViewRef>(null);
   const cameraRef = useRef<CameraRef>(null);
+  // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; chốt object một
+  // lần (khi đã có center) để memo của Camera không vỡ vì object literal mới
+  // mỗi render.
+  const cameraDefaultSettingsRef = useRef<{
+    centerCoordinate: number[];
+    zoomLevel: number;
+  } | null>(null);
+  if (!cameraDefaultSettingsRef.current && center) {
+    cameraDefaultSettingsRef.current = {
+      centerCoordinate: [center.longitude, center.latitude],
+      zoomLevel: HOME_ZOOM,
+    };
+  }
+  const cameraDefaultSettings = cameraDefaultSettingsRef.current;
   // La bàn: xoay bản đồ theo hướng điện thoại.
   // headingAnim chạy bằng native driver (góc kim đã unwrap, không giật
   // khi heading vượt 0/360); camHeading là heading camera đang áp.
@@ -383,14 +389,17 @@ export function HomeScreen() {
   useEffect(() => {
     if (locationState !== "DISABLED" || askedEnableRef.current) return;
     askedEnableRef.current = true;
-    Alert.alert(
-      "Bật định vị",
-      "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường. Bật định vị ngay?",
-      [
-        { text: "Để sau", style: "cancel" },
-        { text: "Mở cài đặt", onPress: openLocationSettings },
-      ],
-    );
+    void askPermission({
+      kind: "gps",
+      kicker: "ĐỊNH VỊ",
+      title: "Bật định vị để tìm WC gần bạn?",
+      body: "Định vị đang tắt nên Flushy chưa thể chỉ WC gần nhất và đường đi.",
+      reasons: ["Hiện vị trí của bạn trên bản đồ", "Gợi ý WC gần nhất & chỉ đường"],
+      confirmLabel: "Mở cài đặt",
+      cancelLabel: "Để sau",
+    }).then((go) => {
+      if (go) openLocationSettings();
+    });
   }, [locationState]);
   // Tắt định vị giữa chừng: banner phải hiện lại dù user từng đóng tay.
   // Bật lại định vị sau khi user đã kéo map đi xa: bay camera về vị trí GPS
@@ -1207,9 +1216,7 @@ export function HomeScreen() {
           },
         ]}
       >
-        <View style={styles.loadingTile}>
-          <Image source={APP_LOGO} style={styles.loadingLogo} />
-        </View>
+        <ArtTile artUri={AUTH_HERO.uri} size={96} radius={32} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
         <Text style={styles.loadingSub}>Chuẩn bị bản đồ toy</Text>
@@ -1218,7 +1225,10 @@ export function HomeScreen() {
   }
 
   return (
-    <View style={styles.root} onLayout={(e) => setRootH(e.nativeEvent.layout.height)}>
+    <View
+      style={styles.root}
+      onLayout={(e) => setRootH(e.nativeEvent.layout.height)}
+    >
       {GOONG_MAP_STYLE_URL ? (
         <MapView
           ref={mapRef}
@@ -1234,6 +1244,10 @@ export function HomeScreen() {
           logoEnabled={false}
           compassEnabled={false}
           onRegionDidChange={(f) => {
+            clearNativeCameraStopOnRegionChange(
+              cameraRef.current,
+              !!f.properties?.isUserInteraction,
+            );
             const r = regionFromFeature(f);
             lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
             // Chỉ cập nhật state khi zoom thật sự đổi (>0.4%): pan thường
@@ -1254,9 +1268,13 @@ export function HomeScreen() {
             setCenter(next);
           }}
           onRegionWillChange={(f) => {
+            if (!f.properties?.isUserInteraction) return;
+            // User bắt đầu kéo/pinch: xoá stop native còn sót từ lần setCamera
+            // trước để re-render giữa gesture không kéo camera về chỗ cũ.
+            clearNativeCameraStop(cameraRef.current);
             // Chỉ ẩn tooltip khi user kéo bản đồ; animation camera tự động
             // không làm mất tooltip.
-            if (!f.properties?.isUserInteraction || !tip) return;
+            if (!tip) return;
             tipSeq.current += 1;
             setTip(null);
           }}
@@ -1267,12 +1285,9 @@ export function HomeScreen() {
         >
           <Camera
             ref={cameraRef}
-            defaultSettings={{
-              centerCoordinate: [center.longitude, center.latitude],
-              zoomLevel: HOME_ZOOM,
-            }}
-            minZoomLevel={MIN_ZOOM}
-            maxZoomLevel={MAX_ZOOM}
+            defaultSettings={cameraDefaultSettings!}
+            minZoomLevel={MIN_MAP_ZOOM}
+            maxZoomLevel={MAX_MAP_ZOOM}
           />
           {markersReady && userLocation && (
             <UserDot
@@ -1552,13 +1567,18 @@ export function HomeScreen() {
           </Text>
           <TouchableOpacity
             style={styles.bannerBtn}
-            onPress={() =>
-              locationState === "DENIED" ? Linking.openSettings() : openLocationSettings()
-            }
+            onPress={() => {
+              if (locationState === "DENIED") requestLocationAccess();
+              else openLocationSettings();
+            }}
             activeOpacity={0.8}
-            accessibilityLabel="Bật GPS"
+            accessibilityLabel={
+              locationState === "DENIED" ? "Bật quyền vị trí" : "Bật GPS"
+            }
           >
-            <Text style={styles.bannerBtnText}>Bật GPS</Text>
+            <Text style={styles.bannerBtnText}>
+              {locationState === "DENIED" ? "Bật vị trí" : "Bật GPS"}
+            </Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => setBannerGone(true)}
@@ -1749,6 +1769,7 @@ export function HomeScreen() {
             ) : null}
             <PillButton
               title="Bắt đầu đi thôi"
+              icon="compass"
               onPress={startDirections}
               accessibilityLabel="Bắt đầu chỉ đường"
             />
@@ -1757,15 +1778,16 @@ export function HomeScreen() {
         {isError ? (
           <View style={styles.stateBox}>
             <View style={styles.stateTile}>
-              <GearGlyph size={34} color={colors.body} />
+              <ArtIcon name="gear" size={52} />
             </View>
             <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
             <Text style={styles.stateDesc}>
               Kiểm tra mạng rồi thử lại nhé.{"\n"}Bạn vẫn xem được WC đã lưu.
             </Text>
-            <PillButton title="Thử lại" onPress={() => refetch()} />
+            <PillButton title="Thử lại" icon="refresh" onPress={() => refetch()} />
             <PillButton
               title="Nới rộng 5km"
+              icon="search"
               onPress={widenSearch}
               variant="secondary"
               size="sm"
@@ -1802,14 +1824,12 @@ export function HomeScreen() {
             ListEmptyComponent={
               !isLoading ? (
                 <View style={styles.stateBox}>
-                  <View style={styles.stateTile}>
-                    <Image source={APP_LOGO} style={styles.stateLogo} />
-                  </View>
+                  <ArtTile artUri={SEARCH_EMPTY_ART.uri} size={90} radius={30} />
                   <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
                   <Text style={styles.stateDesc}>
                     Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                   </Text>
-                  <PillButton title="Nới rộng 5km" onPress={widenSearch} />
+                  <PillButton title="Nới rộng 5km" icon="search" onPress={widenSearch} />
                   <TouchableOpacity
                     onPress={() => resetFilters(defaultRadius)}
                     hitSlop={8}
@@ -1891,27 +1911,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
-  },
-  loadingTile: {
-    width: 104,
-    height: 104,
-    borderRadius: 36,
-    backgroundColor: colors.surface,
-    borderWidth: 3,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  loadingLogo: {
-    width: 98,
-    height: 98,
-    borderRadius: 33,
   },
   loadingText: {
     fontSize: 16,
@@ -2466,12 +2465,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  stateLogo: {
-    width: 90,
-    height: 90,
-    borderRadius: 31,
-  },
-  stateEmoji: { fontSize: 44 },
   stateTitle: {
     fontSize: type.title,
     lineHeight: 24,

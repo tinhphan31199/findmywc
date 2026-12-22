@@ -1,6 +1,5 @@
 import { useRef, useState } from "react";
 import {
-  Image,
   NativeScrollEvent,
   NativeSyntheticEvent,
   ScrollView,
@@ -16,42 +15,25 @@ import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
 import { ensureToken } from "../services/session";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
-import { APP_LOGO } from "../assets/logoSource";
+import { ArtTile } from "../components/ArtTile";
+import { ArtIcon } from "../components/ArtIcon";
+import { ONBOARD_ART_1, ONBOARD_ART_2, ONBOARD_ART_3 } from "../assets/slideArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
-// 3 bước cho new user: tìm → đánh giá → đóng góp (minimal, swipe được).
-const slidesArt = StyleSheet.create({
-  logo: { width: 144, height: 144, borderRadius: 48 },
-  star: { fontSize: 72, lineHeight: 88, color: colors.starDeep },
-  plus: {
-    fontSize: 72,
-    lineHeight: 88,
-    color: colors.primaryDark,
-    fontWeight: "800",
-    includeFontPadding: false,
-    textAlignVertical: "center",
-  },
-});
-
 const SLIDES = [
   {
-    tile: colors.accentSoft,
-    art: <Image source={APP_LOGO} style={slidesArt.logo} />,
+    artUri: ONBOARD_ART_1.uri,
     title: "Tìm WC gần bạn\ntrong tích tắc 🚻",
     desc: "Bản đồ toy với bubble phút đi bộ: gần thì xanh, xa dần cam đỏ.",
   },
   {
-    tile: colors.amberBg,
-    art: (
-      <Text style={slidesArt.star}>★</Text>
-    ),
+    artUri: ONBOARD_ART_2.uri,
     title: "Biết trước có sạch\nkhông ✨",
     desc: "Đánh giá thật từ cộng đồng: sạch sẽ, miễn phí, có vòi xịt...",
   },
   {
-    tile: colors.mintBg,
-    art: <Text style={slidesArt.plus}>＋</Text>,
+    artUri: ONBOARD_ART_3.uri,
     title: "Check-in, lên level\nthành Thổ địa 🏆",
     desc: "Chia sẻ WC mới, gom điểm sạch sẽ và giữ streak mỗi ngày!",
   },
@@ -111,9 +93,7 @@ export function OnboardingScreen({ navigation }: Props) {
         {SLIDES.map((s, i) => (
           <View key={i} style={[styles.slide, { width }]}>
             <View style={styles.artZone}>
-              <View style={[styles.artTile, { backgroundColor: s.tile }]}>
-                {s.art}
-              </View>
+              <ArtTile artUri={s.artUri} size={160} radius={52} />
               <View style={styles.ground} />
             </View>
             <Text style={styles.title}>{s.title}</Text>
@@ -145,8 +125,14 @@ export function OnboardingScreen({ navigation }: Props) {
           </Text>
         </View>
         <TouchableOpacity onPress={next} activeOpacity={0.85} style={styles.button}>
+          <View style={styles.btnChip}>
+            <ArtIcon
+              name={page >= SLIDES.length - 1 ? "check" : "compass"}
+              size={22}
+            />
+          </View>
           <Text style={styles.buttonText}>
-            {page >= SLIDES.length - 1 ? "Bắt đầu ngay 🚀" : "Tiếp theo"}
+            {page >= SLIDES.length - 1 ? "Bắt đầu ngay" : "Tiếp theo"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -197,20 +183,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 40,
   },
   artZone: { alignItems: "center", marginBottom: 8 },
-  artTile: {
-    width: 160,
-    height: 160,
-    borderRadius: 56,
-    borderWidth: 4,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.22,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
-  },
   ground: {
     marginTop: 8,
     width: 104,
@@ -258,6 +230,8 @@ const styles = StyleSheet.create({
   },
   dotOn: { width: 32, backgroundColor: colors.primary },
   button: {
+    flexDirection: "row",
+    gap: spacing.sm,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
     height: 56,
@@ -270,6 +244,14 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 6,
+  },
+  btnChip: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   buttonText: {
     includeFontPadding: false,

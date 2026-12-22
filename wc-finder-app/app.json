@@ -23,7 +23,8 @@
       "supportsTablet": false,
       "bundleIdentifier": "com.wcfinder.app",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Flushy cần vị trí của bạn để tìm WC gần nhất.",
+        "NSLocationWhenInUseUsageDescription": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất.",
         "NSCameraUsageDescription": "Flushy cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
         "NSPhotoLibraryUsageDescription": "Flushy cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },
@@ -66,10 +67,18 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Flushy can vi tri cua ban de tim WC gan nhat."
+          "locationWhenInUsePermission": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất.",
+          "locationAlwaysAndWhenInUsePermission": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất."
         }
       ],
-      "expo-image-picker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Flushy cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh.",
+          "cameraPermission": "Flushy cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
+          "microphonePermission": false
+        }
+      ],
       "expo-web-browser",
       "@maplibre/maplibre-react-native",
       "./plugins/withAndroidCleartext",

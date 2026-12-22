@@ -8,7 +8,8 @@ import {
 } from "react-native";
 import type { Notice } from "../data/mock";
 import { colors, fonts, spacing } from "../theme";
-import { BellGlyph, ToiletGlyph, Chevron } from "./icons";
+import { ArtIcon } from "./ArtIcon";
+import { Chevron } from "./icons";
 
 // Component chung cho mọi thông báo trong app:
 // - <Noti />: thẻ thông báo (tile icon + tiêu đề + nội dung + thời gian).
@@ -41,9 +42,9 @@ export const Noti = memo(function Noti({
         ]}
       >
         {item.kind === "pin" ? (
-          <ToiletGlyph size={24} />
+          <ArtIcon name="home" size={36} />
         ) : (
-          <BellGlyph size={24} />
+          <ArtIcon name="bell" size={36} />
         )}
       </View>
       <View style={styles.msg}>
@@ -106,7 +107,7 @@ export function NotiList({
       ListEmptyComponent={
         <View style={styles.empty}>
           <View style={styles.emptyTile}>
-            <BellGlyph size={48} />
+            <ArtIcon name="bell" size={68} />
           </View>
           <Text style={styles.emptyTitle}>{emptyText}</Text>
           <Text style={styles.emptyDesc}>

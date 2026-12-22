@@ -18,19 +18,23 @@ import { useHistory, type HistoryEntry } from "../stores/history";
 import { useSession } from "../stores/session";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
-import { Chevron, GearGlyph } from "../components/icons";
+import { Chevron } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { HeroBanner } from "../components/HeroBanner";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
+import type { ArtIconName } from "../assets/iconArtSource";
+import { PROFILE_COVER } from "../assets/heroArtSource";
 import { colors, fonts, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 // Gamification nhẹ (designspec: "slightly gamified") — tính local từ
 // số liệu sẵn có, không cần backend: review 10đ, đóng góp 20đ, yêu thích 2đ.
-const LEVELS = [
-  { xp: 0, emoji: "🌱", name: "Mầm non sạch sẽ" },
-  { xp: 50, emoji: "🧭", name: "Người dẫn đường" },
-  { xp: 150, emoji: "🗺️", name: "Thổ địa WC" },
-  { xp: 300, emoji: "🏆", name: "Huyền thoại WC" },
+const LEVELS: { xp: number; icon: ArtIconName; name: string }[] = [
+  { xp: 0, icon: "sprout", name: "Mầm non sạch sẽ" },
+  { xp: 50, icon: "compass", name: "Người dẫn đường" },
+  { xp: 150, icon: "pin", name: "Thổ địa WC" },
+  { xp: 300, icon: "trophy", name: "Huyền thoại WC" },
 ];
 
 // Chuỗi ngày liên tiếp có review/check-in (tính từ hôm nay, cho phép
@@ -150,7 +154,7 @@ export function ProfileScreen() {
           style={styles.gearBtn}
           accessibilityLabel="Mở cài đặt"
         >
-          <GearGlyph size={18} color={colors.primaryDark} />
+          <ArtIcon name="gear" size={26} />
         </TouchableOpacity>
       </View>
 
@@ -163,6 +167,11 @@ export function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        <HeroBanner
+          artUri={PROFILE_COVER.uri}
+          height={128}
+          style={styles.cover}
+        />
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>
             {(name || email || "Khách").charAt(0).toUpperCase()}
@@ -176,7 +185,7 @@ export function ProfileScreen() {
         <View style={styles.levelCard}>
           <View style={styles.levelRow}>
             <View style={styles.levelBadge}>
-              <Text style={styles.levelEmoji}>{level.emoji}</Text>
+              <ArtIcon name={level.icon} size={38} />
             </View>
             <View style={styles.levelInfo}>
               <Text style={styles.levelName}>{level.name}</Text>
@@ -194,12 +203,13 @@ export function ProfileScreen() {
           </View>
           <Text style={styles.levelHint}>
             {next
-              ? `Còn ${next.xp - xp} điểm nữa để lên ${next.emoji} ${next.name}!`
+              ? `Còn ${next.xp - xp} điểm nữa để lên ${next.name}!`
               : "Bạn đã max level — cộng đồng cảm ơn bạn! 🎉"}
           </Text>
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
+            <ArtIcon name="star" size={28} />
             {stats.isPending ? (
               <ActivityIndicator
                 size="small"
@@ -214,6 +224,7 @@ export function ProfileScreen() {
             <Text style={styles.statLabel}>Đánh giá</Text>
           </View>
           <View style={styles.stat}>
+            <ArtIcon name="plus" size={28} />
             {stats.isPending ? (
               <ActivityIndicator
                 size="small"
@@ -228,23 +239,26 @@ export function ProfileScreen() {
             <Text style={styles.statLabel}>Đóng góp</Text>
           </View>
           <View style={styles.stat}>
+            <ArtIcon name="heart" size={28} />
             <Text style={styles.statValue}>{favCount}</Text>
             <Text style={styles.statLabel}>Yêu thích</Text>
           </View>
         </View>
         <View style={styles.menu}>
           <MenuItem
+            icon="clock"
             label="Lịch sử hoạt động"
             onPress={openHistory}
           />
           <MenuItem
+            icon="question"
             label="Trợ giúp & hỗ trợ"
             onPress={() => navigation.navigate("Help")}
           />
           {signedIn ? (
-            <MenuItem label="Đăng xuất" danger onPress={logout} />
+            <MenuItem icon="logout" label="Đăng xuất" danger onPress={logout} />
           ) : (
-            <MenuItem label="Đăng nhập" onPress={goLogin} />
+            <MenuItem icon="user" label="Đăng nhập" onPress={goLogin} />
           )}
         </View>
       </ScrollView>
@@ -254,15 +268,20 @@ export function ProfileScreen() {
 
 function MenuItem({
   label,
+  icon,
   danger,
   onPress,
 }: {
   label: string;
+  icon: ArtIconName;
   danger?: boolean;
   onPress: () => void;
 }) {
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.item}>
+      <View style={[styles.itemIcon, danger && styles.itemIconDanger]}>
+        <ArtIcon name={icon} size={26} />
+      </View>
       <Text style={[styles.itemLabel, danger && styles.itemDanger]}>
         {label}
       </Text>
@@ -310,9 +329,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     minWidth: 0,
   },
+  cover: { alignSelf: "stretch" },
   avatar: {
     width: 88,
     height: 88,
+    // Kéo avatar chồng lên mép dưới banner (gap 16 + 40 chồng).
+    marginTop: -56,
     borderRadius: 32,
     backgroundColor: colors.accentSoft,
     borderWidth: 3,
@@ -374,7 +396,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  levelEmoji: { fontSize: 26 },
   levelInfo: { flex: 1, minWidth: 0, gap: 2 },
   levelName: {
     fontSize: 16,
@@ -446,13 +467,23 @@ const styles = StyleSheet.create({
   item: {
     flexDirection: "row",
     alignItems: "center",
-    paddingVertical: 12,
-    paddingHorizontal: 12,
-    minHeight: 48,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    minHeight: 52,
     minWidth: 0,
-    gap: 8,
+    gap: spacing.md,
     borderRadius: 16,
   },
+  itemIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 13,
+    backgroundColor: colors.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  itemIconDanger: { backgroundColor: colors.roseBg },
   itemLabel: {
     flex: 1,
     minWidth: 0,

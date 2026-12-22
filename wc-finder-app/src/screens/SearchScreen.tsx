@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   RefreshControl,
   StyleSheet,
   Text,
@@ -15,8 +14,10 @@ import { useNavigation, useRoute, type RouteProp } from "@react-navigation/nativ
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { PillButton } from "../components/ui";
-import { BackButton, GearGlyph, SearchGlyph } from "../components/icons";
-import { SEARCH_ART } from "../assets/screenArt";
+import { BackButton, SearchGlyph } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
+import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
@@ -153,7 +154,7 @@ export function SearchScreen() {
       ) : isError ? (
         <View style={styles.noResult}>
           <View style={styles.noResultEmoji}>
-            <GearGlyph size={40} color={colors.body} />
+            <ArtIcon name="gear" size={44} />
           </View>
           <Text style={styles.noResultTitle}>Tải danh sách thất bại</Text>
           <Text style={styles.noResultDesc}>
@@ -161,6 +162,7 @@ export function SearchScreen() {
           </Text>
           <PillButton
             title="Thử lại"
+            icon="refresh"
             onPress={() => refetch()}
             accessibilityLabel="Thử tải lại"
           />
@@ -260,11 +262,7 @@ export function SearchScreen() {
           }
           ListEmptyComponent={
             <View style={styles.noResult}>
-              <Image
-                source={SEARCH_ART}
-                style={styles.noResultArt}
-                accessible={false}
-              />
+              <ArtTile artUri={SEARCH_EMPTY_ART.uri} size={120} radius={36} />
               <Text style={styles.noResultTitle}>
                 {debouncedQ.trim()
                   ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`
@@ -273,7 +271,11 @@ export function SearchScreen() {
               <Text style={styles.noResultDesc}>
                 Thử từ khóa ngắn hơn, xóa bộ lọc, hoặc kéo bản đồ ra xa hơn.
               </Text>
-              <PillButton title="Xóa tìm kiếm" onPress={() => setQ("")} />
+              <PillButton
+                title="Xóa tìm kiếm"
+                icon="close"
+                onPress={() => setQ("")}
+              />
             </View>
           }
         />
@@ -355,8 +357,6 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   noResultEmoji: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  // Mascot Flova (style app icon) — trang trí, screen reader bỏ qua.
-  noResultArt: { width: 120, height: 120, borderRadius: 40 },
   noResultTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
   noResultDesc: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body, textAlign: "center" },
   center: { marginTop: spacing.xl, alignItems: "center" },

@@ -426,6 +426,42 @@ export function CameraGlyph({
   );
 }
 
+// Ảnh thư viện: 2 khung ảnh xếp lớp + mặt trời + đồi núi (thay 🖼️).
+export function PhotoGlyph({
+  size = 22,
+  color = colors.primaryDark,
+  fill = colors.surface,
+}: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Khung sau lệch lên phải */}
+      <View style={bar(7 * u, 3 * u, 14 * u, 11 * u, 3 * u, colors.aqua, B)} />
+      {/* Khung trước */}
+      <View style={bar(3 * u, 6.5 * u, 18 * u, 14 * u, 3.5 * u, fill, B)} />
+      {/* Mặt trời */}
+      <View style={dot(14.5 * u, 9.5 * u, 3.6 * u, color)} />
+      {/* Đồi núi */}
+      <View
+        style={{
+          position: "absolute",
+          left: 6 * u,
+          top: 13 * u,
+          width: 0,
+          height: 0,
+          borderLeftWidth: 3.5 * u,
+          borderRightWidth: 3.5 * u,
+          borderBottomWidth: 5 * u,
+          borderLeftColor: "transparent",
+          borderRightColor: "transparent",
+          borderBottomColor: colors.aqua,
+        }}
+      />
+    </Frame>
+  );
+}
+
 // Logo Google chính thức (4 màu) cho nút đăng nhập — SVG, đúng brand.
 export function GoogleGlyph({ size = 20 }: { size?: number }) {
   return (

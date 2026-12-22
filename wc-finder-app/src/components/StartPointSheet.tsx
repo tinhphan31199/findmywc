@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { searchAddress, type GeocodeHit } from "../services/geocode";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, outline, spacing } from "../theme";
+import { ArtIcon } from "./ArtIcon";
 import { XMark } from "./icons";
 
 // Sheet chọn điểm đi khi GPS tắt: gõ địa chỉ -> gợi ý (Nominatim) ->
@@ -102,7 +103,7 @@ export const StartPointSheet = forwardRef<
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.head}>
-              <Text style={styles.headPin}>📍</Text>
+              <ArtIcon name="pin" size={22} />
               <Text style={styles.title} numberOfLines={1}>
                 Điểm đi
               </Text>
@@ -163,7 +164,7 @@ export const StartPointSheet = forwardRef<
             onPress={() => pick(item)}
             accessibilityLabel={`Chọn điểm đi ${item.full}`}
           >
-            <Text style={styles.itemPin}>📌</Text>
+            <ArtIcon name="pin" size={18} />
             <Text style={styles.itemFull} numberOfLines={2}>
               {item.full}
             </Text>
@@ -194,7 +195,6 @@ const styles = StyleSheet.create({
   },
   header: { gap: spacing.md, paddingBottom: spacing.sm },
   head: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-  headPin: { fontSize: 20, lineHeight: 26 },
   title: {
     flex: 1,
     minWidth: 0,
@@ -285,7 +285,6 @@ const styles = StyleSheet.create({
     padding: spacing.md,
     minHeight: 52,
   },
-  itemPin: { fontSize: 16, lineHeight: 22 },
   itemFull: {
     flex: 1,
     minWidth: 0,

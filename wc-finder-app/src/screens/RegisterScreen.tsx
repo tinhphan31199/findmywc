@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -23,7 +22,9 @@ import {
 } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BackButton } from "../components/icons";
-import { APP_LOGO } from "../assets/logoSource";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
+import { AUTH_HERO } from "../assets/heroArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
@@ -87,9 +88,12 @@ export function RegisterScreen({ navigation }: Props) {
           <BackButton onPress={() => navigation.goBack()} />
 
           {/* Chào new user: mascot + lời hứa giá trị, minimal options. */}
-          <View style={styles.mascot}>
-            <Image source={APP_LOGO} style={styles.mascotLogo} />
-          </View>
+          <ArtTile
+            artUri={AUTH_HERO.uri}
+            size={84}
+            radius={28}
+            style={styles.mascot}
+          />
           <Text style={styles.title}>Tạo tài khoản miễn phí 🎉</Text>
           <Text style={styles.desc}>
             30 giây thôi — lưu WC yêu thích, đánh giá và giúp cộng đồng nhé!
@@ -160,6 +164,9 @@ export function RegisterScreen({ navigation }: Props) {
             style={styles.button}
             disabled={busy}
           >
+            <View style={styles.btnChip}>
+              <ArtIcon name="plus" size={24} />
+            </View>
             <Text style={styles.buttonText}>
               {busy ? "Đang tạo tài khoản..." : "Đăng ký ngay"}
             </Text>
@@ -221,23 +228,7 @@ const styles = StyleSheet.create({
     left: -60,
   },
   scroll: { flexGrow: 1, gap: 16, minWidth: 0 },
-  mascot: {
-    width: 84,
-    height: 84,
-    borderRadius: 30,
-    backgroundColor: colors.surface,
-    borderWidth: 3,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    alignSelf: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.2,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  mascotLogo: { width: 78, height: 78, borderRadius: 27 },
+  mascot: { alignSelf: "center" },
   title: {
     fontSize: 24,
     lineHeight: 30,
@@ -327,6 +318,8 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   button: {
+    flexDirection: "row",
+    gap: spacing.sm,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
     height: 56,
@@ -340,6 +333,14 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
+  },
+  btnChip: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   buttonText: {
     includeFontPadding: false,

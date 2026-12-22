@@ -20,10 +20,14 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
+import { ensureCameraPermission } from "../utils/permissions";
 import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { PillButton } from "../components/ui";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
+import { CELEBRATE_ART, CHECKIN_PHOTO_ART } from "../assets/slideArtSource";
 import { XMark } from "../components/icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
@@ -174,18 +178,12 @@ export function CheckinScreen() {
     setSuggError(false);
   };
 
-  // Bấm là mở thẳng camera / thư viện của thiết bị, không qua dialog trung gian.
+  // Camera xin quyền bằng popup của app trước khi gọi hộp thoại hệ thống;
+  // thư viện dùng Photo Picker của hệ thống nên không cần quyền.
   const pickPhoto = async (source: "camera" | "library") => {
     const asset = await (async () => {
       if (source === "camera") {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          noti(
-            "Cần quyền camera",
-            "Cho phép app dùng camera để chụp ảnh toilet.",
-          );
-          return null;
-        }
+        if (!(await ensureCameraPermission())) return null;
         // Mở camera thiết bị.
         const shot = await ImagePicker.launchCameraAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -194,11 +192,6 @@ export function CheckinScreen() {
         });
         if (shot.canceled || !shot.assets[0]) return null;
         return shot.assets[0];
-      }
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        noti("Cần quyền thư viện", "Cho phép app truy cập ảnh.");
-        return null;
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
@@ -332,7 +325,7 @@ export function CheckinScreen() {
   if (celebrate) {
     return (
       <View style={[styles.root, styles.celeb, { paddingTop: insets.top }]}>
-        <Text style={styles.celebEmoji}>🎉</Text>
+        <ArtTile artUri={CELEBRATE_ART.uri} size={160} radius={52} />
         <Text style={styles.celebTitle}>Tuyệt vời!</Text>
         <Text style={styles.celebDesc}>
           +1 địa điểm mới cho cộng đồng 🎯{"\n"}
@@ -344,6 +337,7 @@ export function CheckinScreen() {
         <View style={styles.celebCtas}>
           <PillButton
             title="Xem WC vừa tạo →"
+            icon="pin"
             onPress={() => {
               // Thay luôn màn check-in bằng Detail: back từ Detail về thẳng Main.
               navigation.replace("Detail", { id: celebrate.id });
@@ -351,6 +345,7 @@ export function CheckinScreen() {
           />
           <PillButton
             title="Xong"
+            icon="check"
             variant="ghost"
             onPress={() => navigation.goBack()}
           />
@@ -428,13 +423,14 @@ export function CheckinScreen() {
                 style={styles.retakeBtn}
                 activeOpacity={0.8}
               >
-                <Text style={styles.retakeText}>📷 Chụp lại</Text>
+                <ArtIcon name="camera" size={20} />
+                <Text style={styles.retakeText}>Chụp lại</Text>
               </TouchableOpacity>
             </View>
           </View>
         ) : (
           <View style={styles.photoEmpty}>
-            <Text style={styles.photoEmoji}>📷</Text>
+            <ArtTile artUri={CHECKIN_PHOTO_ART.uri} size={112} radius={36} />
             <Text style={styles.photoHint}>
               Chụp ảnh toilet để mọi người dễ nhận biết
             </Text>
@@ -445,6 +441,9 @@ export function CheckinScreen() {
                 activeOpacity={0.8}
                 disabled={compressing}
               >
+                <View style={styles.photoBtnChip}>
+                  <ArtIcon name="camera" size={20} />
+                </View>
                 <Text style={styles.photoBtnText}>
                   {compressing ? "Đang nén..." : "Chụp ảnh"}
                 </Text>
@@ -455,6 +454,7 @@ export function CheckinScreen() {
                 activeOpacity={0.8}
                 disabled={compressing}
               >
+                <ArtIcon name="gallery" size={20} />
                 <Text style={styles.photoBtnGhostText}>Thư viện</Text>
               </TouchableOpacity>
             </View>
@@ -683,8 +683,11 @@ export function CheckinScreen() {
           onPress={() => !save.isPending && save.mutate()}
           activeOpacity={0.85}
         >
+          <View style={styles.saveChip}>
+            <ArtIcon name="check" size={22} />
+          </View>
           <Text style={styles.saveText}>
-            {save.isPending ? "Đang lưu..." : "🚀 Lưu check-in"}
+            {save.isPending ? "Đang lưu..." : "Lưu check-in"}
           </Text>
         </TouchableOpacity>
       </View>
@@ -796,7 +799,6 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     gap: spacing.md,
   },
-  celebEmoji: { fontSize: 72 },
   celebTitle: {
     fontSize: 22,
     lineHeight: 28,
@@ -857,18 +859,27 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: spacing.sm,
   },
-  photoEmoji: { fontSize: 40 },
   photoHint: { fontSize: 14, lineHeight: 20, color: colors.body, fontFamily: fonts.regular, textAlign: "center" },
   photoRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
   photoBtn: {
+    flexDirection: "row",
+    gap: 8,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
     height: 48,
-    paddingHorizontal: spacing.xl,
+    paddingHorizontal: spacing.lg,
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
     borderColor: outline.white65,
+  },
+  photoBtnChip: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   photoBtnText: {
     color: colors.surface,
@@ -907,11 +918,13 @@ const styles = StyleSheet.create({
   },
   previewHint: { fontSize: 12, lineHeight: 16, color: colors.body, fontFamily: fonts.regular, flexShrink: 1 },
   retakeBtn: {
+    flexDirection: "row",
+    gap: 6,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
@@ -1052,6 +1065,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
   },
   saveBtn: {
+    flexDirection: "row",
+    gap: spacing.sm,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
     height: 56,
@@ -1064,6 +1079,14 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     shadowOffset: { width: 0, height: 8 },
     elevation: 5,
+  },
+  saveChip: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   saveBtnDisabled: { opacity: 0.6 },
   saveText: {

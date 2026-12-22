@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Keyboard, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Circle, Path } from "react-native-svg";
 import { useUnreadCount } from "../stores/notifications";
+import { ArtIcon } from "./ArtIcon";
+import type { ArtIconName } from "../assets/iconArtSource";
 import { colors, fonts, outline } from "../theme";
 
 export type TabKey = "home" | "favorites" | "notifications" | "profile";
@@ -13,68 +14,10 @@ export type TabKey = "home" | "favorites" | "notifications" | "profile";
 // không bị nav che.
 export const BOTTOM_NAV_HEIGHT = 88;
 
-type IconName = "home" | "heart" | "bell" | "user" | "plus";
-
-// Bộ icon menu vẽ cùng một hệ: stroke 2, đầu nét bo tròn, viewBox 24 —
-// thay glyph Unicode (⌂ ♥︎ ◎ ○) vì mỗi font cho một độ đậm/kích thước khác nhau.
-function NavIcon({
-  name,
-  size = 22,
-  color = colors.muted,
-  strokeWidth = 2,
-}: {
-  name: IconName;
-  size?: number;
-  color?: string;
-  strokeWidth?: number;
-}) {
-  const stroke = {
-    stroke: color,
-    strokeWidth,
-    strokeLinecap: "round" as const,
-    strokeLinejoin: "round" as const,
-    fill: "none",
-  };
-  return (
-    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-      {name === "home" && (
-        <>
-          <Path d="M3 10.2 12 3l9 7.2" {...stroke} />
-          <Path
-            d="M5.5 8.8V19a1.6 1.6 0 0 0 1.6 1.6h9.8A1.6 1.6 0 0 0 18.5 19V8.8"
-            {...stroke}
-          />
-          <Path d="M10 20.6v-4.8h4v4.8" {...stroke} />
-        </>
-      )}
-      {name === "heart" && (
-        <Path
-          d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"
-          {...stroke}
-        />
-      )}
-      {name === "bell" && (
-        <>
-          <Path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" {...stroke} />
-          <Path d="M13.73 21a2 2 0 0 1-3.46 0" {...stroke} />
-        </>
-      )}
-      {name === "user" && (
-        <>
-          <Circle cx={12} cy={7} r={4} {...stroke} />
-          <Path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" {...stroke} />
-        </>
-      )}
-      {name === "plus" && (
-        <Path d="M12 5v14M5 12h14" {...stroke} strokeWidth={strokeWidth} />
-      )}
-    </Svg>
-  );
-}
-
-// Kawaii bottom nav: rounded-24 floating bar, pill active (aqua soft +
-// deep-teal glyph), toy-like center check-in button. 44pt+ tap targets.
-const TABS: { key: TabKey; label: string; icon: IconName }[] = [
+// Kawaii bottom nav: rounded-24 floating bar, pill active (aqua soft),
+// icon 3D bóng bẩy cùng họ illustration, toy-like center check-in button.
+// Tab inactive hạ opacity để vẫn phân cấp rõ tab đang chọn.
+const TABS: { key: TabKey; label: string; icon: ArtIconName }[] = [
   { key: "home", label: "Trang chủ", icon: "home" },
   { key: "favorites", label: "Yêu thích", icon: "heart" },
   { key: "notifications", label: "Thông báo", icon: "bell" },
@@ -125,10 +68,10 @@ export function BottomNav({
       >
         <View style={[styles.tabBody, on && styles.tabBodyOn, { borderRadius: 20 }]}>
           <View style={styles.glyphWrap}>
-            <NavIcon
+            <ArtIcon
               name={t.icon}
-              size={22}
-              color={on ? colors.primaryDark : colors.muted}
+              size={26}
+              style={!on ? styles.tabIconOff : undefined}
             />
             {showBadge && (
               <View style={styles.badge}>
@@ -195,10 +138,10 @@ export function BottomNav({
         {TABS.slice(2).map(renderTab)}
       </View>
 
-      {/* Nút + ở giữa: mở màn check-in (chụp ảnh + nhập thông tin toilet).
-          Absolute trong wrapper (top 0 + wrapper paddingTop FAB_PROTRUDE):
-          toàn bộ nút nằm trong biên wrapper nên không bị clip, phần trên vẫn
-          trồi khỏi bar đúng thiết kế. */}
+      {/* Nút giữa (nhân vật Flushy cầm máy ảnh): mở màn check-in (chụp ảnh +
+          nhập thông tin toilet). Absolute trong wrapper (top 0 + wrapper
+          paddingTop FAB_PROTRUDE): toàn bộ nút nằm trong biên wrapper nên
+          không bị clip, phần trên vẫn trồi khỏi bar đúng thiết kế. */}
       <TouchableOpacity
         onPress={onCheckin}
         activeOpacity={0.8}
@@ -208,7 +151,7 @@ export function BottomNav({
         accessibilityLabel="Check-in toilet mới"
       >
         <View style={styles.checkinBtn}>
-          <NavIcon name="plus" size={26} color={colors.surface} strokeWidth={2.5} />
+          <ArtIcon name="checkin" size={48} />
         </View>
       </TouchableOpacity>
     </View>
@@ -283,9 +226,11 @@ const styles = StyleSheet.create({
     position: "relative",
     alignItems: "center",
     justifyContent: "center",
-    width: 26,
-    height: 26,
+    width: 28,
+    height: 28,
   },
+  // Tab chưa chọn: icon 3D giảm opacity để tab active nổi bật rõ.
+  tabIconOff: { opacity: 0.5 },
   // Badge deep-teal để chữ trắng 11px đủ tương phản.
   badge: {
     position: "absolute",
@@ -311,18 +256,18 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     fontFamily: fonts.bold,
   },
-  // Nút + trung tâm: khối đồ chơi teal nổi, viền trắng dày.
+  // Nút giữa: khối đồ chơi teal nổi, viền trắng dày, chứa mascot 3D.
   checkinWrap: { alignItems: "center", justifyContent: "center", gap: 4 },
   // Giữ chỗ trong hàng tab để label thẳng hàng: cao 24dp = phần nút còn lại
   // trong layout cũ (56dp + marginTop -26), FAB thật render absolute.
-  checkinSpacer: { width: 56, height: 24 },
+  checkinSpacer: { width: 60, height: 24 },
   // FAB nằm trên cùng wrapper: absolute -> không tham gia layout, không bị
   // container bar clip; top 0 nằm trong vùng paddingTop của host.
   fabAbs: { position: "absolute", top: 0, alignSelf: "center" },
   checkinBtn: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: colors.primaryDark,
     alignItems: "center",
     justifyContent: "center",

@@ -1,7 +1,7 @@
 export type RootStackParamList = {
   Splash: undefined;
   Onboarding: undefined;
-  Login: undefined;
+  Login: { reason?: "expired"; email?: string } | undefined;
   Register: undefined;
   Forgot: undefined;
   Main: undefined;

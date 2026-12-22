@@ -73,11 +73,69 @@ function toLngLat(coords: readonly GeoCoord[]): number[][] {
   return coords.map(({ longitude, latitude }) => [longitude, latitude]);
 }
 
+// MLRN v10 + Fabric (new arch): setCamera() đẩy stop qua setNativeProps;
+// Fabric giữ lại trong nativeProps_DEPRECATED và gửi lại stop cũ mỗi khi map
+// host re-render, kéo camera về vị trí cũ đè lên pinch/kéo tay của user
+// (maplibre-react-native#950, chỉ hết hẳn từ v11 / PR #861). Ghi đè stop
+// bằng lệnh rỗng (moveTo 0ms, không toạ độ) — native bỏ qua vì camera không
+// đổi — sau khi animation xong, lúc camera dừng (onRegionDidChange) hoặc
+// ngay khi user bắt đầu vuốt.
+const EMPTY_CAMERA_STOP: CameraStop = {
+  animationMode: "moveTo",
+  animationDuration: 0,
+};
+// CameraStop phía native mặc định 2000ms khi stop không truyền animationDuration.
+const DEFAULT_NATIVE_STOP_MS = 2000;
+const STOP_RESET_BUFFER_MS = 250;
+const stopResetTimers = new WeakMap<CameraRef, ReturnType<typeof setTimeout>>();
+const animationUntil = new WeakMap<CameraRef, number>();
+
+export function clearNativeCameraStop(
+  camera: CameraRef | null | undefined,
+): void {
+  camera?.setCamera(EMPTY_CAMERA_STOP);
+}
+
+// Gọi từ onRegionDidChange (camera vừa dừng do gesture hoặc animation): xoá
+// stop native ngay, trước khi state update của region change kích hoạt
+// re-render replay stop cũ. Bỏ qua nếu camera vừa được lập trình di chuyển
+// trong animation window — lúc đó timer/gesture end sẽ xoá.
+export function clearNativeCameraStopOnRegionChange(
+  camera: CameraRef | null | undefined,
+  isUserInteraction: boolean,
+): void {
+  if (!camera) return;
+  if (!isUserInteraction && Date.now() < (animationUntil.get(camera) ?? 0)) {
+    return;
+  }
+  clearNativeCameraStop(camera);
+}
+
+function scheduleNativeCameraStopReset(
+  camera: CameraRef | null | undefined,
+  animationMs: number,
+): void {
+  if (!camera) return;
+  const delay = animationMs + STOP_RESET_BUFFER_MS;
+  animationUntil.set(camera, Date.now() + delay);
+  const pending = stopResetTimers.get(camera);
+  if (pending) clearTimeout(pending);
+  const timer = setTimeout(() => {
+    stopResetTimers.delete(camera);
+    camera.setCamera(EMPTY_CAMERA_STOP);
+  }, delay);
+  stopResetTimers.set(camera, timer);
+}
+
 export function easeMapCamera(
   camera: CameraRef | null | undefined,
   stop: CameraStop,
 ): void {
   camera?.setCamera({ ...stop, animationMode: "easeTo" });
+  scheduleNativeCameraStopReset(
+    camera,
+    stop.animationDuration ?? DEFAULT_NATIVE_STOP_MS,
+  );
 }
 
 export function lineFeature(
@@ -127,8 +185,10 @@ export function fitMapCamera(
       animationDuration,
       animationMode: "easeTo",
     });
+    scheduleNativeCameraStopReset(camera, animationDuration);
     return true;
   }
   camera.fitBounds([maxLng, maxLat], [minLng, minLat], [...padding], animationDuration);
+  scheduleNativeCameraStopReset(camera, animationDuration);
   return true;
 }

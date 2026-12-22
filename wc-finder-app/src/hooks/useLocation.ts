@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AppState, Linking } from "react-native";
 import * as Location from "expo-location";
 import type { LocationSubscription } from "expo-location";
 import { useMapStore } from "../stores/mapStore";
+import { askPermission } from "../stores/permissionDialog";
+import { openLocationSettings } from "../utils/permissions";
 
 // Spec section 21 states.
 export type LocationState =
@@ -18,6 +20,29 @@ const SERVICES_POLL_MS = 4000;
 // GPS yếu (ERROR) thử lấy lại vị trí thưa hơn, tránh gọi liên tục.
 const ERROR_RETRY_MS = 30000;
 
+// Popup xin quyền vị trí theo UI app: hiện trước hộp thoại hệ thống để
+// giải thích lý do; user đồng ý mới gọi requestForegroundPermissionsAsync.
+const LOCATION_PRIMER = {
+  kind: "location" as const,
+  kicker: "QUYỀN VỊ TRÍ",
+  title: "Bật vị trí để tìm WC gần bạn?",
+  body: "Flushy cần vị trí của bạn để tìm WC sạch gần nhất và chỉ đường nhanh nhất.",
+  reasons: [
+    "Tìm WC gần nhất quanh bạn",
+    "Tính khoảng cách & thời gian đi bộ",
+  ],
+  confirmLabel: "Cho phép vị trí",
+  cancelLabel: "Để sau",
+};
+const LOCATION_DENIED = {
+  kind: "location" as const,
+  kicker: "QUYỀN VỊ TRÍ",
+  title: "Chưa có quyền vị trí",
+  body: "Quyền vị trí của Flushy đang tắt. Mở Cài đặt, chọn Vị trí và bật cho Flushy nhé.",
+  confirmLabel: "Mở Cài đặt",
+  cancelLabel: "Để sau",
+};
+
 // getCurrentPositionAsync không có timeout và có thể treo vĩnh viễn
 // (emulator chưa set location / GPS yếu) -> race 10s rồi fallback HCMC
 // để map luôn hiện, không kẹt màn hình loading.
@@ -28,7 +53,14 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
   ]);
 }
 
-export function useLocation() {
+export type LocationAccess = {
+  state: LocationState;
+  // User bấm "Bật vị trí" (banner) khi quyền chưa được cấp: popup của app
+  // hỏi trước, đồng ý mới gọi hộp thoại hệ thống / mở Cài đặt.
+  requestAccess: () => void;
+};
+
+export function useLocation(): LocationAccess {
   const [state, setState] = useState<LocationState>("LOADING");
   const setUserLocation = useMapStore((s) => s.setUserLocation);
   const setCenter = useMapStore((s) => s.setCenter);
@@ -39,6 +71,9 @@ export function useLocation() {
   // Chặn 2 lượt lấy vị trí chạy song song (poll trùng AppState...).
   const acquiringRef = useRef(false);
   const lastErrorRetryRef = useRef(0);
+  // Đang mở popup xin quyền mở Cài đặt: chặn bấm lặp.
+  const promptingRef = useRef(false);
+  const requestAccessRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     let done = false;
@@ -142,51 +177,138 @@ export function useLocation() {
       return true;
     };
 
-    // Lưới an toàn tuyệt đối: bất kỳ bước nào treo (kể cả native
-    // hasServicesEnabled/requestPermissions trên máy lạ) thì sau 15s
-    // vẫn vào map ở HCMC, không bao giờ kẹt màn hình loading.
-    const hardTimer = setTimeout(() => {
+    // Lưới an toàn tuyệt đối: bất kỳ bước native nào treo (hasServicesEnabled,
+    // getForegroundPermissions...) thì sau 15s vẫn vào map ở HCMC. Popup xin
+    // quyền của app do user quyết định nên tạm dừng lưới này khi đang mở.
+    const finishBoot = (s: LocationState) => {
+      done = true;
+      if (hardTimer) clearTimeout(hardTimer);
+      hardTimer = undefined;
+      setCenter(HCMC);
+      switchState(s);
+    };
+    let hardTimer: ReturnType<typeof setTimeout> | undefined = setTimeout(() => {
       if (done) return;
       done = true;
       setCenter(HCMC);
       switchState("ERROR");
     }, 15000);
+
+    const showDeniedSettings = async () => {
+      const go = await askPermission(LOCATION_DENIED);
+      if (go && !disposed) await Linking.openSettings().catch(() => {});
+    };
+
+    const resumeAfterGrant = async (): Promise<boolean> => {
+      if (acquiringRef.current) return false;
+      acquiringRef.current = true;
+      try {
+        const ok = await acquire(true);
+        if (!ok || disposed) return false;
+        switchState("GRANTED");
+        await startWatch();
+        return true;
+      } finally {
+        acquiringRef.current = false;
+      }
+    };
+
+    const requestAccess = async () => {
+      if (disposed || promptingRef.current) return;
+      promptingRef.current = true;
+      try {
+        let enabled = true;
+        try {
+          enabled = await Location.hasServicesEnabledAsync();
+        } catch {
+          // để bước dưới tự xử lý
+        }
+        if (disposed) return;
+        if (!enabled) {
+          openLocationSettings();
+          return;
+        }
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (disposed) return;
+        if (perm.status === "granted") {
+          // User vừa bật quyền trong Cài đặt: lấy vị trí ngay.
+          lastErrorRetryRef.current = 0;
+          await resumeAfterGrant();
+          return;
+        }
+        if (!perm.canAskAgain) {
+          await showDeniedSettings();
+          return;
+        }
+        // Chưa từng hỏi hoặc còn hỏi lại được: popup app trước, đồng ý mới
+        // bật hộp thoại quyền của hệ thống.
+        const agreed = await askPermission(LOCATION_PRIMER);
+        if (!agreed || disposed) return;
+        const asked = await Location.requestForegroundPermissionsAsync();
+        if (disposed) return;
+        if (asked.status !== "granted") {
+          if (!asked.canAskAgain) await showDeniedSettings();
+          return;
+        }
+        lastErrorRetryRef.current = 0;
+        await resumeAfterGrant();
+      } catch {
+        // lỗi native tạm thời: poll định kỳ sẽ tự thử lại
+      } finally {
+        promptingRef.current = false;
+      }
+    };
+    requestAccessRef.current = () => void requestAccess();
+
     (async () => {
       try {
         const enabled = await Location.hasServicesEnabledAsync();
         if (!enabled) {
-          done = true;
-          clearTimeout(hardTimer);
-          setCenter(HCMC);
-          switchState("DISABLED");
+          finishBoot("DISABLED");
           return;
         }
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") {
-          done = true;
-          clearTimeout(hardTimer);
-          setCenter(HCMC);
-          switchState("DENIED");
-          return;
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.status !== "granted") {
+          if (perm.status === "undetermined") {
+            // Lần đầu hỏi quyền: popup của app trước, user đồng ý mới gọi
+            // hộp thoại hệ thống (không tự bật dialog mặc định).
+            done = true;
+            if (hardTimer) clearTimeout(hardTimer);
+            hardTimer = undefined;
+            const agreed = await askPermission(LOCATION_PRIMER);
+            if (disposed) return;
+            if (!agreed) {
+              setCenter(HCMC);
+              switchState("DENIED");
+              return;
+            }
+            const asked = await Location.requestForegroundPermissionsAsync();
+            if (disposed) return;
+            if (asked.status !== "granted") {
+              setCenter(HCMC);
+              switchState("DENIED");
+              if (!asked.canAskAgain) void showDeniedSettings();
+              return;
+            }
+          } else {
+            // Đã từ chối từ trước: vào map ngay kèm banner, không tự hỏi lại.
+            finishBoot("DENIED");
+            return;
+          }
         }
         const ok = await acquire();
         if (!ok) {
           // GPS treo/không có: vẫn cho vào map ở HCMC để dùng được.
-          done = true;
-          clearTimeout(hardTimer);
-          setCenter(HCMC);
-          switchState("ERROR");
+          finishBoot("ERROR");
           return;
         }
-        switchState("GRANTED");
         done = true;
-        clearTimeout(hardTimer);
+        if (hardTimer) clearTimeout(hardTimer);
+        hardTimer = undefined;
+        switchState("GRANTED");
         await startWatch();
       } catch {
-        done = true;
-        clearTimeout(hardTimer);
-        setCenter(HCMC);
-        switchState("ERROR");
+        finishBoot("ERROR");
       }
     })();
 
@@ -212,23 +334,15 @@ export function useLocation() {
       if (cur === "ERROR" && nowMs - lastErrorRetryRef.current < ERROR_RETRY_MS) {
         return;
       }
-      if (acquiringRef.current) return;
+      if (acquiringRef.current || promptingRef.current) return;
       acquiringRef.current = true;
       try {
-        // DENIED: user có thể vừa cấp quyền trong cài đặt hệ thống rồi quay
-        // về. Chỉ bật popup khi quyền còn 'undetermined' (iOS) để không hỏi
-        // lặp; còn 'denied' thì chờ poll sau — user tự bật trong Settings.
+        // Quyền chưa cấp thì KHÔNG tự gọi hộp thoại hệ thống (user chưa
+        // đồng ý popup của app); chỉ tiếp tục khi quyền đã thực sự được
+        // cấp, vd. user vừa bật trong Cài đặt rồi quay lại app.
         const perm = await Location.getForegroundPermissionsAsync();
-        if (perm.status === "undetermined") {
-          const asked = await Location.requestForegroundPermissionsAsync();
-          if (asked.status !== "granted") {
-            switchState("DENIED");
-            return;
-          }
-        } else if (perm.status !== "granted") {
-          // GPS đã bật nhưng quyền vẫn chưa cấp: chuyển sang DENIED để
-          // banner mở đúng cài đặt app (thay vì cài đặt định vị).
-          if (stateRef.current !== "DENIED") switchState("DENIED");
+        if (perm.status !== "granted") {
+          if (cur !== "DENIED") switchState("DENIED");
           return;
         }
         // forceCenter: GPS bật lại -> recenter query về vị trí thật.
@@ -251,12 +365,17 @@ export function useLocation() {
 
     return () => {
       disposed = true;
-      clearTimeout(hardTimer);
+      requestAccessRef.current = () => {};
+      if (hardTimer) clearTimeout(hardTimer);
       clearInterval(pollTimer);
       appStateSub.remove();
       stopWatch();
     };
   }, [setCenter, setGpsOrigin, setUserLocation]);
 
-  return state;
+  const requestAccess = useCallback(() => {
+    requestAccessRef.current();
+  }, []);
+
+  return { state, requestAccess };
 }

@@ -5,7 +5,11 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { NotiList } from "../components/Noti";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
+import { EmptyArtCard } from "../components/EmptyArtCard";
+import { ArtIcon } from "../components/ArtIcon";
+import { NOTIFICATIONS_EMPTY_BG } from "../assets/emptyBgSource";
 import { useNotifications } from "../stores/notifications";
+import { useSession } from "../stores/session";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, outline, spacing } from "../theme";
 import { requireLogin } from "../utils/requireAuth";
@@ -19,6 +23,7 @@ export function NotificationsScreen() {
   const items = useNotifications((s) => s.items);
   const markRead = useNotifications((s) => s.markRead);
   const markAllRead = useNotifications((s) => s.markAllRead);
+  const setTabMain = useSession((s) => s.setTab);
   const unread = items.reduce((n, i) => n + (i.unread ? 1 : 0), 0);
   // Segment Tất cả/Chưa đọc + chưa đọc lên trước.
   const [tab, setTab] = useState<"all" | "unread">("all");
@@ -64,7 +69,7 @@ export function NotificationsScreen() {
           style={styles.gearBtn}
           accessibilityLabel="Mở cài đặt"
         >
-          <Text style={styles.gear}>⚙</Text>
+          <ArtIcon name="gear" size={26} />
         </TouchableOpacity>
       </View>
 
@@ -105,11 +110,22 @@ export function NotificationsScreen() {
           ))}
         </View>
       )}
-      <NotiList
-        data={visible}
-        onPress={handlePress}
-        emptyText={tab === "unread" ? "Không còn thông báo chưa đọc. 🎉" : undefined}
-      />
+      {items.length === 0 ? (
+        <EmptyArtCard
+          artUri={NOTIFICATIONS_EMPTY_BG.uri}
+          title="Chưa có thông báo nào"
+          desc="WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!"
+          ctaTitle="Khám phá ngay"
+          ctaIcon="compass"
+          onPressCta={() => setTabMain("home")}
+        />
+      ) : (
+        <NotiList
+          data={visible}
+          onPress={handlePress}
+          emptyText={tab === "unread" ? "Không còn thông báo chưa đọc. 🎉" : undefined}
+        />
+      )}
     </View>
   );
 }
@@ -139,7 +155,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 2,
   },
-  gear: { fontSize: 20, lineHeight: 24, textAlign: "center" },
   // Dải tổng quan: mint khi có mới, chữ calm khi đã đọc hết (Peak-End).
   summary: {
     flexDirection: "row",

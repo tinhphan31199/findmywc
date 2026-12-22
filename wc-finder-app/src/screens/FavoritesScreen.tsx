@@ -2,7 +2,6 @@ import { useCallback, useEffect } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -13,9 +12,9 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
-import { PillButton } from "../components/ui";
+import { EmptyArtCard } from "../components/EmptyArtCard";
 import { SearchGlyph } from "../components/icons";
-import { APP_LOGO } from "../assets/logoSource";
+import { FAVORITES_EMPTY_BG } from "../assets/favoritesEmptySource";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
@@ -75,30 +74,19 @@ export function FavoritesScreen() {
       </View>
 
       {!loaded ? (
-        <View style={styles.empty}>
+        <View style={styles.loading}>
           <ActivityIndicator color={colors.primary} />
         </View>
       ) : items.length === 0 ? (
-        <View style={styles.empty}>
-          <View style={styles.illustration}>
-            <Image source={APP_LOGO} style={styles.illustrationLogo} />
-            <View style={styles.heartBadge}>
-              <Text style={styles.heartBadgeText}>♥</Text>
-            </View>
-          </View>
-          <Text style={styles.emptyTitle}>Chưa có WC ruột nào 💗</Text>
-          <Text style={styles.emptyDesc}>
-            Lưu những WC sạch, tiện để tìm lại trong tích tắc.
-          </Text>
-          <PillButton
-            title="Khám phá ngay 🗺️"
-            onPress={() => setTab("home")}
-            style={styles.ctaStretch}
-          />
-          <Text style={styles.tip}>
-            Mẹo: chạm ♡ ở bất kỳ WC nào để lưu vào đây
-          </Text>
-        </View>
+        <EmptyArtCard
+          artUri={FAVORITES_EMPTY_BG.uri}
+          title="Chưa có WC ruột nào 💗"
+          desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
+          ctaTitle="Khám phá ngay"
+          ctaIcon="compass"
+          onPressCta={() => setTab("home")}
+          tip="Mẹo: chạm ♡ ở bất kỳ WC nào để lưu vào đây"
+        />
       ) : (
         <FlatList
           data={items}
@@ -162,65 +150,9 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
-  empty: {
+  loading: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: spacing.xxl,
-    paddingBottom: spacing.xl,
-    gap: 16,
-    minWidth: 0,
-  },
-  illustration: {
-    width: 132,
-    height: 132,
-    borderRadius: 46,
-    backgroundColor: colors.blush,
-    borderWidth: 3,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.15,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 4,
-  },
-  illustrationLogo: { width: 108, height: 108, borderRadius: 38 },
-  // Huy hiệu tim chồng lên góc tile: yêu thích².
-  heartBadge: {
-    position: "absolute",
-    right: -6,
-    bottom: -6,
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.pinkDeep,
-    borderWidth: 3,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  heartBadgeText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: colors.surface,
-    fontSize: 18,
-    lineHeight: 22,
-  },
-  emptyTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
-  emptyDesc: { fontSize: 14, lineHeight: 20, color: colors.body, textAlign: "center", fontFamily: fonts.regular },
-  ctaStretch: { alignSelf: "stretch" },
-  tip: {
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.body,
-    fontFamily: fonts.regular,
-    textAlign: "center",
   },
 });

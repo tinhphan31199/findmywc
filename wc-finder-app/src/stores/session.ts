@@ -1,6 +1,13 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
-import { clearTokens, getToken } from "../services/api";
+import {
+  ApiError,
+  clearTokens,
+  getToken,
+  refreshAccessToken,
+  setSessionExpiredListener,
+} from "../services/api";
+import { kickToLoginExpired } from "../navigation/ref";
 import { userApi } from "../services/user";
 import type { TabKey } from "../components/BottomNav";
 import { useFavorites } from "./favorites";
@@ -69,7 +76,9 @@ export const useSession = create<SessionState>((set) => ({
       useHistory.getState().switchAccount(userId);
       useSettings.getState().load();
       // Tên + email chuẩn lấy từ API theo token (fail-soft khi offline).
-      const token = await getToken();
+      // Mất access token nhưng còn refresh token thì đổi access mới trước.
+      let token = await getToken();
+      if (!token && account) token = await refreshAccessToken();
       if (token) {
         try {
           const me = await userApi.me();
@@ -92,11 +101,17 @@ export const useSession = create<SessionState>((set) => ({
             useFavorites.getState().switchAccount(null);
             useHistory.getState().switchAccount(null);
           }
-        } catch {
-          // Offline: giữ tên/email đã lưu local.
+        } catch (e) {
+          if (e instanceof ApiError && e.status === 401) {
+            // Server từ chối dứt khoát -> phiên hết hạn, đá về Login.
+            // Nếu /auth/refresh vừa 401 thì listener đã xử lý (no-op).
+            handleSessionExpired();
+          }
+          // Offline / lỗi tạm thời: giữ tên/email đã lưu local.
         }
-      } else if (!account) {
-        set({ name: "", email: "", userId: null });
+      } else if (account) {
+        // Còn tài khoản đã lưu nhưng không còn token nào dùng được.
+        handleSessionExpired();
       }
     } catch {
       set({ loaded: true });
@@ -138,3 +153,18 @@ export const useSession = create<SessionState>((set) => ({
   },
   setTab: (activeTab) => set({ activeTab }),
 }));
+
+// Phiên đăng nhập hết hạn dứt khoát (refresh token bị từ chối / mất token):
+// xoá tài khoản local, về kho khách và đá user ra màn Login. Bỏ qua token
+// ẩn danh của khách (signedIn=false) — ensureToken tự cấp token mới.
+function handleSessionExpired(): void {
+  const state = useSession.getState();
+  if (!state.signedIn) return;
+  const email = state.email || undefined;
+  state.signOut();
+  kickToLoginExpired(email);
+}
+
+// Đăng ký listener để mọi request 401 (kể cả upload ảnh) đều được đá về
+// Login khi refresh thất bại dứt khoát.
+setSessionExpiredListener(handleSessionExpired);

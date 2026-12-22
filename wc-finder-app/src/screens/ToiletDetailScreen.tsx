@@ -1,7 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -22,9 +21,11 @@ import * as ImagePicker from "expo-image-picker";
 import { Card, PillButton, PopHeart } from "../components/ui";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { ReviewDiscussionModal } from "../components/ReviewDiscussionModal";
-import { PlaceGlyph, BackButton, XMark, CameraGlyph } from "../components/icons";
-import { APP_LOGO } from "../assets/logoSource";
+import { PlaceGlyph, BackButton, XMark } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
 import { MarkerGlyph } from "../components/markerArt";
+import { ONBOARD_ART_1 } from "../assets/slideArtSource";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
 import type { ReviewItem } from "../types";
@@ -32,6 +33,7 @@ import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
 import { compressImageAsync } from "../utils/compressImage";
+import { ensureCameraPermission } from "../utils/permissions";
 import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
 import { avatarTile } from "../utils/avatar";
@@ -101,6 +103,20 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     staleTime: 60_000,
     gcTime: 5 * 60_000,
   });
+  // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; giữ tham chiếu ổn
+  // định để memo của Camera không vỡ khi màn re-render (xem HomeScreen).
+  const camLat = detail.data?.location.latitude;
+  const camLng = detail.data?.location.longitude;
+  const cameraDefaultSettings = useMemo(
+    () =>
+      camLat != null && camLng != null
+        ? {
+            centerCoordinate: [camLng, camLat],
+            zoomLevel: MAP_DETAIL_ZOOM,
+          }
+        : undefined,
+    [camLat, camLng],
+  );
   //Ảnh + đánh giá chạy song song với detail thay vì nối tiếp theo detail.isSuccess.
   const photos = useQuery({
     queryKey: ["photos", id],
@@ -149,11 +165,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const pickImageAsset = async (source: "camera" | "library") => {
     const raw = await (async () => {
       if (source === "camera") {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          noti("Cần quyền camera", "Cho phép Flushy dùng camera để chụp ảnh.");
-          return null;
-        }
+        if (!(await ensureCameraPermission())) return null;
         const shot = await ImagePicker.launchCameraAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           quality: 0.8,
@@ -162,11 +174,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         if (shot.canceled || !shot.assets[0]) return null;
         return shot.assets[0];
       }
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        noti("Cần quyền thư viện", "Cho phép Flushy truy cập ảnh để thêm ảnh.");
-        return null;
-      }
+      // Photo Picker / PHPicker của hệ thống không cần quyền thư viện ảnh.
       const picked = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ImagePicker.MediaTypeOptions.Images,
         quality: 0.8,
@@ -416,10 +424,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               compassEnabled={false}
             >
               <Camera
-                defaultSettings={{
-                  centerCoordinate: [dLng!, dLat!],
-                  zoomLevel: MAP_DETAIL_ZOOM,
-                }}
+                defaultSettings={cameraDefaultSettings}
                 minZoomLevel={MIN_MAP_ZOOM}
                 maxZoomLevel={MAX_MAP_ZOOM}
               />
@@ -453,7 +458,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           )
         ) : (
           <View style={styles.mapFallback}>
-            <Image source={APP_LOGO} style={styles.mapFallbackLogo} />
+            <ArtTile artUri={ONBOARD_ART_1.uri} size={64} radius={22} />
             <Text style={styles.mapFallbackTitle}>Chưa có vị trí</Text>
             <Text style={styles.mapFallbackDesc}>
               {t.address ?? "Địa điểm này chưa có tọa độ nên không vẽ bản đồ được."}
@@ -617,8 +622,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               activeOpacity={0.85}
               style={styles.addPhotoChip}
             >
+              <ArtIcon name="camera" size={18} />
               <Text style={styles.addPhotoChipText}>
-                {upload.isPending ? "Đang tải..." : "+ Thêm ảnh"}
+                {upload.isPending ? "Đang tải..." : "Thêm ảnh"}
               </Text>
             </TouchableOpacity>
           </>
@@ -630,7 +636,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             accessibilityLabel="Thêm ảnh đầu tiên"
           >
             <View style={styles.photoEmptyTile}>
-              <CameraGlyph size={22} color={colors.primaryDark} />
+              <ArtIcon name="camera" size={28} />
             </View>
             <View style={styles.photoEmptyBody}>
               <Text style={styles.photoEmptyTitle}>
@@ -765,6 +771,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               activeOpacity={0.8}
               style={styles.attachBtn}
             >
+              <ArtIcon name="camera" size={20} />
               <Text style={styles.attachBtnText}>Chụp ảnh</Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -772,6 +779,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               activeOpacity={0.8}
               style={[styles.attachBtn, styles.attachBtnGhost]}
             >
+              <ArtIcon name="gallery" size={20} />
               <Text style={styles.attachBtnGhostText}>Thư viện</Text>
             </TouchableOpacity>
           </View>
@@ -780,9 +788,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               submitReview.isPending
                 ? "Đang gửi..."
                 : stars > 0
-                  ? `Gửi đánh giá ${stars}★`
+                  ? `Gửi đánh giá ${stars} sao`
                   : "Gửi đánh giá"
             }
+            icon="star"
             onPress={() => {
               if (submitReview.isPending) return;
               if (stars < 1) {
@@ -933,6 +942,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         <View style={styles.footerMain}>
           <PillButton
             title="Chỉ đường"
+            icon="compass"
             onPress={() => navigation.navigate("Directions", { id })}
           />
         </View>
@@ -954,7 +964,6 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     padding: spacing.xl,
   },
-  mapFallbackLogo: { width: 64, height: 64, borderRadius: 22 },
   mapFallbackTitle: {
     fontSize: 18,
     lineHeight: 24,
@@ -1172,6 +1181,8 @@ const styles = StyleSheet.create({
   },
   attachBtn: {
     flex: 1,
+    flexDirection: "row",
+    gap: 6,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surfaceTint,
@@ -1425,6 +1436,9 @@ const styles = StyleSheet.create({
   },
   // Đã có ảnh: chip "+ Thêm ảnh" gọn, không chiếm cả hàng.
   addPhotoChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     alignSelf: "flex-start",
     borderRadius: 999,
     borderWidth: 1,

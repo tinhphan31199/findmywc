@@ -12,7 +12,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, spacing } from "../theme";
-import { BackButton, Chevron, FlagGlyph, MailGlyph, MinusGlyph, PlusGlyph } from "../components/icons";
+import { BackButton, Chevron, MinusGlyph, PlusGlyph } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
+import { HeroBanner } from "../components/HeroBanner";
+import { HELP_HERO } from "../assets/heroArtSource";
 import { noti } from "../utils/noti";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Help">;
@@ -86,6 +89,7 @@ export function HelpScreen({ navigation }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        <HeroBanner artUri={HELP_HERO.uri} height={148} />
         <Text style={styles.section}>Câu hỏi thường gặp</Text>
         {FAQS.map((f, i) => {
           const isOpen = open === i;
@@ -120,7 +124,9 @@ export function HelpScreen({ navigation }: Props) {
           accessibilityRole="button"
           accessibilityLabel={`Gửi email tới ${SUPPORT_EMAIL}`}
         >
-          <MailGlyph size={18} color={colors.primaryDark} />
+          <View style={styles.itemIcon}>
+            <ArtIcon name="mail" size={30} />
+          </View>
           <Text style={styles.itemLabel}>{SUPPORT_EMAIL}</Text>
           <Chevron direction="right" size={13} color={colors.primary} />
         </TouchableOpacity>
@@ -135,7 +141,9 @@ export function HelpScreen({ navigation }: Props) {
           style={styles.item}
           accessibilityRole="button"
         >
-          <FlagGlyph size={18} color={colors.primaryDark} />
+          <View style={styles.itemIcon}>
+            <ArtIcon name="flag" size={30} />
+          </View>
           <Text style={styles.itemLabel}>Báo thông tin toilet sai</Text>
           <Chevron direction="right" size={13} color={colors.primary} />
         </TouchableOpacity>
@@ -209,9 +217,19 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
     backgroundColor: colors.surface,
     borderRadius: 20,
-    padding: spacing.lg,
-    gap: 8,
-    minHeight: 48,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.sm,
+    gap: spacing.md,
+    minHeight: 60,
+  },
+  itemIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
   },
   itemLabel: { flex: 1, fontSize: 14, lineHeight: 20, color: colors.ink, fontFamily: fonts.semiBold },
   version: {

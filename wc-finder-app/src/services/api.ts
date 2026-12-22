@@ -116,14 +116,27 @@ export class ApiError extends Error {
 
 let refreshInFlight: Promise<string | null> | null = null;
 
+// stores/session.ts đăng ký listener này (api.ts không import store để
+// tránh vòng import) để đá user về Login khi phiên chết hẳn.
+let sessionExpiredListener: (() => void) | null = null;
+
+export function setSessionExpiredListener(fn: (() => void) | null): void {
+  sessionExpiredListener = fn;
+}
+
 // Single-flight: nhiều request 401 cùng lúc chỉ gọi /auth/refresh 1 lần.
-// Chỉ xoá token khi refresh bị từ chối dứt khoát (4xx); lỗi mạng/5xx giữ
-// token để lần sau thử lại thay vì đăng xuất oan khi offline tạm thời.
+// Chỉ xoá token + báo hết phiên khi refresh bị từ chối dứt khoát (400/401/
+// 403/422: hết hạn, sai chữ ký, bị thu hồi sau reset mật khẩu...); lỗi
+// mạng/5xx/408/429 (rate limit) giữ token để lần sau thử lại, không đá oan.
 export function refreshAccessToken(): Promise<string | null> {
   if (refreshInFlight) return refreshInFlight;
   refreshInFlight = (async () => {
     const refresh = await getRefreshToken();
-    if (!refresh) return null;
+    if (!refresh) {
+      // Không còn refresh token để gia hạn -> phiên chết hẳn.
+      sessionExpiredListener?.();
+      return null;
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 15000);
     try {
@@ -146,7 +159,15 @@ export function refreshAccessToken(): Promise<string | null> {
         }
         return null;
       }
-      if (r.status >= 400 && r.status < 500) await clearTokens();
+      if (
+        r.status === 400 ||
+        r.status === 401 ||
+        r.status === 403 ||
+        r.status === 422
+      ) {
+        await clearTokens();
+        sessionExpiredListener?.();
+      }
       return null;
     } catch {
       return null;

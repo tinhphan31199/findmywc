@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Image,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -14,8 +13,9 @@ import { healthCheck } from "../services/api";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
-import { CartGlyph, StoreGlyph } from "../components/icons";
-import { APP_LOGO } from "../assets/logoSource";
+import { ArtIcon } from "../components/ArtIcon";
+import { ArtTile } from "../components/ArtTile";
+import { AUTH_HERO } from "../assets/heroArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
 
@@ -87,19 +87,14 @@ export function SplashScreen({ navigation }: Props) {
       >
         <View style={styles.mascotZone}>
           <View style={[styles.chip, styles.chipLeft]}>
-            <StoreGlyph size={28} />
+            <ArtIcon name="home" size={34} />
           </View>
           <View style={[styles.chip, styles.chipRight]}>
-            <CartGlyph size={28} />
+            <ArtIcon name="heart" size={34} />
           </View>
           <Text style={[styles.spark, styles.sparkA]}>✦</Text>
           <Text style={[styles.spark, styles.sparkB]}>✦</Text>
-          <View style={styles.mascot}>
-            <Image
-              source={APP_LOGO}
-              style={styles.mascotLogo}
-            />
-          </View>
+          <ArtTile artUri={AUTH_HERO.uri} size={96} radius={32} />
           <View style={styles.ground} />
         </View>
         <Text style={styles.name}>Flushy</Text>
@@ -108,13 +103,16 @@ export function SplashScreen({ navigation }: Props) {
         </Text>
         <View style={styles.pills}>
           <View style={styles.pill}>
-            <Text style={styles.pillText}>✨ Sạch sẽ</Text>
+            <ArtIcon name="check" size={18} />
+            <Text style={styles.pillText}>Sạch sẽ</Text>
           </View>
           <View style={styles.pill}>
-            <Text style={styles.pillText}>💧 Miễn phí</Text>
+            <ArtIcon name="heart" size={18} />
+            <Text style={styles.pillText}>Miễn phí</Text>
           </View>
           <View style={styles.pill}>
-            <Text style={styles.pillText}>📍 Gần bạn</Text>
+            <ArtIcon name="pin" size={18} />
+            <Text style={styles.pillText}>Gần bạn</Text>
           </View>
         </View>
       </View>
@@ -137,7 +135,12 @@ export function SplashScreen({ navigation }: Props) {
           disabled={!loaded || starting}
         >
           {loaded && !starting ? (
-            <Text style={styles.buttonText}>Bắt đầu tìm WC</Text>
+            <>
+              <View style={styles.btnChip}>
+                <ArtIcon name="compass" size={22} />
+              </View>
+              <Text style={styles.buttonText}>Bắt đầu tìm WC</Text>
+            </>
           ) : (
             <ActivityIndicator color={colors.surface} />
           )}
@@ -225,26 +228,6 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
     marginBottom: 8,
   },
-  mascot: {
-    width: 96,
-    height: 96,
-    borderRadius: 32,
-    backgroundColor: colors.surface,
-    borderWidth: 4,
-    borderColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
-  },
-  mascotLogo: {
-    width: 88,
-    height: 88,
-    borderRadius: 28,
-  },
   ground: {
     marginTop: 8,
     width: 96,
@@ -296,12 +279,15 @@ const styles = StyleSheet.create({
   },
   pills: { flexDirection: "row", gap: 8, flexWrap: "wrap", justifyContent: "center" },
   pill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 6,
   },
   pillText: {
     fontSize: 12,
@@ -313,6 +299,8 @@ const styles = StyleSheet.create({
   },
   bottom: { gap: 12, alignItems: "stretch" },
   button: {
+    flexDirection: "row",
+    gap: spacing.sm,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
     height: 56,
@@ -325,6 +313,14 @@ const styles = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 },
     elevation: 6,
+  },
+  btnChip: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
   },
   buttonText: {
     includeFontPadding: false,

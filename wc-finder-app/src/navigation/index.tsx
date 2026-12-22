@@ -2,6 +2,7 @@ import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { Toast } from "../components/Toast";
 import { NotiDialog } from "../components/NotiDialog";
+import { PermissionDialog } from "../components/PermissionDialog";
 import { DirectionsScreen } from "../screens/DirectionsScreen";
 import { CheckinScreen } from "../screens/CheckinScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
@@ -16,13 +17,14 @@ import { SearchScreen } from "../screens/SearchScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { SplashScreen } from "../screens/SplashScreen";
 import { ToiletDetailScreen } from "../screens/ToiletDetailScreen";
+import { navigationRef } from "./ref";
 import type { RootStackParamList } from "./types";
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function Navigation() {
   return (
-    <NavigationContainer>
+    <NavigationContainer ref={navigationRef}>
       <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
@@ -73,6 +75,7 @@ export function Navigation() {
       {/* Toast + popup xác nhận hiện trên mọi màn hình. */}
       <Toast />
       <NotiDialog />
+      <PermissionDialog />
     </NavigationContainer>
   );
 }
