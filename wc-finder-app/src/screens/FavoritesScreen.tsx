@@ -82,8 +82,6 @@ export function FavoritesScreen() {
           artUri={FAVORITES_EMPTY_BG.uri}
           title="Chưa có WC ruột nào 💗"
           desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
-          ctaTitle="Khám phá ngay"
-          ctaIcon="compass"
           onPressCta={() => setTab("home")}
           tip="Mẹo: chạm ♡ ở bất kỳ WC nào để lưu vào đây"
         />

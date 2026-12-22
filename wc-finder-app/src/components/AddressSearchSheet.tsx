@@ -1,6 +1,5 @@
 import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ActivityIndicator,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -16,6 +15,7 @@ import { searchAddress, type GeocodeHit } from "../services/geocode";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
+import { ArtButton } from "./ArtButton";
 import { Chevron, ClockGlyph, GpsGlyph, SearchGlyph, ToiletGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
@@ -227,29 +227,22 @@ export const AddressSearchSheet = forwardRef<
               </View>
             )}
 
-            <TouchableOpacity
+            <ArtButton
+              art={loading ? "addressFindBusy" : "addressFind"}
               onPress={() => search()}
-              activeOpacity={0.85}
-              style={[styles.find, loading && styles.findOff]}
               disabled={loading}
-            >
-              {loading ? (
-                <ActivityIndicator color={colors.surface} />
-              ) : (
-                <Text style={styles.findText}>Tìm WC bằng AI</Text>
-              )}
-            </TouchableOpacity>
+              accessibilityLabel="Tìm WC bằng AI"
+              fluid
+            />
 
             {error ? (
               <View style={styles.errorBox}>
                 <Text style={styles.error}>{error}</Text>
-                <TouchableOpacity
+                <ArtButton
+                  art="addressRetry"
                   onPress={() => search()}
-                  style={styles.retryBtn}
-                  activeOpacity={0.85}
-                >
-                  <Text style={styles.retryText}>Thử lại</Text>
-                </TouchableOpacity>
+                  accessibilityLabel="Thử lại"
+                />
               </View>
             ) : null}
 
@@ -428,22 +421,6 @@ const styles = StyleSheet.create({
     maxWidth: "100%",
   },
   suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
-  find: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 52,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  findOff: { opacity: 0.7 },
-  findText: {includeFontPadding: false, textAlignVertical: "center", textAlign: "center", color: colors.surface, fontWeight: "700", fontFamily: fonts.bold, fontSize: 15, lineHeight: 20 },
   errorBox: {
     backgroundColor: colors.roseBg,
     borderWidth: 1,
@@ -453,22 +430,6 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   error: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
-  retryBtn: {
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: outline.danger50,
-    borderRadius: 999,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  retryText: {
-    color: colors.error,
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-  },
   count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
   scanning: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
   empty: { color: colors.body, fontSize: 14, lineHeight: 20, textAlign: "center" },

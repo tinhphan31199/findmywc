@@ -28,7 +28,7 @@ import type { RouteMode } from "../services/directions";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
-import { PillButton } from "../components/ui";
+import { ArtButton } from "../components/ArtButton";
 import { BackButton } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
@@ -200,13 +200,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
             <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
             <Text style={styles.errorTitle}>Không tải được địa điểm 😵</Text>
             <Text style={styles.errorDesc}>Kiểm tra mạng rồi thử lại nhé.</Text>
-            <PillButton title="Thử lại" icon="refresh" onPress={() => detail.refetch()} />
-            <PillButton
-              title="Quay lại"
-              icon="close"
+            <ArtButton
+              art="dirRetry"
+              onPress={() => detail.refetch()}
+              accessibilityLabel="Thử lại"
+            />
+            <ArtButton
+              art="dirBackSm"
               onPress={() => navigation.goBack()}
-              variant="secondary"
-              size="sm"
+              accessibilityLabel="Quay lại"
             />
           </View>
         ) : hasCoords ? (
@@ -365,7 +367,11 @@ export function DirectionsScreen({ navigation, route }: Props) {
             <Text style={styles.errorDesc}>
               Địa điểm này thiếu vị trí nên không vẽ đường được.
             </Text>
-            <PillButton title="Quay lại" icon="close" onPress={() => navigation.goBack()} />
+            <ArtButton
+              art="dirBack"
+              onPress={() => navigation.goBack()}
+              accessibilityLabel="Quay lại"
+            />
           </View>
         )}
       </View>

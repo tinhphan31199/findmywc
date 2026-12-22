@@ -34,9 +34,9 @@ import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
 import { AUTH_HERO } from "../assets/heroArtSource";
-import { ArtIcon } from "../components/ArtIcon";
+import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
-import { BackButton, GoogleGlyph } from "../components/icons";
+import { BackButton } from "../components/icons";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -243,19 +243,13 @@ export function LoginScreen({ navigation, route }: Props) {
             </TouchableOpacity>
           </View>
 
-          <TouchableOpacity
+          <ArtButton
+            art={busy === "login" ? "loginSubmitBusy" : "loginSubmit"}
             onPress={submitLogin}
-            activeOpacity={0.85}
-            style={styles.button}
             disabled={busy !== null}
-          >
-            <View style={styles.btnChip}>
-              <ArtIcon name="user" size={24} />
-            </View>
-            <Text style={styles.buttonText}>
-              {busy === "login" ? "Đang đăng nhập..." : "Đăng nhập"}
-            </Text>
-          </TouchableOpacity>
+            accessibilityLabel="Đăng nhập"
+            fluid
+          />
 
           <View style={styles.dividerRow}>
             <View style={styles.dividerLine} />
@@ -273,17 +267,14 @@ export function LoginScreen({ navigation, route }: Props) {
             />
           ) : __DEV__ ? (
             <>
-              <TouchableOpacity
+              <ArtButton
+                art="loginGoogle"
                 onPress={googleUnconfigured}
-                activeOpacity={0.85}
-                style={[styles.google, styles.googleOff]}
                 disabled={busy !== null}
-              >
-                <View style={styles.gBadge}>
-                  <GoogleGlyph size={18} />
-                </View>
-                <Text style={styles.googleText}>Tiếp tục với Google</Text>
-              </TouchableOpacity>
+                accessibilityLabel="Tiếp tục với Google"
+                style={styles.googleOff}
+                fluid
+              />
               <Text style={styles.hint}>
                 Nút Google sẽ bật sau khi cấu hình Client ID trong .env
               </Text>
@@ -374,7 +365,8 @@ function GoogleSignInButton({
   }, [gResponse]);
 
   return (
-    <TouchableOpacity
+    <ArtButton
+      art={busy ? "loginGoogleBusy" : "loginGoogle"}
       onPress={() => {
         // Expo Go không intercept được redirect scheme custom -> Google
         // luôn trả 400. Chặn sớm, hướng user sang dev build / email login.
@@ -392,17 +384,10 @@ function GoogleSignInButton({
           onBusyChange(false);
         });
       }}
-      activeOpacity={0.85}
-      style={styles.google}
       disabled={disabled || busy || !gRequest}
-    >
-      <View style={styles.gBadge}>
-        <GoogleGlyph size={18} />
-      </View>
-      <Text style={styles.googleText}>
-        {busy ? "Đang mở Google..." : "Tiếp tục với Google"}
-      </Text>
-    </TouchableOpacity>
+      accessibilityLabel="Tiếp tục với Google"
+      fluid
+    />
   );
 }
 
@@ -566,41 +551,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontFamily: fonts.semiBold,
   },
-  button: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 56,
-    justifyContent: "center",
-    alignSelf: "stretch",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  btnChip: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    fontSize: 16,
-    lineHeight: 22,
-  },
   dividerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   dividerLine: { flex: 1, height: 1, backgroundColor: colors.line },
   divider: {
@@ -609,44 +559,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: fonts.regular,
   },
-  google: {
-    flexDirection: "row",
-    backgroundColor: colors.surface,
-    borderWidth: 2,
-    borderColor: outline.aqua35,
-    borderRadius: 999,
-    height: 56,
-    justifyContent: "center",
-    alignSelf: "stretch",
-    alignItems: "center",
-    gap: 8,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
-  },
   googleOff: { opacity: 0.7 },
-  gBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  googleText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.primaryDark,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    lineHeight: 20,
-  },
   hint: { color: colors.body, fontSize: 12, lineHeight: 16, textAlign: "center", fontFamily: fonts.regular },
   signupWrap: { minHeight: 44, justifyContent: "center" },
   signup: {

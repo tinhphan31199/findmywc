@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { Image, StyleSheet, Text, View } from "react-native";
-import { PillButton } from "./ui";
-import type { ArtIconName } from "../assets/iconArtSource";
+import { ArtButton } from "./ArtButton";
 import { colors, fonts, radius, shadow, spacing } from "../theme";
 
 // Khung "truyen tranh" bo tron cho trang thai trong: anh nen 9:16 phu kin
@@ -12,16 +11,12 @@ export function EmptyArtCard({
   artUri,
   title,
   desc,
-  ctaTitle,
-  ctaIcon,
   onPressCta,
   tip,
 }: {
   artUri: string;
   title: string;
   desc: string;
-  ctaTitle: string;
-  ctaIcon?: ArtIconName;
   onPressCta: () => void;
   tip?: string;
 }) {
@@ -41,11 +36,11 @@ export function EmptyArtCard({
         <View style={styles.emptyContent}>
           <Text style={styles.emptyTitle}>{title}</Text>
           <Text style={styles.emptyDesc}>{desc}</Text>
-          <PillButton
-            title={ctaTitle}
-            icon={ctaIcon}
+          <ArtButton
+            art="emptyExplore"
             onPress={onPressCta}
-            style={styles.ctaStretch}
+            accessibilityLabel="Khám phá ngay"
+            style={styles.ctaWrap}
           />
           {tip ? <Text style={styles.tip}>{tip}</Text> : null}
         </View>
@@ -95,7 +90,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontFamily: fonts.regular,
   },
-  ctaStretch: { alignSelf: "stretch", marginTop: 18 },
+  ctaWrap: { marginTop: 14 },
   tip: {
     marginTop: 12,
     fontSize: 12,

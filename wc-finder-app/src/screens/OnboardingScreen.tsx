@@ -14,9 +14,9 @@ import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { useSession } from "../stores/session";
 import { ensureToken } from "../services/session";
-import { colors, fonts, outline, scrim, spacing } from "../theme";
+import { colors, fonts, scrim, spacing } from "../theme";
+import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
-import { ArtIcon } from "../components/ArtIcon";
 import { ONBOARD_ART_1, ONBOARD_ART_2, ONBOARD_ART_3 } from "../assets/slideArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
@@ -124,17 +124,14 @@ export function OnboardingScreen({ navigation }: Props) {
             {page + 1}/{SLIDES.length}
           </Text>
         </View>
-        <TouchableOpacity onPress={next} activeOpacity={0.85} style={styles.button}>
-          <View style={styles.btnChip}>
-            <ArtIcon
-              name={page >= SLIDES.length - 1 ? "check" : "compass"}
-              size={22}
-            />
-          </View>
-          <Text style={styles.buttonText}>
-            {page >= SLIDES.length - 1 ? "Bắt đầu ngay" : "Tiếp theo"}
-          </Text>
-        </TouchableOpacity>
+        <ArtButton
+          art={page >= SLIDES.length - 1 ? "onboardStart" : "onboardNext"}
+          onPress={next}
+          accessibilityLabel={
+            page >= SLIDES.length - 1 ? "Bắt đầu ngay" : "Tiếp theo"
+          }
+          fluid
+        />
       </View>
     </View>
   );
@@ -229,38 +226,4 @@ const styles = StyleSheet.create({
     backgroundColor: colors.aqua,
   },
   dotOn: { width: 32, backgroundColor: colors.primary },
-  button: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 56,
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  btnChip: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
 });

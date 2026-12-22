@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Image,
   Platform,
   ScrollView,
   StyleSheet,
@@ -18,7 +19,9 @@ import {
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
-import { Card, PillButton, PopHeart } from "../components/ui";
+import { Card, PopHeart } from "../components/ui";
+import { ArtButton } from "../components/ArtButton";
+import { BUTTON_ART, type ButtonArtName } from "../assets/buttonArtSource";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { ReviewDiscussionModal } from "../components/ReviewDiscussionModal";
 import { PlaceGlyph, BackButton, XMark } from "../components/icons";
@@ -69,6 +72,16 @@ const RATING_LABELS = [
   "Tạm được 🙂",
   "Sạch sẽ, ưng ý 😊",
   "Tuyệt vời, highly recommend! 🤩",
+];
+
+// Nút gửi đánh giá đổi ảnh theo số sao đang chọn (0 = chưa chọn).
+const REVIEW_ART: ButtonArtName[] = [
+  "detailReview0",
+  "detailReview1",
+  "detailReview2",
+  "detailReview3",
+  "detailReview4",
+  "detailReview5",
 ];
 
 // Nguồn dữ liệu rating nhập sẵn (khi chưa có đánh giá cộng đồng).
@@ -617,16 +630,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TouchableOpacity
+            <ArtButton
+              art={upload.isPending ? "detailAddPhotoBusy" : "detailAddPhoto"}
               onPress={pickPhotoSource}
-              activeOpacity={0.85}
-              style={styles.addPhotoChip}
-            >
-              <ArtIcon name="camera" size={18} />
-              <Text style={styles.addPhotoChipText}>
-                {upload.isPending ? "Đang tải..." : "Thêm ảnh"}
-              </Text>
-            </TouchableOpacity>
+              accessibilityLabel="Thêm ảnh"
+              style={styles.addPhotoWrap}
+            />
           </>
         ) : (
           <TouchableOpacity
@@ -646,9 +655,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 Chia sẻ ảnh đầu tiên nhé
               </Text>
             </View>
-            <View style={styles.photoCta}>
-              <Text style={styles.photoCtaText}>Thêm ảnh</Text>
-            </View>
+            <Image
+              source={{ uri: BUTTON_ART.detailPhotoCta.uri }}
+              style={styles.photoCtaArt}
+              resizeMode="contain"
+              accessible={false}
+            />
           </TouchableOpacity>
         )}
 
@@ -766,32 +778,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </View>
           ) : null}
           <View style={styles.attachBtns}>
-            <TouchableOpacity
+            <ArtButton
+              art="detailAttachCamera"
               onPress={() => attachReviewPhoto("camera")}
-              activeOpacity={0.8}
-              style={styles.attachBtn}
-            >
-              <ArtIcon name="camera" size={20} />
-              <Text style={styles.attachBtnText}>Chụp ảnh</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+              accessibilityLabel="Chụp ảnh"
+            />
+            <ArtButton
+              art="detailAttachLibrary"
               onPress={() => attachReviewPhoto("library")}
-              activeOpacity={0.8}
-              style={[styles.attachBtn, styles.attachBtnGhost]}
-            >
-              <ArtIcon name="gallery" size={20} />
-              <Text style={styles.attachBtnGhostText}>Thư viện</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Thư viện"
+            />
           </View>
-          <PillButton
-            title={
+          <ArtButton
+            art={
               submitReview.isPending
-                ? "Đang gửi..."
-                : stars > 0
-                  ? `Gửi đánh giá ${stars} sao`
-                  : "Gửi đánh giá"
+                ? "detailReviewBusy"
+                : REVIEW_ART[Math.max(0, Math.min(5, stars))]
             }
-            icon="star"
             onPress={() => {
               if (submitReview.isPending) return;
               if (stars < 1) {
@@ -806,7 +809,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               submitReview.mutate();
             }}
             disabled={submitReview.isPending}
-            style={submitReview.isPending && styles.submitBtnDisabled}
+            accessibilityLabel={
+              submitReview.isPending
+                ? "Đang gửi..."
+                : stars > 0
+                  ? `Gửi đánh giá ${stars} sao`
+                  : "Gửi đánh giá"
+            }
           />
         </View>
         {reviews.isLoading ? (
@@ -940,10 +949,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ]}
       >
         <View style={styles.footerMain}>
-          <PillButton
-            title="Chỉ đường"
-            icon="compass"
+          <ArtButton
+            art="detailDirectionsXl"
             onPress={() => navigation.navigate("Directions", { id })}
+            accessibilityLabel="Chỉ đường"
+            fluid
           />
         </View>
       </View>
@@ -1159,7 +1169,6 @@ const styles = StyleSheet.create({
     textAlignVertical: "top",
     marginBottom: spacing.sm,
   },
-  submitBtnDisabled: { opacity: 0.6 },
   attachRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
   attachWrap: { position: "relative" },
   attachThumb: { width: 72, height: 72, borderRadius: 16 },
@@ -1176,33 +1185,10 @@ const styles = StyleSheet.create({
   },
   attachBtns: {
     flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
     gap: spacing.sm,
     marginBottom: spacing.sm,
-  },
-  attachBtn: {
-    flex: 1,
-    flexDirection: "row",
-    gap: 6,
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surfaceTint,
-    borderRadius: 999,
-    height: 48,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  attachBtnText: {
-    color: colors.primary,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 12,
-  },
-  attachBtnGhost: { backgroundColor: colors.canvas },
-  attachBtnGhostText: {
-    color: colors.ink,
-    fontWeight: "600",
-    fontFamily: fonts.semiBold,
-    fontSize: 12,
   },
   // Hộp mời đánh giá đầu tiên: empty state thành cơ hội (Peak-End).
   stateMini: {
@@ -1420,40 +1406,13 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.body,
   },
-  photoCta: {
-    backgroundColor: colors.primary,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
+  photoCtaArt: {
+    width: BUTTON_ART.detailPhotoCta.width,
+    height: BUTTON_ART.detailPhotoCta.height,
     flexShrink: 0,
   },
-  photoCtaText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.surface,
-  },
-  // Đã có ảnh: chip "+ Thêm ảnh" gọn, không chiếm cả hàng.
-  addPhotoChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    alignSelf: "flex-start",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: outline.aqua30,
-    backgroundColor: colors.surfaceTint,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  addPhotoChipText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.primaryDark,
-  },
+  // Đã có ảnh: nút ảnh "Thêm ảnh" gọn, không chiếm cả hàng.
+  addPhotoWrap: { alignSelf: "flex-start" },
   open: { color: colors.ok },
   unknown: { color: colors.muted },
   // Đóng cửa dùng error đậm (đỏ nhạt #FF7A7A chỉ đạt ~2.5:1 trên trắng).

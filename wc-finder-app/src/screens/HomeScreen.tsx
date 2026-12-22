@@ -28,7 +28,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
 import { StartPointSheet } from "../components/StartPointSheet";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
-import { PillButton } from "../components/ui";
+import { ArtButton } from "../components/ArtButton";
 import { FilterSheet } from "../components/FilterSheet";
 import { useSheetBack } from "../hooks/useSheetBack";
 import { PlaceRow } from "../components/PlaceRow";
@@ -1526,17 +1526,12 @@ export function HomeScreen() {
             thật sự có đường được vẽ — trước đây chip mồ côi hiện cả khi
             chưa có lộ trình (GPS tắt). */}
         {selected && routeLine && (
-          <TouchableOpacity
+          <ArtButton
+            art="homeCancelRoute"
             onPress={cancelRoute}
-            activeOpacity={0.85}
-            hitSlop={8}
-            style={styles.routeCancel}
-            accessibilityRole="button"
             accessibilityLabel="Huỷ đường đi"
-          >
-            <XMark size={13} color={colors.surface} />
-            <Text style={styles.routeCancelText}>Huỷ đường đi</Text>
-          </TouchableOpacity>
+            style={styles.routeCancelWrap}
+          />
         )}
       </View>
       )}
@@ -1565,21 +1560,16 @@ export function HomeScreen() {
                 ? "Chưa cấp quyền vị trí — bật để tìm WC gần bạn."
                 : "Chưa có GPS — kéo bản đồ để khám phá."}
           </Text>
-          <TouchableOpacity
-            style={styles.bannerBtn}
+          <ArtButton
+            art={locationState === "DENIED" ? "homeBannerLoc" : "homeBannerGps"}
             onPress={() => {
               if (locationState === "DENIED") requestLocationAccess();
               else openLocationSettings();
             }}
-            activeOpacity={0.8}
             accessibilityLabel={
               locationState === "DENIED" ? "Bật quyền vị trí" : "Bật GPS"
             }
-          >
-            <Text style={styles.bannerBtnText}>
-              {locationState === "DENIED" ? "Bật vị trí" : "Bật GPS"}
-            </Text>
-          </TouchableOpacity>
+          />
           <TouchableOpacity
             onPress={() => setBannerGone(true)}
             hitSlop={12}
@@ -1767,11 +1757,11 @@ export function HomeScreen() {
                 <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
               </TouchableOpacity>
             ) : null}
-            <PillButton
-              title="Bắt đầu đi thôi"
-              icon="compass"
+            <ArtButton
+              art="homeStartXl"
               onPress={startDirections}
               accessibilityLabel="Bắt đầu chỉ đường"
+              fluid
             />
           </Animated.View>
         )}
@@ -1784,13 +1774,15 @@ export function HomeScreen() {
             <Text style={styles.stateDesc}>
               Kiểm tra mạng rồi thử lại nhé.{"\n"}Bạn vẫn xem được WC đã lưu.
             </Text>
-            <PillButton title="Thử lại" icon="refresh" onPress={() => refetch()} />
-            <PillButton
-              title="Nới rộng 5km"
-              icon="search"
+            <ArtButton
+              art="homeRetry"
+              onPress={() => refetch()}
+              accessibilityLabel="Thử lại"
+            />
+            <ArtButton
+              art="homeWidenSm"
               onPress={widenSearch}
-              variant="secondary"
-              size="sm"
+              accessibilityLabel="Nới rộng 5km"
             />
           </View>
         ) : (
@@ -1829,7 +1821,11 @@ export function HomeScreen() {
                   <Text style={styles.stateDesc}>
                     Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
                   </Text>
-                  <PillButton title="Nới rộng 5km" icon="search" onPress={widenSearch} />
+                  <ArtButton
+                    art="homeWiden"
+                    onPress={widenSearch}
+                    accessibilityLabel="Nới rộng 5km"
+                  />
                   <TouchableOpacity
                     onPress={() => resetFilters(defaultRadius)}
                     hitSlop={8}
@@ -2191,25 +2187,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  bannerBtn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    paddingHorizontal: spacing.lg,
-    minHeight: 44,
-    justifyContent: "center",
-    flexShrink: 0,
-    borderWidth: 2,
-    borderColor: outline.white65,
-  },
-  bannerBtnText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: colors.surface,
-    fontSize: type.body,
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-  },
   // Rail điều khiển bản đồ: 1 cụm duy nhất (zoom + GPS), bo từng
   // nút con để không cắt bóng elevation trên Android.
   // Đặt trên sheet (thumb-zone 1/3 dưới) thay vì giữa màn hình.
@@ -2346,30 +2323,7 @@ const styles = StyleSheet.create({
   },
   // Chip huỷ đường đi: nằm trong topbar ngay dưới hàng bộ lọc; nền đỏ +
   // chữ trắng để nổi bật như một hành động cảnh báo.
-  routeCancel: {
-    alignSelf: "flex-start",
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.xs,
-    height: 40,
-    paddingHorizontal: spacing.md,
-    borderRadius: 999,
-    backgroundColor: colors.danger,
-    borderWidth: 1,
-    borderColor: outline.white65,
-    shadowColor: colors.danger,
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 4,
-  },
-  routeCancelText: {
-    includeFontPadding: false,
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: fonts.semiBold,
-    color: colors.surface,
-  },
+  routeCancelWrap: { alignSelf: "flex-start" },
   // Ghi chú nguồn điểm đi khi GPS tắt — tách dòng để tiêu đề không bị cắt.
   startRow: {
     flexDirection: "row",

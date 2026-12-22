@@ -24,8 +24,7 @@ import { ensureCameraPermission } from "../utils/permissions";
 import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
 import { PhotoLightbox } from "../components/PhotoLightbox";
-import { PillButton } from "../components/ui";
-import { ArtIcon } from "../components/ArtIcon";
+import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
 import { CELEBRATE_ART, CHECKIN_PHOTO_ART } from "../assets/slideArtSource";
 import { XMark } from "../components/icons";
@@ -335,19 +334,18 @@ export function CheckinScreen() {
             : ""}
         </Text>
         <View style={styles.celebCtas}>
-          <PillButton
-            title="Xem WC vừa tạo →"
-            icon="pin"
+          <ArtButton
+            art="checkinView"
             onPress={() => {
               // Thay luôn màn check-in bằng Detail: back từ Detail về thẳng Main.
               navigation.replace("Detail", { id: celebrate.id });
             }}
+            accessibilityLabel="Xem WC vừa tạo"
           />
-          <PillButton
-            title="Xong"
-            icon="check"
-            variant="ghost"
+          <ArtButton
+            art="checkinDone"
             onPress={() => navigation.goBack()}
+            accessibilityLabel="Xong"
           />
         </View>
       </View>
@@ -415,17 +413,14 @@ export function CheckinScreen() {
             </TouchableOpacity>
             <View style={styles.previewRow}>
               <Text style={styles.previewHint}>Chạm ảnh để xem lớn 🔍</Text>
-              <TouchableOpacity
+              <ArtButton
+                art="checkinRetake"
                 // Mở camera và chỉ thay ảnh khi chụp xong ảnh mới —
                 // hủy giữa chừng thì ảnh cũ vẫn còn.
                 onPress={() => pickPhoto("camera")}
                 disabled={compressing}
-                style={styles.retakeBtn}
-                activeOpacity={0.8}
-              >
-                <ArtIcon name="camera" size={20} />
-                <Text style={styles.retakeText}>Chụp lại</Text>
-              </TouchableOpacity>
+                accessibilityLabel="Chụp lại"
+              />
             </View>
           </View>
         ) : (
@@ -435,28 +430,18 @@ export function CheckinScreen() {
               Chụp ảnh toilet để mọi người dễ nhận biết
             </Text>
             <View style={styles.photoRow}>
-              <TouchableOpacity
-                style={styles.photoBtn}
+              <ArtButton
+                art={compressing ? "checkinPhotoBusy" : "checkinPhoto"}
                 onPress={() => pickPhoto("camera")}
-                activeOpacity={0.8}
                 disabled={compressing}
-              >
-                <View style={styles.photoBtnChip}>
-                  <ArtIcon name="camera" size={20} />
-                </View>
-                <Text style={styles.photoBtnText}>
-                  {compressing ? "Đang nén..." : "Chụp ảnh"}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.photoBtn, styles.photoBtnGhost]}
+                accessibilityLabel="Chụp ảnh"
+              />
+              <ArtButton
+                art="checkinLibrary"
                 onPress={() => pickPhoto("library")}
-                activeOpacity={0.8}
                 disabled={compressing}
-              >
-                <ArtIcon name="gallery" size={20} />
-                <Text style={styles.photoBtnGhostText}>Thư viện</Text>
-              </TouchableOpacity>
+                accessibilityLabel="Thư viện"
+              />
             </View>
           </View>
           )}
@@ -678,18 +663,13 @@ export function CheckinScreen() {
           },
         ]}
       >
-        <TouchableOpacity
-          style={[styles.saveBtn, save.isPending && styles.saveBtnDisabled]}
+        <ArtButton
+          art={save.isPending ? "checkinSaveBusy" : "checkinSave"}
           onPress={() => !save.isPending && save.mutate()}
-          activeOpacity={0.85}
-        >
-          <View style={styles.saveChip}>
-            <ArtIcon name="check" size={22} />
-          </View>
-          <Text style={styles.saveText}>
-            {save.isPending ? "Đang lưu..." : "Lưu check-in"}
-          </Text>
-        </TouchableOpacity>
+          disabled={save.isPending}
+          accessibilityLabel="Lưu check-in"
+          fluid
+        />
       </View>
 
       {photoUri ? (
@@ -860,45 +840,12 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   photoHint: { fontSize: 14, lineHeight: 20, color: colors.body, fontFamily: fonts.regular, textAlign: "center" },
-  photoRow: { flexDirection: "row", gap: spacing.sm, marginTop: spacing.sm },
-  photoBtn: {
+  photoRow: {
     flexDirection: "row",
-    gap: 8,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 48,
-    paddingHorizontal: spacing.lg,
-    alignItems: "center",
     justifyContent: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-  },
-  photoBtnChip: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    backgroundColor: colors.surface,
     alignItems: "center",
-    justifyContent: "center",
-  },
-  photoBtnText: {
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  photoBtnGhost: {
-    backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: outline.aqua30,
-  },
-  photoBtnGhostText: {
-    color: colors.primaryDark,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
+    gap: spacing.sm,
+    marginTop: spacing.sm,
   },
   photo: {
     width: "100%",
@@ -917,20 +864,6 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   previewHint: { fontSize: 12, lineHeight: 16, color: colors.body, fontFamily: fonts.regular, flexShrink: 1 },
-  retakeBtn: {
-    flexDirection: "row",
-    gap: 6,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    minHeight: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
-  retakeText: { fontSize: 13, lineHeight: 18, fontWeight: "700", fontFamily: fonts.bold, color: colors.primaryDark },
   label: {
     fontSize: 14,
     lineHeight: 20,
@@ -1063,41 +996,6 @@ const styles = StyleSheet.create({
     color: colors.surface,
     fontWeight: "700",
     fontFamily: fonts.bold,
-  },
-  saveBtn: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 56,
-    alignItems: "center",
-    justifyContent: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  saveChip: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  saveBtnDisabled: { opacity: 0.6 },
-  saveText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    lineHeight: 20,
   },
   // Sticky CTA thumb-zone.
   footer: {

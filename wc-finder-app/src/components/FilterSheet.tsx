@@ -17,8 +17,9 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { toiletApi } from "../services/toilets";
-import { colors, fonts, outline, spacing } from "../theme";
+import { colors, fonts, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
+import { ArtButton } from "./ArtButton";
 import { Chevron, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
@@ -507,17 +508,14 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
               </TouchableOpacity>
             )}
 
-            <TouchableOpacity
+            <ArtButton
+              art={scanning ? "filterScanBusy" : "filterScan"}
               onPress={scan}
-              style={[styles.scan, (!province || scanning) && styles.disabled]}
               disabled={!province || scanning}
-            >
-              {scanning ? (
-                <ActivityIndicator color={colors.surface} />
-              ) : (
-                <Text style={styles.scanText}>🧹 Quét WC bằng AI</Text>
-              )}
-            </TouchableOpacity>
+              accessibilityLabel="Quét WC bằng AI"
+              style={styles.scanWrap}
+              fluid
+            />
             {!province && (
               <Text style={styles.hint}>Chọn tỉnh/thành để quét WC quanh khu vực.</Text>
             )}
@@ -686,20 +684,21 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
 
             {error && <Text style={styles.error}>{error}</Text>}
 
-            <TouchableOpacity onPress={apply} style={styles.apply} disabled={applying}>
-              {applying ? (
-                <ActivityIndicator color={colors.surface} />
-              ) : (
-                <Text style={styles.applyText}>Áp dụng</Text>
-              )}
-            </TouchableOpacity>
-            <TouchableOpacity
+            <ArtButton
+              art={applying ? "filterApplyBusy" : "filterApply"}
+              onPress={apply}
+              disabled={applying}
+              accessibilityLabel="Áp dụng"
+              style={styles.applyWrap}
+              fluid
+            />
+            <ArtButton
+              art="filterClear"
               onPress={clearAll}
-              style={styles.clearAll}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.clearAllText}>Xóa bộ lọc</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Xóa bộ lọc"
+              style={styles.clearAllWrap}
+              fluid
+            />
           </BottomSheetScrollView>
         )}
       </BottomSheet>
@@ -801,30 +800,7 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingRight: spacing.md,
   },
-  scan: {
-    marginTop: spacing.md,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  scanText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
+  scanWrap: { marginTop: spacing.md },
   hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
   scanBox: { marginTop: spacing.sm, gap: spacing.sm },
   scanTitle: {
@@ -970,46 +946,6 @@ const styles = StyleSheet.create({
   },
   switchLabel: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
   error: { color: colors.danger, marginTop: spacing.sm },
-  apply: {
-    marginTop: spacing.lg,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
-  },
-  applyText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  clearAll: {
-    marginTop: spacing.sm,
-    borderWidth: 1,
-    borderColor: colors.danger,
-    borderRadius: 999,
-    paddingVertical: spacing.md,
-    alignItems: "center",
-  },
-  clearAllText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.danger,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
+  applyWrap: { marginTop: spacing.lg },
+  clearAllWrap: { marginTop: spacing.sm },
 });

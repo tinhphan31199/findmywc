@@ -1,11 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
@@ -13,6 +7,7 @@ import { healthCheck } from "../services/api";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
 import { colors, fonts, outline, scrim, spacing } from "../theme";
+import { ArtButton } from "../components/ArtButton";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { AUTH_HERO } from "../assets/heroArtSource";
@@ -128,23 +123,13 @@ export function SplashScreen({ navigation }: Props) {
           },
         ]}
       >
-        <TouchableOpacity
+        <ArtButton
+          art="splashStart"
           onPress={start}
-          activeOpacity={0.85}
-          style={styles.button}
           disabled={!loaded || starting}
-        >
-          {loaded && !starting ? (
-            <>
-              <View style={styles.btnChip}>
-                <ArtIcon name="compass" size={22} />
-              </View>
-              <Text style={styles.buttonText}>Bắt đầu tìm WC</Text>
-            </>
-          ) : (
-            <ActivityIndicator color={colors.surface} />
-          )}
-        </TouchableOpacity>
+          accessibilityLabel="Bắt đầu tìm WC"
+          fluid
+        />
         <TouchableOpacity
           onPress={goLogin}
           activeOpacity={0.7}
@@ -298,40 +283,6 @@ const styles = StyleSheet.create({
     textAlignVertical: "center",
   },
   bottom: { gap: 12, alignItems: "stretch" },
-  button: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 56,
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.3,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 6,
-  },
-  btnChip: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
   loginLink: {
     color: colors.primaryDark,
     fontSize: 14,

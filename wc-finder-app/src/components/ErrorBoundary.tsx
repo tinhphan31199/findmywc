@@ -1,7 +1,8 @@
 import { Component, type ReactNode } from "react";
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import * as Updates from "expo-updates";
 import { colors, fonts } from "../theme";
+import { ArtButton } from "./ArtButton";
 
 interface Props {
   children: ReactNode;
@@ -42,23 +43,17 @@ export class ErrorBoundary extends Component<Props, State> {
         <View style={styles.root}>
           <Text style={styles.title}>Ứng dụng gặp lỗi</Text>
           <Text style={styles.body}>Khởi động lại để tiếp tục tìm WC gần bạn.</Text>
-          <TouchableOpacity
-            style={styles.btn}
+          <ArtButton
+            art="errorRetry"
             onPress={() => this.setState({ error: null })}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.btnText}>Thử lại</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.btn, styles.btnGhost]}
+            accessibilityLabel="Thử lại"
+            style={styles.btnGap}
+          />
+          <ArtButton
+            art="errorRestart"
             onPress={this.restart}
-            activeOpacity={0.85}
             accessibilityLabel="Khởi động lại ứng dụng"
-          >
-            <Text style={[styles.btnText, styles.btnGhostText]}>
-              Khởi động lại app
-            </Text>
-          </TouchableOpacity>
+          />
         </View>
       );
     }
@@ -77,15 +72,6 @@ const styles = StyleSheet.create({
   },
   title: { fontFamily: fonts.extraBold, fontSize: 18, color: colors.ink },
   body: { fontFamily: fonts.regular, fontSize: 14, color: colors.body, textAlign: "center" },
-  btn: {
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    minHeight: 48,
-    justifyContent: "center",
-  },
-  btnText: { color: colors.surface, fontFamily: fonts.bold },
-  btnGhost: { backgroundColor: colors.accentSoft, marginTop: 4 },
-  btnGhostText: { color: colors.primaryDark },
+  // Bù khoảng hở do padding trong suốt của ảnh nút để 2 nút vẫn cách đều.
+  btnGap: { marginBottom: -6 },
 });

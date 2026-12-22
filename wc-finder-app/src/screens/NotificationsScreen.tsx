@@ -115,8 +115,6 @@ export function NotificationsScreen() {
           artUri={NOTIFICATIONS_EMPTY_BG.uri}
           title="Chưa có thông báo nào"
           desc="WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!"
-          ctaTitle="Khám phá ngay"
-          ctaIcon="compass"
           onPressCta={() => setTabMain("home")}
         />
       ) : (

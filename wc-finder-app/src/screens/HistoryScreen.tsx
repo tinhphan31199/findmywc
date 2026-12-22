@@ -118,8 +118,6 @@ export function HistoryScreen({ navigation }: Props) {
           artUri={HISTORY_EMPTY_BG.uri}
           title="Chưa có hoạt động nào."
           desc="Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây."
-          ctaTitle="Khám phá ngay"
-          ctaIcon="compass"
           onPressCta={() => navigation.navigate("Search", undefined)}
           tip="Mẹo: chạm vào một hoạt động để mở lại tìm kiếm hoặc WC đó"
         />

@@ -22,7 +22,7 @@ import {
 } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BackButton } from "../components/icons";
-import { ArtIcon } from "../components/ArtIcon";
+import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
 import { AUTH_HERO } from "../assets/heroArtSource";
 
@@ -158,19 +158,13 @@ export function RegisterScreen({ navigation }: Props) {
             </View>
           ) : null}
 
-          <TouchableOpacity
+          <ArtButton
+            art={busy ? "registerSubmitBusy" : "registerSubmit"}
             onPress={submit}
-            activeOpacity={0.85}
-            style={styles.button}
             disabled={busy}
-          >
-            <View style={styles.btnChip}>
-              <ArtIcon name="plus" size={24} />
-            </View>
-            <Text style={styles.buttonText}>
-              {busy ? "Đang tạo tài khoản..." : "Đăng ký ngay"}
-            </Text>
-          </TouchableOpacity>
+            accessibilityLabel="Đăng ký ngay"
+            fluid
+          />
 
           <Text style={styles.terms}>
             Bấm Đăng ký là bạn đồng ý với{" "}
@@ -316,41 +310,6 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: fonts.semiBold,
     textAlign: "center",
-  },
-  button: {
-    flexDirection: "row",
-    gap: spacing.sm,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    height: 56,
-    justifyContent: "center",
-    alignSelf: "stretch",
-    alignItems: "center",
-    borderWidth: 2,
-    borderColor: outline.white65,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 8 },
-    elevation: 5,
-  },
-  btnChip: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  buttonText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    textAlign: "center",
-    color: colors.surface,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    fontSize: 16,
-    lineHeight: 22,
   },
   terms: {
     color: colors.body,

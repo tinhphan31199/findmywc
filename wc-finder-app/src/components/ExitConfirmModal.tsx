@@ -2,7 +2,8 @@ import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { Image } from "expo-image";
 import { BUBBLE_MASCOT_ANIM } from "../assets/bubbleMascotSource";
 import { useReducedMotion } from "../hooks/useReducedMotion";
-import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
+import { colors, fonts, radius, scrim, spacing } from "../theme";
+import { ArtButton } from "./ArtButton";
 
 // Dialog xác nhận thoát app (thay vì đóng ngay khi bấm back ở màn chính):
 // card trắng cùng họ NotiDialog, logo là nhân vật động WebP (boomerang loop)
@@ -49,22 +50,18 @@ export function ExitConfirmModal({
             Bạn muốn đóng ứng dụng? WC sạch gần bạn sẽ chờ bạn quay lại nha.
           </Text>
           <View style={styles.actions}>
-            <TouchableOpacity
+            <ArtButton
+              art="exitStay"
               onPress={onStay}
-              activeOpacity={0.85}
-              style={[styles.btn, styles.btnStay]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.btnStayText}>Ở lại</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
+              accessibilityLabel="Ở lại"
+              fluid
+            />
+            <ArtButton
+              art="exitLeave"
               onPress={onExit}
-              activeOpacity={0.85}
-              style={[styles.btn, styles.btnExit]}
-              accessibilityRole="button"
-            >
-              <Text style={styles.btnExitText}>Thoát ứng dụng</Text>
-            </TouchableOpacity>
+              accessibilityLabel="Thoát ứng dụng"
+              fluid
+            />
           </View>
         </TouchableOpacity>
       </TouchableOpacity>
@@ -125,39 +122,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     textAlign: "center",
   },
-  actions: { gap: spacing.sm, alignSelf: "stretch", marginTop: spacing.xs },
-  btn: {
-    borderRadius: radius.pill,
-    minHeight: 50,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: spacing.lg,
-    borderWidth: 2,
-    borderColor: outline.white65,
-  },
   // "Ở lại" là lựa chọn an toàn nên mang style primary; "Thoát" đỏ để rõ
   // hệ quả, xếp dưới cùng tránh chạm nhầm.
-  btnStay: {
-    backgroundColor: colors.primaryDark,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    shadowOffset: { width: 0, height: 5 },
-    elevation: 3,
-  },
-  btnStayText: {
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  btnExit: { backgroundColor: colors.danger, borderColor: outline.white65 },
-  btnExitText: {
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    lineHeight: 20,
-  },
+  actions: { gap: spacing.xs, alignSelf: "stretch", marginTop: spacing.xs },
 });

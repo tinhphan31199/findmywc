@@ -34,7 +34,7 @@ import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
 import { clearLocalData } from "../utils/localData";
 import { colors, fonts, spacing } from "../theme";
-import { PillButton } from "../components/ui";
+import { ArtButton } from "../components/ArtButton";
 import { BackButton, Chevron } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { HeroBanner } from "../components/HeroBanner";
@@ -273,7 +273,11 @@ export function SettingsScreen({ navigation }: Props) {
               />
               <Text style={styles.fieldLabel}>Email (gắn với tài khoản)</Text>
               <Text style={styles.email}>{email}</Text>
-              <PillButton title="Lưu tên" icon="check" onPress={saveName} />
+              <ArtButton
+                art="setSaveName"
+                onPress={saveName}
+                accessibilityLabel="Lưu tên"
+              />
             </View>
           ) : null}
 
@@ -293,12 +297,11 @@ export function SettingsScreen({ navigation }: Props) {
                       ? `Mã xác nhận sẽ gửi tới ${email}.`
                       : "Đăng nhập để đổi mật khẩu tài khoản."}
                   </Text>
-                  <PillButton
-                    title={passBusy ? "Đang gửi..." : "Gửi mã xác nhận"}
-                    icon="mail"
+                  <ArtButton
+                    art={passBusy ? "setSendCodeBusy" : "setSendCode"}
                     onPress={sendCode}
                     disabled={passBusy}
-                    style={passBusy && styles.btnDisabled}
+                    accessibilityLabel="Gửi mã xác nhận"
                   />
                 </>
               ) : (
@@ -323,12 +326,11 @@ export function SettingsScreen({ navigation }: Props) {
                     placeholder="••••••"
                     placeholderTextColor={colors.muted}
                   />
-                  <PillButton
-                    title={passBusy ? "Đang đổi..." : "Đổi mật khẩu"}
-                    icon="lock"
+                  <ArtButton
+                    art={passBusy ? "setChangePassBusy" : "setChangePass"}
                     onPress={submitNewPass}
                     disabled={passBusy}
-                    style={passBusy && styles.btnDisabled}
+                    accessibilityLabel="Đổi mật khẩu"
                   />
                 </>
               )}
@@ -511,7 +513,6 @@ const styles = StyleSheet.create({
   },
   email: { fontSize: 14, color: colors.body, fontFamily: fonts.regular },
   hint: { fontSize: 12, color: colors.body, fontFamily: fonts.regular },
-  btnDisabled: { opacity: 0.6 },
   subLabel: { fontSize: 14, lineHeight: 20, color: colors.ink, fontFamily: fonts.semiBold, marginTop: spacing.sm },
   subHint: { fontSize: 12, lineHeight: 16, color: colors.muted, fontFamily: fonts.regular, marginTop: 4 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

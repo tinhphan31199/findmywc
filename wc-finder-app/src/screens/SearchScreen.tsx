@@ -13,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
-import { PillButton } from "../components/ui";
+import { ArtButton } from "../components/ArtButton";
 import { BackButton, SearchGlyph } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
@@ -160,9 +160,8 @@ export function SearchScreen() {
           <Text style={styles.noResultDesc}>
             Kiểm tra mạng rồi thử lại nhé.
           </Text>
-          <PillButton
-            title="Thử lại"
-            icon="refresh"
+          <ArtButton
+            art="searchRetry"
             onPress={() => refetch()}
             accessibilityLabel="Thử tải lại"
           />
@@ -271,10 +270,10 @@ export function SearchScreen() {
               <Text style={styles.noResultDesc}>
                 Thử từ khóa ngắn hơn, xóa bộ lọc, hoặc kéo bản đồ ra xa hơn.
               </Text>
-              <PillButton
-                title="Xóa tìm kiếm"
-                icon="close"
+              <ArtButton
+                art="searchClear"
                 onPress={() => setQ("")}
+                accessibilityLabel="Xóa tìm kiếm"
               />
             </View>
           }
