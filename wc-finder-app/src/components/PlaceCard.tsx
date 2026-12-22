@@ -1,8 +1,10 @@
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { CARD_BG_ART, placeCardBgKey } from "../assets/cardBgSource";
 import { colors, fonts, outline, shadow, spacing, type } from "../theme";
 import type { NearbyToilet } from "../types";
 import { displayPlaceName, distanceBubble, formatDistance } from "../utils/format";
 import { getPlaceIcon, placeCategoryLabel } from "../utils/placeIcon";
+import { CardBg } from "./CardBg";
 import { MarkerGlyph } from "./markerArt";
 import { PopHeart } from "./ui";
 
@@ -23,6 +25,7 @@ export function PlaceCard({
   etaMinutes?: number;
 }) {
   const icon = getPlaceIcon(toilet.toilet_type, toilet.name);
+  const bg = CARD_BG_ART[placeCardBgKey(toilet.toilet_type)];
   const bubble = distanceBubble(
     etaMinutes ?? toilet.walking_minutes,
     toilet.distance_meters,
@@ -62,14 +65,18 @@ export function PlaceCard({
       : `${category} · ${icon.label}`;
   return (
     <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.card}>
+      <CardBg uri={bg.uri} />
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
         <MarkerGlyph kind={toilet.toilet_type} size={40} />
         {onToggleFavorite && (
-          <TouchableOpacity onPress={onToggleFavorite} hitSlop={12} style={styles.heart}>
-            <PopHeart
-              active={!!isFavorite}
-              style={[styles.heartText, isFavorite && styles.heartOn]}
-            />
+          <TouchableOpacity
+            onPress={onToggleFavorite}
+            hitSlop={12}
+            style={styles.heart}
+            accessibilityRole="button"
+            accessibilityLabel={isFavorite ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích"}
+          >
+            <PopHeart active={!!isFavorite} size={24} />
           </TouchableOpacity>
         )}
       </View>
@@ -194,13 +201,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
-  heartText: {
-    fontSize: 17,
-    color: colors.muted,
-    includeFontPadding: false,
-    textAlignVertical: "center",
-  },
-  heartOn: { color: colors.danger },
   info: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: "center", gap: 4 },
   name: {
     includeFontPadding: false,

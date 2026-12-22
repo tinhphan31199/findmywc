@@ -24,7 +24,7 @@ import { colors, fonts, outline, spacing } from "../theme";
 import { BackButton } from "../components/icons";
 import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
-import { AUTH_HERO } from "../assets/heroArtSource";
+import { REGISTER_HERO } from "../assets/heroArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
@@ -89,7 +89,7 @@ export function RegisterScreen({ navigation }: Props) {
 
           {/* Chào new user: mascot + lời hứa giá trị, minimal options. */}
           <ArtTile
-            artUri={AUTH_HERO.uri}
+            artUri={REGISTER_HERO.uri}
             size={84}
             radius={28}
             style={styles.mascot}

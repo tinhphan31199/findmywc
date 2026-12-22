@@ -30,7 +30,7 @@ import { colors, fonts, outline, spacing } from "../theme";
 import { BackButton } from "../components/icons";
 import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
-import { AUTH_HERO } from "../assets/heroArtSource";
+import { FORGOT_HERO } from "../assets/heroArtSource";
 import { useNotiDialog } from "../stores/dialog";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Forgot">;
@@ -134,7 +134,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
 
           {/* Mascot + headline theo bước (trấn an user đang bí mật khẩu). */}
           <ArtTile
-            artUri={AUTH_HERO.uri}
+            artUri={FORGOT_HERO.uri}
             size={84}
             radius={28}
             style={styles.mascot}

@@ -6,9 +6,11 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { CARD_BG_ART } from "../assets/cardBgSource";
 import type { Notice } from "../data/mock";
 import { colors, fonts, spacing } from "../theme";
 import { ArtIcon } from "./ArtIcon";
+import { CardBg } from "./CardBg";
 import { Chevron } from "./icons";
 
 // Component chung cho mọi thông báo trong app:
@@ -35,6 +37,10 @@ export const Noti = memo(function Noti({
 }) {
   const body = (
     <View style={[styles.card, item.unread && styles.cardUnread]}>
+      <CardBg
+        uri={CARD_BG_ART[item.kind === "pin" ? "NOTI_PIN" : "NOTI_BELL"].uri}
+        dim={!item.unread}
+      />
       <View
         style={[
           styles.icon,

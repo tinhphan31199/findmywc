@@ -16,7 +16,8 @@ import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { ArtButton } from "./ArtButton";
-import { Chevron, ClockGlyph, GpsGlyph, SearchGlyph, ToiletGlyph } from "./icons";
+import { ArtIcon } from "./ArtIcon";
+import { Chevron, ClockGlyph, GpsGlyph } from "./icons";
 import type { AiScannedToilet } from "../types";
 
 export interface AddressPick {
@@ -186,14 +187,14 @@ export const AddressSearchSheet = forwardRef<
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.head}>
-              <ToiletGlyph size={28} />
+              <ArtIcon name="toilet" size={30} />
               <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
                 Tìm WC theo địa chỉ
               </Text>
             </View>
 
             <View style={[styles.inputRow, inputFocused && styles.inputRowFocused]}>
-              <SearchGlyph size={18} color={colors.primary} />
+              <ArtIcon name="search" size={22} />
               <BottomSheetTextInput
                 style={styles.input}
                 placeholder="VD: Chợ Bến Thành, Quận 1"

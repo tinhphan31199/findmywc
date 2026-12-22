@@ -24,7 +24,7 @@ import { ArtButton } from "../components/ArtButton";
 import { BUTTON_ART, type ButtonArtName } from "../assets/buttonArtSource";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { ReviewDiscussionModal } from "../components/ReviewDiscussionModal";
-import { PlaceGlyph, BackButton, XMark } from "../components/icons";
+import { BackButton, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { MarkerGlyph } from "../components/markerArt";
@@ -517,8 +517,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             }}
             hitSlop={12}
             style={styles.mapBtn}
+            accessibilityRole="button"
+            accessibilityLabel={hasFav ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích"}
           >
-            <PopHeart active={hasFav} style={[styles.heart, hasFav && styles.heartOn]} />
+            <PopHeart active={hasFav} size={30} />
           </TouchableOpacity>
         </View>
         {/* Trạng thái nổi trên map: mở/đóng + điểm sao, nhìn là biết. */}
@@ -559,7 +561,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         {/* Pen bottom-sheet: handle + name 18/700 + address 11 muted */}
         <View style={styles.handle} />
         <View style={styles.nameRow}>
-          <PlaceGlyph kind={t.toilet_type} size={28} />
+          <MarkerGlyph kind={t.toilet_type} size={32} />
           <Text style={styles.name}>{displayName}</Text>
         </View>
         {showTypeLabel ? <Text style={styles.typeLabel}>{placeIcon.label}</Text> : null}
@@ -1303,8 +1305,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   headerSpacer: { flex: 1 },
-  heart: { fontSize: 20, color: colors.muted },
-  heartOn: { color: colors.danger },
   // Kawaii handle: căn giữa, aqua pill 48x5.
   handle: {
     width: 48,

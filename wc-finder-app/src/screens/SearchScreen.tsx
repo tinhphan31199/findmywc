@@ -14,7 +14,7 @@ import { useNavigation, useRoute, type RouteProp } from "@react-navigation/nativ
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { ArtButton } from "../components/ArtButton";
-import { BackButton, SearchGlyph } from "../components/icons";
+import { BackButton } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
@@ -109,7 +109,7 @@ export function SearchScreen() {
       </View>
 
       <View style={styles.search}>
-        <SearchGlyph size={18} color={colors.primary} />
+        <ArtIcon name="search" size={22} />
         <TextInput
           style={styles.input}
           placeholder="Tìm kiếm nhà vệ sinh gần bạn"

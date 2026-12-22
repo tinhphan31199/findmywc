@@ -3,12 +3,13 @@ import {
   Animated,
   StyleProp,
   StyleSheet,
-  TextStyle,
   TouchableOpacity,
   View,
+  ViewStyle,
 } from "react-native";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { colors, radius, spacing } from "../theme";
+import { ArtIcon } from "./ArtIcon";
 
 export function Card({
   children,
@@ -35,14 +36,17 @@ export function Card({
   return <View style={cardStyles.card}>{children}</View>;
 }
 
-// Tim yêu thích: nảy nhẹ mỗi lần bật (không nảy lúc mount list, không
-// nảy khi bỏ chọn) — micro-feedback cho thao tác "đổi state".
+// Tim yêu thích: icon 3D kawaii (rỗng ↔ hồng) nảy nhẹ mỗi lần bật (không
+// nảy lúc mount list, không nảy khi bỏ chọn) — micro-feedback cho thao tác
+// "đổi state".
 export function PopHeart({
   active,
+  size = 24,
   style,
 }: {
   active: boolean;
-  style?: StyleProp<TextStyle>;
+  size?: number;
+  style?: StyleProp<ViewStyle>;
 }) {
   const reducedMotion = useReducedMotion();
   const scale = useRef(new Animated.Value(1)).current;
@@ -62,11 +66,21 @@ export function PopHeart({
   }, [active, reducedMotion, scale]);
 
   return (
-    <Animated.Text style={[style, { transform: [{ scale }] }]}>
-      {active ? "♥︎" : "♡︎"}
-    </Animated.Text>
+    <Animated.View
+      style={[
+        uiStyles.heartWrap,
+        { width: size, height: size, transform: [{ scale }] },
+        style,
+      ]}
+    >
+      <ArtIcon name={active ? "heart" : "heartOff"} size={size} />
+    </Animated.View>
   );
 }
+
+const uiStyles = StyleSheet.create({
+  heartWrap: { alignItems: "center", justifyContent: "center" },
+});
 
 const cardStyles = StyleSheet.create({
   card: {

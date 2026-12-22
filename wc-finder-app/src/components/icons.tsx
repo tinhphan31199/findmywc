@@ -2,6 +2,7 @@ import { Animated, StyleSheet, TouchableOpacity, View } from "react-native";
 import { Path, Svg } from "react-native-svg";
 import { colors } from "../theme";
 import type { PlaceKind } from "../utils/placeIcon";
+import { ArtIcon } from "./ArtIcon";
 
 // Bộ icon Kawaii vẽ bằng View thuần (không cần react-native-svg):
 // nét bo tròn chunky 2px + mặt cười/má hồng, đồng bộ với marker toy blocks.
@@ -486,47 +487,6 @@ export function GoogleGlyph({ size = 20 }: { size?: number }) {
   );
 }
 
-// Kính lúp vẽ tay: vòng tròn + cán chéo 45°, thay ký tự ⌕ lệch font.
-export function SearchGlyph({
-  size = 20,
-  color = colors.primaryDark,
-}: {
-  size?: number;
-  color?: string;
-}) {
-  const r = size * 0.62;
-  return (
-    <View style={{ width: size, height: size }}>
-      <View
-        style={{
-          position: "absolute",
-          left: 0,
-          top: 0,
-          width: r,
-          height: r,
-          borderRadius: r / 2,
-          borderWidth: 3,
-          borderColor: color,
-        }}
-      />
-      <View
-        style={{
-          position: "absolute",
-          // Tâm thanh nằm trên đường chéo từ vòng tròn ra góc dưới-phải,
-          // đầu trong chạm mép vòng để liền mạch.
-          left: size * 0.45,
-          top: size * 0.66 - 1.5,
-          width: size * 0.42,
-          height: 3,
-          borderRadius: 2,
-          backgroundColor: color,
-          transform: [{ rotate: "45deg" }],
-        }}
-      />
-    </View>
-  );
-}
-
 // Chữ X vẽ tay (2 nét xoay ±45°): thay ký tự ✕ vốn render lệch font.
 export function XMark({
   size = 16,
@@ -732,37 +692,6 @@ export function CompassGlyph({
   );
 }
 
-// Phễu lọc: 3 thanh ngắn dần (thay ⚙/⧩ — biểu tượng "Lọc" quen thuộc).
-export function FunnelGlyph({
-  size = 16,
-  color = colors.primaryDark,
-}: {
-  size?: number;
-  color?: string;
-}) {
-  const t = Math.max(2, Math.round(size / 6));
-  const bar = (w: number, top: number) => (
-    <View
-      style={{
-        position: "absolute",
-        left: (size - w) / 2,
-        top,
-        width: w,
-        height: t,
-        borderRadius: t / 2,
-        backgroundColor: color,
-      }}
-    />
-  );
-  return (
-    <View style={{ width: size, height: size }}>
-      {bar(size, 0)}
-      {bar(size * 0.64, size * 0.38)}
-      {bar(size * 0.3, size * 0.76)}
-    </View>
-  );
-}
-
 // Đồng hồ: vòng tròn + kim giờ/phút (thay ◷).
 export function ClockGlyph({
   size = 22,
@@ -948,7 +877,7 @@ export function GearGlyph({
   );
 }
 
-// Nút back chuẩn toàn app: vòng tròn trắng 44 + chevron teal + bóng mềm.
+// Nút back chuẩn toàn app: vòng tròn trắng 44 + mũi tên 3D kawaii + bóng mềm.
 export function BackButton({
   onPress,
   label = "Quay lại",
@@ -964,7 +893,7 @@ export function BackButton({
       accessibilityLabel={label}
       accessibilityRole="button"
     >
-      <Chevron direction="left" size={15} color={colors.primaryDark} />
+      <ArtIcon name="back" size={28} />
     </TouchableOpacity>
   );
 }

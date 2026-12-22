@@ -10,7 +10,7 @@ import { colors, fonts, outline, scrim, spacing } from "../theme";
 import { ArtButton } from "../components/ArtButton";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
-import { AUTH_HERO } from "../assets/heroArtSource";
+import { SPLASH_HERO } from "../assets/heroArtSource";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Splash">;
 
@@ -89,7 +89,7 @@ export function SplashScreen({ navigation }: Props) {
           </View>
           <Text style={[styles.spark, styles.sparkA]}>✦</Text>
           <Text style={[styles.spark, styles.sparkB]}>✦</Text>
-          <ArtTile artUri={AUTH_HERO.uri} size={96} radius={32} />
+          <ArtTile artUri={SPLASH_HERO.uri} size={96} radius={32} />
           <View style={styles.ground} />
         </View>
         <Text style={styles.name}>Flushy</Text>

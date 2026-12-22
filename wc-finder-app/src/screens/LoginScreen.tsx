@@ -33,7 +33,7 @@ import { colors, fonts, outline, spacing } from "../theme";
 import { noti } from "../utils/noti";
 import { ensureToken } from "../services/session";
 import { useSession } from "../stores/session";
-import { AUTH_HERO } from "../assets/heroArtSource";
+import { LOGIN_HERO } from "../assets/heroArtSource";
 import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
 import { BackButton } from "../components/icons";
@@ -151,7 +151,7 @@ export function LoginScreen({ navigation, route }: Props) {
         >
           {/* Chào mừng: mascot mini + headline thân thiện. */}
           <ArtTile
-            artUri={AUTH_HERO.uri}
+            artUri={LOGIN_HERO.uri}
             size={84}
             radius={28}
             style={styles.mascot}

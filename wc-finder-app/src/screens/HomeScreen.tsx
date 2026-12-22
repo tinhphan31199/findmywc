@@ -34,20 +34,11 @@ import { useSheetBack } from "../hooks/useSheetBack";
 import { PlaceRow } from "../components/PlaceRow";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
-import {
-  CompassGlyph,
-  FunnelGlyph,
-  GpsGlyph,
-  MinusGlyph,
-  PlusGlyph,
-  SearchGlyph,
-  ToiletGlyph,
-  XMark,
-} from "../components/icons";
+import { GpsGlyph, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { ToiletArt } from "../components/markerArt";
-import { AUTH_HERO } from "../assets/heroArtSource";
+import { HOME_HERO } from "../assets/heroArtSource";
 import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
 import { BUBBLE_MASCOT_ANIM } from "../assets/bubbleMascotSource";
 import { Image as ExpoImage } from "expo-image";
@@ -204,7 +195,7 @@ function FocusPinMarker({
     >
       <View style={styles.focusWrap} collapsable={false}>
         <View style={styles.focusPin}>
-          <ToiletArt size={32} color={colors.surface} />
+          <ToiletArt size={38} />
         </View>
         <View style={styles.ground} />
         {!!name && (
@@ -1216,7 +1207,7 @@ export function HomeScreen() {
           },
         ]}
       >
-        <ArtTile artUri={AUTH_HERO.uri} size={96} radius={32} />
+        <ArtTile artUri={HOME_HERO.uri} size={96} radius={32} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
         <Text style={styles.loadingSub}>Chuẩn bị bản đồ toy</Text>
@@ -1443,7 +1434,7 @@ export function HomeScreen() {
             onPress={() => navigation.navigate("Search")}
             accessibilityLabel="Tìm kiếm nhà vệ sinh"
           >
-            <SearchGlyph size={18} color={colors.primary} />
+            <ArtIcon name="search" size={22} />
             <Text style={styles.searchText} numberOfLines={1} ellipsizeMode="tail">
               Tìm WC sạch gần bạn
             </Text>
@@ -1455,7 +1446,7 @@ export function HomeScreen() {
             activeOpacity={0.8}
             accessibilityLabel="Tìm WC theo địa chỉ"
           >
-            <GpsGlyph size={18} color={colors.primary} />
+            <ArtIcon name="search" size={26} />
           </TouchableOpacity>
         </View>
         {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
@@ -1513,7 +1504,7 @@ export function HomeScreen() {
             onPress={() => filterRef.current?.snapToIndex(0)}
             accessibilityLabel={`Lọc${activeFilterCount > 0 ? `, ${activeFilterCount} đang bật` : ""}`}
           >
-            <FunnelGlyph size={15} color={colors.surface} />
+            <ArtIcon name="funnel" size={26} />
             {activeFilterCount > 0 && (
               <View style={styles.filterBadge}>
                 <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
@@ -1601,11 +1592,7 @@ export function HomeScreen() {
             autoFind ? "Tắt tự động tìm WC" : "Bật tự động tìm WC"
           }
         >
-          <ToiletGlyph
-            size={18}
-            color={autoFind ? colors.surface : colors.primaryDark}
-            fill={autoFind ? colors.primary : colors.surface}
-          />
+          <ArtIcon name="toilet" size={26} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1614,7 +1601,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Phóng to bản đồ"
         >
-          <PlusGlyph size={16} color={colors.ink} />
+          <ArtIcon name="plus" size={24} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1623,7 +1610,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Thu nhỏ bản đồ"
         >
-          <MinusGlyph size={16} color={colors.ink} />
+          <ArtIcon name="minus" size={26} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1632,7 +1619,7 @@ export function HomeScreen() {
           activeOpacity={0.8}
           accessibilityLabel="Về vị trí hiện tại"
         >
-          <GpsGlyph size={18} color={colors.primaryDark} />
+          <ArtIcon name="locate" size={26} />
         </TouchableOpacity>
         <View style={styles.railDiv} />
         <TouchableOpacity
@@ -1643,11 +1630,25 @@ export function HomeScreen() {
             compassOn ? "Tắt la bàn" : "Xoay bản đồ theo hướng điện thoại"
           }
         >
-          <CompassGlyph
-            size={20}
-            color={compassOn ? colors.surface : colors.ink}
-            rotation={headingAnim}
-          />
+          {/* Nền teal khi bật -> kẹp chip trắng để la bàn 3D không chìm màu. */}
+          <Animated.View
+            style={[
+              styles.compassSpin,
+              compassOn && styles.compassChip,
+              {
+                transform: [
+                  {
+                    rotate: headingAnim.interpolate({
+                      inputRange: [-10800, 10800],
+                      outputRange: ["-10800deg", "10800deg"],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          >
+            <ArtIcon name="compass" size={compassOn ? 26 : 30} />
+          </Animated.View>
         </TouchableOpacity>
       </View>
 
@@ -2106,7 +2107,7 @@ const styles = StyleSheet.create({
     gap: spacing.xs,
     backgroundColor: colors.primaryDark,
     borderRadius: 999,
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: spacing.sm,
     paddingVertical: spacing.xs,
     minHeight: 44,
     justifyContent: "center",
@@ -2226,6 +2227,18 @@ const styles = StyleSheet.create({
   },
   railFindOn: {
     backgroundColor: colors.primary,
+  },
+  compassSpin: {
+    width: 30,
+    height: 30,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  compassChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: colors.surface,
   },
   railCompassOn: {
     backgroundColor: colors.primary,

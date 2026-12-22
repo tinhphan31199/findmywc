@@ -13,7 +13,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import { EmptyArtCard } from "../components/EmptyArtCard";
-import { SearchGlyph } from "../components/icons";
+import { ArtIcon } from "../components/ArtIcon";
 import { FAVORITES_EMPTY_BG } from "../assets/favoritesEmptySource";
 import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
@@ -69,7 +69,7 @@ export function FavoritesScreen() {
           style={styles.searchBtn}
           accessibilityLabel="Tìm kiếm"
         >
-          <SearchGlyph size={20} />
+          <ArtIcon name="search" size={28} />
         </TouchableOpacity>
       </View>
 
@@ -83,7 +83,7 @@ export function FavoritesScreen() {
           title="Chưa có WC ruột nào 💗"
           desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
           onPressCta={() => setTab("home")}
-          tip="Mẹo: chạm ♡ ở bất kỳ WC nào để lưu vào đây"
+          tip="Mẹo: chạm trái tim ở bất kỳ WC nào để lưu vào đây"
         />
       ) : (
         <FlatList
