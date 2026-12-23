@@ -110,7 +110,8 @@ def detail(request: Request, toilet_id: str,
     except (ValueError, AttributeError):
         raise HTTPException(404, "not found")
     t = db.get(Toilet, tid)
-    if not t:
+    if not t or getattr(t, "status", "ACTIVE") not in (None, "ACTIVE"):
+        # Toilet bị admin ẩn (status != ACTIVE) coi như không tồn tại.
         raise HTTPException(404, "not found")
     row = db.execute(
         text("SELECT ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude "

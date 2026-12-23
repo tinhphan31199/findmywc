@@ -148,6 +148,34 @@ export function HelpScreen({ navigation }: Props) {
           <Chevron direction="right" size={13} color={colors.primary} />
         </TouchableOpacity>
 
+        <Text style={styles.section}>Pháp lý</Text>
+        <TouchableOpacity
+          onPress={() => navigation.navigate("Legal", { doc: "terms" })}
+          activeOpacity={0.7}
+          style={styles.item}
+          accessibilityRole="button"
+          accessibilityLabel="Điều khoản sử dụng"
+        >
+          <View style={styles.itemIcon}>
+            <ArtIcon name="document" size={30} />
+          </View>
+          <Text style={styles.itemLabel}>Điều khoản sử dụng</Text>
+          <Chevron direction="right" size={13} color={colors.primary} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => navigation.navigate("Legal", { doc: "privacy" })}
+          activeOpacity={0.7}
+          style={styles.item}
+          accessibilityRole="button"
+          accessibilityLabel="Chính sách bảo mật"
+        >
+          <View style={styles.itemIcon}>
+            <ArtIcon name="shield" size={30} />
+          </View>
+          <Text style={styles.itemLabel}>Chính sách bảo mật</Text>
+          <Chevron direction="right" size={13} color={colors.primary} />
+        </TouchableOpacity>
+
         <Text style={styles.version}>Flushy · phiên bản {APP_VERSION}</Text>
       </ScrollView>
     </View>

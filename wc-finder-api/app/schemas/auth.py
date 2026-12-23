@@ -18,7 +18,7 @@ class DeviceBody(BaseModel):
 
 class RegisterBody(BaseModel):
     email: str = Field(max_length=254)
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
     name: str | None = Field(default=None, max_length=120)
 
     @field_validator("email")
@@ -28,6 +28,7 @@ class RegisterBody(BaseModel):
 
 
 class LoginBody(BaseModel):
+    # Không đặt min_length để tài khoản cũ (mật khẩu 6-7 ký tự) vẫn đăng nhập được.
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
 
@@ -53,7 +54,7 @@ class ForgotBody(BaseModel):
 class ResetBody(BaseModel):
     email: str = Field(max_length=254)
     code: str = Field(min_length=1, max_length=12)
-    new_password: str = Field(min_length=6, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
     @field_validator("email")
     @classmethod

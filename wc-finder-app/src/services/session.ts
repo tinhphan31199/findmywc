@@ -46,6 +46,30 @@ async function stableDeviceId(): Promise<string> {
 }
 
 let tokenInFlight: Promise<string> | null = null;
+let mintInFlight: Promise<string | null> | null = null;
+
+// Cấp token ẩn danh mới (không kèm Authorization nên không đệ quy 401).
+// api.ts gọi lại hàm này khi request của khách bị 401 vì token cũ hết hạn.
+export function mintAnonymousToken(): Promise<string | null> {
+  if (mintInFlight) return mintInFlight;
+  mintInFlight = (async () => {
+    try {
+      const deviceId = await stableDeviceId();
+      const res = await api.post<{
+        access_token: string;
+        refresh_token?: string;
+      }>("/auth/token", { device_id: deviceId });
+      await setToken(res.access_token);
+      if (res.refresh_token) await setRefreshToken(res.refresh_token);
+      return res.access_token;
+    } catch {
+      return null;
+    }
+  })().finally(() => {
+    mintInFlight = null;
+  });
+  return mintInFlight;
+}
 
 // Single-flight: Splash/Onboarding/MainTabs gọi cùng lúc lúc khởi động chỉ
 // tạo 1 token ẩn danh thay vì nhiều request /auth/token trùng nhau.
@@ -57,14 +81,9 @@ export function ensureToken(): Promise<string> {
     // Access hết hạn nhưng còn refresh -> đổi access mới, giữ danh tính.
     const refreshed = await refreshAccessToken();
     if (refreshed) return refreshed;
-    const deviceId = await stableDeviceId();
-    const res = await api.post<{
-      access_token: string;
-      refresh_token?: string;
-    }>("/auth/token", { device_id: deviceId });
-    await setToken(res.access_token);
-    if (res.refresh_token) await setRefreshToken(res.refresh_token);
-    return res.access_token;
+    const minted = await mintAnonymousToken();
+    if (!minted) throw new Error("Không tạo được phiên ẩn danh.");
+    return minted;
   })().finally(() => {
     tokenInFlight = null;
   });

@@ -36,7 +36,11 @@ import type { ReviewItem } from "../types";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
-import { compressImageAsync } from "../utils/compressImage";
+import {
+  compressImageAsync,
+  fileSizeAsync,
+  MAX_UPLOAD_BYTES,
+} from "../utils/compressImage";
 import { ensureCameraPermission } from "../utils/permissions";
 import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
@@ -44,10 +48,12 @@ import { avatarTile } from "../utils/avatar";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
+import { useSession } from "../stores/session";
 import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, spacing } from "../theme";
 import { GoongMapFallback } from "../components/GoongMapFallback";
+import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import {
   GOONG_MAP_STYLE_URL,
   MAP_DETAIL_ZOOM,
@@ -135,6 +141,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   // Marker chờ bản đồ load xong mới mount (giống Home) để bitmap annotation
   // chụp đủ lớp ngay từ đầu.
   const [mapReady, setMapReady] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [mapEpoch, setMapEpoch] = useState(0);
   //Ảnh + đánh giá chạy song song với detail thay vì nối tiếp theo detail.isSuccess.
   const photos = useQuery({
     queryKey: ["photos", id],
@@ -157,8 +165,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     staleTime: 30_000,
   });
   // Tự tạo Tổng quan bằng Gemini khi toilet chưa có content: gọi 1 lần
-  // khi detail về. BE đã lưu content vào DB (t.content + commit) nên chỉ vá
-  // vào cache để render ngay — không cần GET lại detail.
+  // khi detail về. Chỉ tài khoản đã đăng nhập mới gọi (BE chặn token ẩn
+  // danh để tránh lạm dụng chi phí AI); khách vẫn xem đủ thông tin khác.
+  // BE đã lưu content vào DB (t.content + commit) nên chỉ vá vào cache để
+  // render ngay — không cần GET lại detail.
   const describeStarted = useRef(false);
   const describe = useMutation({
     mutationFn: () => toiletApi.describe(id),
@@ -169,7 +179,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     },
   });
   useEffect(() => {
-    if (detail.data && !detail.data.content && !describeStarted.current) {
+    if (
+      detail.data &&
+      !detail.data.content &&
+      !describeStarted.current &&
+      useSession.getState().signedIn
+    ) {
       describeStarted.current = true;
       describe.mutate();
     }
@@ -202,7 +217,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       return picked.assets[0];
     })();
     if (!raw) return null;
-    const out = await compressImageAsync(raw.uri, raw.width, raw.height);
+    const out = await compressImageAsync(raw.uri, raw.width, raw.height, {
+      sourceMimeType: raw.mimeType,
+    });
+    const size = await fileSizeAsync(out.uri);
+    if (size != null && size > MAX_UPLOAD_BYTES) {
+      noti("Ảnh quá lớn", "Ảnh sau khi nén vẫn trên 5MB. Chọn ảnh khác nhé.");
+      return null;
+    }
     return { uri: out.uri, mimeType: out.mimeType };
   };
 
@@ -430,10 +452,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         {hasCoords ? (
           GOONG_MAP_STYLE_URL ? (
             <MapView
+              key={`detail-map-${mapEpoch}`}
               style={styles.map}
               mapStyle={GOONG_MAP_STYLE_URL}
               regionDidChangeDebounceTime={0}
-              onDidFinishLoadingMap={() => setMapReady(true)}
+              onDidFinishLoadingMap={() => {
+                setMapReady(true);
+                setMapFailed(false);
+              }}
+              onDidFailLoadingMap={() => setMapFailed(true)}
               zoomEnabled
               scrollEnabled
               pitchEnabled
@@ -493,6 +520,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </Text>
           </View>
         )}
+        {mapFailed && hasCoords && GOONG_MAP_STYLE_URL ? (
+          <MapLoadOverlay
+            onRetry={() => {
+              setMapReady(false);
+              setMapFailed(false);
+              setMapEpoch((e) => e + 1);
+            }}
+          />
+        ) : null}
         <View
           style={[
             styles.mapHeader,

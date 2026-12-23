@@ -3,7 +3,7 @@ import logging
 import re
 import time
 import uuid
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, Request
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from starlette.responses import JSONResponse
@@ -16,6 +16,8 @@ from app.api.routes.ai_scan import router as ai_scan_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.uploads import router as uploads_router
+from app.api.routes.admin import router as admin_router
+from app.api.routes.client_errors import router as client_errors_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.users import router as users_router
 from app.api.routes.provinces import router as provinces_router
@@ -79,6 +81,11 @@ app = FastAPI(
 app.state.limiter = limiter
 
 
+class _BodyTooLargeError(BaseException):
+    """Kế thừa BaseException để FastAPI/Starlette không bắt nhầm thành 400
+    ('error parsing body') — lỗi này phải nổi lên middleware ngoài cùng."""
+
+
 class _BodyLimitMiddleware:
     """Chặn body quá lớn: API JSON tối đa 1MB, upload ảnh tối đa 6MB."""
 
@@ -104,6 +111,7 @@ class _BodyLimitMiddleware:
             except ValueError:
                 pass
         received = 0
+        response_started = False
 
         async def limited_receive():
             nonlocal received
@@ -111,10 +119,23 @@ class _BodyLimitMiddleware:
             if msg.get("type") == "http.request":
                 received += len(msg.get("body", b""))
                 if received > limit:
-                    raise HTTPException(413, "request body too large")
+                    raise _BodyTooLargeError()
             return msg
 
-        await self.app(scope, limited_receive, send)
+        async def tracking_send(message):
+            nonlocal response_started
+            if message.get("type") == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, limited_receive, tracking_send)
+        except _BodyTooLargeError:
+            # Chunked/không khai báo Content-Length: chặn khi đọc body.
+            if response_started:
+                raise
+            resp = JSONResponse(status_code=413, content={"detail": "request body too large"})
+            await resp(scope, receive, send)
 
 
 app.add_middleware(_BodyLimitMiddleware)
@@ -169,7 +190,10 @@ for _logger_name in ("httpx", "httpcore"):
 log = logging.getLogger("wc-finder.api")
 
 # Không log nhiễu từ healthcheck ở mức INFO.
-_SKIP_INFO_PATHS = {"/health", "/api/v1/health"}
+_SKIP_INFO_PATHS = {
+    "/health", "/api/v1/health",
+    "/health/ready", "/api/v1/health/ready",
+}
 
 
 @app.middleware("http")
@@ -224,3 +248,5 @@ app.include_router(provinces_router, prefix="/api/v1")
 app.include_router(wards_router, prefix="/api/v1")
 app.include_router(places_router, prefix="/api/v1")
 app.include_router(routing_router, prefix="/api/v1")
+app.include_router(admin_router, prefix="/api/v1")
+app.include_router(client_errors_router, prefix="/api/v1")

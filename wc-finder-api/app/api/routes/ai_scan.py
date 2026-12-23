@@ -2,9 +2,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, BackgroundTasks
 import logging
 import time
 from sqlalchemy.orm import Session
+from app.api.dependencies import get_current_registered_user
 from app.core.database import SessionLocal, get_db
 from app.core.rate_limit import limiter, user_or_ip_key
-from app.core.security import get_current_user
+from app.models.user import User
 from app.schemas.toilet import (
     AiScanJob,
     AiScanJobAccepted,
@@ -89,11 +90,15 @@ def _run_ai_scan_job(job_id: str, location: str,
 @router.post("/ai-scan", response_model=AiScanJobAccepted, status_code=202)
 @limiter.limit("10/minute")
 @limiter.limit("3/minute", key_func=user_or_ip_key)
+@limiter.limit("20/day", key_func=user_or_ip_key)
 def ai_scan(request: Request, payload: AiScanRequest,
             background: BackgroundTasks,
-            user_id: str = Depends(get_current_user),
+            user: User = Depends(get_current_registered_user),
             db: Session = Depends(get_db)):
     """Nhận yêu cầu quét WC, trả job ngay (202) để FE poll kết quả.
+
+    Chỉ tài khoản đã đăng ký (token ẩn danh -> 403) để chặn lạm dụng chi
+    phí Gemini; quota per-user theo phút + ngày.
 
     Body: {"location": "Phường Bến Nghé, Quận 1, TP. Hồ Chí Minh",
            "latitude": 10.77, "longitude": 106.70, "limit": 10}
@@ -114,7 +119,7 @@ def ai_scan(request: Request, payload: AiScanRequest,
         pass
     job = ai_scan_jobs.create_job(
         payload.location, payload.latitude, payload.longitude, payload.limit,
-        owner=user_id,
+        owner=str(user.id),
     )
     background.add_task(
         _run_ai_scan_job, job["job_id"],
@@ -128,9 +133,9 @@ def ai_scan(request: Request, payload: AiScanRequest,
 @limiter.limit("60/minute")
 @limiter.limit("60/minute", key_func=user_or_ip_key)
 def ai_scan_job(request: Request, job_id: str,
-                user_id: str = Depends(get_current_user)):
+                user: User = Depends(get_current_registered_user)):
     """FE poll mỗi 2s: queued/running -> chờ, done -> view items, failed -> báo lỗi."""
     job = ai_scan_jobs.get_job(job_id)
-    if job is None or job.get("owner") != user_id:
+    if job is None or job.get("owner") != str(user.id):
         raise HTTPException(404, "job not found hoặc đã hết hạn")
     return job

@@ -2,6 +2,7 @@ import { Component, type ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import * as Updates from "expo-updates";
 import { colors, fonts } from "../theme";
+import { reportClientError } from "../services/clientErrors";
 import { ArtButton } from "./ArtButton";
 
 interface Props {
@@ -19,8 +20,11 @@ export class ErrorBoundary extends Component<Props, State> {
     return { error };
   }
 
-  componentDidCatch(error: Error) {
+  componentDidCatch(error: Error, info: { componentStack?: string | null }) {
     if (__DEV__) console.log("[ErrorBoundary]", error);
+    reportClientError("react_error_boundary", error, {
+      componentStack: info.componentStack ?? "",
+    });
   }
 
   // Nút khởi động lại: reload cả app (tránh loop crash khi render lại

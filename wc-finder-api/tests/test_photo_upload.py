@@ -11,6 +11,7 @@ import app.api.routes.uploads as uploads
 
 client = TestClient(app)
 GOOD_ID = str(uuid.uuid4())
+USER_ID = uuid.uuid4()
 
 
 def _make_jpeg() -> bytes:
@@ -26,11 +27,18 @@ class FakeToilet:
     pass
 
 
+class FakeUser:
+    id = USER_ID
+
+
 class FakeDB:
     def __init__(self):
         self.added = []
 
     def get(self, model, tid):
+        from app.models.user import User
+        if model is User:
+            return FakeUser() if str(tid) == str(USER_ID) else None
         return FakeToilet() if str(tid) == GOOD_ID else None
 
     def add(self, obj):
@@ -63,7 +71,7 @@ def _setup(monkeypatch, db_override):
 
 
 def _auth():
-    return {"Authorization": f"Bearer {create_token('u1')}"}
+    return {"Authorization": f"Bearer {create_token(str(USER_ID))}"}
 
 
 def test_requires_auth():

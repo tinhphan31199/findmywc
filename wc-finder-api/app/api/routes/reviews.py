@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Query
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.api.routes.uploads import _asset_base, _resolve_url
 from app.core.config import get_settings
@@ -15,6 +16,7 @@ from app.models.user import User
 from app.schemas.review import ReviewCreate
 
 router = APIRouter(tags=["reviews"])
+DUPLICATE_REVIEW_DETAIL = "Bạn đã đánh giá địa điểm này rồi"
 
 
 def recalc_toilet_rating(db: Session, toilet_id: uuid.UUID) -> None:
@@ -87,6 +89,15 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
                   user_id: str = Depends(get_current_user),
                   db: Session = Depends(get_db)):
     t = _toilet_or_404(db, toilet_id)
+    # Mỗi user chỉ được đánh giá 1 lần / toilet (unique constraint DB chặn
+    # race; kiểm tra trước để trả 409 thân thiện).
+    existing = db.execute(
+        select(Review.id).where(
+            Review.toilet_id == t.id, Review.user_id == user_id
+        ).limit(1)
+    ).first()
+    if existing:
+        raise HTTPException(409, DUPLICATE_REVIEW_DETAIL)
     # P2: chuẩn hoá comment — chống spam khoảng trắng, giới hạn visited_at tương lai.
     comment = (payload.comment or "").strip() or None
     visited_at = payload.visited_at
@@ -99,9 +110,14 @@ def create_review(request: Request, toilet_id: str, payload: ReviewCreate,
                cleanliness=payload.cleanliness, comment=comment,
                visited_at=visited_at)
     db.add(r)
-    db.flush()
-    recalc_toilet_rating(db, t.id)
-    db.commit()
+    try:
+        db.flush()
+        recalc_toilet_rating(db, t.id)
+        db.commit()
+    except IntegrityError:
+        # Hai request đồng thời cùng user/toilet: constraint DB chặn.
+        db.rollback()
+        raise HTTPException(409, DUPLICATE_REVIEW_DETAIL)
     return {"id": str(r.id), "rating": float(t.rating) if t.rating is not None else None,
             "review_count": t.review_count, "verification_status": t.verification_status}
 

@@ -13,7 +13,8 @@ SELECT id, name, toilet_type, address,
   is_free, rating, review_count, verification_status,
   is_open_24h, opening_hours, last_verified_at
 FROM toilets
-WHERE (CAST(:q AS TEXT) IS NOT NULL
+WHERE status = 'ACTIVE'
+  AND (CAST(:q AS TEXT) IS NOT NULL
        OR ST_DWithin(location, ST_GeogFromText(:pt), :radius))
   AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
@@ -34,7 +35,8 @@ SELECT id, name, toilet_type, address,
   is_open_24h, opening_hours, last_verified_at,
   COUNT(*) OVER() AS total
 FROM toilets
-WHERE (CAST(:q AS TEXT) IS NOT NULL
+WHERE status = 'ACTIVE'
+  AND (CAST(:q AS TEXT) IS NOT NULL
        OR ST_DWithin(location, ST_GeogFromText(:pt), :radius))
   AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
@@ -105,7 +107,8 @@ def search_nearby_with_total(db: Session, lat: float, lng: float, radius_m: int,
 COUNT_NEARBY_SQL = text("""
 SELECT COUNT(*) AS total
 FROM toilets
-WHERE (CAST(:q AS TEXT) IS NOT NULL
+WHERE status = 'ACTIVE'
+  AND (CAST(:q AS TEXT) IS NOT NULL
        OR ST_DWithin(location, ST_GeogFromText(:pt), :radius))
   AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
@@ -136,7 +139,8 @@ SELECT id, name, toilet_type, address,
   is_free, rating, review_count, verification_status,
   is_open_24h, opening_hours, last_verified_at
 FROM toilets
-WHERE id = ANY(CAST(:ids AS uuid[]))
+WHERE status = 'ACTIVE'
+  AND id = ANY(CAST(:ids AS uuid[]))
   AND (CAST(:free_only AS BOOLEAN) IS NULL OR is_free = CAST(:free_only AS BOOLEAN))
   AND (CAST(:wheelchair AS BOOLEAN) IS NULL OR wheelchair = CAST(:wheelchair AS BOOLEAN))
   AND (CAST(:gender AS TEXT) IS NULL OR gender = CAST(:gender AS TEXT))

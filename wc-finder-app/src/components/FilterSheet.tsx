@@ -25,6 +25,7 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useSheetBack } from "../hooks/useSheetBack";
+import { requireLogin } from "../utils/requireAuth";
 import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
@@ -32,8 +33,10 @@ const RADII = [500, 1000, 2000, 5000];
 type Picking = null | "province" | "ward";
 
 // Spec section 19 filter sheet + area picker (provinces/wards lookup).
-export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
-  function FilterSheet({ onClose }, ref) {
+export const FilterSheet = forwardRef<
+  BottomSheet,
+  { onClose: () => void; onRequireLogin?: () => void }
+>(function FilterSheet({ onClose, onRequireLogin }, ref) {
     const snapPoints = useMemo(() => ["85%"], []);
     const filters = useMapStore((s) => s.filters);
     const setFilters = useMapStore((s) => s.setFilters);
@@ -299,8 +302,14 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
 
     // Nút "Quét WC": POST nhận job ngay (202) rồi poll job mỗi 2s.
     // Trong lúc chờ hiện "đang tìm kiếm trong khu vực này…", xong mới view.
+    // Chỉ tài khoản đã đăng nhập mới quét (BE chặn token ẩn danh, chống
+    // lạm dụng chi phí Gemini) -> khách được mời đăng nhập.
     const scan = async () => {
       if (!province || scanning) return;
+      if (onRequireLogin && !requireLogin(onRequireLogin, "tìm WC bằng AI")) {
+        innerRef.current?.close();
+        return;
+      }
       setScanError(null);
       setScanning(true);
       scanAliveRef.current = true;
@@ -703,8 +712,7 @@ export const FilterSheet = forwardRef<BottomSheet, { onClose: () => void }>(
         )}
       </BottomSheet>
     );
-  },
-);
+});
 
 const styles = StyleSheet.create({
   pickerHeadWrap: { gap: spacing.sm, paddingBottom: spacing.sm },

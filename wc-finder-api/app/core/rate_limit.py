@@ -9,7 +9,10 @@ _nets_cache: tuple[str, tuple] = ("", ())
 
 def _trusted_networks() -> tuple:
     global _nets_cache
-    raw = get_settings().TRUSTED_PROXY_IPS or ""
+    raw = (get_settings().TRUSTED_PROXY_IPS or "").strip()
+    # Opt-out tường minh ở production: không tin header proxy của ai.
+    if raw.lower() == "none":
+        return ()
     if _nets_cache[0] == raw:
         return _nets_cache[1]
     nets = []

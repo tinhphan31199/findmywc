@@ -9,7 +9,7 @@ export const OTP_RE = /^\d{6}$/;
 
 // Giới hạn khớp BE (schemas/ + Query max_length).
 export const EMAIL_MAX = 254;
-export const PASSWORD_MIN = 6;
+export const PASSWORD_MIN = 8;
 export const PASSWORD_MAX = 128;
 export const DISPLAY_NAME_MAX = 60;
 export const SEARCH_MAX = 100;

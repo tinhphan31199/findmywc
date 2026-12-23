@@ -33,6 +33,7 @@ import { FilterSheet } from "../components/FilterSheet";
 import { useSheetBack } from "../hooks/useSheetBack";
 import { PlaceRow } from "../components/PlaceRow";
 import { GoongMapFallback } from "../components/GoongMapFallback";
+import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import { ClusterPin, ToiletPin, UserDot } from "../components/home/HomePins";
 import { GpsGlyph, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
@@ -285,6 +286,10 @@ export function HomeScreen() {
   // Chỉ mount marker sau khi style bản đồ load xong (onDidFinishLoadingMap)
   // để annotation bitmap không mount trong lúc native map còn khởi tạo.
   const [markersReady, setMarkersReady] = useState(false);
+  // Style bản đồ lỗi (mất mạng, Goong từ chối key...): hiện overlay + Thử
+  // lại (remount MapView qua mapEpoch) thay vì màn trắng không ai biết.
+  const [mapFailed, setMapFailed] = useState(false);
+  const [mapEpoch, setMapEpoch] = useState(0);
   // Android PointAnnotation: chạm lại đúng marker đang active chỉ bắn
   // onDeselected (không bắn onSelected). Đổi epoch trong key/id để remount
   // marker vừa chạm, lần chạm sau luôn vào onSelected.
@@ -1202,11 +1207,16 @@ export function HomeScreen() {
     >
       {GOONG_MAP_STYLE_URL ? (
         <MapView
+          key={`home-map-${mapEpoch}`}
           ref={mapRef}
           style={styles.map}
           mapStyle={GOONG_MAP_STYLE_URL}
           regionDidChangeDebounceTime={0}
-          onDidFinishLoadingMap={() => setMarkersReady(true)}
+          onDidFinishLoadingMap={() => {
+            setMarkersReady(true);
+            setMapFailed(false);
+          }}
+          onDidFailLoadingMap={() => setMapFailed(true)}
           zoomEnabled
           scrollEnabled
           pitchEnabled
@@ -1357,6 +1367,15 @@ export function HomeScreen() {
       ) : (
         <GoongMapFallback style={styles.map} />
       )}
+      {mapFailed && GOONG_MAP_STYLE_URL ? (
+        <MapLoadOverlay
+          onRetry={() => {
+            setMarkersReady(false);
+            setMapFailed(false);
+            setMapEpoch((e) => e + 1);
+          }}
+        />
+      ) : null}
 
       {/* Tooltip tên WC gần tâm map (hiện khi kéo map dừng gần một pin):
           bubble kawaii nổi phía trên pin, pointerEvents none để không chặn
@@ -1823,7 +1842,11 @@ export function HomeScreen() {
         )}
       </BottomSheet>
 
-      <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
+      <FilterSheet
+        ref={filterRef}
+        onClose={() => filterRef.current?.close()}
+        onRequireLogin={() => navigation.navigate("Login")}
+      />
 
       {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên,
           nhưng vẫn trong Home nên BottomNav bên dưới còn thấy được. */}

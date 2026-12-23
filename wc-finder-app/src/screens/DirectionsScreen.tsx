@@ -37,6 +37,7 @@ import { ONBOARD_ART_1 } from "../assets/slideArtSource";
 import { ToiletArt } from "../components/markerArt";
 import { UserDot } from "../components/home/HomePins";
 import { GoongMapFallback } from "../components/GoongMapFallback";
+import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import { StartPointSheet } from "../components/StartPointSheet";
 import {
   clearNativeCameraStop,
@@ -57,9 +58,12 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
 
-// Unit quảng cáo banner: mặc định TEST id của Google; build thật set
-// EXPO_PUBLIC_ADMOB_BANNER_UNIT trong .env để thay unit id thật.
-const AD_BANNER_UNIT = process.env.EXPO_PUBLIC_ADMOB_BANNER_UNIT || TestIds.BANNER;
+// Unit quảng cáo banner thật lấy từ EXPO_PUBLIC_ADMOB_BANNER_UNIT; chỉ dev
+// mới fallback TEST id của Google. Release thiếu unit thì ẩn banner (và
+// build production đã bị app.config.js chặn sớm nếu thiếu env).
+const AD_BANNER_UNIT =
+  (process.env.EXPO_PUBLIC_ADMOB_BANNER_UNIT ?? "").trim() ||
+  (__DEV__ ? TestIds.BANNER : "");
 
 // Phương tiện: mỗi mode có profile OSRM riêng (đi bộ / xe đạp / ô tô).
 const MODES: {
@@ -90,6 +94,8 @@ export function DirectionsScreen({ navigation, route }: Props) {
   // Marker chờ bản đồ load xong mới mount (giống Home): mount sớm lúc style
   // còn tải làm snapshot annotation chụp thiếu lớp (chấm GPS chỉ còn lõi).
   const [mapReady, setMapReady] = useState(false);
+  const [mapFailed, setMapFailed] = useState(false);
+  const [mapEpoch, setMapEpoch] = useState(0);
   // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; giữ tham chiếu ổn
   // định để memo của Camera không vỡ khi màn re-render (xem HomeScreen).
   const cameraDefaultSettings = useMemo(
@@ -221,10 +227,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
           <>
             {GOONG_MAP_STYLE_URL ? (
               <MapView
+                key={`directions-map-${mapEpoch}`}
                 style={styles.map}
                 mapStyle={GOONG_MAP_STYLE_URL}
                 regionDidChangeDebounceTime={0}
-                onDidFinishLoadingMap={() => setMapReady(true)}
+                onDidFinishLoadingMap={() => {
+                  setMapReady(true);
+                  setMapFailed(false);
+                }}
+                onDidFailLoadingMap={() => setMapFailed(true)}
                 zoomEnabled
                 scrollEnabled
                 pitchEnabled
@@ -319,6 +330,15 @@ export function DirectionsScreen({ navigation, route }: Props) {
             ) : (
               <GoongMapFallback style={styles.map} />
             )}
+            {mapFailed && GOONG_MAP_STYLE_URL ? (
+              <MapLoadOverlay
+                onRetry={() => {
+                  setMapReady(false);
+                  setMapFailed(false);
+                  setMapEpoch((e) => e + 1);
+                }}
+              />
+            ) : null}
             {/* Pill trạng thái nổi: nhìn map là biết đi bao lâu + thử lại
               khi lỗi/ngoại tuyến. */}
             <View
@@ -447,7 +467,9 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </View>
         </View>
         {/* Banner quảng cáo đáy màn hình (adaptive, co giãn theo bề ngang). */}
-        <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
+        {AD_BANNER_UNIT ? (
+          <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
+        ) : null}
       </View>
 
       <StartPointSheet

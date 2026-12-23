@@ -19,7 +19,11 @@ import DateTimePicker from "@react-native-community/datetimepicker";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
-import { compressImageAsync } from "../utils/compressImage";
+import {
+  compressImageAsync,
+  fileSizeAsync,
+  MAX_UPLOAD_BYTES,
+} from "../utils/compressImage";
 import { ensureCameraPermission } from "../utils/permissions";
 import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
@@ -209,7 +213,13 @@ export function CheckinScreen() {
         asset.uri,
         asset.width,
         asset.height,
+        { sourceMimeType: asset.mimeType },
       );
+      const size = await fileSizeAsync(out.uri);
+      if (size != null && size > MAX_UPLOAD_BYTES) {
+        noti("Ảnh quá lớn", "Ảnh sau khi nén vẫn trên 5MB. Chọn ảnh khác nhé.");
+        return;
+      }
       setPhotoUri(out.uri);
       setPhotoType(out.mimeType);
     } finally {

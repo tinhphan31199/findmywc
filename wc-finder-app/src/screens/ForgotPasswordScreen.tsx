@@ -199,7 +199,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
                 <View style={styles.pwWrap}>
                   <TextInput
                     style={styles.pwInput}
-                    placeholder="Từ 6 ký tự"
+                    placeholder="Từ 8 ký tự"
                     placeholderTextColor={colors.muted}
                     value={password}
                     onChangeText={setPassword}

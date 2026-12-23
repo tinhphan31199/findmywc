@@ -3,9 +3,11 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
+from app.api.dependencies import get_current_registered_user
 from app.core.database import get_db
 from app.core.rate_limit import limiter, user_or_ip_key
 from app.models.toilet import Toilet
+from app.models.user import User
 from app.services import gemini_service
 from app.services.text_utils import display_name
 
@@ -16,14 +18,16 @@ log = logging.getLogger(__name__)
 @router.post("/{toilet_id}/describe")
 @limiter.limit("10/minute")
 @limiter.limit("5/minute", key_func=user_or_ip_key)
+@limiter.limit("50/day", key_func=user_or_ip_key)
 def describe(request: Request, toilet_id: str,
+             user: User = Depends(get_current_registered_user),
              db: Session = Depends(get_db)):
     """Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content.
 
-    Public (màn chi tiết tự gọi cho cả khách) — chặn spam bằng rate limit
-    theo user/IP. Có content rồi thì trả luôn (cached). Chưa có -> gọi
-    Gemini theo tên + tọa độ, lưu vào cột content rồi trả về. Gemini
-    không có thông tin -> 404 để FE báo "không tìm thấy thông tin".
+    Chỉ tài khoản đã đăng ký (token ẩn danh -> 403) để chặn lạm dụng chi
+    phí gọi Gemini; quota per-user theo phút + ngày. Có content rồi thì trả
+    luôn (cached). Chưa có -> gọi Gemini theo tên + tọa độ, lưu vào cột
+    content rồi trả về. Gemini không có thông tin -> 404.
     """
     try:
         tid = uuid.UUID(str(toilet_id))

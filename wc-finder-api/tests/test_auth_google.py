@@ -19,11 +19,37 @@ def test_google_login_missing_body(client):
     assert r.status_code == 422
 
 
-def test_google_client_ids_from_secret_file():
-    from app.core.google import google_client_ids, _ids_from_file
-    ids = _ids_from_file("secrets/google_client_secret.json")
-    assert ids and ids[0].endswith(".apps.googleusercontent.com")
-    assert google_client_ids()
+def test_google_client_ids_from_secret_file(tmp_path, monkeypatch):
+    """Dùng file secret giả trong tmp_path, không đọc secrets/ thật."""
+    import json
+    from app.core import config, google
+
+    secret = tmp_path / "client_secret.json"
+    secret.write_text(json.dumps({
+        "web": {"client_id": "web-client.apps.googleusercontent.com"},
+        "installed": {"client_id": "android-client.apps.googleusercontent.com"},
+    }))
+    ids = google._ids_from_file(str(secret))
+    assert ids == [
+        "web-client.apps.googleusercontent.com",
+        "android-client.apps.googleusercontent.com",
+    ]
+    st = config.Settings(_env_file=None)
+    st.GOOGLE_CLIENT_IDS = ""
+    st.GOOGLE_CLIENT_SECRET_FILE = str(secret)
+    monkeypatch.setattr(google, "get_settings", lambda: st)
+    google.google_client_ids.cache_clear()
+    try:
+        assert google.google_client_ids() == ids
+    finally:
+        google.google_client_ids.cache_clear()
+
+
+def test_google_client_ids_missing_file_raises(tmp_path):
+    import pytest
+    from app.core.google import GoogleConfigError, _ids_from_file
+    with pytest.raises(GoogleConfigError):
+        _ids_from_file(str(tmp_path / "missing.json"))
 
 
 def test_google_login_audience_mismatch(monkeypatch, client):

@@ -113,11 +113,12 @@ def test_presign_requires_registered_user(monkeypatch, auth_override, db_overrid
     assert r.status_code == 403
 
 
-def test_ai_scan_job_owner_only(monkeypatch, auth_override):
+def test_ai_scan_job_owner_only(monkeypatch, sqlite_session_factory, db_override):
     from fastapi.testclient import TestClient
     from app.core.security import create_token
     from app.main import app
     from app.api.routes import ai_scan as ai_scan_routes
+    from app.models.user import User
 
     monkeypatch.setattr(
         ai_scan_routes.gemini_service, "scan_toilets",
@@ -125,10 +126,26 @@ def test_ai_scan_job_owner_only(monkeypatch, auth_override):
             "location": location, "items": [], "total": 0, "raw_text": "",
         },
     )
+    TestingSession = sqlite_session_factory([User.__table__])
+    setup_db = TestingSession()
+    u1 = User(email="owner1@example.com", name="Owner 1")
+    u2 = User(email="owner2@example.com", name="Owner 2")
+    setup_db.add_all([u1, u2])
+    setup_db.commit()
+    uid1, uid2 = str(u1.id), str(u2.id)
+    setup_db.close()
+
+    def override_db():
+        db = TestingSession()
+        try:
+            yield db
+        finally:
+            db.close()
+
+    db_override(override_db)
     c = TestClient(app)
-    auth_override("owner-1")
-    tok1 = create_token("owner-1")
-    tok2 = create_token("owner-2")
+    tok1 = create_token(uid1)
+    tok2 = create_token(uid2)
     r = c.post("/api/v1/toilets/ai-scan", json={"location": "Quận 1"},
                headers={"Authorization": f"Bearer {tok1}"})
     assert r.status_code == 202, r.text
@@ -137,7 +154,6 @@ def test_ai_scan_job_owner_only(monkeypatch, auth_override):
     assert c.get(f"/api/v1/toilets/ai-scan/jobs/{job_id}",
                  headers={"Authorization": f"Bearer {tok1}"}).status_code == 200
     # Người khác -> 404 (không lộ job tồn tại).
-    auth_override("owner-2")
     assert c.get(f"/api/v1/toilets/ai-scan/jobs/{job_id}",
                  headers={"Authorization": f"Bearer {tok2}"}).status_code == 404
 
@@ -164,6 +180,8 @@ def _prod_settings(**overrides):
     st.JWT_SECRET = "prod-jwt-secret-not-default"
     st.S3_SECRET_KEY = "prod-s3-secret-not-default"
     st.CORS_ORIGINS = ""
+    # Production bắt buộc khai báo TRUSTED_PROXY_IPS tường minh.
+    st.TRUSTED_PROXY_IPS = "10.0.0.0/8"
     for key, value in overrides.items():
         setattr(st, key, value)
     return st

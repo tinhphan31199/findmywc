@@ -29,6 +29,24 @@ def auth_override():
 
 
 @pytest.fixture
+def registered_user_override():
+    """Override dependency yêu cầu tài khoản đã đăng ký (bỏ qua DB lookup)."""
+    import uuid as _uuid
+    from types import SimpleNamespace
+    from app.api.dependencies import get_current_registered_user
+    from app.main import app
+
+    def _apply(uid=None, email="user@example.com"):
+        user = SimpleNamespace(
+            id=uid or _uuid.uuid4(), email=email, name="Test User",
+        )
+        app.dependency_overrides[get_current_registered_user] = lambda: user
+        return user
+
+    return _apply
+
+
+@pytest.fixture
 def db_override():
     from app.core.database import get_db
     from app.main import app

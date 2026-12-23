@@ -316,7 +316,7 @@ export function SettingsScreen({ navigation }: Props) {
                     placeholder="123456"
                     placeholderTextColor={colors.muted}
                   />
-                  <Text style={styles.fieldLabel}>Mật khẩu mới (từ 6 ký tự)</Text>
+                  <Text style={styles.fieldLabel}>Mật khẩu mới (từ 8 ký tự)</Text>
                   <TextInput
                     style={styles.input}
                     value={newPass}

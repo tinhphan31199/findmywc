@@ -2,6 +2,9 @@ import { StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-na
 import { colors, fonts, spacing } from "../theme";
 
 // Hiển thị khi thiếu EXPO_PUBLIC_GOONG_MAPTILES_KEY thay vì để bản đồ trắng.
+// Bản production đã bị app.config.js chặn từ lúc build nếu thiếu key; nếu
+// vẫn rơi vào đây (key bị xoá/thu hồi) thì user thấy thông báo thân thiện,
+// còn dev thấy hướng dẫn cấu hình trong __DEV__.
 export function GoongMapFallback({
   style,
   compact = false,
@@ -12,11 +15,12 @@ export function GoongMapFallback({
   return (
     <View style={[styles.root, compact && styles.rootCompact, style]}>
       <Text style={[styles.title, compact && styles.titleCompact]}>
-        Chưa cấu hình bản đồ Goong
+        {__DEV__ ? "Chưa cấu hình bản đồ Goong" : "Bản đồ tạm thời không khả dụng"}
       </Text>
       <Text style={[styles.desc, compact && styles.descCompact]}>
-        Thêm EXPO_PUBLIC_GOONG_MAPTILES_KEY (Goong Maptiles Key, không phải REST
-        API key) vào file .env, sau đó build lại app native.
+        {__DEV__
+          ? "Thêm EXPO_PUBLIC_GOONG_MAPTILES_KEY (Goong Maptiles Key, không phải REST API key) vào file .env, sau đó build lại app native."
+          : "Không tải được bản đồ lúc này. Vui lòng thử lại sau."}
       </Text>
     </View>
   );

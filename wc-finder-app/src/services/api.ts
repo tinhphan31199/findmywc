@@ -18,12 +18,15 @@ function normalizeApiBase(raw: string): string {
 // Overridable without rebuild: EXPO_PUBLIC_API_URL=http://<lan-ip>:8000/api/v1
 // Android emulator: http://10.0.2.2:8000/api/v1 | iOS simulator: http://localhost:8000/api/v1
 // Máy thật: http://<lan-ip>:8000/api/v1
-const DEFAULT_BASE =
+// Bản release (__DEV__ = false) KHÔNG fallback localhost: thiếu env thì
+// API_BASE rỗng và request báo lỗi cấu hình thay vì gọi nhầm máy dev.
+const DEV_BASE =
   Platform.OS === "android"
     ? "http://10.0.2.2:8000/api/v1"
     : "http://localhost:8000/api/v1";
+const ENV_BASE = (process.env.EXPO_PUBLIC_API_URL ?? "").trim();
 export const API_BASE = normalizeApiBase(
-  process.env.EXPO_PUBLIC_API_URL ?? DEFAULT_BASE,
+  ENV_BASE || (__DEV__ ? DEV_BASE : ""),
 );
 
 if (__DEV__) {
@@ -124,6 +127,20 @@ export function setSessionExpiredListener(fn: (() => void) | null): void {
   sessionExpiredListener = fn;
 }
 
+// Khách (token ẩn danh) bị 401 vì token cũ/hết hạn: cấp lại token ẩn danh
+// rồi retry thay vì kẹt 401 mãi. signedInProbe để phân biệt khách với tài
+// khoản thật vừa bị đá về Login (không được âm thầm ghi bằng token khách).
+let anonymousReauth: (() => Promise<string | null>) | null = null;
+let signedInProbe: (() => boolean) | null = null;
+
+export function setAnonymousReauth(
+  mint: () => Promise<string | null>,
+  probe: () => boolean,
+): void {
+  anonymousReauth = mint;
+  signedInProbe = probe;
+}
+
 // Single-flight: nhiều request 401 cùng lúc chỉ gọi /auth/refresh 1 lần.
 // Chỉ xoá token + báo hết phiên khi refresh bị từ chối dứt khoát (400/401/
 // 403/422: hết hạn, sai chữ ký, bị thu hồi sau reset mật khẩu...); lỗi
@@ -186,6 +203,11 @@ async function request<T>(
   auth: boolean = false,
   _retried = false,
 ): Promise<T> {
+  if (!API_BASE) {
+    throw new Error(
+      "Ứng dụng chưa được cấu hình máy chủ. Vui lòng cập nhật ứng dụng.",
+    );
+  }
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...((init.headers as Record<string, string>) ?? {}),
@@ -203,16 +225,21 @@ async function request<T>(
   } catch (e) {
     if (__DEV__) console.log(`[api] network failed: ${url}`, e);
     throw new Error(
-      `Không kết nối được API (${API_BASE}). ` +
-        `Emulator dùng http://10.0.2.2:8000, máy thật dùng IP LAN.`,
+      "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.",
     );
   } finally {
     clearTimeout(timeout);
   }
   // 401 + có refresh token -> thử refresh 1 lần rồi retry request gốc.
+  // Khách không có refresh hợp lệ -> cấp lại token ẩn danh rồi retry.
   if (res.status === 401 && auth && !_retried) {
+    const wasSignedIn = signedInProbe ? signedInProbe() : true;
     const refreshed = await refreshAccessToken();
     if (refreshed) return request<T>(path, init, auth, true);
+    if (!wasSignedIn && anonymousReauth) {
+      const minted = await anonymousReauth();
+      if (minted) return request<T>(path, init, auth, true);
+    }
   }
   const text = await res.text().catch(() => "");
   let body: unknown = null;

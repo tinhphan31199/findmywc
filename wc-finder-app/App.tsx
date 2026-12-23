@@ -14,7 +14,28 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation } from "./src/navigation";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { useOTAUpdate } from "./src/hooks/useOTAUpdate";
+import { reportClientError } from "./src/services/clientErrors";
 import { colors } from "./src/theme";
+
+// Lỗi JS chưa được bắt (event handler, promise ngoài React...) không đi qua
+// ErrorBoundary: bọc global handler của RN để báo về server rồi chuyển tiếp
+// handler cũ (log/redbox/dev). Chỉ gắn một lần khi module nạp.
+type GlobalErrorHandler = (error: Error, isFatal?: boolean) => void;
+const errorUtils = (
+  globalThis as unknown as {
+    ErrorUtils?: {
+      getGlobalHandler?: () => GlobalErrorHandler;
+      setGlobalHandler?: (fn: GlobalErrorHandler) => void;
+    };
+  }
+).ErrorUtils;
+if (errorUtils?.setGlobalHandler) {
+  const previous = errorUtils.getGlobalHandler?.();
+  errorUtils.setGlobalHandler((error, isFatal) => {
+    reportClientError(isFatal ? "js_fatal" : "js_error", error);
+    previous?.(error, isFatal);
+  });
+}
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -12,7 +12,9 @@ import {
   usePermissionDialog,
   type PermissionDialogKind,
 } from "../stores/permissionDialog";
+import type { ButtonArtName } from "../assets/buttonArtSource";
 import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
+import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
 
 // Nền tile pastel theo từng loại quyền (chỉ nhấn nhá màu, diện tích nhỏ).
@@ -21,6 +23,17 @@ const TILE_BG: Record<PermissionDialogKind, string> = {
   gps: colors.sky,
   camera: colors.peach,
   library: colors.lilac,
+};
+
+// Nhãn nút đã đúc sẵn trong ảnh nút 3D (khóa là nhãn viết thường); nhãn chưa
+// có ảnh thì giữ nút chữ theo theme cũ để dialog không bao giờ mất nút.
+const CONFIRM_ART: Record<string, ButtonArtName> = {
+  "cho phép vị trí": "permAllowLoc",
+  "cho phép camera": "permAllowCam",
+  "mở cài đặt": "permOpenSettings",
+};
+const CANCEL_ART: Record<string, ButtonArtName> = {
+  "để sau": "permLater",
 };
 
 function KindGlyph({ kind }: { kind: PermissionDialogKind }) {
@@ -66,6 +79,8 @@ export function PermissionDialog() {
   if (!visible || !options) return null;
 
   const cancelLabel = options.cancelLabel ?? "Để sau";
+  const confirmArt = CONFIRM_ART[options.confirmLabel.trim().toLowerCase()];
+  const cancelArt = CANCEL_ART[cancelLabel.trim().toLowerCase()];
 
   return (
     <Modal
@@ -112,26 +127,44 @@ export function PermissionDialog() {
               </View>
             ) : null}
             <View style={styles.actions}>
-              <TouchableOpacity
-                onPress={() => answer(true)}
-                activeOpacity={0.85}
-                style={[styles.btn, styles.btnPrimary]}
-                accessibilityRole="button"
-                accessibilityLabel={options.confirmLabel}
-              >
-                <Text style={styles.btnPrimaryText}>
-                  {options.confirmLabel}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => answer(false)}
-                activeOpacity={0.85}
-                style={[styles.btn, styles.btnCancel]}
-                accessibilityRole="button"
-                accessibilityLabel={cancelLabel}
-              >
-                <Text style={styles.btnCancelText}>{cancelLabel}</Text>
-              </TouchableOpacity>
+              {confirmArt ? (
+                <ArtButton
+                  art={confirmArt}
+                  onPress={() => answer(true)}
+                  accessibilityLabel={options.confirmLabel}
+                  fluid
+                />
+              ) : (
+                <TouchableOpacity
+                  onPress={() => answer(true)}
+                  activeOpacity={0.85}
+                  style={[styles.btn, styles.btnPrimary]}
+                  accessibilityRole="button"
+                  accessibilityLabel={options.confirmLabel}
+                >
+                  <Text style={styles.btnPrimaryText}>
+                    {options.confirmLabel}
+                  </Text>
+                </TouchableOpacity>
+              )}
+              {cancelArt ? (
+                <ArtButton
+                  art={cancelArt}
+                  onPress={() => answer(false)}
+                  accessibilityLabel={cancelLabel}
+                  fluid
+                />
+              ) : (
+                <TouchableOpacity
+                  onPress={() => answer(false)}
+                  activeOpacity={0.85}
+                  style={[styles.btn, styles.btnCancel]}
+                  accessibilityRole="button"
+                  accessibilityLabel={cancelLabel}
+                >
+                  <Text style={styles.btnCancelText}>{cancelLabel}</Text>
+                </TouchableOpacity>
+              )}
             </View>
           </TouchableOpacity>
         </Animated.View>

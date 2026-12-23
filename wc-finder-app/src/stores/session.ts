@@ -5,8 +5,10 @@ import {
   clearTokens,
   getToken,
   refreshAccessToken,
+  setAnonymousReauth,
   setSessionExpiredListener,
 } from "../services/api";
+import { mintAnonymousToken } from "../services/session";
 import { kickToLoginExpired } from "../navigation/ref";
 import { userApi } from "../services/user";
 import type { TabKey } from "../components/BottomNav";
@@ -168,3 +170,6 @@ function handleSessionExpired(): void {
 // Đăng ký listener để mọi request 401 (kể cả upload ảnh) đều được đá về
 // Login khi refresh thất bại dứt khoát.
 setSessionExpiredListener(handleSessionExpired);
+
+// Khách gặp 401 (token ẩn danh cũ/hết hạn): cấp lại token ẩn danh rồi retry.
+setAnonymousReauth(mintAnonymousToken, () => useSession.getState().signedIn);

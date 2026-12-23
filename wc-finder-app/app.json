@@ -14,17 +14,14 @@
     "updates": {
       "url": "https://u.expo.dev/9f798bf8-b01d-4122-aa51-a9d5e7375905",
       "fallbackToCacheTimeout": 0,
-      "checkAutomatically": "ON_LOAD",
-      "requestHeaders": {
-        "expo-channel-name": "production"
-      }
+      "checkAutomatically": "ON_LOAD"
     },
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.wcfinder.app",
+      "buildNumber": "1",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất.",
         "NSCameraUsageDescription": "Flushy cần dùng camera để bạn chụp ảnh nhà vệ sinh.",
         "NSPhotoLibraryUsageDescription": "Flushy cần truy cập thư viện ảnh để bạn thêm ảnh nhà vệ sinh."
       },
@@ -34,12 +31,15 @@
     },
     "android": {
       "package": "com.wcfinder.app",
+      "versionCode": 2,
       "predictiveBackGestureEnabled": false,
       "usesCleartextTraffic": false,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.SYSTEM_ALERT_WINDOW"
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA"],
       "adaptiveIcon": {
@@ -67,8 +67,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất.",
-          "locationAlwaysAndWhenInUsePermission": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất."
+          "locationWhenInUsePermission": "Flushy cần vị trí của bạn để tìm WC gần nhất và chỉ đường nhanh nhất."
         }
       ],
       [
@@ -88,7 +87,8 @@
       [
         "react-native-google-mobile-ads",
         {
-          "androidAppId": "$ADMOB_ANDROID_APP_ID"
+          "androidAppId": "$ADMOB_ANDROID_APP_ID",
+          "iosAppId": "$ADMOB_IOS_APP_ID"
         }
       ]
     ],

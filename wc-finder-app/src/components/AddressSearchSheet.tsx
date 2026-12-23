@@ -12,6 +12,7 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { toiletApi } from "../services/toilets";
 import { searchAddress, type GeocodeHit } from "../services/geocode";
+import { useSession } from "../stores/session";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
@@ -103,9 +104,30 @@ export const AddressSearchSheet = forwardRef<
     if (loading) return;
     setError(null);
     setFallbacks([]);
+    aliveRef.current = true;
+    // Tìm WC bằng AI (Gemini) chỉ dành cho tài khoản đã đăng nhập — BE
+    // chặn token ẩn danh để tránh lạm dụng chi phí. Khách vẫn tìm địa chỉ
+    // thường (geocode) để bay tới khu vực đó và xem WC quanh đó.
+    if (!useSession.getState().signedIn) {
+      setLoading(true);
+      setSearchStatus(`Đang tìm địa chỉ ${q}…`);
+      try {
+        await tryFallback(q);
+        if (!aliveRef.current) return;
+        setItems([]);
+        setSearched(true);
+        setError(
+          "Đăng nhập để tìm WC quanh địa chỉ bằng AI. Bạn vẫn có thể chọn địa chỉ bên dưới để xem WC quanh đó.",
+        );
+      } finally {
+        aliveRef.current = false;
+        setLoading(false);
+        setSearchStatus(null);
+      }
+      return;
+    }
     setLoading(true);
     setSearchStatus(`Đang tìm kiếm WC trong khu vực ${q}…`);
-    aliveRef.current = true;
     try {
       // Gọi API Gemini qua BE: tìm WC quanh địa chỉ, mỗi item kèm tọa độ.
       const job = await toiletApi.aiScanAndWait(q, undefined, undefined, 10, {

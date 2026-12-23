@@ -22,9 +22,9 @@ from app.core.cache import (
 from app.core.database import get_db
 from app.core.google import GoogleConfigError, google_client_ids
 from app.core.mailer import MailNotConfigured, send_reset_code
-from app.core.passwords import hash_password, verify_password
+from app.core.passwords import dummy_verify, hash_password, verify_password
 from app.core.security import create_access_token, create_refresh_token, decode_token
-from app.core.rate_limit import limiter
+from app.core.rate_limit import _client_key, limiter
 from app.models.user import User
 from app.models.password_reset import PasswordReset
 from app.schemas.auth import (
@@ -83,10 +83,17 @@ def _auth_payload(user: User) -> dict:
 
 @router.post("/refresh")
 @limiter.limit("30/minute")
-def refresh(request: Request, body: RefreshBody):
+def refresh(request: Request, body: RefreshBody, db: Session = Depends(get_db)):
     try:
         uid = decode_token(body.refresh_token, expect_typ="refresh")
     except Exception:
+        raise HTTPException(401, "invalid refresh token")
+    # Tài khoản đã bị xoá thì không được cấp token mới.
+    try:
+        user_uuid = uuid.UUID(str(uid))
+    except (ValueError, AttributeError):
+        raise HTTPException(401, "invalid refresh token")
+    if db.get(User, user_uuid) is None:
         raise HTTPException(401, "invalid refresh token")
     return {"access_token": create_access_token(uid), "token_type": "bearer"}
 
@@ -95,8 +102,8 @@ def refresh(request: Request, body: RefreshBody):
 @limiter.limit("30/minute")
 def register(request: Request, body: RegisterBody, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
-    if len(body.password) < 6:
-        raise HTTPException(422, "password must be at least 6 characters")
+    if len(body.password) < 8:
+        raise HTTPException(422, "password must be at least 8 characters")
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(409, "email already registered")
     user = User(email=email, name=body.name, password_hash=hash_password(body.password))
@@ -112,8 +119,10 @@ def register(request: Request, body: RegisterBody, db: Session = Depends(get_db)
     return _auth_payload(user)
 
 
-def _fail_key(email: str) -> str:
-    h = hashlib.sha256(email.encode()).hexdigest()[:32]
+def _fail_key(email: str, client_ip: str = "") -> str:
+    # Gộp email + IP client: kẻ xấu không thể khoá tài khoản nạn nhân trên
+    # toàn hệ thống chỉ bằng cách spam sai mật khẩu từ IP của mình.
+    h = hashlib.sha256(f"{email}|{client_ip}".encode()).hexdigest()[:32]
     return f"auth:fail:{h}"
 
 
@@ -121,7 +130,7 @@ def _fail_key(email: str) -> str:
 @limiter.limit("30/minute")
 def login(request: Request, body: LoginBody, db: Session = Depends(get_db)):
     email = body.email.lower().strip()
-    fail_key = _fail_key(email)
+    fail_key = _fail_key(email, _client_key(request))
     try:
         fails = int(raw_get(fail_key) or 0)
     except ValueError:
@@ -129,7 +138,15 @@ def login(request: Request, body: LoginBody, db: Session = Depends(get_db)):
     if fails >= LOGIN_FAIL_LIMIT:
         raise HTTPException(429, "too many failed attempts, thử lại sau")
     user = db.query(User).filter(User.email == email).first()
-    if not user or not user.password_hash or not verify_password(body.password, user.password_hash):
+    stored_hash = user.password_hash if user else None
+    if not stored_hash:
+        # Email không tồn tại (hoặc tài khoản chỉ có Google): vẫn chạy PBKDF2
+        # dummy để thời gian phản hồi không lộ email nào đã đăng ký.
+        dummy_verify(body.password)
+        ok = False
+    else:
+        ok = verify_password(body.password, stored_hash)
+    if not ok:
         raw_incr(fail_key, LOGIN_FAIL_WINDOW_SECONDS)
         raise HTTPException(401, "invalid email or password")
     raw_delete(fail_key)
@@ -228,35 +245,40 @@ def forgot(request: Request, body: ForgotBody, background: BackgroundTasks,
     email = body.email.lower().strip()
     now = datetime.now(timezone.utc)
     user = db.query(User).filter(User.email == email).first()
-    if user:
-        recent = (
-            db.query(PasswordReset)
-            .filter(
-                PasswordReset.user_id == user.id,
-                PasswordReset.created_at > now - timedelta(seconds=RESET_COOLDOWN_SECONDS),
-            )
-            .first()
+    if not user:
+        # Dummy PBKDF2 cùng chi phí với hash_password(code) bên dưới để thời
+        # gian phản hồi không lộ email có tồn tại hay không.
+        dummy_verify(body.email)
+        return {"ok": True}
+    recent = (
+        db.query(PasswordReset)
+        .filter(
+            PasswordReset.user_id == user.id,
+            PasswordReset.created_at > now - timedelta(seconds=RESET_COOLDOWN_SECONDS),
         )
-        if recent:
-            return {"ok": True}
-        code = f"{secrets.randbelow(900000) + 100000:06d}"
-        db.add(PasswordReset(
-            user_id=user.id,
-            code_hash=hash_password(code),
-            expires_at=now + timedelta(minutes=RESET_CODE_TTL_MINUTES),
-            attempts=0,
-            created_at=now,
-        ))
-        db.commit()
-        background.add_task(_send_reset_email, email, code)
+        .first()
+    )
+    if recent:
+        dummy_verify(body.email)
+        return {"ok": True}
+    code = f"{secrets.randbelow(900000) + 100000:06d}"
+    db.add(PasswordReset(
+        user_id=user.id,
+        code_hash=hash_password(code),
+        expires_at=now + timedelta(minutes=RESET_CODE_TTL_MINUTES),
+        attempts=0,
+        created_at=now,
+    ))
+    db.commit()
+    background.add_task(_send_reset_email, email, code)
     return {"ok": True}
 
 
 @router.post("/reset")
 @limiter.limit("10/minute")
 def reset_password(request: Request, body: ResetBody, db: Session = Depends(get_db)):
-    if len(body.new_password) < 6:
-        raise HTTPException(422, "password must be at least 6 characters")
+    if len(body.new_password) < 8:
+        raise HTTPException(422, "password must be at least 8 characters")
     email = body.email.lower().strip()
     now = datetime.now(timezone.utc)
     user = db.query(User).filter(User.email == email).first()

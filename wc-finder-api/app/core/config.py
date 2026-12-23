@@ -1,6 +1,14 @@
+import ipaddress
 from functools import lru_cache
 from pydantic import AliasChoices, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Mặc định dev: tin proxy loopback/private (cloudflared/nginx/docker gateway).
+# Production bắt buộc khai báo tường minh hoặc opt-out bằng TRUSTED_PROXY_OPT_OUT.
+DEFAULT_TRUSTED_PROXY_IPS = (
+    "127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+)
+TRUSTED_PROXY_OPT_OUT = "none"
 
 
 class Settings(BaseSettings):
@@ -84,9 +92,10 @@ class Settings(BaseSettings):
     # Rate limit chỉ tin header CF-Connecting-IP / X-Forwarded-For khi peer
     # kết nối trực tiếp nằm trong các dải proxy này (loopback + private cho
     # cloudflared/nginx/docker gateway). Rỗng = không tin header nào.
-    TRUSTED_PROXY_IPS: str = (
-        "127.0.0.1/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
-    )
+    TRUSTED_PROXY_IPS: str = DEFAULT_TRUSTED_PROXY_IPS
+    # Token bí mật cho nhóm endpoint quản trị /api/v1/admin (header
+    # X-Admin-Token). Rỗng = tắt nhóm endpoint admin (trả 404).
+    ADMIN_TOKEN: str = ""
     # Bucket S3 public-read? Mặc định false (private): ảnh chỉ xem qua API
     # /api/v1/photos/view. Bật true chỉ khi thật sự cần CDN trực tiếp.
     S3_PUBLIC_READ: bool = False
@@ -138,5 +147,23 @@ def validate_production_settings(s: Settings | None = None) -> None:
     origins = s.cors_origin_list()
     if "*" in origins:
         problems.append("CORS_ORIGINS không được chứa '*'")
+    # Production không được dùng mặc định dev (tin loopback/private) vì có
+    # thể bị giả mạo IP qua header proxy; phải khai báo tường minh hoặc
+    # opt-out bằng 'none' khi API không đứng sau reverse proxy.
+    proxy_entries = [
+        p.strip() for p in (s.TRUSTED_PROXY_IPS or "").split(",") if p.strip()
+    ]
+    if not proxy_entries or ",".join(proxy_entries) == DEFAULT_TRUSTED_PROXY_IPS:
+        problems.append(
+            "TRUSTED_PROXY_IPS chưa set cho production: khai báo danh sách "
+            "IP/CIDR proxy tin cậy, hoặc đặt "
+            f"'{TRUSTED_PROXY_OPT_OUT}' nếu API không đứng sau proxy"
+        )
+    elif [p.lower() for p in proxy_entries] != [TRUSTED_PROXY_OPT_OUT]:
+        for part in proxy_entries:
+            try:
+                ipaddress.ip_network(part, strict=False)
+            except ValueError:
+                problems.append(f"TRUSTED_PROXY_IPS không hợp lệ: {part!r}")
     if problems:
         raise RuntimeError("Cấu hình production thiếu: " + "; ".join(problems))

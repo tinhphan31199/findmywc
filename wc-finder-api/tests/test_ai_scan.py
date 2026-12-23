@@ -5,14 +5,14 @@ from app.api.routes import ai_scan as ai_scan_routes
 client = TestClient(app)
 
 
-def test_ai_scan_validation(auth_override):
-    auth_override()
+def test_ai_scan_validation(registered_user_override):
+    registered_user_override()
     r = client.post("/api/v1/toilets/ai-scan", json={"location": "x"})
     assert r.status_code == 422  # min_length=2
 
 
-def test_ai_scan_ok_mocked(monkeypatch, auth_override):
-    auth_override("owner-1")
+def test_ai_scan_ok_mocked(monkeypatch, registered_user_override):
+    registered_user_override()
     monkeypatch.setattr(
         ai_scan_routes.gemini_service, "scan_toilets",
         lambda location, lat=None, lng=None, limit=10, *a, **k: {
@@ -38,14 +38,14 @@ def test_ai_scan_ok_mocked(monkeypatch, auth_override):
     assert body["items"][0]["name"] == "WC Test"
 
 
-def test_ai_scan_job_not_found(auth_override):
-    auth_override()
+def test_ai_scan_job_not_found(registered_user_override):
+    registered_user_override()
     r = client.get("/api/v1/toilets/ai-scan/jobs/no-such-job")
     assert r.status_code == 404
 
 
-def test_ai_scan_no_key_returns_503(monkeypatch, auth_override):
-    auth_override()
+def test_ai_scan_no_key_returns_503(monkeypatch, registered_user_override):
+    registered_user_override()
     def boom(*a, **k):
         raise RuntimeError("GEMINI_API_KEY chưa được cấu hình")
     monkeypatch.setattr(ai_scan_routes.gemini_service, "scan_toilets", boom)

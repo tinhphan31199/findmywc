@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, quote, urlparse, urlunparse
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from app.api.dependencies import get_current_registered_user
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import get_current_user
@@ -242,18 +243,12 @@ def ensure_bucket() -> bool:
 @limiter.limit("10/minute")
 @limiter.limit("3/minute", key_func=user_or_ip_key)
 def presign(request: Request, payload: PresignRequest,
-            user_id: str = Depends(get_current_user),
-            db: Session = Depends(get_db)):
+            user: User = Depends(get_current_registered_user)):
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")
-    # Luồng presign cũ: chỉ cho tài khoản thật (không cho token ẩn danh).
-    try:
-        uid = uuid.UUID(str(user_id))
-    except (ValueError, AttributeError):
-        raise HTTPException(403, "login required")
-    if db.get(User, uid) is None:
-        raise HTTPException(403, "login required")
+    # Luồng presign cũ: chỉ cho tài khoản thật (không cho token ẩn danh) —
+    # get_current_registered_user đã trả 403 nếu không có hàng trong users.
     key = f"toilets/{uuid.uuid4()}.{EXT[payload.content_type]}"
     post = _s3().generate_presigned_post(
         s.S3_BUCKET, key,
@@ -359,15 +354,17 @@ def _strip_exif(data: bytes) -> bytes:
 def upload_photo(request: Request, toilet_id: str,
                  file: UploadFile = File(...),
                  review_id: str | None = Form(default=None),
-                 user_id: str = Depends(get_current_user),
+                 user: User = Depends(get_current_registered_user),
                  db: Session = Depends(get_db)):
     """Upload ảnh qua BE: app gửi multipart, BE đẩy lên S3 rồi lưu record.
 
     Luồng này thay cho presigned-POST trực tiếp, để máy thật không cần
     gọi thẳng MinIO (chỉ cần gọi được API). Trả về {"id", "url"}.
+    Cùng yêu cầu tài khoản đã đăng ký như presign (token ẩn danh -> 403).
     Route sync (FastAPI chạy trong threadpool): boto3 + Pillow là blocking/CPU,
     không được chặn event loop.
     """
+    user_id = str(user.id)
     try:
         tid = uuid.UUID(str(toilet_id))
     except (ValueError, AttributeError):
@@ -427,12 +424,15 @@ def upload_photo(request: Request, toilet_id: str,
 @router.get("/photos/view")
 @limiter.limit("120/minute")
 def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=500),
-               size: str = Query("full", max_length=10)):
+               size: str = Query("full", max_length=10),
+               db: Session = Depends(get_db)):
     """Proxy xem ảnh S3 qua BE để app chỉ cần gọi được API
     (kể cả qua https tunnel), không cần gọi thẳng MinIO.
 
     DB chỉ lưu key (VD toilets/<uuid>.jpg); endpoint này đọc object
-    từ S3 và stream về với đúng Content-Type + cache dài.
+    từ S3 và stream về với đúng Content-Type + cache dài. Chỉ phục vụ ảnh
+    ACTIVE có trong DB (ảnh bị ẩn/xoá hoặc key lạ -> 404); giữ public vì
+    app gọi ảnh trực tiếp không kèm token.
 
     Specbuild §7: `size=thumb` trả bản 400px JPEG nhẹ cho thumbnail
     160x100/120x80 (vài chục KB thay vì ảnh gốc vài trăm KB).
@@ -443,6 +443,13 @@ def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=
         raise HTTPException(400, "invalid key")
     if size not in ("full", "thumb"):
         raise HTTPException(400, "invalid size")
+    photo = db.execute(
+        select(ToiletPhoto.id).where(
+            ToiletPhoto.url == k, ToiletPhoto.status == "ACTIVE"
+        ).limit(1)
+    ).first()
+    if not photo:
+        raise HTTPException(404, "not found")
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")

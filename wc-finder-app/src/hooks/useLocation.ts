@@ -355,7 +355,12 @@ export function useLocation(): LocationAccess {
         lastErrorRetryRef.current = Date.now();
       }
     };
-    const pollTimer = setInterval(() => void checkServices(), SERVICES_POLL_MS);
+    const pollTimer = setInterval(() => {
+      // App xuống nền thì ngừng dò GPS; quay lại foreground listener dưới
+      // tự kiểm tra ngay nên không cần poll khi ẩn.
+      if (AppState.currentState !== "active") return;
+      void checkServices();
+    }, SERVICES_POLL_MS);
     const appStateSub = AppState.addEventListener("change", (s) => {
       if (s !== "active") return;
       // Vừa từ cài đặt quay lại: thử lấy vị trí ngay, bỏ qua giãn cách 30s.

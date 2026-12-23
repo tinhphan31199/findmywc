@@ -11,6 +11,9 @@ class FakeDB:
         self.lng = lng
 
     def get(self, model, tid):
+        from app.models.user import User
+        if model is User:
+            return None
         return self.toilet
 
     def execute(self, *a, **k):
@@ -185,9 +188,9 @@ def _describe_toilet(content=None):
     return t
 
 
-def test_describe_cached_no_gemini_call(monkeypatch, client, auth_override, db_override):
+def test_describe_cached_no_gemini_call(monkeypatch, client, registered_user_override, db_override):
     from app.services import gemini_service
-    auth_override()
+    registered_user_override()
     t = _describe_toilet(content="Mô tả sẵn")
     db_override(FakeDB(toilet=t))
     def boom(*a, **k):
@@ -198,9 +201,9 @@ def test_describe_cached_no_gemini_call(monkeypatch, client, auth_override, db_o
     assert r.json() == {"id": str(t.id), "content": "Mô tả sẵn", "cached": True}
 
 
-def test_describe_generates_and_saves(monkeypatch, client, auth_override, db_override):
+def test_describe_generates_and_saves(monkeypatch, client, registered_user_override, db_override):
     from app.services import gemini_service
-    auth_override()
+    registered_user_override()
     t = _describe_toilet()
     db_override(FakeDB(toilet=t))
     monkeypatch.setattr(gemini_service, "describe_toilet", lambda *a, **k: "WC sạch trong TTTM.")
@@ -211,9 +214,9 @@ def test_describe_generates_and_saves(monkeypatch, client, auth_override, db_ove
     assert t.content == "WC sạch trong TTTM."
 
 
-def test_describe_no_info_404(monkeypatch, client, auth_override, db_override):
+def test_describe_no_info_404(monkeypatch, client, registered_user_override, db_override):
     from app.services import gemini_service
-    auth_override()
+    registered_user_override()
     t = _describe_toilet()
     db_override(FakeDB(toilet=t))
     monkeypatch.setattr(gemini_service, "describe_toilet", lambda *a, **k: None)
@@ -221,15 +224,19 @@ def test_describe_no_info_404(monkeypatch, client, auth_override, db_override):
     assert r.status_code == 404, r.text
 
 
-def test_describe_guest_allowed(monkeypatch, client, db_override):
-    """Màn chi tiết public tự gọi describe cho cả khách -> không được 401."""
+def test_describe_requires_registered_account(monkeypatch, client, db_override):
+    """Describe tốn tiền Gemini: khách (không token / token ẩn danh) bị chặn."""
     from app.services import gemini_service
+    from app.core.security import create_access_token
     t = _describe_toilet()
     db_override(FakeDB(toilet=t))
     monkeypatch.setattr(gemini_service, "describe_toilet", lambda *a, **k: "WC sạch.")
     r = client.post(f"/api/v1/toilets/{t.id}/describe")
-    assert r.status_code == 200, r.text
-    assert r.json()["content"] == "WC sạch."
+    assert r.status_code == 401, r.text
+    anon = create_access_token("device:anonymous")
+    r2 = client.post(f"/api/v1/toilets/{t.id}/describe",
+                     headers={"Authorization": f"Bearer {anon}"})
+    assert r2.status_code in (401, 403), r2.text
 
 
 def test_describe_toilet_none_on_marker(monkeypatch):
