@@ -25,12 +25,29 @@ class FakeDB:
                     def all(self2):
                         return []
                 return M()
+
+            def scalars(self_inner):
+                class S:
+                    def all(self2):
+                        return []
+                    def first(self2):
+                        return None
+                return S()
         return R()
 
     def add(self, obj):
         obj.id = uuid.uuid4()
         obj.verification_status = "UNVERIFIED"
         self.added.append(obj)
+
+    def delete(self, obj):
+        pass
+
+    def flush(self):
+        pass
+
+    def rollback(self):
+        pass
 
     def commit(self):
         pass

@@ -112,7 +112,7 @@ Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 
 ## Endpoint chính (`/api/v1`)
 
-- `/toilets` — nearby, duplicates, detail, create (`POST /toilets`)
+- `/toilets` — nearby, duplicates, detail; thêm (`POST /toilets`), cập nhật kèm ảnh/review/ảnh thảo luận (`PUT|PATCH /toilets/{id}`), xoá (`DELETE /toilets/{id}`) không cần đăng nhập — xem [docs/toilet-crud-api.md](docs/toilet-crud-api.md)
 - `/toilets/{id}/describe` — mô tả Tổng quan bằng Gemini (`toilet_ai.py`); ảnh WC chỉ lấy từ đóng góp cộng đồng
 - `/toilets/ai-scan`, `/toilets/{id}/reviews`, `/toilets/{id}/reports`, ảnh cộng đồng (`uploads.py`)
 - `/auth` — anonymous, register, login, Google, refresh, forgot, reset

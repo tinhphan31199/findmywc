@@ -52,3 +52,13 @@ def get_current_user(token=Depends(bearer)):
         return decode_token(token.credentials, expect_typ="access")
     except Exception:
         raise HTTPException(401, "invalid token")
+
+
+def get_optional_user(token=Depends(bearer)) -> str | None:
+    """User id nếu request có Bearer hợp lệ; thiếu/sai token -> None (ẩn danh)."""
+    if not token:
+        return None
+    try:
+        return decode_token(token.credentials, expect_typ="access")
+    except Exception:
+        return None

@@ -196,6 +196,18 @@ def index_doc(doc: dict) -> None:
         log.warning("elastic index doc failed (fail-soft): %s", e)
 
 
+def delete_doc(toilet_id: str) -> None:
+    """Xoá 1 doc khỏi index (dùng khi xoá toilet). Fail-soft, no-op nếu ES chưa cấu hình."""
+    if not enabled():
+        return
+    try:
+        client = _client()
+        _ensure(client)
+        client.delete(index=INDEX, id=str(toilet_id), ignore=[404])
+    except Exception as e:
+        log.warning("elastic delete doc failed (fail-soft): %s", e)
+
+
 def reindex_toilet(toilet_id: str) -> None:
     """Đọc lại 1 toilet từ DB rồi index (dùng sau khi đổi verification...)."""
     if not enabled():
