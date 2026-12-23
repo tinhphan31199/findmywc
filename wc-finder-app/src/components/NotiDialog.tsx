@@ -1,7 +1,22 @@
 import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import type { ButtonArtName } from "../assets/buttonArtSource";
 import { useNotiDialog, type DialogIcon } from "../stores/dialog";
 import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
+import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
+
+// Nhãn nút dialog đã đúc sẵn trong ảnh nút 3D (khóa là nhãn viết thường); nhãn
+// chưa có ảnh thì giữ nút chữ theo theme cũ để dialog không bao giờ mất nút.
+const ACTION_ART: Record<string, ButtonArtName> = {
+  "đăng nhập": "dlgLogin",
+  "để sau": "permLater",
+  "hủy": "dlgCancel",
+  "xóa": "dlgDelete",
+  "xóa tài khoản": "dlgDeleteAccount",
+  "đăng xuất": "dlgLogout",
+  "chụp ảnh": "dlgCamera",
+  "chọn từ thư viện": "dlgLibrary",
+};
 
 // Icon đầu thẻ đổi theo ngữ cảnh dialog (chuông/tim/đồng hồ/điểm…)
 // thay vì luôn là chuông như trước.
@@ -54,27 +69,41 @@ export function NotiDialog() {
           </Text>
           {body ? <Text style={styles.body}>{body}</Text> : null}
           <View style={styles.actions}>
-            {actions.map((a, i) => (
-              <TouchableOpacity
-                key={`${a.label}-${i}`}
-                onPress={() => press(i)}
-                activeOpacity={0.85}
-                style={[
-                  styles.btn,
-                  a.style === "cancel" && styles.btnCancel,
-                  a.style === "danger" && styles.btnDanger,
-                ]}
-              >
-                <Text
+            {actions.map((a, i) => {
+              const art = ACTION_ART[a.label.trim().toLowerCase()];
+              if (art) {
+                return (
+                  <ArtButton
+                    key={`${a.label}-${i}`}
+                    art={art}
+                    onPress={() => press(i)}
+                    accessibilityLabel={a.label}
+                    fluid
+                  />
+                );
+              }
+              return (
+                <TouchableOpacity
+                  key={`${a.label}-${i}`}
+                  onPress={() => press(i)}
+                  activeOpacity={0.85}
                   style={[
-                    styles.btnText,
-                    a.style === "cancel" && styles.btnCancelText,
+                    styles.btn,
+                    a.style === "cancel" && styles.btnCancel,
+                    a.style === "danger" && styles.btnDanger,
                   ]}
                 >
-                  {a.label}
-                </Text>
-              </TouchableOpacity>
-            ))}
+                  <Text
+                    style={[
+                      styles.btnText,
+                      a.style === "cancel" && styles.btnCancelText,
+                    ]}
+                  >
+                    {a.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </TouchableOpacity>
       </TouchableOpacity>

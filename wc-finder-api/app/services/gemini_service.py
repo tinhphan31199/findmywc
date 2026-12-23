@@ -72,15 +72,11 @@ _FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 # google_search grounding; gemini-2.5-pro / gemini-2.5-flash-lite đã
 # deprecated với user mới (dùng 3.1-pro-preview / 3.5-flash-lite thay thế).
 DEFAULT_FALLBACK_MODELS: list[str] = [
-    "gemini-2.5-flash",
-    "gemini-3.5-flash-lite",
     "gemini-3.5-flash",
     "gemini-3.1-flash-lite",
     "gemini-3.6-flash",
     "gemini-3.7-flash",
     "gemini-3.8-flash",
-    "gemini-3-flash-preview",
-    "gemini-flash-latest",
 ]
 
 _QUOTA_HINTS = (
