@@ -12,11 +12,15 @@ import logging
 import os
 import sys
 import threading
+import time
 from urllib.parse import unquote, urlsplit
 
 from app.core.config import get_settings
 
 log = logging.getLogger("wc-finder.elastic")
+# opensearch-py tự log WARNING kèm full traceback mỗi lần lỗi kết nối; wrapper
+# fail-soft đã log 1 dòng gọn nên hạ logger của thư viện xuống ERROR.
+logging.getLogger("opensearch").setLevel(logging.ERROR)
 
 INDEX = "toilets"
 
@@ -67,6 +71,21 @@ FROM toilets
 
 def enabled() -> bool:
     return bool(get_settings().ELASTICSEARCH_URL)
+
+
+# ES vừa lỗi kết nối -> tạm bỏ qua trong ít giây để mỗi request ghi không
+# phải chờ DNS/connect lại và không spam log; search tự fallback SQL.
+DOWN_COOLDOWN_S = 60.0
+_down_until = 0.0
+
+
+def _is_down() -> bool:
+    return time.monotonic() < _down_until
+
+
+def _mark_down() -> None:
+    global _down_until
+    _down_until = time.monotonic() + DOWN_COOLDOWN_S
 
 
 # Tái sử dụng 1 client OpenSearch cho cả process (connection pool + TLS
@@ -151,9 +170,12 @@ def sync_all() -> dict:
     """Full reindex từ Postgres. Fail-soft: không bao giờ raise."""
     if not enabled():
         return {"skipped": "ELASTICSEARCH_URL not set"}
+    global _down_until
+    _down_until = 0.0  # sync tường minh luôn thử lại dù đang trong cooldown
     try:
         return _sync_all()
     except Exception as e:
+        _mark_down()
         log.warning("elastic sync failed (fail-soft): %s", e)
         return {"error": str(e)}
 
@@ -185,7 +207,7 @@ def _sync_all() -> dict:
 
 def index_doc(doc: dict) -> None:
     """Index 1 doc (dict có 'id'). Fail-soft, no-op khi ES chưa cấu hình."""
-    if not enabled():
+    if not enabled() or _is_down():
         return
     try:
         client = _client()
@@ -193,24 +215,26 @@ def index_doc(doc: dict) -> None:
         client.index(index=INDEX, id=doc["id"],
                      body={k: v for k, v in doc.items() if k != "id"})
     except Exception as e:
+        _mark_down()
         log.warning("elastic index doc failed (fail-soft): %s", e)
 
 
 def delete_doc(toilet_id: str) -> None:
     """Xoá 1 doc khỏi index (dùng khi xoá toilet). Fail-soft, no-op nếu ES chưa cấu hình."""
-    if not enabled():
+    if not enabled() or _is_down():
         return
     try:
         client = _client()
         _ensure(client)
         client.delete(index=INDEX, id=str(toilet_id), ignore=[404])
     except Exception as e:
+        _mark_down()
         log.warning("elastic delete doc failed (fail-soft): %s", e)
 
 
 def reindex_toilet(toilet_id: str) -> None:
     """Đọc lại 1 toilet từ DB rồi index (dùng sau khi đổi verification...)."""
-    if not enabled():
+    if not enabled() or _is_down():
         return
     try:
         from sqlalchemy import text
@@ -226,6 +250,7 @@ def reindex_toilet(toilet_id: str) -> None:
         if row is not None:
             index_doc({"id": row["id"], **_doc_from_row(row)})
     except Exception as e:
+        _mark_down()
         log.warning("elastic reindex failed (fail-soft): %s", e)
 
 
@@ -242,7 +267,7 @@ def search_ids(q: str, lat: float, lng: float,
     thanh" khớp mọi địa chỉ có chữ "thành" trong "Thành phố Hồ Chí Minh").
     Không lọc theo bán kính: từ khóa khớp ở đâu cũng trả (khoảng cách chỉ
     là tiêu chí phụ khi cùng điểm relevance)."""
-    if not enabled():
+    if not enabled() or _is_down():
         return None
     body = {
         "from": offset,
@@ -271,6 +296,7 @@ def search_ids(q: str, lat: float, lng: float,
         client = _client()
         data = client.search(index=INDEX, body=body)
     except Exception as e:
+        _mark_down()
         log.warning("elastic search failed (fallback SQL): %s", e)
         return None
     hits = data.get("hits", {})

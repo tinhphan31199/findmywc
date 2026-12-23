@@ -413,6 +413,8 @@ curl -sS -X DELETE "$BASE/toilets/$TID"
   review bị xoá được chuyển `DELETED` (soft) trước khi xoá review.
 - **OpenSearch**: thêm → index nền; cập nhật → đọc lại từ DB và reindex nền; xoá →
   delete doc nền. Tất cả fail-soft: khi `ELASTICSEARCH_URL` chưa cấu hình hoặc
-  OpenSearch lỗi, API vẫn trả thành công và bỏ qua bước đồng bộ.
+  OpenSearch lỗi, API vẫn trả thành công và bỏ qua bước đồng bộ. Khi lỗi kết nối
+  (DNS/timeout) hệ thống vào cooldown 60 giây, bỏ qua các thao tác index/delete/
+  search tiếp theo và chỉ log 1 dòng cảnh báo; tìm kiếm fallback PostGIS/ILIKE.
 - **Cache nearby**: mỗi thao tác thêm/cập nhật/xoá đều bump `nearby:ver` để cache
   gần đó tự hết hiệu lực (fail-open).
