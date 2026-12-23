@@ -7,10 +7,14 @@ export function ArtIcon({
   name,
   size = 28,
   style,
+  onLoad,
 }: {
   name: ArtIconName;
   size?: number;
   style?: StyleProp<ImageStyle>;
+  // PointAnnotation trên Android chụp bitmap 1 lần lúc layout, trước khi
+  // Image base64 decode xong -> cần onLoad để gọi refresh() vẽ lại marker.
+  onLoad?: () => void;
 }) {
   return (
     <Image
@@ -18,6 +22,7 @@ export function ArtIcon({
       style={[{ width: size, height: size }, style]}
       resizeMode="contain"
       accessible={false}
+      onLoad={onLoad}
     />
   );
 }

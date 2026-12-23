@@ -15,6 +15,7 @@ import {
   Camera,
   MapView,
   PointAnnotation,
+  type PointAnnotationRef,
 } from "@maplibre/maplibre-react-native";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -130,6 +131,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         : undefined,
     [camLat, camLng],
   );
+  const detailPinRef = useRef<PointAnnotationRef>(null);
+  // Marker chờ bản đồ load xong mới mount (giống Home) để bitmap annotation
+  // chụp đủ lớp ngay từ đầu.
+  const [mapReady, setMapReady] = useState(false);
   //Ảnh + đánh giá chạy song song với detail thay vì nối tiếp theo detail.isSuccess.
   const photos = useQuery({
     queryKey: ["photos", id],
@@ -428,6 +433,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               style={styles.map}
               mapStyle={GOONG_MAP_STYLE_URL}
               regionDidChangeDebounceTime={0}
+              onDidFinishLoadingMap={() => setMapReady(true)}
               zoomEnabled
               scrollEnabled
               pitchEnabled
@@ -441,30 +447,39 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 minZoomLevel={MIN_MAP_ZOOM}
                 maxZoomLevel={MAX_MAP_ZOOM}
               />
-              <PointAnnotation
-                id="detail-dest"
-                coordinate={[dLng!, dLat!]}
-                anchor={{ x: 0.5, y: 1 }}
-              >
-                {/* pinPad chứa mái pinCap nhô lên (top -5): tràn bound đo
-                    là Android cắt nóc marker trên bản release. */}
-                <View style={styles.pinPad} collapsable={false}>
-                  <View style={styles.pin}>
-                    <View
-                      style={[
-                        styles.pinCap,
-                        {
-                          backgroundColor: statusColor({
-                            open_now: t.open_now,
-                            verification_status: t.verification.status,
-                          }),
-                        },
-                      ]}
-                    />
-                    <MarkerGlyph kind={t.toilet_type} size={26} />
+              {mapReady && (
+                <PointAnnotation
+                  ref={detailPinRef}
+                  id="detail-dest"
+                  coordinate={[dLng!, dLat!]}
+                  anchor={{ x: 0.5, y: 1 }}
+                >
+                  {/* pinPad chứa mái pinCap nhô lên (top -5): tràn bound đo
+                      là Android cắt nóc marker trên bản release. */}
+                  <View style={styles.pinPad} collapsable={false}>
+                    <View style={styles.pin}>
+                      <View
+                        style={[
+                          styles.pinCap,
+                          {
+                            backgroundColor: statusColor({
+                              open_now: t.open_now,
+                              verification_status: t.verification.status,
+                            }),
+                          },
+                        ]}
+                      />
+                      {/* Icon base64 decode sau lúc chụp bitmap -> onLoad
+                          gọi refresh() vẽ lại annotation có icon. */}
+                      <MarkerGlyph
+                        kind={t.toilet_type}
+                        size={26}
+                        onLoad={() => detailPinRef.current?.refresh()}
+                      />
+                    </View>
                   </View>
-                </View>
-              </PointAnnotation>
+                </PointAnnotation>
+              )}
             </MapView>
           ) : (
             <GoongMapFallback style={styles.map} compact />

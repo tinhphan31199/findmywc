@@ -5,16 +5,24 @@ import type { PlaceKind } from "../utils/placeIcon";
 export function MarkerGlyph({
   kind,
   size = 24,
+  onLoad,
 }: {
   kind: PlaceKind;
   size?: number;
+  onLoad?: () => void;
 }) {
-  return <ArtIcon name={artFor(kind)} size={size} />;
+  return <ArtIcon name={artFor(kind)} size={size} onLoad={onLoad} />;
 }
 
 // Icon WC 3D dùng cho pin focus / điểm đến (không gắn loại điểm cụ thể).
-export function ToiletArt({ size = 24 }: { size?: number }) {
-  return <ArtIcon name="toilet" size={size} />;
+export function ToiletArt({
+  size = 24,
+  onLoad,
+}: {
+  size?: number;
+  onLoad?: () => void;
+}) {
+  return <ArtIcon name="toilet" size={size} onLoad={onLoad} />;
 }
 
 function artFor(kind: PlaceKind) {

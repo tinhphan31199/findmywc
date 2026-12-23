@@ -82,6 +82,7 @@
       "expo-web-browser",
       "@maplibre/maplibre-react-native",
       "./plugins/withAndroidCleartext",
+      "./plugins/withAndroidBackCompat",
       "./plugins/withAndroidGradleTuning",
       "./plugins/withIosMinDeploymentTarget",
       [

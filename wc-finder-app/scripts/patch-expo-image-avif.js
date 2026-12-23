@@ -3,6 +3,9 @@
 // mọi ảnh đi qua Glide. APK đã loại libavif_android.so (xem
 // plugins/withAndroidGradleTuning.js) nên phải tắt đường dò AVIF trong các
 // request Glide của expo-image để jpg/png/webp không gọi native bị thiếu.
+// Ngoài ra Glide avif-integration prepend AvifByteBufferBitmapDecoder: handles()
+// gọi native isAvifImage() cho MỌI ảnh ByteBuffer (không có option tắt) nên
+// phải bỏ hẳn dependency để kapt không đăng ký AvifGlideModule nữa.
 // Idempotent.
 const fs = require("fs");
 const path = require("path");
@@ -14,6 +17,11 @@ const dir = path.join(
 );
 const wrapperFile = path.join(dir, "ExpoImageViewWrapper.kt");
 const loadTaskFile = path.join(dir, "ImageLoadTask.kt");
+const buildGradleFile = path.join(
+  __dirname,
+  "..",
+  "node_modules/expo-image/android/build.gradle",
+);
 
 if (!fs.existsSync(wrapperFile) || !fs.existsSync(loadTaskFile)) {
   process.exit(0);
@@ -75,8 +83,32 @@ const loadTaskChanged = patchFile(loadTaskFile, [
   ],
 ]);
 
-if (wrapperChanged || loadTaskChanged) {
+const GRADLE_MARKER = "DISABLE_GLIDE_AVIF_INTEGRATION";
+const AVIF_INTEGRATION_DEP =
+  'implementation "com.github.bumptech.glide:avif-integration:${GLIDE_VERSION}"';
+
+let gradleChanged = false;
+if (fs.existsSync(buildGradleFile)) {
+  let gradle = fs.readFileSync(buildGradleFile, "utf8");
+  if (!gradle.includes(GRADLE_MARKER)) {
+    if (!gradle.includes(AVIF_INTEGRATION_DEP)) {
+      console.error(
+        "[patch-expo-image-avif] avif-integration dependency not found in " +
+          "expo-image android/build.gradle; re-check against the installed version.",
+      );
+      process.exit(1);
+    }
+    gradle = gradle.replace(
+      AVIF_INTEGRATION_DEP,
+      `// ${GRADLE_MARKER}: ${AVIF_INTEGRATION_DEP}`,
+    );
+    fs.writeFileSync(buildGradleFile, gradle);
+    gradleChanged = true;
+  }
+}
+
+if (wrapperChanged || loadTaskChanged || gradleChanged) {
   console.log(
-    "[patch-expo-image-avif] Disabled penfeizhou AVIF probe on expo-image Glide requests.",
+    "[patch-expo-image-avif] Disabled penfeizhou AVIF probe + Glide avif-integration on expo-image.",
   );
 }

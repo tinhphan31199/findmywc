@@ -15,6 +15,7 @@ import {
   PointAnnotation,
   ShapeSource,
   type CameraRef,
+  type PointAnnotationRef,
 } from "@maplibre/maplibre-react-native";
 import { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
 import type BottomSheet from "@gorhom/bottom-sheet";
@@ -34,6 +35,7 @@ import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { ONBOARD_ART_1 } from "../assets/slideArtSource";
 import { ToiletArt } from "../components/markerArt";
+import { UserDot } from "../components/home/HomePins";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { StartPointSheet } from "../components/StartPointSheet";
 import {
@@ -84,6 +86,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lng = detail.data?.location.longitude;
   const hasCoords = lat != null && lng != null;
   const cameraRef = useRef<CameraRef>(null);
+  const destPinRef = useRef<PointAnnotationRef>(null);
+  // Marker chờ bản đồ load xong mới mount (giống Home): mount sớm lúc style
+  // còn tải làm snapshot annotation chụp thiếu lớp (chấm GPS chỉ còn lõi).
+  const [mapReady, setMapReady] = useState(false);
   // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; giữ tham chiếu ổn
   // định để memo của Camera không vỡ khi màn re-render (xem HomeScreen).
   const cameraDefaultSettings = useMemo(
@@ -218,6 +224,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
                 style={styles.map}
                 mapStyle={GOONG_MAP_STYLE_URL}
                 regionDidChangeDebounceTime={0}
+                onDidFinishLoadingMap={() => setMapReady(true)}
                 zoomEnabled
                 scrollEnabled
                 pitchEnabled
@@ -268,48 +275,46 @@ export function DirectionsScreen({ navigation, route }: Props) {
                     </ShapeSource>
                   </>
                 )}
-                {userLocation && (
-                  <PointAnnotation
+                {mapReady && userLocation && (
+                  <UserDot
                     id="directions-user"
-                    coordinate={[userLocation.longitude, userLocation.latitude]}
-                  >
-                    <View style={styles.halo}>
-                      <View style={styles.ring}>
-                        <View style={styles.core} />
-                      </View>
-                    </View>
-                  </PointAnnotation>
+                    latitude={userLocation.latitude}
+                    longitude={userLocation.longitude}
+                  />
                 )}
                 {/* GPS tắt: chấm điểm đi nhập tay (cùng visual UserDot). */}
-                {!userLocation && routeStart && (
-                  <PointAnnotation
+                {mapReady && !userLocation && routeStart && (
+                  <UserDot
                     id="directions-start"
-                    coordinate={[routeStart.longitude, routeStart.latitude]}
+                    latitude={routeStart.latitude}
+                    longitude={routeStart.longitude}
+                  />
+                )}
+                {mapReady && (
+                  <PointAnnotation
+                    ref={destPinRef}
+                    id="directions-dest"
+                    coordinate={[lng!, lat!]}
+                    anchor={{ x: 0.5, y: 1 }}
                   >
-                    <View style={styles.halo}>
-                      <View style={styles.ring}>
-                        <View style={styles.core} />
+                    {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
+                      nhiều child / tràn bound đo là Android cắt marker. */}
+                    <View style={styles.destWrap} collapsable={false}>
+                      <View style={styles.pin}>
+                        <View
+                          style={[styles.pinCap, { backgroundColor: colors.open }]}
+                        />
+                        {/* Icon base64 decode sau lúc chụp bitmap -> onLoad
+                            gọi refresh() vẽ lại annotation có icon. */}
+                        <ToiletArt
+                          size={24}
+                          onLoad={() => destPinRef.current?.refresh()}
+                        />
                       </View>
+                      <View style={styles.ground} />
                     </View>
                   </PointAnnotation>
                 )}
-                <PointAnnotation
-                  id="directions-dest"
-                  coordinate={[lng!, lat!]}
-                  anchor={{ x: 0.5, y: 1 }}
-                >
-                  {/* 1 child duy nhất + paddingTop chứa pinCap nhô lên:
-                    nhiều child / tràn bound đo là Android cắt marker. */}
-                  <View style={styles.destWrap} collapsable={false}>
-                    <View style={styles.pin}>
-                      <View
-                        style={[styles.pinCap, { backgroundColor: colors.open }]}
-                      />
-                      <ToiletArt size={24} />
-                    </View>
-                    <View style={styles.ground} />
-                  </View>
-                </PointAnnotation>
               </MapView>
             ) : (
               <GoongMapFallback style={styles.map} />
@@ -624,33 +629,6 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     backgroundColor: scrim.deep18,
     alignSelf: "center",
-  },
-  // GPS: halo aqua + nhân teal, cùng họ UserDot (bản nhỏ).
-  halo: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(25,184,176,0.22)",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  ring: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: colors.surface,
-    alignItems: "center",
-    justifyContent: "center",
-    // Trong <PointAnnotation>: bỏ elevation trên Android để khỏi cắt bitmap.
-    elevation: Platform.OS === "android" ? 0 : 5,
-  },
-  core: {
-    width: 16,
-    height: 16,
-    borderRadius: 8,
-    backgroundColor: colors.primary,
-    borderWidth: 2,
-    borderColor: colors.surface,
   },
   summary: {
     padding: spacing.lg,

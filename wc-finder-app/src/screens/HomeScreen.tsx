@@ -395,16 +395,15 @@ export function HomeScreen() {
   // Tắt định vị giữa chừng: banner phải hiện lại dù user từng đóng tay.
   // Bật lại định vị sau khi user đã kéo map đi xa: bay camera về vị trí GPS
   // thật, bỏ chọn + bỏ route cũ (đang trỏ về chỗ xa), và CHỜ nearby quanh
-  // GPS tải xong mới auto chọn lại WC gần nhất để vẽ đường.
+  // GPS tải xong mới auto chọn lại WC gần nhất để vẽ đường. Lượt chọn này
+  // đi tiếp đúng nhánh auto-focus (focus + fit tuyến) như lúc mở app để
+  // pin đang chọn + đường đi hiện rõ, không chìm trong cụm pin ở zoom 14.
   const prevLocState = useRef(locationState);
   // Mốc thời gian GPS vừa được bật lại: auto-focus chỉ chạy lại khi nearby
   // có data mới hơn mốc này VÀ data thuộc vùng quanh GPS (hoặc list cũ đã
   // có WC cách GPS <= 1km). Không có chốt 5s mở khoá non: API chậm/lỗi mà
   // thả gate sớm sẽ chọn nhầm từ list cũ quanh chỗ user kéo tới.
   const gpsRecoveredAt = useRef<number | null>(null);
-  // Lượt auto-focus ngay sau phục hồi GPS: chỉ chọn + vẽ đường, KHÔNG bay
-  // camera (giữ camera ở vị trí GPS vừa recenter).
-  const recoveryAutoFocus = useRef(false);
   useEffect(() => {
     const prev = prevLocState.current;
     prevLocState.current = locationState;
@@ -672,10 +671,6 @@ export function HomeScreen() {
   // Chỉ fit 1 lần mỗi lượt chọn: GPS trôi sẽ refetch route (key theo
   // origin) nhưng không giật camera liên tục.
   const fittedId = useRef<string | null>(null);
-  // Lượt chọn do phục hồi GPS: chỉ vẽ route, KHÔNG fit camera — người dùng
-  // vừa bật định vị cần thấy vị trí mình; fit route sẽ kéo camera tới WC
-  // (xa nếu dữ liệu thưa), tưởng như app tự chỉ đường đi đâu rất xa.
-  const skipRouteFitFor = useRef<string | null>(null);
   useEffect(() => {
     if (!selected) {
       fittedId.current = null;
@@ -689,11 +684,6 @@ export function HomeScreen() {
       Math.abs(last.latitude - selected.latitude) < 0.0002 &&
       Math.abs(last.longitude - selected.longitude) < 0.0002;
     if (!same) return;
-    if (skipRouteFitFor.current === selected.id) {
-      skipRouteFitFor.current = null;
-      fittedId.current = selected.id;
-      return;
-    }
     fittedId.current = selected.id;
     fitMapCamera(cameraRef.current, coords, [150, 50, 340, 50], 500);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -754,7 +744,6 @@ export function HomeScreen() {
         // (kể cả khi API chậm/lỗi — thà không vẽ đường còn hơn vẽ sai).
         if (!userLocation || !gpsDataFresh) return;
         gpsRecoveredAt.current = null;
-        recoveryAutoFocus.current = true;
       }
     }
     // Lưới an toàn khi lỡ nhịp GPS tắt/bật (toggle Quick Settings nhanh
@@ -821,23 +810,16 @@ export function HomeScreen() {
     autoFocusedId.current = nearest.id;
     autoUsedGps.current = userLocation != null;
     select(nearest);
-    if (recoveryAutoFocus.current) {
-      // Ngay sau phục hồi GPS: chỉ vẽ đường tới WC gần nhất, giữ camera
-      // ở vị trí GPS (không giật sang WC như lần auto-focus đầu).
-      recoveryAutoFocus.current = false;
-      skipRouteFitFor.current = nearest.id;
-    } else {
-      focusOn({
-        latitude: nearest.latitude,
-        longitude: nearest.longitude,
-        id: nearest.id,
-        name: nearest.name ?? null,
-        keepCenter: true,
-      });
-    }
+    focusOn({
+      latitude: nearest.latitude,
+      longitude: nearest.longitude,
+      id: nearest.id,
+      name: nearest.name ?? null,
+      keepCenter: true,
+    });
     if (__DEV__) {
       console.log(
-        `[home] auto-focus: nearest=${nearest.id} type=${nearest.toilet_type ?? "null"} skipFit=${skipRouteFitFor.current === nearest.id}`,
+        `[home] auto-focus: nearest=${nearest.id} type=${nearest.toilet_type ?? "null"}`,
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -886,7 +868,6 @@ export function HomeScreen() {
       if (st.selected && st.selected.id === autoFocusedId.current) {
         autoRouteCancelled.current = true;
         autoFocusedId.current = null;
-        recoveryAutoFocus.current = false;
         st.select(null);
         st.clearFocus();
       }
@@ -989,7 +970,6 @@ export function HomeScreen() {
   const cancelRoute = () => {
     autoRouteCancelled.current = true;
     autoFocusedId.current = null;
-    recoveryAutoFocus.current = false;
     select(null);
     clearFocus();
   };

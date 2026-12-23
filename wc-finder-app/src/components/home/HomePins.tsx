@@ -15,14 +15,16 @@ import type { NearbyToilet } from "../../types";
 
 // Chấm GPS: hình không đổi, chỉ cập nhật coordinate native.
 export const UserDot = memo(function UserDot({
+  id = "home-user-dot",
   latitude,
   longitude,
 }: {
+  id?: string;
   latitude: number;
   longitude: number;
 }) {
   return (
-    <PointAnnotation id="home-user-dot" coordinate={[longitude, latitude]}>
+    <PointAnnotation id={id} coordinate={[longitude, latitude]}>
       {/* Padding trong suốt: bitmap đo hụt thì ăn pixel trong suốt,
           không khuyết chấm GPS (đối xứng nên anchor vẫn trúng tâm). */}
       <View style={styles.dotPad} collapsable={false}>
