@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -46,6 +46,7 @@ export function LoginScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   // Bị đá về đây do phiên hết hạn: báo rõ lý do và điền sẵn email cũ.
   const expired = route.params?.reason === "expired";
+  const passwordRef = useRef<TextInput>(null);
   const [email, setEmail] = useState(route.params?.email ?? "");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -63,16 +64,22 @@ export function LoginScreen({ navigation, route }: Props) {
         ? GOOGLE_ANDROID_CLIENT_ID
         : GOOGLE_WEB_CLIENT_ID,
   );
+  const showGoogle = googleConfigured || __DEV__;
   const [error, setError] = useState<string | null>(null);
+
+  const enterMain = () => {
+    completeOnboarding();
+    navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+  };
 
   const needFields = () => {
     const mailError = validateEmail(email);
     if (mailError) {
-      noti("Email chưa hợp lệ", mailError);
+      setError(mailError);
       return false;
     }
     if (!password) {
-      noti("Thiếu thông tin", "Vui lòng nhập mật khẩu.");
+      setError("Vui lòng nhập mật khẩu.");
       return false;
     }
     return true;
@@ -84,7 +91,7 @@ export function LoginScreen({ navigation, route }: Props) {
     setBusy("login");
     try {
       await login(email, password, remember);
-      navigation.replace("Main");
+      enterMain();
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
@@ -94,8 +101,8 @@ export function LoginScreen({ navigation, route }: Props) {
 
   const googleUnconfigured = () => {
     noti(
-      "Chưa cấu hình Google",
-      "Thêm Client ID vào .env rồi restart Metro.",
+      "Chưa thể đăng nhập Google",
+      "Đăng nhập bằng Google tạm thời chưa sẵn sàng. Bạn có thể đăng nhập bằng email.",
     );
   };
 
@@ -104,33 +111,21 @@ export function LoginScreen({ navigation, route }: Props) {
   const continueAsGuest = async () => {
     if (busy !== null || guestBusy) return;
     setGuestBusy(true);
-    completeOnboarding();
     try {
       await ensureToken();
     } catch {
       // Offline: vẫn vào Home được.
     }
-    navigation.replace("Main");
+    enterMain();
   };
+
+  const canGoBack = navigation.canGoBack();
 
   return (
     <View style={styles.root}>
       {/* Pastel blobs nền, cùng họ Splash. */}
       <View style={[styles.blob, styles.blobAqua]} />
       <View style={[styles.blob, styles.blobMint]} />
-
-      {/* Nút quay lại: màn đăng nhập mở từ gate/Profile — trước đây chỉ còn
-          lối thoát là link "Bắt đầu tìm WC ngay" ở đáy, dễ tưởng bị kẹt. */}
-      {navigation.canGoBack() ? (
-        <View
-          style={[
-            styles.backWrap,
-            { top: insets.top + spacing.sm, left: spacing.lg + insets.left },
-          ]}
-        >
-          <BackButton onPress={() => navigation.goBack()} />
-        </View>
-      ) : null}
 
       <KeyboardAvoidingView
         style={styles.flex}
@@ -140,7 +135,7 @@ export function LoginScreen({ navigation, route }: Props) {
           contentContainerStyle={[
             styles.scroll,
             {
-              paddingTop: insets.top + 40,
+              paddingTop: insets.top + (canGoBack ? spacing.sm : 40),
               paddingBottom: Math.max(insets.bottom, spacing.xl),
               paddingLeft: spacing.xl + insets.left,
               paddingRight: spacing.xl + insets.right,
@@ -149,6 +144,8 @@ export function LoginScreen({ navigation, route }: Props) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
+          {canGoBack ? <BackButton onPress={() => navigation.goBack()} /> : null}
+
           {/* Chào mừng: mascot mini + headline thân thiện. */}
           <ArtTile
             artUri={LOGIN_HERO.uri}
@@ -177,7 +174,10 @@ export function LoginScreen({ navigation, route }: Props) {
                 placeholder="ban@example.com"
                 placeholderTextColor={colors.muted}
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(v) => {
+                  setEmail(v);
+                  if (error) setError(null);
+                }}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -185,17 +185,23 @@ export function LoginScreen({ navigation, route }: Props) {
                 autoComplete="email"
                 maxLength={EMAIL_MAX}
                 returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Mật khẩu</Text>
               <View style={styles.pwWrap}>
                 <TextInput
+                  ref={passwordRef}
                   style={styles.pwInput}
                   placeholder="••••••••"
                   placeholderTextColor={colors.muted}
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(v) => {
+                    setPassword(v);
+                    if (error) setError(null);
+                  }}
                   secureTextEntry={!showPw}
                   textContentType="password"
                   autoComplete="password"
@@ -207,6 +213,7 @@ export function LoginScreen({ navigation, route }: Props) {
                   onPress={() => setShowPw((s) => !s)}
                   hitSlop={8}
                   style={styles.peek}
+                  accessibilityRole="button"
                   accessibilityLabel={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                 >
                   <Text style={styles.peekText}>{showPw ? "Ẩn" : "Hiện"}</Text>
@@ -216,8 +223,8 @@ export function LoginScreen({ navigation, route }: Props) {
           </View>
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.error}>⚠️ {error}</Text>
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Text style={styles.error}>{error}</Text>
             </View>
           ) : null}
 
@@ -238,6 +245,8 @@ export function LoginScreen({ navigation, route }: Props) {
             <TouchableOpacity
               onPress={() => navigation.navigate("Forgot")}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Quên mật khẩu"
             >
               <Text style={styles.forgot}>Quên mật khẩu?</Text>
             </TouchableOpacity>
@@ -251,33 +260,37 @@ export function LoginScreen({ navigation, route }: Props) {
             fluid
           />
 
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <Text style={styles.divider}>hoặc</Text>
-            <View style={styles.dividerLine} />
-          </View>
-
-          {googleConfigured ? (
-            <GoogleSignInButton
-              disabled={busy !== null}
-              remember={remember}
-              onBusyChange={(b) => setBusy(b ? "google" : null)}
-              onError={setError}
-              onSuccess={() => navigation.replace("Main")}
-            />
-          ) : __DEV__ ? (
+          {showGoogle ? (
             <>
-              <ArtButton
-                art="loginGoogle"
-                onPress={googleUnconfigured}
-                disabled={busy !== null}
-                accessibilityLabel="Tiếp tục với Google"
-                style={styles.googleOff}
-                fluid
-              />
-              <Text style={styles.hint}>
-                Nút Google sẽ bật sau khi cấu hình Client ID trong .env
-              </Text>
+              <View style={styles.dividerRow}>
+                <View style={styles.dividerLine} />
+                <Text style={styles.divider}>hoặc</Text>
+                <View style={styles.dividerLine} />
+              </View>
+
+              {googleConfigured ? (
+                <GoogleSignInButton
+                  disabled={busy !== null}
+                  remember={remember}
+                  onBusyChange={(b) => setBusy(b ? "google" : null)}
+                  onError={setError}
+                  onSuccess={enterMain}
+                />
+              ) : (
+                <>
+                  <ArtButton
+                    art="loginGoogle"
+                    onPress={googleUnconfigured}
+                    disabled={busy !== null}
+                    accessibilityLabel="Tiếp tục với Google"
+                    style={styles.googleOff}
+                    fluid
+                  />
+                  <Text style={styles.hint}>
+                    Nút Google sẽ bật sau khi cấu hình Client ID trong .env
+                  </Text>
+                </>
+              )}
             </>
           ) : null}
 
@@ -285,6 +298,8 @@ export function LoginScreen({ navigation, route }: Props) {
             onPress={() => navigation.navigate("Register")}
             disabled={busy !== null}
             style={styles.signupWrap}
+            accessibilityRole="button"
+            accessibilityLabel="Chưa có tài khoản, đăng ký ngay"
           >
             <Text style={styles.signup}>
               Chưa có tài khoản? <Text style={styles.signupHot}>Đăng ký ngay</Text>
@@ -296,6 +311,7 @@ export function LoginScreen({ navigation, route }: Props) {
             onPress={continueAsGuest}
             disabled={busy !== null || guestBusy}
             style={styles.guestWrap}
+            accessibilityRole="button"
             accessibilityLabel="Bắt đầu tìm WC ngay"
           >
             <Text style={styles.guest}>
@@ -372,7 +388,7 @@ function GoogleSignInButton({
         // luôn trả 400. Chặn sớm, hướng user sang dev build / email login.
         if (isExpoGo()) {
           onError(
-            "Đăng nhập Google không chạy trong Expo Go. Hãy build dev (npx expo run:android) hoặc dùng Email/Mật khẩu.",
+            "Đăng nhập Google không hỗ trợ trên Expo Go. Vui lòng dùng Email/Mật khẩu hoặc bản cài đặt chính thức.",
           );
           return;
         }
@@ -394,7 +410,6 @@ function GoogleSignInButton({
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
   flex: { flex: 1 },
-  backWrap: { position: "absolute", zIndex: 10 },
   blob: { position: "absolute", opacity: 0.5 },
   blobAqua: {
     width: 240,

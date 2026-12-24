@@ -19,7 +19,7 @@ import type { RootStackParamList } from "../navigation/types";
 import { useFavorites } from "../stores/favorites";
 import { useSession } from "../stores/session";
 import type { NearbyToilet } from "../types";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -67,6 +67,7 @@ export function FavoritesScreen() {
           onPress={() => navigation.navigate("Search")}
           hitSlop={8}
           style={styles.searchBtn}
+          accessibilityRole="button"
           accessibilityLabel="Tìm kiếm"
         >
           <ArtIcon name="search" size={28} />
@@ -114,7 +115,7 @@ const styles = StyleSheet.create({
   countBubble: {
     backgroundColor: colors.blush,
     borderWidth: 1,
-    borderColor: "rgba(255,158,187,0.5)",
+    borderColor: outline.blush50,
     borderRadius: 999,
     minWidth: 28,
     height: 28,

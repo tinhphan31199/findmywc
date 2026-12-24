@@ -151,7 +151,7 @@ export const AddressSearchSheet = forwardRef<
       setItems(job.items ?? []);
       setSearched(true);
       if ((job.items ?? []).length === 0) {
-        setError("Gemini không tìm thấy WC nào quanh địa chỉ này.");
+        setError("Chưa tìm thấy WC nào quanh địa chỉ này.");
       }
     } catch (e) {
       if (!aliveRef.current) return;
@@ -160,7 +160,7 @@ export const AddressSearchSheet = forwardRef<
       setError(
         (e as Error)?.message === "timeout"
           ? "Tìm WC quá lâu, thử lại sau."
-          : "Tìm WC thất bại. Kiểm tra mạng/BE rồi thử lại.",
+          : "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
       );
       await tryFallback(q);
     } finally {

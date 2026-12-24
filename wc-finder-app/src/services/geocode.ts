@@ -10,6 +10,7 @@ export interface GeocodeHit {
 // Tìm địa chỉ bằng Nominatim (OSM): miễn phí, không cần key — cùng nguồn
 // dữ liệu OSM với OSRM đang dùng cho lộ trình.
 const NOMINATIM = "https://nominatim.openstreetmap.org/search";
+const NOMINATIM_REVERSE = "https://nominatim.openstreetmap.org/reverse";
 
 interface NominatimRow {
   display_name?: string;
@@ -73,6 +74,38 @@ export async function searchAddress(
     return hits;
   } catch {
     return [];
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function reverseGeocode(
+  latitude: number,
+  longitude: number,
+): Promise<GeocodeHit | null> {
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lon: String(longitude),
+    format: "jsonv2",
+    "accept-language": "vi",
+  });
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const res = await fetch(`${NOMINATIM_REVERSE}?${params.toString()}`, {
+      signal: ctrl.signal,
+      headers: {
+        "User-Agent": "Flushy-wc-finder/1.0 (Android app)",
+        "Accept-Language": "vi",
+      },
+    });
+    if (!res.ok) return null;
+    const json = (await res.json()) as NominatimRow | null;
+    const full = String(json?.display_name ?? "").trim();
+    if (!full) return null;
+    return { full, label: shortLabel(full), latitude, longitude };
+  } catch {
+    return null;
   } finally {
     clearTimeout(timer);
   }

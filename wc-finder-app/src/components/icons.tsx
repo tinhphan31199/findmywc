@@ -307,11 +307,12 @@ export function Chevron({
   size = 14,
   color = colors.primaryDark,
 }: {
-  direction?: "left" | "right";
+  direction?: "left" | "right" | "down";
   size?: number;
   color?: string;
 }) {
   const left = direction === "left";
+  const down = direction === "down";
   return (
     <View
       style={{
@@ -320,10 +321,13 @@ export function Chevron({
         borderColor: color,
         ...(left
           ? { borderLeftWidth: 3, borderBottomWidth: 3, borderBottomLeftRadius: 2 }
-          : { borderRightWidth: 3, borderTopWidth: 3, borderTopRightRadius: 2 }),
+          : down
+            ? { borderRightWidth: 3, borderBottomWidth: 3, borderBottomRightRadius: 2 }
+            : { borderRightWidth: 3, borderTopWidth: 3, borderTopRightRadius: 2 }),
         transform: [{ rotate: "45deg" }],
         marginLeft: left ? size * 0.2 : 0,
-        marginRight: left ? 0 : size * 0.2,
+        marginRight: left || down ? 0 : size * 0.2,
+        marginBottom: down ? size * 0.25 : 0,
       }}
     />
   );

@@ -31,6 +31,7 @@ import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 const RADII = [500, 1000, 2000, 5000];
 
 type Picking = null | "province" | "ward";
+type SheetTab = "filters" | "area";
 
 // Spec section 19 filter sheet + area picker (provinces/wards lookup).
 export const FilterSheet = forwardRef<
@@ -50,6 +51,7 @@ export const FilterSheet = forwardRef<
     const [province, setProvince] = useState<Province | null>(null);
     const [ward, setWard] = useState<Ward | null>(null);
     const [picking, setPicking] = useState<Picking>(null);
+    const [tab, setTab] = useState<SheetTab>("filters");
     const [search, setSearch] = useState("");
     const [debounced, setDebounced] = useState("");
     const [results, setResults] = useState<(Province | Ward)[]>([]);
@@ -265,8 +267,7 @@ export const FilterSheet = forwardRef<
       return ward ? `${ward.name}, ${province.name}` : province.name;
     };
 
-    // Số filter đang bật: hiện trên tiêu đề để user luôn thấy state.
-    const activeCount = useMemo(() => {
+    const filterCount = useMemo(() => {
       let n = 0;
       if (filters.free_only) n += 1;
       if (filters.open_now) n += 1;
@@ -275,9 +276,10 @@ export const FilterSheet = forwardRef<
       if (filters.toilet_type) n += 1;
       if (filters.sort !== "smart") n += 1;
       if (filters.radius !== defaultRadius) n += 1;
-      if (area) n += 1;
       return n;
-    }, [filters, area, defaultRadius]);
+    }, [filters, defaultRadius]);
+
+    const activeCount = filterCount + (area ? 1 : 0);
 
     // Tọa độ BE trả về dạng [lat, lng] (đã chuẩn hoá). Trả null nếu thiếu.
     const scanCoords = (
@@ -351,7 +353,7 @@ export const FilterSheet = forwardRef<
         if ((e as Error)?.message === "timeout") {
           setScanError("Quét WC quá lâu, thử lại sau.");
         } else {
-          setScanError("Quét WC thất bại. Kiểm tra mạng/BE rồi thử lại.");
+          setScanError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
         }
       } finally {
         scanAliveRef.current = false;
@@ -475,239 +477,290 @@ export const FilterSheet = forwardRef<
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.group}>Khu vực</Text>
-            <TouchableOpacity
-              style={styles.select}
-              onPress={() => openPicker("province")}
-            >
-              <Text
-                style={province ? styles.selectText : styles.placeholder}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {province ? province.name : "Chọn tỉnh / thành phố"}
-              </Text>
-              <Chevron direction="right" size={13} color={colors.muted} />
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.select, !province && styles.disabled]}
-              onPress={() => province && openPicker("ward")}
-              disabled={!province}
-            >
-              <Text
-                style={ward ? styles.selectText : styles.placeholder}
-                numberOfLines={1}
-                ellipsizeMode="tail"
-              >
-                {ward ? ward.name : "Chọn phường / xã"}
-              </Text>
-              <Chevron direction="right" size={13} color={colors.muted} />
-            </TouchableOpacity>
-            {area && (
+            <View style={styles.tabs} accessibilityRole="tablist">
               <TouchableOpacity
-                onPress={clearArea}
-                style={styles.clearRow}
-                hitSlop={8}
-                accessibilityLabel="Xóa khu vực đã chọn"
+                onPress={() => setTab("filters")}
+                style={[styles.tabBtn, tab === "filters" && styles.tabBtnOn]}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === "filters" }}
               >
-                <XMark size={12} color={colors.danger} />
-                <Text style={styles.clear}>
-                  Xóa khu vực ({area.wardName ?? area.provinceName})
+                <Text
+                  style={[styles.tabText, tab === "filters" && styles.tabTextOn]}
+                  numberOfLines={1}
+                >
+                  Lọc & Sắp xếp{filterCount > 0 ? ` (${filterCount})` : ""}
                 </Text>
               </TouchableOpacity>
-            )}
-
-            <ArtButton
-              art={scanning ? "filterScanBusy" : "filterScan"}
-              onPress={scan}
-              disabled={!province || scanning}
-              accessibilityLabel="Quét WC bằng AI"
-              style={styles.scanWrap}
-              fluid
-            />
-            {!province && (
-              <Text style={styles.hint}>Chọn tỉnh/thành để quét WC quanh khu vực.</Text>
-            )}
-            {scanning && !!scanStatus && (
-              <Text style={styles.hint}>{scanStatus}</Text>
-            )}
-            {scanError && <Text style={styles.error}>{scanError}</Text>}
-            {scannedFor && !scanError && (
-              <View style={styles.scanBox}>
-                <Text style={styles.scanTitle}>
-                  Kết quả AI — {scannedFor} ({scanItems.length})
+              <TouchableOpacity
+                onPress={() => setTab("area")}
+                style={[styles.tabBtn, tab === "area" && styles.tabBtnOn]}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === "area" }}
+              >
+                <Text
+                  style={[styles.tabText, tab === "area" && styles.tabTextOn]}
+                  numberOfLines={1}
+                >
+                  Khu vực & AI{area ? " •" : ""}
                 </Text>
-                {scanItems.length === 0 && (
-                  <Text style={styles.scanEmpty}>
-                    Gemini không tìm thấy WC nào quanh đây.
-                  </Text>
-                )}
-                {scanItems.map((it, i) => {
-                  const target = scanCoords(it);
-                  return (
+              </TouchableOpacity>
+            </View>
+
+            {tab === "filters" ? (
+              <>
+                <Text style={styles.group}>Sắp xếp</Text>
+                <View style={styles.chips}>
+                  {(
+                    [
+                      ["smart", "Gợi ý"],
+                      ["distance", "Gần nhất"],
+                      ["rating", "Đánh giá cao"],
+                    ] as const
+                  ).map(([v, label]) => (
                     <TouchableOpacity
-                      key={`${it.name}-${i}`}
-                      style={[styles.scanItem, !target && styles.scanItemNoCoords]}
-                      onPress={() => focusScanItem(it)}
-                      disabled={!target}
-                      activeOpacity={0.7}
+                      key={v}
+                      onPress={() => setFilters({ sort: v })}
+                      style={[styles.chip, filters.sort === v && styles.chipOn]}
                     >
-                      <Text style={styles.scanName}>🚻 {it.name ?? "WC"}</Text>
-                      {!!it.address && (
-                        <Text style={styles.scanLine}>📍 {it.address}</Text>
-                      )}
-                      {!!it.opening_hours && (
-                        <Text style={styles.scanLine}>🕐 {it.opening_hours}</Text>
-                      )}
-                      {!!it.description && (
-                        <Text style={styles.scanLine}>📝 {it.description}</Text>
-                      )}
-                      {target ? (
-                        <View style={styles.scanGoRow}>
-                          <Text style={styles.scanGo}>Chạm để xem trên bản đồ</Text>
-                          <Chevron direction="right" size={11} color={colors.primary} />
-                        </View>
-                      ) : (
-                        <Text style={styles.scanNoCoords}>Chưa có tọa độ</Text>
-                      )}
+                      <Text
+                        style={[styles.chipText, filters.sort === v && styles.chipTextOn]}
+                      >
+                        {label}
+                      </Text>
                     </TouchableOpacity>
-                  );
-                })}
-              </View>
-            )}
+                  ))}
+                </View>
 
-            <Text style={styles.group}>Sắp xếp</Text>
-            <View style={styles.chips}>
-              {(
-                [
-                  ["smart", "Gợi ý"],
-                  ["distance", "Gần nhất"],
-                  ["rating", "Đánh giá cao"],
-                ] as const
-              ).map(([v, label]) => (
-                <TouchableOpacity
-                  key={v}
-                  onPress={() => setFilters({ sort: v })}
-                  style={[styles.chip, filters.sort === v && styles.chipOn]}
-                >
-                  <Text
-                    style={[styles.chipText, filters.sort === v && styles.chipTextOn]}
-                  >
-                    {label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+                <Text style={styles.group}>Khoảng cách</Text>
+                <Text style={styles.groupSub}>
+                  Tính từ {area ? (area.wardName ?? area.provinceName) : "vị trí của bạn"}
+                  {filters.radius === defaultRadius ? " • đang dùng mặc định" : ""}
+                </Text>
+                <View style={styles.chips}>
+                  {RADII.map((r) => (
+                    <TouchableOpacity
+                      key={r}
+                      onPress={() => setFilters({ radius: r })}
+                      style={[styles.chip, filters.radius === r && styles.chipOn]}
+                    >
+                      <Text
+                        style={[styles.chipText, filters.radius === r && styles.chipTextOn]}
+                      >
+                        {r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
 
-            <Text style={styles.group}>Khoảng cách</Text>
-            <Text style={styles.groupSub}>
-              Tính từ {area ? (area.wardName ?? area.provinceName) : "vị trí của bạn"}
-              {filters.radius === defaultRadius ? " • đang dùng mặc định" : ""}
-            </Text>
-            <View style={styles.chips}>
-              {RADII.map((r) => (
-                <TouchableOpacity
-                  key={r}
-                  onPress={() => setFilters({ radius: r })}
-                  style={[styles.chip, filters.radius === r && styles.chipOn]}
-                >
-                  <Text
-                    style={[styles.chipText, filters.radius === r && styles.chipTextOn]}
-                  >
-                    {r >= 1000 ? `${r / 1000}km` : `${r}m`}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+                <Text style={styles.group}>Tiện ích</Text>
+                {(
+                  [
+                    ["free_only", "Miễn phí"],
+                    ["wheelchair", "Xe lăn"],
+                    ["open_now", "Đang mở"],
+                  ] as const
+                ).map(([key, label]) => (
+                  <View style={styles.switchRow} key={key}>
+                    <Text style={styles.switchLabel}>{label}</Text>
+                    <Switch
+                      value={!!filters[key]}
+                      onValueChange={() => toggle(key)}
+                      trackColor={{ true: colors.accent }}
+                      accessibilityLabel={label}
+                    />
+                  </View>
+                ))}
 
-            <Text style={styles.group}>Tiện ích</Text>
-            {(
-              [
-                ["free_only", "Miễn phí"],
-                ["wheelchair", "Xe lăn"],
-                ["open_now", "Đang mở"],
-              ] as const
-            ).map(([key, label]) => (
-              <View style={styles.switchRow} key={key}>
-                <Text style={styles.switchLabel}>{label}</Text>
-                <Switch
-                  value={!!filters[key]}
-                  onValueChange={() => toggle(key)}
-                  trackColor={{ true: colors.accent }}
-                  accessibilityLabel={label}
+                <Text style={styles.group}>Loại địa điểm</Text>
+                <View style={styles.chips}>
+                  {(
+                    [
+                      ["PUBLIC", "WC công cộng"],
+                      ["PRIVATE", "WC nội bộ"],
+                      ["GAS_STATION", "Cây xăng"],
+                    ] as const
+                  ).map(([v, label]) => (
+                    <TouchableOpacity
+                      key={v}
+                      onPress={() =>
+                        setFilters({
+                          toilet_type: filters.toilet_type === v ? undefined : v,
+                        })
+                      }
+                      style={[styles.chip, filters.toilet_type === v && styles.chipOn]}
+                      accessibilityLabel={label}
+                    >
+                      <Text
+                        style={[
+                          styles.chipText,
+                          filters.toilet_type === v && styles.chipTextOn,
+                        ]}
+                      >
+                        {label}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={styles.group}>Giới tính</Text>
+                <View style={styles.chips}>
+                  {["male", "female", "unisex"].map((g) => (
+                    <TouchableOpacity
+                      key={g}
+                      onPress={() =>
+                        setFilters({ gender: filters.gender === g ? undefined : g })
+                      }
+                      style={[styles.chip, filters.gender === g && styles.chipOn]}
+                    >
+                      <Text
+                        style={[styles.chipText, filters.gender === g && styles.chipTextOn]}
+                      >
+                        {g === "male" ? "Nam" : g === "female" ? "Nữ" : "Unisex"}
+                      </Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                {error && <Text style={styles.error}>{error}</Text>}
+
+                <ArtButton
+                  art={applying ? "filterApplyBusy" : "filterApply"}
+                  onPress={apply}
+                  disabled={applying}
+                  accessibilityLabel="Áp dụng"
+                  style={styles.applyWrap}
+                  fluid
                 />
-              </View>
-            ))}
-            {/* Lọc theo loại địa điểm: WC công cộng vs nội bộ (phân loại từ
-                data sync) + cây xăng. toilet_type là 1 giá trị nên chips
-                loại trừ nhau; bấm lại chip đang chọn để bỏ lọc. */}
-            <Text style={styles.group}>Loại địa điểm</Text>
-            <View style={styles.chips}>
-              {(
-                [
-                  ["PUBLIC", "WC công cộng"],
-                  ["PRIVATE", "WC nội bộ"],
-                  ["GAS_STATION", "Cây xăng"],
-                ] as const
-              ).map(([v, label]) => (
+                <ArtButton
+                  art="filterClear"
+                  onPress={clearAll}
+                  accessibilityLabel="Xóa bộ lọc"
+                  style={styles.clearAllWrap}
+                  fluid
+                />
+              </>
+            ) : (
+              <>
+                <Text style={styles.group}>Chọn khu vực</Text>
                 <TouchableOpacity
-                  key={v}
-                  onPress={() =>
-                    setFilters({
-                      toilet_type: filters.toilet_type === v ? undefined : v,
-                    })
-                  }
-                  style={[styles.chip, filters.toilet_type === v && styles.chipOn]}
-                  accessibilityLabel={label}
+                  style={styles.select}
+                  onPress={() => openPicker("province")}
                 >
                   <Text
-                    style={[
-                      styles.chipText,
-                      filters.toilet_type === v && styles.chipTextOn,
-                    ]}
+                    style={province ? styles.selectText : styles.placeholder}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
                   >
-                    {label}
+                    {province ? province.name : "Chọn tỉnh / thành phố"}
                   </Text>
+                  <Chevron direction="right" size={13} color={colors.muted} />
                 </TouchableOpacity>
-              ))}
-            </View>
-
-            <Text style={styles.group}>Giới tính</Text>
-            <View style={styles.chips}>
-              {["male", "female", "unisex"].map((g) => (
                 <TouchableOpacity
-                  key={g}
-                  onPress={() =>
-                    setFilters({ gender: filters.gender === g ? undefined : g })
-                  }
-                  style={[styles.chip, filters.gender === g && styles.chipOn]}
+                  style={[styles.select, !province && styles.disabled]}
+                  onPress={() => province && openPicker("ward")}
+                  disabled={!province}
                 >
                   <Text
-                    style={[styles.chipText, filters.gender === g && styles.chipTextOn]}
+                    style={ward ? styles.selectText : styles.placeholder}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
                   >
-                    {g === "male" ? "Nam" : g === "female" ? "Nữ" : "Unisex"}
+                    {ward ? ward.name : "Chọn phường / xã"}
                   </Text>
+                  <Chevron direction="right" size={13} color={colors.muted} />
                 </TouchableOpacity>
-              ))}
-            </View>
+                {area && (
+                  <TouchableOpacity
+                    onPress={clearArea}
+                    style={styles.clearRow}
+                    hitSlop={8}
+                    accessibilityLabel="Xóa khu vực đã chọn"
+                  >
+                    <XMark size={12} color={colors.error} />
+                    <Text style={styles.clear}>
+                      Xóa khu vực ({area.wardName ?? area.provinceName})
+                    </Text>
+                  </TouchableOpacity>
+                )}
 
-            {error && <Text style={styles.error}>{error}</Text>}
+                {error && <Text style={styles.error}>{error}</Text>}
 
-            <ArtButton
-              art={applying ? "filterApplyBusy" : "filterApply"}
-              onPress={apply}
-              disabled={applying}
-              accessibilityLabel="Áp dụng"
-              style={styles.applyWrap}
-              fluid
-            />
-            <ArtButton
-              art="filterClear"
-              onPress={clearAll}
-              accessibilityLabel="Xóa bộ lọc"
-              style={styles.clearAllWrap}
-              fluid
-            />
+                {province && (
+                  <ArtButton
+                    art={applying ? "filterApplyBusy" : "filterApply"}
+                    onPress={apply}
+                    disabled={applying}
+                    accessibilityLabel="Áp dụng khu vực"
+                    style={styles.applyAreaWrap}
+                    fluid
+                  />
+                )}
+
+                <View style={styles.sectionDivider} />
+
+                <Text style={styles.group}>Quét WC quanh khu vực</Text>
+                <ArtButton
+                  art={scanning ? "filterScanBusy" : "filterScan"}
+                  onPress={scan}
+                  disabled={!province || scanning}
+                  accessibilityLabel="Quét WC bằng AI"
+                  style={styles.scanWrap}
+                  fluid
+                />
+                {!province && (
+                  <Text style={styles.hint}>Chọn tỉnh/thành để quét WC quanh khu vực.</Text>
+                )}
+                {scanning && !!scanStatus && (
+                  <Text style={styles.hint}>{scanStatus}</Text>
+                )}
+                {scanError && <Text style={styles.error}>{scanError}</Text>}
+                {scannedFor && !scanError && (
+                  <View style={styles.scanBox}>
+                    <Text style={styles.scanTitle}>
+                      Kết quả tìm kiếm — {scannedFor} ({scanItems.length})
+                    </Text>
+                    {scanItems.length === 0 && (
+                      <Text style={styles.scanEmpty}>
+                        Chưa tìm thấy WC nào quanh khu vực này.
+                      </Text>
+                    )}
+                    {scanItems.map((it, i) => {
+                      const target = scanCoords(it);
+                      return (
+                        <TouchableOpacity
+                          key={`${it.name}-${i}`}
+                          style={[styles.scanItem, !target && styles.scanItemNoCoords]}
+                          onPress={() => focusScanItem(it)}
+                          disabled={!target}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.scanName}>🚻 {it.name ?? "WC"}</Text>
+                          {!!it.address && (
+                            <Text style={styles.scanLine}>📍 {it.address}</Text>
+                          )}
+                          {!!it.opening_hours && (
+                            <Text style={styles.scanLine}>🕐 {it.opening_hours}</Text>
+                          )}
+                          {!!it.description && (
+                            <Text style={styles.scanLine}>📝 {it.description}</Text>
+                          )}
+                          {target ? (
+                            <View style={styles.scanGoRow}>
+                              <Text style={styles.scanGo}>Chạm để xem trên bản đồ</Text>
+                              <Chevron direction="right" size={11} color={colors.primary} />
+                            </View>
+                          ) : (
+                            <Text style={styles.scanNoCoords}>Chưa có tọa độ</Text>
+                          )}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+              </>
+            )}
           </BottomSheetScrollView>
         )}
       </BottomSheet>
@@ -746,6 +799,46 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+  },
+  tabs: {
+    flexDirection: "row",
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    padding: 4,
+    gap: 4,
+    marginTop: spacing.xs,
+  },
+  tabBtn: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 40,
+    borderRadius: 999,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.sm,
+  },
+  tabBtnOn: {
+    backgroundColor: colors.primaryDark,
+  },
+  tabText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+  },
+  tabTextOn: {
+    color: colors.surface,
+    fontFamily: fonts.bold,
+  },
+  applyAreaWrap: { marginTop: spacing.sm },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: colors.line,
+    marginTop: spacing.md,
   },
   group: {
     marginTop: spacing.md,
@@ -798,7 +891,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexShrink: 1,
   },
-  clear: { color: colors.danger, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
+  clear: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
   clearRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -953,7 +1046,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   switchLabel: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
-  error: { color: colors.danger, marginTop: spacing.sm },
+  error: { color: colors.error, marginTop: spacing.sm },
   applyWrap: { marginTop: spacing.lg },
   clearAllWrap: { marginTop: spacing.sm },
 });

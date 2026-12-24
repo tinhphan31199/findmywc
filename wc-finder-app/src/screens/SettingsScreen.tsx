@@ -252,104 +252,120 @@ export function SettingsScreen({ navigation }: Props) {
         <View style={styles.groupBox}>
           <Text style={styles.group}>Tài khoản</Text>
 
-          <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "profile" }}>
-            <View style={styles.rowIcon}>
-              <ArtIcon name="user" size={24} />
-            </View>
-            <Text style={styles.rowLabel}>Thông tin cá nhân</Text>
-            <Text style={styles.rowValue} numberOfLines={1}>{name}</Text>
-            <Chevron direction="right" size={13} color={colors.primary} />
-          </TouchableOpacity>
-          {open === "profile" ? (
-            <View style={styles.panel}>
-              <Text style={styles.fieldLabel}>Tên hiển thị</Text>
-              <TextInput
-                style={styles.input}
-                value={draftName}
-                onChangeText={setDraftName}
-                maxLength={DISPLAY_NAME_MAX}
-                placeholder="Tên của bạn"
-                placeholderTextColor={colors.muted}
-              />
-              <Text style={styles.fieldLabel}>Email (gắn với tài khoản)</Text>
-              <Text style={styles.email}>{email}</Text>
-              <ArtButton
-                art="setSaveName"
-                onPress={saveName}
-                accessibilityLabel="Lưu tên"
-              />
-            </View>
-          ) : null}
-
-          <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "password" }}>
-            <View style={styles.rowIcon}>
-              <ArtIcon name="lock" size={24} />
-            </View>
-            <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
-            <Chevron direction="right" size={13} color={colors.primary} />
-          </TouchableOpacity>
-          {open === "password" ? (
-            <View style={styles.panel}>
-              {!codeSent ? (
-                <>
-                  <Text style={styles.hint}>
-                    {signedIn
-                      ? `Mã xác nhận sẽ gửi tới ${email}.`
-                      : "Đăng nhập để đổi mật khẩu tài khoản."}
-                  </Text>
-                  <ArtButton
-                    art={passBusy ? "setSendCodeBusy" : "setSendCode"}
-                    onPress={sendCode}
-                    disabled={passBusy}
-                    accessibilityLabel="Gửi mã xác nhận"
-                  />
-                </>
-              ) : (
-                <>
-                  <Text style={styles.fieldLabel}>Mã 6 số trong email</Text>
+          {!signedIn ? (
+            <TouchableOpacity
+              onPress={() => navigation.navigate("Login")}
+              activeOpacity={0.7}
+              style={styles.row}
+              accessibilityRole="button"
+              accessibilityLabel="Đăng nhập tài khoản"
+            >
+              <View style={styles.rowIcon}>
+                <ArtIcon name="user" size={24} />
+              </View>
+              <Text style={styles.rowLabel}>Đăng nhập / Tạo tài khoản</Text>
+              <Chevron direction="right" size={13} color={colors.primary} />
+            </TouchableOpacity>
+          ) : (
+            <>
+              <TouchableOpacity onPress={() => { setDraftName(name); toggle("profile"); }} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "profile" }}>
+                <View style={styles.rowIcon}>
+                  <ArtIcon name="user" size={24} />
+                </View>
+                <Text style={styles.rowLabel}>Thông tin cá nhân</Text>
+                <Text style={styles.rowValue} numberOfLines={1}>{name}</Text>
+                <Chevron direction={open === "profile" ? "down" : "right"} size={13} color={colors.primary} />
+              </TouchableOpacity>
+              {open === "profile" ? (
+                <View style={styles.panel}>
+                  <Text style={styles.fieldLabel}>Tên hiển thị</Text>
                   <TextInput
                     style={styles.input}
-                    value={code}
-                    onChangeText={(v) => setCode(sanitizeDigits(v))}
-                    keyboardType="number-pad"
-                    maxLength={6}
-                    placeholder="123456"
+                    value={draftName}
+                    onChangeText={setDraftName}
+                    maxLength={DISPLAY_NAME_MAX}
+                    placeholder="Tên của bạn"
                     placeholderTextColor={colors.muted}
                   />
-                  <Text style={styles.fieldLabel}>Mật khẩu mới (từ 8 ký tự)</Text>
-                  <TextInput
-                    style={styles.input}
-                    value={newPass}
-                    onChangeText={setNewPass}
-                    secureTextEntry
-                    maxLength={PASSWORD_MAX}
-                    placeholder="••••••"
-                    placeholderTextColor={colors.muted}
-                  />
+                  <Text style={styles.fieldLabel}>Email (gắn với tài khoản)</Text>
+                  <Text style={styles.email}>{email}</Text>
                   <ArtButton
-                    art={passBusy ? "setChangePassBusy" : "setChangePass"}
-                    onPress={submitNewPass}
-                    disabled={passBusy}
-                    accessibilityLabel="Đổi mật khẩu"
+                    art="setSaveName"
+                    onPress={saveName}
+                    accessibilityLabel="Lưu tên"
                   />
-                </>
-              )}
-            </View>
-          ) : null}
+                </View>
+              ) : null}
 
-          <TouchableOpacity
-            onPress={confirmDeleteAccount}
-            activeOpacity={0.7}
-            style={styles.row}
-            accessibilityRole="button"
-            accessibilityLabel="Xóa tài khoản"
-          >
-            <View style={[styles.rowIcon, styles.rowIconDanger]}>
-              <ArtIcon name="trash" size={24} />
-            </View>
-            <Text style={[styles.rowLabel, styles.danger]}>Xóa tài khoản</Text>
-            <Chevron direction="right" size={13} color={colors.primary} />
-          </TouchableOpacity>
+              <TouchableOpacity onPress={() => toggle("password")} activeOpacity={0.7} style={styles.row} accessibilityRole="button" accessibilityState={{ expanded: open === "password" }}>
+                <View style={styles.rowIcon}>
+                  <ArtIcon name="lock" size={24} />
+                </View>
+                <Text style={styles.rowLabel}>Đổi mật khẩu</Text>
+                <Chevron direction={open === "password" ? "down" : "right"} size={13} color={colors.primary} />
+              </TouchableOpacity>
+              {open === "password" ? (
+                <View style={styles.panel}>
+                  {!codeSent ? (
+                    <>
+                      <Text style={styles.hint}>
+                        {`Mã xác nhận sẽ gửi tới ${email}.`}
+                      </Text>
+                      <ArtButton
+                        art={passBusy ? "setSendCodeBusy" : "setSendCode"}
+                        onPress={sendCode}
+                        disabled={passBusy}
+                        accessibilityLabel="Gửi mã xác nhận"
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.fieldLabel}>Mã 6 số trong email</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={code}
+                        onChangeText={(v) => setCode(sanitizeDigits(v))}
+                        keyboardType="number-pad"
+                        maxLength={6}
+                        placeholder="123456"
+                        placeholderTextColor={colors.muted}
+                      />
+                      <Text style={styles.fieldLabel}>Mật khẩu mới (từ 8 ký tự)</Text>
+                      <TextInput
+                        style={styles.input}
+                        value={newPass}
+                        onChangeText={setNewPass}
+                        secureTextEntry
+                        maxLength={PASSWORD_MAX}
+                        placeholder="••••••"
+                        placeholderTextColor={colors.muted}
+                      />
+                      <ArtButton
+                        art={passBusy ? "setChangePassBusy" : "setChangePass"}
+                        onPress={submitNewPass}
+                        disabled={passBusy}
+                        accessibilityLabel="Đổi mật khẩu"
+                      />
+                    </>
+                  )}
+                </View>
+              ) : null}
+
+              <TouchableOpacity
+                onPress={confirmDeleteAccount}
+                activeOpacity={0.7}
+                style={styles.row}
+                accessibilityRole="button"
+                accessibilityLabel="Xóa tài khoản"
+              >
+                <View style={[styles.rowIcon, styles.rowIconDanger]}>
+                  <ArtIcon name="trash" size={24} />
+                </View>
+                <Text style={[styles.rowLabel, styles.danger]}>Xóa tài khoản</Text>
+                <Chevron direction="right" size={13} color={colors.primary} />
+              </TouchableOpacity>
+            </>
+          )}
         </View>
 
         <View style={styles.groupBox}>

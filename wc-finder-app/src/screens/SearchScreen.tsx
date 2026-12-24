@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   RefreshControl,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -14,7 +15,7 @@ import { useNavigation, useRoute, type RouteProp } from "@react-navigation/nativ
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
 import { ArtButton } from "../components/ArtButton";
-import { BackButton } from "../components/icons";
+import { BackButton, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
@@ -22,6 +23,7 @@ import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useHistory } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
+import { useSettings } from "../stores/settings";
 import type { NearbyToilet } from "../types";
 import { SEARCH_MAX, sanitizeText } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
@@ -64,6 +66,20 @@ export function SearchScreen() {
     }
   }, [refetch]);
   const historyItems = useHistory((s) => s.items);
+  const filters = useMapStore((s) => s.filters);
+  const setFilters = useMapStore((s) => s.setFilters);
+  const resetFilters = useMapStore((s) => s.resetFilters);
+  const defaultRadius = useSettings((s) => s.defaultRadius);
+
+  const hasActiveFilters = Boolean(
+    filters.free_only ||
+      filters.open_now ||
+      filters.wheelchair ||
+      filters.gender ||
+      filters.toilet_type ||
+      (filters.sort && filters.sort !== "smart") ||
+      (filters.radius != null && filters.radius !== defaultRadius),
+  );
 
   const renderPlaceRow = useCallback(
     ({ item }: { item: NearbyToilet }) => <PlaceRow toilet={item} />,
@@ -79,7 +95,7 @@ export function SearchScreen() {
     [historyItems],
   );
   const popular = useMemo(() => items.slice(0, 3), [items]);
-  const showSuggest = debouncedQ.trim().length === 0;
+  const showSuggest = debouncedQ.trim().length === 0 && !hasActiveFilters;
   // Gợi ý đầu trang đã hiện top-3 -> list bên dưới bắt đầu từ mục thứ 4
   // để không lặp lại đúng 3 card đó.
   const visibleItems = useMemo(
@@ -104,7 +120,7 @@ export function SearchScreen() {
     >
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
-        <Text style={styles.title}>Kết quả tìm kiếm</Text>
+        <Text style={styles.title}>{q.trim() ? "Kết quả tìm kiếm" : "Tìm kiếm"}</Text>
         <View style={{ width: 44 }} />
       </View>
 
@@ -126,13 +142,111 @@ export function SearchScreen() {
             }
           }}
         />
+        {q.length > 0 && (
+          <TouchableOpacity
+            onPress={() => setQ("")}
+            hitSlop={10}
+            style={styles.clearBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Xóa từ khóa"
+          >
+            <XMark size={12} color={colors.body} />
+          </TouchableOpacity>
+        )}
       </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.quickFilterScroll}
+        contentContainerStyle={styles.quickFilters}
+        keyboardShouldPersistTaps="handled"
+      >
+        <TouchableOpacity
+          onPress={() => setFilters({ free_only: !filters.free_only })}
+          activeOpacity={0.8}
+          hitSlop={6}
+          style={[styles.qChip, filters.free_only && styles.qChipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: !!filters.free_only }}
+        >
+          <Text style={[styles.qChipText, filters.free_only && styles.qChipTextOn]}>
+            Miễn phí
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => setFilters({ open_now: !filters.open_now })}
+          activeOpacity={0.8}
+          hitSlop={6}
+          style={[styles.qChip, filters.open_now && styles.qChipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: !!filters.open_now }}
+        >
+          <Text style={[styles.qChipText, filters.open_now && styles.qChipTextOn]}>
+            Đang mở
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() =>
+            setFilters({
+              sort: filters.sort === "distance" ? "smart" : "distance",
+            })
+          }
+          activeOpacity={0.8}
+          hitSlop={6}
+          style={[styles.qChip, filters.sort === "distance" && styles.qChipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: filters.sort === "distance" }}
+        >
+          <Text
+            style={[
+              styles.qChipText,
+              filters.sort === "distance" && styles.qChipTextOn,
+            ]}
+          >
+            Gần nhất
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() =>
+            setFilters({
+              sort: filters.sort === "rating" ? "smart" : "rating",
+            })
+          }
+          activeOpacity={0.8}
+          hitSlop={6}
+          style={[styles.qChip, filters.sort === "rating" && styles.qChipOn]}
+          accessibilityRole="button"
+          accessibilityState={{ selected: filters.sort === "rating" }}
+        >
+          <Text
+            style={[
+              styles.qChipText,
+              filters.sort === "rating" && styles.qChipTextOn,
+            ]}
+          >
+            Đánh giá cao
+          </Text>
+        </TouchableOpacity>
+        {hasActiveFilters && (
+          <TouchableOpacity
+            onPress={() => resetFilters(defaultRadius)}
+            activeOpacity={0.8}
+            hitSlop={6}
+            style={[styles.qChip, styles.qChipClear]}
+            accessibilityRole="button"
+            accessibilityLabel="Xóa bộ lọc"
+          >
+            <Text style={styles.qChipClearText}>Xóa lọc</Text>
+          </TouchableOpacity>
+        )}
+      </ScrollView>
 
       <View style={styles.countRow}>
         <Text style={styles.count}>
           {isLoading && items.length === 0
             ? "Đang tìm WC sạch quanh bạn..."
-            : q.trim()
+            : q.trim() || hasActiveFilters
               ? total > items.length
                 ? `${items.length}/${total} kết quả`
                 : `${items.length} kết quả`
@@ -142,7 +256,11 @@ export function SearchScreen() {
         </Text>
         {/* Đang tìm từ khoá mới nhưng vẫn hiện kết quả cũ (placeholder):
             hiện spinner nhỏ thay vì để user tưởng kết quả đã cập nhật. */}
-        {isFetching && !isLoading && !isFetchingNextPage && !pullRefreshing && q.trim() ? (
+        {isFetching &&
+        !isLoading &&
+        !isFetchingNextPage &&
+        !pullRefreshing &&
+        (q.trim() || hasActiveFilters) ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : null}
       </View>
@@ -154,7 +272,7 @@ export function SearchScreen() {
       ) : isError ? (
         <View style={styles.noResult}>
           <View style={styles.noResultEmoji}>
-            <ArtIcon name="gear" size={44} />
+            <ArtIcon name="refresh" size={44} />
           </View>
           <Text style={styles.noResultTitle}>Tải danh sách thất bại</Text>
           <Text style={styles.noResultDesc}>
@@ -224,21 +342,12 @@ export function SearchScreen() {
                 <View style={styles.suggestGroup}>
                   <Text style={styles.suggestTitle}>Gợi ý cho bạn</Text>
                   <View style={styles.suggestChips}>
-                    {["Miễn phí", "Có vòi xịt", "Trung tâm thương mại", "Gần công viên"].map(
+                    {["Công viên", "Trung tâm thương mại", "Trạm xăng", "Siêu thị"].map(
                       (s) => (
                         <TouchableOpacity
                           key={s}
                           style={[styles.suggestChip, styles.suggestChipHot]}
-                          onPress={() => {
-                            // "Miễn phí" là filter thật (bật + về Home xem list);
-                            // còn lại là từ khóa tìm theo tên.
-                            if (s === "Miễn phí") {
-                              useMapStore.getState().setFilters({ free_only: true });
-                              navigation.goBack();
-                            } else {
-                              setQ(s);
-                            }
-                          }}
+                          onPress={() => setQ(s)}
                         >
                           <Text style={styles.suggestChipText}>{s}</Text>
                         </TouchableOpacity>
@@ -248,7 +357,7 @@ export function SearchScreen() {
                 </View>
                 {popular.length > 0 && (
                   <View style={styles.suggestGroup}>
-                    <Text style={styles.suggestTitle}>Được yêu thích gần đây</Text>
+                    <Text style={styles.suggestTitle}>Gần bạn</Text>
                     <View style={styles.popularList}>
                       {popular.map((t) => (
                         <PlaceRow key={t.id} toilet={t} />
@@ -265,16 +374,36 @@ export function SearchScreen() {
               <Text style={styles.noResultTitle}>
                 {debouncedQ.trim()
                   ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`
-                  : "Chưa có WC quanh đây"}
+                  : hasActiveFilters
+                    ? "Không có WC khớp bộ lọc"
+                    : "Chưa có WC quanh đây"}
               </Text>
               <Text style={styles.noResultDesc}>
-                Thử từ khóa ngắn hơn, xóa bộ lọc, hoặc kéo bản đồ ra xa hơn.
+                {debouncedQ.trim()
+                  ? "Thử từ khóa ngắn hơn, hoặc xóa bộ lọc đang bật."
+                  : hasActiveFilters
+                    ? "Thử tắt bớt bộ lọc để xem thêm WC gần bạn."
+                    : "Kéo bản đồ sang khu vực khác hoặc thử tải lại nhé."}
               </Text>
-              <ArtButton
-                art="searchClear"
-                onPress={() => setQ("")}
-                accessibilityLabel="Xóa tìm kiếm"
-              />
+              {debouncedQ.trim() ? (
+                <ArtButton
+                  art="searchClear"
+                  onPress={() => setQ("")}
+                  accessibilityLabel="Xóa tìm kiếm"
+                />
+              ) : hasActiveFilters ? (
+                <ArtButton
+                  art="filterClear"
+                  onPress={() => resetFilters(defaultRadius)}
+                  accessibilityLabel="Xóa bộ lọc"
+                />
+              ) : (
+                <ArtButton
+                  art="searchRetry"
+                  onPress={() => refetch()}
+                  accessibilityLabel="Thử tải lại"
+                />
+              )}
             </View>
           }
         />
@@ -310,6 +439,62 @@ const styles = StyleSheet.create({
     elevation: 4,
   },
   input: {includeFontPadding: false, textAlignVertical: "center", flex: 1, minWidth: 0, fontSize: 14, fontFamily: fonts.medium, color: colors.ink, paddingVertical: spacing.md },
+  clearBtn: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.canvas,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  quickFilterScroll: {
+    flexGrow: 0,
+    marginTop: spacing.sm,
+  },
+  quickFilters: {
+    paddingHorizontal: spacing.lg,
+    gap: spacing.sm,
+    alignItems: "center",
+  },
+  qChip: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 999,
+    paddingHorizontal: 14,
+    minHeight: 38,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  qChipOn: {
+    backgroundColor: colors.primaryDark,
+    borderColor: colors.primaryDark,
+  },
+  qChipText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  qChipTextOn: {
+    color: colors.surface,
+    fontFamily: fonts.bold,
+  },
+  qChipClear: {
+    borderColor: colors.error,
+    backgroundColor: colors.surface,
+  },
+  qChipClearText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    color: colors.error,
+  },
   countRow: {
     flexDirection: "row",
     alignItems: "center",

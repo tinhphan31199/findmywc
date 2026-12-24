@@ -19,7 +19,6 @@ export function SplashScreen({ navigation }: Props) {
   const loaded = useSession((s) => s.loaded);
   const load = useSession((s) => s.load);
   const hasOnboarded = useSession((s) => s.hasOnboarded);
-  const completeOnboarding = useSession((s) => s.completeOnboarding);
   const [apiOk, setApiOk] = useState<boolean | null>(null);
   const [starting, setStarting] = useState(false);
 
@@ -35,6 +34,7 @@ export function SplashScreen({ navigation }: Props) {
   }, [loaded, hasOnboarded, navigation]);
 
   useEffect(() => {
+    if (!loaded || hasOnboarded) return;
     let alive = true;
     healthCheck()
       .then(() => alive && setApiOk(true))
@@ -42,7 +42,7 @@ export function SplashScreen({ navigation }: Props) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [loaded, hasOnboarded]);
 
   // Bấm bắt đầu -> qua Onboarding 3 bước (không skip như trước),
   // xong mới vào Home + tự tạo token ẩn danh để mọi API sau đó có Bearer.
@@ -57,9 +57,13 @@ export function SplashScreen({ navigation }: Props) {
   };
 
   const goLogin = () => {
-    completeOnboarding();
-    navigation.replace("Login");
+    navigation.navigate("Login");
   };
+
+  // Tránh nháy giao diện Splash trước khi chuyển thẳng vào Main với user cũ.
+  if (!loaded || hasOnboarded) {
+    return <View style={styles.root} />;
+  }
 
   return (
     <View style={styles.root}>
@@ -94,7 +98,7 @@ export function SplashScreen({ navigation }: Props) {
         </View>
         <Text style={styles.name}>Flushy</Text>
         <Text style={styles.tagline}>
-          Hết lo chuyện nhỏ —{"\n"}tìm WC sạch gần bạn trong tích tắc 🚻
+          Hết lo chuyện nhỏ —{"\n"}tìm WC sạch gần bạn trong tích tắc
         </Text>
         <View style={styles.pills}>
           <View style={styles.pill}>
@@ -112,7 +116,7 @@ export function SplashScreen({ navigation }: Props) {
         </View>
       </View>
 
-      {/* CTA thumb-zone: một nút chính + link phụ + trạng thái máy chủ. */}
+      {/* CTA thumb-zone: một nút chính + link phụ + cảnh báo khi mất kết nối. */}
       <View
         style={[
           styles.bottom,
@@ -126,28 +130,30 @@ export function SplashScreen({ navigation }: Props) {
         <ArtButton
           art="splashStart"
           onPress={start}
-          disabled={!loaded || starting}
+          disabled={starting}
           accessibilityLabel="Bắt đầu tìm WC"
           fluid
         />
         <TouchableOpacity
           onPress={goLogin}
           activeOpacity={0.7}
-          disabled={!loaded || starting}
+          disabled={starting}
+          accessibilityRole="button"
+          accessibilityLabel="Tôi đã có tài khoản"
         >
           <Text style={styles.loginLink}>Tôi đã có tài khoản</Text>
         </TouchableOpacity>
-        {apiOk !== null && (
-          <View style={[styles.apiPill, apiOk ? styles.apiOk : styles.apiDown]}>
-            <Text style={[styles.apiText, apiOk ? styles.apiOkText : styles.apiDownText]}>
-              {apiOk ? "● Máy chủ sẵn sàng" : "○ Không kết nối được máy chủ"}
+        {apiOk === false && (
+          <View style={styles.offlineBox} accessibilityRole="alert">
+            <View style={styles.apiDown}>
+              <Text style={styles.apiDownText}>
+                Không kết nối được máy chủ
+              </Text>
+            </View>
+            <Text style={styles.apiDownHint}>
+              Vẫn vào được — xem cache và WC đã lưu.
             </Text>
           </View>
-        )}
-        {apiOk === false && (
-          <Text style={styles.apiDownHint}>
-            Vẫn vào được — xem cache và WC đã lưu.
-          </Text>
         )}
       </View>
     </View>
@@ -292,16 +298,22 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     minHeight: 44,
   },
-  apiPill: {
+  offlineBox: { gap: 6, alignItems: "center" },
+  apiDown: {
     alignSelf: "center",
     borderRadius: 999,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 6,
     borderWidth: 1,
+    backgroundColor: colors.roseBg,
+    borderColor: outline.danger40,
   },
-  apiOk: { backgroundColor: colors.mintBg, borderColor: "rgba(31,191,143,0.35)" },
-  apiDown: { backgroundColor: colors.roseBg, borderColor: outline.danger40 },
-  apiText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold },
+  apiDownText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.error,
+  },
   apiDownHint: {
     fontSize: 12,
     lineHeight: 16,
@@ -309,6 +321,4 @@ const styles = StyleSheet.create({
     color: colors.body,
     textAlign: "center",
   },
-  apiOkText: { color: colors.okDark },
-  apiDownText: { color: colors.error },
 });

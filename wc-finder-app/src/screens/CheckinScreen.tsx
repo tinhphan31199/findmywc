@@ -15,6 +15,7 @@ import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import * as ImagePicker from "expo-image-picker";
+import * as Location from "expo-location";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
@@ -29,6 +30,7 @@ import { sanitizeText } from "../utils/validation";
 import { CachedImage } from "../components/CachedImage";
 import { PhotoLightbox } from "../components/PhotoLightbox";
 import { ArtButton } from "../components/ArtButton";
+import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { CELEBRATE_ART, CHECKIN_PHOTO_ART } from "../assets/slideArtSource";
 import { XMark } from "../components/icons";
@@ -36,14 +38,17 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, spacing } from "../theme";
-import { searchAddress, type GeocodeHit } from "../services/geocode";
+import { reverseGeocode, searchAddress, type GeocodeHit } from "../services/geocode";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
   { label: "Công cộng", value: "PUBLIC" },
+  { label: "Cửa hàng tiện lợi", value: "CONVENIENCE_STORE" },
   { label: "Quán cà phê", value: "CAFE" },
   { label: "Trung tâm thương mại", value: "MALL" },
   { label: "Cây xăng", value: "GAS_STATION" },
+  { label: "Nhà hàng", value: "RESTAURANT" },
+  { label: "Công viên", value: "PARK" },
   { label: "Khác", value: "OTHER" },
 ] as const;
 
@@ -98,6 +103,7 @@ export function CheckinScreen() {
     latitude: number;
     longitude: number;
   } | null>(null);
+  const [locating, setLocating] = useState(false);
   const pickedTextRef = useRef<string | null>(null);
   const searchSeq = useRef(0);
   const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
@@ -169,7 +175,6 @@ export function CheckinScreen() {
     setAddress(t);
   };
 
-  // Chọn gợi ý: điền địa chỉ đầy đủ + lưu toạ độ API trả về để gửi khi Lưu.
   const pickSuggestion = (h: GeocodeHit) => {
     searchSeq.current++;
     const text = h.full.slice(0, 255);
@@ -179,6 +184,63 @@ export function CheckinScreen() {
     setSuggestions([]);
     setSuggLoading(false);
     setSuggError(false);
+  };
+
+  const useCurrentLocation = async () => {
+    if (locating) return;
+    setLocating(true);
+    try {
+      let coords = useMapStore.getState().userLocation;
+      if (!coords) {
+        let perm = await Location.getForegroundPermissionsAsync();
+        if (!perm.granted && perm.canAskAgain) {
+          perm = await Location.requestForegroundPermissionsAsync();
+        }
+        if (!perm.granted) {
+          noti(
+            "Chưa có quyền vị trí",
+            "Bật định vị hoặc gõ địa chỉ rồi chọn từ danh sách gợi ý.",
+          );
+          return;
+        }
+        const pos = await Promise.race([
+          Location.getCurrentPositionAsync({
+            accuracy: Location.Accuracy.Balanced,
+          }),
+          new Promise<null>((resolve) => setTimeout(() => resolve(null), 8000)),
+        ]);
+        const fallbackPos = pos ?? (await Location.getLastKnownPositionAsync());
+        if (!fallbackPos) {
+          noti(
+            "Không lấy được vị trí",
+            "Tín hiệu GPS yếu. Bạn có thể nhập địa chỉ từ gợi ý nhé.",
+          );
+          return;
+        }
+        coords = {
+          latitude: fallbackPos.coords.latitude,
+          longitude: fallbackPos.coords.longitude,
+        };
+        useMapStore.getState().setUserLocation(coords);
+      }
+
+      searchSeq.current++;
+      const hit = await reverseGeocode(coords.latitude, coords.longitude);
+      const resolved = (hit?.full ?? "Vị trí hiện tại").slice(0, 255);
+      pickedTextRef.current = resolved;
+      setAddress(resolved);
+      setPicked({ latitude: coords.latitude, longitude: coords.longitude });
+      setSuggestions([]);
+      setSuggLoading(false);
+      setSuggError(false);
+    } catch {
+      noti(
+        "Không lấy được vị trí",
+        "Kiểm tra định vị rồi thử lại hoặc nhập địa chỉ từ gợi ý.",
+      );
+    } finally {
+      setLocating(false);
+    }
   };
 
   // Camera xin quyền bằng popup của app trước khi gọi hộp thoại hệ thống;
@@ -304,8 +366,8 @@ export function CheckinScreen() {
         scrollToSection("info");
       } else if (e instanceof Error && e.message === "NO_ADDRESS") {
         noti(
-          "Chưa có toạ độ",
-          "Chọn địa chỉ từ danh sách gợi ý để lấy toạ độ check-in.",
+          "Chưa có vị trí",
+          "Bấm \"Dùng vị trí hiện tại\" hoặc chọn địa chỉ từ danh sách gợi ý.",
         );
         scrollToSection("info");
       } else if (e instanceof ApiError && e.status === 409) {
@@ -462,7 +524,9 @@ export function CheckinScreen() {
             sectionY.current.info = e.nativeEvent.layout.y;
           }}
         >
-          <Text style={styles.label}>Tên địa điểm</Text>
+          <Text style={styles.label}>
+            Tên địa điểm <Text style={styles.required}>*</Text>
+          </Text>
         <TextInput
           style={styles.input}
           placeholder="VD: WC công viên 23/9"
@@ -472,7 +536,24 @@ export function CheckinScreen() {
           maxLength={120}
         />
 
-        <Text style={styles.label}>Địa chỉ</Text>
+        <View style={styles.labelRow}>
+          <Text style={[styles.label, styles.labelInline]}>
+            Địa chỉ <Text style={styles.required}>*</Text>
+          </Text>
+          <TouchableOpacity
+            onPress={useCurrentLocation}
+            disabled={locating}
+            style={[styles.gpsBtn, locating && styles.gpsBtnBusy]}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Dùng vị trí hiện tại"
+          >
+            <ArtIcon name="locate" size={16} />
+            <Text style={styles.gpsBtnText}>
+              {locating ? "Đang định vị…" : "Dùng vị trí hiện tại"}
+            </Text>
+          </TouchableOpacity>
+        </View>
         <TextInput
           style={styles.input}
           placeholder="Số nhà, đường, phường..."
@@ -515,9 +596,7 @@ export function CheckinScreen() {
           </View>
         ) : null}
         {picked ? (
-          <Text style={styles.pickedHint}>
-            ✓ Đã lấy toạ độ ({picked.latitude.toFixed(5)}, {picked.longitude.toFixed(5)})
-          </Text>
+          <Text style={styles.pickedHint}>✓ Đã ghim vị trí trên bản đồ</Text>
         ) : null}
 
         <Text style={styles.label}>Loại toilet</Text>
@@ -545,7 +624,7 @@ export function CheckinScreen() {
           ].map((o) => (
             <TouchableOpacity
               key={o.label}
-              onPress={() => setIsFree(o.value)}
+              onPress={() => setIsFree((cur) => (cur === o.value ? null : o.value))}
               style={[styles.chip, isFree === o.value && styles.chipOn]}
               activeOpacity={0.8}
             >
@@ -882,6 +961,39 @@ const styles = StyleSheet.create({
     color: colors.ink,
     marginTop: spacing.sm,
   },
+  labelInline: { marginTop: 0 },
+  required: {
+    color: colors.error,
+    fontFamily: fonts.bold,
+  },
+  labelRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  gpsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: outline.aqua35,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    minHeight: 36,
+    paddingVertical: 6,
+  },
+  gpsBtnBusy: { opacity: 0.6 },
+  gpsBtnText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",
@@ -975,7 +1087,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.muted,
   },
-  hoursInputError: { borderColor: colors.danger },
+  hoursInputError: { borderColor: colors.error },
   hoursDash: {
     fontSize: 16,
     lineHeight: 22,

@@ -60,7 +60,11 @@ export function NotiDialog() {
         onPress={hide}
         accessibilityLabel="Đóng thông báo"
       >
-        <TouchableOpacity activeOpacity={1} style={styles.card}>
+        <TouchableOpacity
+          activeOpacity={1}
+          style={styles.card}
+          accessibilityViewIsModal
+        >
           <View style={styles.icon}>
             <DialogGlyph icon={icon} />
           </View>
@@ -87,6 +91,8 @@ export function NotiDialog() {
                   key={`${a.label}-${i}`}
                   onPress={() => press(i)}
                   activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel={a.label}
                   style={[
                     styles.btn,
                     a.style === "cancel" && styles.btnCancel,
@@ -193,7 +199,7 @@ const styles = StyleSheet.create({
   },
   btnCancelText: { color: colors.primaryDark },
   btnDanger: {
-    backgroundColor: colors.danger,
+    backgroundColor: colors.error,
     borderColor: outline.white65,
   },
 });

@@ -30,15 +30,12 @@ export function PlaceCard({
     etaMinutes ?? toilet.walking_minutes,
     toilet.distance_meters,
   );
-  // ETA lái xe chỉ có nghĩa với điểm gần; kết quả ở tỉnh xa thì dùng km.
   const isFar = bubble.label.endsWith(" km");
   const bubbleLabel =
     etaMinutes != null && etaMinutes <= 240 && toilet.distance_meters < 20000
-      ? `🚗 ${Math.max(1, Math.round(etaMinutes))} min`
-      : bubble.label;
+      ? `🚗 ${Math.max(1, Math.round(etaMinutes))} phút`
+      : bubble.label.replace(/ min$/, " phút");
   const displayName = displayPlaceName(toilet.name);
-  // API có thể trả rating dạng chuỗi (Decimal N(3,2) sau vòng cache JSON)
-  // -> ép số trước khi format, tránh toFixed trên string.
   const rating = toilet.rating != null ? Number(toilet.rating) : null;
   const reviewCount =
     toilet.review_count != null ? Number(toilet.review_count) : null;
@@ -50,12 +47,9 @@ export function PlaceCard({
             : ""
         }`
       : "★ Mới";
-  // OSM hay trả address = tên chuỗi (vd "Circle K"); đừng lặp lại dưới tiêu đề.
   const showAddress =
     !!toilet.address &&
     toilet.address.trim().toLowerCase() !== displayName.trim().toLowerCase();
-  // Luôn hiện danh mục (WC công cộng / WC nội bộ / Cây xăng...) để người
-  // dùng nhận ra loại điểm; brand chỉ nối thêm khi khác danh mục và tên.
   const category = placeCategoryLabel(toilet.toilet_type);
   const iconLabel = icon.label.trim().toLowerCase();
   const subLabel =
@@ -63,61 +57,66 @@ export function PlaceCard({
     iconLabel === displayName.trim().toLowerCase()
       ? category
       : `${category} · ${icon.label}`;
+  const distanceText = isFar
+    ? formatDistance(toilet.distance_meters)
+    : `${bubbleLabel} · ${formatDistance(toilet.distance_meters)}`;
+  const a11yLabel = [
+    displayName,
+    subLabel,
+    distanceText,
+    toilet.is_free ? "Miễn phí" : null,
+    toilet.open_now === true ? "Đang mở" : toilet.open_now === false ? "Đã đóng" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.85} style={styles.card}>
-      <CardBg uri={bg.uri} />
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.85}
+      style={styles.card}
+      accessibilityRole="button"
+      accessibilityLabel={a11yLabel}
+    >
+      <CardBg uri={bg.uri} dim />
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
         <MarkerGlyph kind={toilet.toilet_type} size={40} />
-        {onToggleFavorite && (
-          <TouchableOpacity
-            onPress={onToggleFavorite}
-            hitSlop={12}
-            style={styles.heart}
-            accessibilityRole="button"
-            accessibilityLabel={isFavorite ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích"}
-          >
-            <PopHeart active={!!isFavorite} size={24} />
-          </TouchableOpacity>
-        )}
       </View>
       <View style={styles.info}>
-        <Text style={styles.name} numberOfLines={1}>
-          {displayName}
-        </Text>
-        {showAddress ? (
-          <Text style={styles.address} numberOfLines={1}>
-            {toilet.address}
+        <View style={styles.nameRow}>
+          <Text style={styles.name} numberOfLines={1}>
+            {displayName}
           </Text>
-        ) : null}
-        {/* Nhãn loại điểm bọc pill nổi như tag "Mới"/"Mở" — dễ quét hơn
-            dòng chữ phụ, nhất là khi brand nối sau danh mục. */}
-        <View style={styles.tagRow}>
-          {toilet.is_free ? (
-            <View style={[styles.tag, styles.tagFree]}>
-              <Text style={[styles.tagText, styles.tagFreeText]} numberOfLines={1}>
-                Miễn phí
-              </Text>
-            </View>
-          ) : null}
-          <View style={[styles.tag, { backgroundColor: tileFor(toilet.toilet_type) }]}>
-            <Text style={styles.tagText} numberOfLines={1}>
-              {subLabel}
-            </Text>
-          </View>
+          {onToggleFavorite && (
+            <TouchableOpacity
+              onPress={onToggleFavorite}
+              hitSlop={10}
+              style={styles.heart}
+              accessibilityRole="button"
+              accessibilityLabel={isFavorite ? "Bỏ khỏi yêu thích" : "Thêm vào yêu thích"}
+            >
+              <PopHeart active={!!isFavorite} size={22} />
+            </TouchableOpacity>
+          )}
         </View>
+        <Text style={styles.subLine} numberOfLines={1}>
+          {showAddress ? `${subLabel} · ${toilet.address}` : subLabel}
+        </Text>
         <View style={styles.meta}>
-          <View style={styles.ratingPill}>
-            <Text style={styles.rating} numberOfLines={1}>
-              {ratingText}
+          <View style={[styles.bubble, { backgroundColor: bubble.bg }]}>
+            <Text style={[styles.bubbleText, { color: bubble.fg }]} numberOfLines={1}>
+              {distanceText}
             </Text>
           </View>
+          <Text style={styles.rating} numberOfLines={1}>
+            {ratingText}
+          </Text>
           {toilet.open_now != null && (
-            <View style={styles.statusPill}>
+            <View style={styles.statusInline}>
               <View
                 style={[
                   styles.dot,
                   {
-                    // Đỏ đậm cho "đóng" (đỏ nhạt #FF7A7A chỉ ~2.5:1 trên trắng).
                     backgroundColor: toilet.open_now ? colors.open : colors.error,
                   },
                 ]}
@@ -127,13 +126,13 @@ export function PlaceCard({
               </Text>
             </View>
           )}
-          <View style={[styles.bubble, { backgroundColor: bubble.bg }]}>
-            <Text style={[styles.bubbleText, { color: bubble.fg }]} numberOfLines={1}>
-              {isFar
-                ? formatDistance(toilet.distance_meters)
-                : `${bubbleLabel} · ${formatDistance(toilet.distance_meters)}`}
-            </Text>
-          </View>
+          {toilet.is_free ? (
+            <View style={styles.tagFree}>
+              <Text style={styles.tagFreeText} numberOfLines={1}>
+                Miễn phí
+              </Text>
+            </View>
+          ) : null}
         </View>
       </View>
     </TouchableOpacity>
@@ -184,25 +183,29 @@ const styles = StyleSheet.create({
     borderColor: outline.white90,
   },
   heart: {
-    position: "absolute",
-    top: -8,
-    right: -8,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: colors.surface,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surfaceTint,
     borderWidth: 1,
     borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.12,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 3,
+    flexShrink: 0,
+    marginTop: -2,
+    marginRight: -2,
   },
   info: { flex: 1, minWidth: 0, flexShrink: 1, justifyContent: "center", gap: 4 },
+  nameRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minWidth: 0,
+  },
   name: {
+    flex: 1,
+    minWidth: 0,
     includeFontPadding: false,
     textAlignVertical: "center",
     fontSize: type.body,
@@ -211,38 +214,34 @@ const styles = StyleSheet.create({
     color: colors.ink,
     flexShrink: 1,
   },
-  address: {
+  subLine: {
     fontFamily: fonts.regular,
     fontSize: type.caption,
+    lineHeight: 16,
     color: colors.muted,
     flexShrink: 1,
   },
-  tagRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 },
-  tag: {
+  tagFree: {
+    backgroundColor: colors.chip,
     borderRadius: 999,
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 3,
-    flexShrink: 1,
-    minWidth: 0,
+    flexShrink: 0,
   },
-  tagText: {
+  tagFreeText: {
     fontFamily: fonts.bold,
     fontSize: type.caption,
-    color: colors.body,
+    color: colors.primaryDark,
     includeFontPadding: false,
     textAlignVertical: "center",
-    flexShrink: 1,
   },
-  // "Miễn phí" giữ màu teal thương hiệu để tách khỏi pill danh mục pastel.
-  tagFree: { backgroundColor: colors.chip },
-  tagFreeText: { color: colors.primaryDark },
-  meta: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, marginTop: 4 },
-  ratingPill: {
-    backgroundColor: colors.amberBg,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    flexShrink: 0,
+  meta: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
+    columnGap: 8,
+    rowGap: 6,
+    marginTop: 4,
   },
   rating: {
     fontFamily: fonts.bold,
@@ -252,22 +251,15 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlignVertical: "center",
   },
-  // Trạng thái mở/đóng: dot màu thật + chữ ngắn, cùng hàng trust signals.
-  statusPill: {
+  statusInline: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
     flexShrink: 0,
   },
-  dot: { width: 8, height: 8, borderRadius: 4 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
   statusText: {
-    fontFamily: fonts.bold,
+    fontFamily: fonts.semiBold,
     fontSize: type.caption,
     color: colors.body,
     includeFontPadding: false,
@@ -275,7 +267,7 @@ const styles = StyleSheet.create({
   },
   bubble: {
     borderRadius: 999,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     flexShrink: 0,
   },

@@ -78,7 +78,7 @@ const RATING_LABELS = [
   "Chưa ổn lắm 😐",
   "Tạm được 🙂",
   "Sạch sẽ, ưng ý 😊",
-  "Tuyệt vời, highly recommend! 🤩",
+  "Tuyệt vời, rất đáng ghé! 🤩",
 ];
 
 // Nút gửi đánh giá đổi ảnh theo số sao đang chọn (0 = chưa chọn).
@@ -371,16 +371,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     return (
       <View
         style={[
-          styles.center,
+          styles.stateRoot,
           {
-            paddingTop: insets.top,
+            paddingTop: insets.top + spacing.sm,
             paddingBottom: insets.bottom,
             paddingLeft: insets.left,
             paddingRight: insets.right,
           },
         ]}
       >
-        <ActivityIndicator size="large" color={colors.primary} />
+        <View style={styles.stateHeader}>
+          <BackButton onPress={() => navigation.goBack()} />
+          <Text style={styles.stateHeaderTitle}>Chi tiết WC</Text>
+          <View style={styles.stateHeaderSide} />
+        </View>
+        <View style={styles.center}>
+          <ActivityIndicator size="large" color={colors.primary} />
+        </View>
       </View>
     );
   }
@@ -388,19 +395,32 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     return (
       <View
         style={[
-          styles.center,
+          styles.stateRoot,
           {
-            paddingTop: insets.top,
+            paddingTop: insets.top + spacing.sm,
             paddingBottom: insets.bottom,
             paddingLeft: insets.left,
             paddingRight: insets.right,
           },
         ]}
       >
-        <Text>Không tải được chi tiết.</Text>
-        <TouchableOpacity onPress={() => detail.refetch()}>
-          <Text style={styles.retry}>Thử lại</Text>
-        </TouchableOpacity>
+        <View style={styles.stateHeader}>
+          <BackButton onPress={() => navigation.goBack()} />
+          <Text style={styles.stateHeaderTitle}>Chi tiết WC</Text>
+          <View style={styles.stateHeaderSide} />
+        </View>
+        <View style={styles.errorState}>
+          <ArtTile artUri={ONBOARD_ART_1.uri} size={84} radius={28} />
+          <Text style={styles.errorTitle}>Không tải được chi tiết</Text>
+          <Text style={styles.errorDesc}>
+            Kiểm tra kết nối mạng rồi thử lại.
+          </Text>
+          <ArtButton
+            art="homeRetry"
+            onPress={() => detail.refetch()}
+            accessibilityLabel="Thử lại"
+          />
+        </View>
       </View>
     );
   }
@@ -609,8 +629,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Pen bottom-sheet: handle + name 18/700 + address 11 muted */}
-        <View style={styles.handle} />
         <View style={styles.nameRow}>
           <MarkerGlyph kind={t.toilet_type} size={32} />
           <Text style={styles.name}>{displayName}</Text>
@@ -1152,11 +1170,49 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sheetPad: { padding: spacing.lg, gap: spacing.lg, flexGrow: 1, minWidth: 0 },
+  stateRoot: { flex: 1, backgroundColor: colors.canvas },
+  stateHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 48,
+    paddingHorizontal: spacing.lg,
+  },
+  stateHeaderTitle: {
+    flex: 1,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  stateHeaderSide: { width: 44 },
   center: {
     flex: 1,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.surface,
+  },
+  errorState: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 12,
+    paddingHorizontal: spacing.xl,
+  },
+  errorTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  errorDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
   },
   retry: {
     color: colors.primary,
@@ -1357,13 +1413,6 @@ const styles = StyleSheet.create({
   },
   headerSpacer: { flex: 1 },
   // Kawaii handle: căn giữa, aqua pill 48x5.
-  handle: {
-    width: 48,
-    height: 5,
-    borderRadius: 99,
-    backgroundColor: colors.aqua,
-    alignSelf: "center",
-  },
   name: {
     fontSize: 20,
     lineHeight: 26,

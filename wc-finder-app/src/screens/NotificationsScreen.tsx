@@ -12,7 +12,6 @@ import { useNotifications } from "../stores/notifications";
 import { useSession } from "../stores/session";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, outline, spacing } from "../theme";
-import { requireLogin } from "../utils/requireAuth";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -41,9 +40,7 @@ export function NotificationsScreen() {
     if (n.toiletId) navigation.navigate("Detail", { id: n.toiletId });
   };
 
-  // Đồng bộ với tab Cá nhân: Cài đặt cần tài khoản.
   const openSettings = () => {
-    if (!requireLogin(() => navigation.navigate("Login"), "mở cài đặt")) return;
     navigation.navigate("Settings");
   };
 
@@ -95,12 +92,14 @@ export function NotificationsScreen() {
         </View>
       ) : null}
       {items.length > 0 && (
-        <View style={styles.segRow}>
+        <View style={styles.segRow} accessibilityRole="tablist">
           {(["all", "unread"] as const).map((t) => (
             <TouchableOpacity
               key={t}
               onPress={() => setTab(t)}
               style={[styles.seg, tab === t && styles.segOn]}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: tab === t }}
               accessibilityLabel={t === "all" ? "Tất cả thông báo" : "Chưa đọc"}
             >
               <Text style={[styles.segText, tab === t && styles.segTextOn]}>

@@ -8,7 +8,7 @@ import {
 } from "react-native";
 import { CARD_BG_ART } from "../assets/cardBgSource";
 import type { Notice } from "../data/mock";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
 import { ArtIcon } from "./ArtIcon";
 import { CardBg } from "./CardBg";
 import { Chevron } from "./icons";
@@ -140,7 +140,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
   },
   cardUnread: {
-    borderColor: "rgba(25,184,176,0.4)",
+    borderColor: outline.aqua40,
     shadowColor: colors.primaryDark,
     shadowOpacity: 0.1,
     shadowRadius: 12,

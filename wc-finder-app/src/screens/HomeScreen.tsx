@@ -1195,7 +1195,7 @@ export function HomeScreen() {
         <ArtTile artUri={HOME_HERO.uri} size={96} radius={32} />
         <ActivityIndicator size="large" color={colors.primary} />
         <Text style={styles.loadingText}>Đang tìm vị trí của bạn...</Text>
-        <Text style={styles.loadingSub}>Chuẩn bị bản đồ toy</Text>
+        <Text style={styles.loadingSub}>Đang tải bản đồ...</Text>
       </View>
     );
   }
@@ -1445,7 +1445,7 @@ export function HomeScreen() {
             activeOpacity={0.8}
             accessibilityLabel="Tìm WC theo địa chỉ"
           >
-            <ArtIcon name="search" size={26} />
+            <ArtIcon name="pin" size={24} />
           </TouchableOpacity>
         </View>
         {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
@@ -1483,6 +1483,7 @@ export function HomeScreen() {
             <Chip
               label="Đã xem"
               on={false}
+              nav
               onPress={() => navigation.navigate("History")}
             />
           </ScrollView>
@@ -1495,7 +1496,7 @@ export function HomeScreen() {
               activeOpacity={0.8}
               accessibilityLabel="Xóa bộ lọc"
             >
-              <XMark size={14} color={colors.danger} />
+              <XMark size={14} color={colors.error} />
             </TouchableOpacity>
           )}
           <TouchableOpacity
@@ -1768,21 +1769,16 @@ export function HomeScreen() {
         {isError ? (
           <View style={styles.stateBox}>
             <View style={styles.stateTile}>
-              <ArtIcon name="gear" size={52} />
+              <ArtIcon name="refresh" size={44} />
             </View>
-            <Text style={styles.stateTitle}>Ối, tải thất bại!</Text>
+            <Text style={styles.stateTitle}>Không tải được danh sách</Text>
             <Text style={styles.stateDesc}>
-              Kiểm tra mạng rồi thử lại nhé.{"\n"}Bạn vẫn xem được WC đã lưu.
+              Kiểm tra kết nối mạng rồi thử lại.{"\n"}Bạn vẫn xem được các WC đã lưu.
             </Text>
             <ArtButton
               art="homeRetry"
               onPress={() => refetch()}
               accessibilityLabel="Thử lại"
-            />
-            <ArtButton
-              art="homeWidenSm"
-              onPress={widenSearch}
-              accessibilityLabel="Nới rộng 5km"
             />
           </View>
         ) : (
@@ -1872,15 +1868,25 @@ export function HomeScreen() {
 function Chip({
   label,
   on,
+  nav = false,
   onPress,
 }: {
   label: string;
   on: boolean;
+  nav?: boolean;
   onPress: () => void;
 }) {
   return (
-    <TouchableOpacity onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
-      <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
+    <TouchableOpacity
+      onPress={onPress}
+      style={[styles.chip, on && styles.chipOn, nav && styles.chipNav]}
+      accessibilityRole={nav ? "button" : "checkbox"}
+      accessibilityState={nav ? undefined : { checked: on }}
+    >
+      {nav && <ArtIcon name="clock" size={16} />}
+      <Text style={[styles.chipText, on && styles.chipTextOn, nav && styles.chipNavText]}>
+        {label}
+      </Text>
     </TouchableOpacity>
   );
 }
@@ -2089,6 +2095,14 @@ const styles = StyleSheet.create({
     elevation: 2,
   },
   chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
+  chipNav: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: colors.surfaceTint,
+    borderColor: outline.aqua35,
+  },
+  chipNavText: { color: colors.primaryDark },
   chipText: {
     fontFamily: fonts.semiBold,
     includeFontPadding: false,
@@ -2147,7 +2161,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderRadius: 22,
     borderWidth: 1,
-    borderColor: colors.danger,
+    borderColor: colors.error,
     width: 44,
     height: 44,
     alignItems: "center",

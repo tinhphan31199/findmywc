@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -13,6 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
 import { authErrorMessage, register } from "../services/auth";
+import { useSession } from "../stores/session";
 import {
   EMAIL_MAX,
   PASSWORD_MAX,
@@ -30,6 +31,9 @@ type Props = NativeStackScreenProps<RootStackParamList, "Register">;
 
 export function RegisterScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const completeOnboarding = useSession((s) => s.completeOnboarding);
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -54,7 +58,8 @@ export function RegisterScreen({ navigation }: Props) {
     setBusy(true);
     try {
       await register(mail, password);
-      navigation.replace("Main");
+      completeOnboarding();
+      navigation.reset({ index: 0, routes: [{ name: "Main" }] });
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
@@ -94,7 +99,7 @@ export function RegisterScreen({ navigation }: Props) {
             radius={28}
             style={styles.mascot}
           />
-          <Text style={styles.title}>Tạo tài khoản miễn phí 🎉</Text>
+          <Text style={styles.title}>Tạo tài khoản miễn phí</Text>
           <Text style={styles.desc}>
             30 giây thôi — lưu WC yêu thích, đánh giá và giúp cộng đồng nhé!
           </Text>
@@ -107,30 +112,48 @@ export function RegisterScreen({ navigation }: Props) {
                 placeholder="ban@example.com"
                 placeholderTextColor={colors.muted}
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={(v) => {
+                  setEmail(v);
+                  if (error) setError(null);
+                }}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
+                textContentType="emailAddress"
+                autoComplete="email"
                 maxLength={EMAIL_MAX}
                 returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
             </View>
             <View style={styles.field}>
               <Text style={styles.label}>Mật khẩu</Text>
               <View style={styles.pwWrap}>
                 <TextInput
+                  ref={passwordRef}
                   style={styles.pwInput}
                   placeholder="Từ 8 ký tự"
                   placeholderTextColor={colors.muted}
                   value={password}
-                  onChangeText={setPassword}
+                  onChangeText={(v) => {
+                    setPassword(v);
+                    if (error) setError(null);
+                  }}
                   secureTextEntry={!showPw}
+                  textContentType="newPassword"
+                  autoComplete="password-new"
                   maxLength={PASSWORD_MAX}
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => confirmRef.current?.focus()}
                 />
                 <TouchableOpacity
                   onPress={() => setShowPw((s) => !s)}
                   hitSlop={8}
                   style={styles.peek}
+                  accessibilityRole="button"
+                  accessibilityLabel={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                 >
                   <Text style={styles.peekText}>{showPw ? "Ẩn" : "Hiện"}</Text>
                 </TouchableOpacity>
@@ -139,12 +162,18 @@ export function RegisterScreen({ navigation }: Props) {
             <View style={styles.field}>
               <Text style={styles.label}>Nhập lại mật khẩu</Text>
               <TextInput
+                ref={confirmRef}
                 style={styles.input}
                 placeholder="Giống hệt ô trên"
                 placeholderTextColor={colors.muted}
                 value={confirm}
-                onChangeText={setConfirm}
+                onChangeText={(v) => {
+                  setConfirm(v);
+                  if (error) setError(null);
+                }}
                 secureTextEntry={!showPw}
+                textContentType="newPassword"
+                autoComplete="password-new"
                 maxLength={PASSWORD_MAX}
                 returnKeyType="go"
                 onSubmitEditing={submit}
@@ -153,8 +182,8 @@ export function RegisterScreen({ navigation }: Props) {
           </View>
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.error}>⚠️ {error}</Text>
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Text style={styles.error}>{error}</Text>
             </View>
           ) : null}
 
@@ -181,15 +210,17 @@ export function RegisterScreen({ navigation }: Props) {
               onPress={() => navigation.navigate("Legal", { doc: "privacy" })}
               suppressHighlighting
             >
-              Chính sách riêng tư
+              Chính sách bảo mật
             </Text>{" "}
-            của Flushy 💧
+            của Flushy
           </Text>
 
           <TouchableOpacity
             onPress={() => navigation.goBack()}
             disabled={busy}
             style={styles.signinWrap}
+            accessibilityRole="button"
+            accessibilityLabel="Đã có tài khoản, đăng nhập"
           >
             <Text style={styles.signin}>
               Đã có tài khoản? <Text style={styles.signinHot}>Đăng nhập</Text>
@@ -291,8 +322,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   peekText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.primaryDark,
@@ -306,8 +337,8 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.error,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.semiBold,
     textAlign: "center",
   },

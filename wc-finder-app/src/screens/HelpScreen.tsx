@@ -30,11 +30,11 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: "Cách lọc WC miễn phí / đang mở?",
-    a: "Trên bản đồ, bấm các chip nhanh Miễn phí, Đang mở, Gần nhất hoặc nút Lọc để mở bộ lọc đầy đủ (bán kính, xe lăn, khu vực tỉnh/phường).",
+    a: "Trên bản đồ hoặc màn Tìm kiếm, bấm các chip nhanh (Miễn phí, Đang mở, Đã xem…) hoặc nút Lọc để mở bộ lọc đầy đủ (bán kính, xe lăn, khu vực tỉnh/phường).",
   },
   {
     q: "Check-in toilet mới ra sao?",
-    a: "Bấm nút + Check-in giữa thanh điều hướng: chụp ảnh toilet, nhập tên + địa chỉ + tiện ích rồi bấm Lưu. Vị trí được lấy theo GPS của bạn lúc đó.",
+    a: "Bấm nút Check-in ở giữa thanh điều hướng: chụp ảnh toilet, nhập tên + địa chỉ + tiện ích rồi bấm Lưu. Vị trí được lấy theo GPS của bạn lúc đó.",
   },
   {
     q: "Vì sao app báo chưa có vị trí?",

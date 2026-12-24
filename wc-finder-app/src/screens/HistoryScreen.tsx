@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   clear: {
     fontSize: 14,
     lineHeight: 20,
-    color: colors.danger,
+    color: colors.error,
     fontWeight: "700",
     fontFamily: fonts.bold,
     minWidth: 44,

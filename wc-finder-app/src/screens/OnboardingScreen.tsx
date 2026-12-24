@@ -24,18 +24,18 @@ type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 const SLIDES = [
   {
     artUri: ONBOARD_ART_1.uri,
-    title: "Tìm WC gần bạn\ntrong tích tắc 🚻",
-    desc: "Bản đồ toy với bubble phút đi bộ: gần thì xanh, xa dần cam đỏ.",
+    title: "Tìm WC gần bạn\ntrong tích tắc",
+    desc: "Bản đồ trực quan kèm thời gian đi bộ: gần thì xanh, xa dần cam đỏ.",
   },
   {
     artUri: ONBOARD_ART_2.uri,
-    title: "Biết trước có sạch\nkhông ✨",
+    title: "Biết trước có sạch\nkhông",
     desc: "Đánh giá thật từ cộng đồng: sạch sẽ, miễn phí, có vòi xịt...",
   },
   {
     artUri: ONBOARD_ART_3.uri,
-    title: "Check-in, lên level\nthành Thổ địa 🏆",
-    desc: "Chia sẻ WC mới, gom điểm sạch sẽ và giữ streak mỗi ngày!",
+    title: "Check-in, lên level\nthành Thổ địa",
+    desc: "Chia sẻ WC mới, gom điểm sạch sẽ và đóng góp cho cộng đồng.",
   },
 ];
 
@@ -59,12 +59,19 @@ export function OnboardingScreen({ navigation }: Props) {
 
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
-    setPage(Math.round(x / width));
+    const idx = Math.max(0, Math.min(SLIDES.length - 1, Math.round(x / width)));
+    setPage(idx);
+  };
+
+  const goTo = (idx: number) => {
+    const clamped = Math.max(0, Math.min(SLIDES.length - 1, idx));
+    setPage(clamped);
+    pager.current?.scrollTo({ x: clamped * width, animated: true });
   };
 
   const next = () => {
     if (page >= SLIDES.length - 1) go("Main");
-    else pager.current?.scrollTo({ x: (page + 1) * width, animated: true });
+    else goTo(page + 1);
   };
 
   return (
@@ -77,6 +84,7 @@ export function OnboardingScreen({ navigation }: Props) {
         onPress={() => go("Main")}
         activeOpacity={0.7}
         style={[styles.skipTop, { marginTop: insets.top + spacing.sm }]}
+        accessibilityRole="button"
         accessibilityLabel="Bỏ qua giới thiệu"
       >
         <Text style={styles.skip}>Bỏ qua</Text>
@@ -117,7 +125,17 @@ export function OnboardingScreen({ navigation }: Props) {
         <View style={styles.dotsRow}>
           <View style={styles.dots}>
             {SLIDES.map((_, i) => (
-              <View key={i} style={[styles.dot, i === page && styles.dotOn]} />
+              <TouchableOpacity
+                key={i}
+                onPress={() => goTo(i)}
+                hitSlop={8}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel={`Bước ${i + 1} trên ${SLIDES.length}`}
+                accessibilityState={{ selected: i === page }}
+              >
+                <View style={[styles.dot, i === page && styles.dotOn]} />
+              </TouchableOpacity>
             ))}
           </View>
           <Text style={styles.step}>

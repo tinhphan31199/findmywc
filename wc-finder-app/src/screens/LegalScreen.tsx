@@ -38,7 +38,9 @@ export function LegalScreen({ navigation, route }: Props) {
         },
       ]}
     >
-      <BackButton onPress={() => navigation.goBack()} />
+      <View style={styles.header}>
+        <BackButton onPress={() => navigation.goBack()} />
+      </View>
       <View style={styles.titleRow}>
         <ArtIcon
           name={route.params.doc === "privacy" ? "shield" : "document"}
@@ -59,7 +61,7 @@ export function LegalScreen({ navigation, route }: Props) {
             {doc.body}
           </Text>
         </View>
-        <Text style={styles.footer}>Flushy 💧 — cập nhật 12/2026</Text>
+        <Text style={styles.footer}>Flushy — cập nhật 12/2026</Text>
       </ScrollView>
     </View>
   );
@@ -67,6 +69,7 @@ export function LegalScreen({ navigation, route }: Props) {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  header: { paddingHorizontal: spacing.lg },
   titleRow: {
     flexDirection: "row",
     alignItems: "center",

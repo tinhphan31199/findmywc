@@ -110,7 +110,6 @@ export function ProfileScreen() {
     navigation.navigate("History");
   };
   const openSettings = () => {
-    if (!requireLogin(goLogin, "mở cài đặt")) return;
     navigation.navigate("Settings");
   };
 
@@ -298,7 +297,7 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  side: { width: 18 },
+  side: { width: 44 },
   title: {
     flex: 1,
     fontSize: 18,
@@ -493,5 +492,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.ink,
   },
-  itemDanger: { color: colors.danger },
+  itemDanger: { color: colors.error },
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -39,6 +39,8 @@ const RESEND_COOLDOWN = 60;
 
 export function ForgotPasswordScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
+  const passwordRef = useRef<TextInput>(null);
+  const confirmRef = useRef<TextInput>(null);
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
@@ -54,6 +56,15 @@ export function ForgotPasswordScreen({ navigation }: Props) {
     const t = setTimeout(() => setCooldown((c) => c - 1), 1000);
     return () => clearTimeout(t);
   }, [cooldown]);
+
+  const goBackStep = () => {
+    if (step === "code") {
+      setStep("email");
+      setError(null);
+      return;
+    }
+    navigation.goBack();
+  };
 
   const sendCode = async () => {
     const mail = email.trim();
@@ -90,12 +101,16 @@ export function ForgotPasswordScreen({ navigation }: Props) {
     setError(null);
     setBusy(true);
     try {
-      await resetPassword(email, code, password);
+      const mail = email.trim();
+      await resetPassword(mail, code, password);
       useNotiDialog.getState().show({
-        title: "🎉 Xong rồi!",
-        body: "Mật khẩu mới đã được lưu. Đăng nhập nhé!",
+        title: "Đặt lại mật khẩu thành công",
+        body: "Mật khẩu mới đã được lưu. Đăng nhập ngay nhé!",
         actions: [
-          { label: "Đăng nhập", onPress: () => navigation.replace("Login") },
+          {
+            label: "Đăng nhập",
+            onPress: () => navigation.replace("Login", { email: mail }),
+          },
         ],
       });
     } catch (e) {
@@ -130,7 +145,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          <BackButton onPress={() => navigation.goBack()} />
+          <BackButton onPress={goBackStep} />
 
           {/* Mascot + headline theo bước (trấn an user đang bí mật khẩu). */}
           <ArtTile
@@ -140,7 +155,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
             style={styles.mascot}
           />
           <Text style={styles.title}>
-            {step === "email" ? "Quên mật khẩu? 🤝" : "Đặt lại mật khẩu 🔑"}
+            {step === "email" ? "Quên mật khẩu?" : "Đặt lại mật khẩu"}
           </Text>
           <Text style={styles.desc}>
             {step === "email"
@@ -150,12 +165,21 @@ export function ForgotPasswordScreen({ navigation }: Props) {
 
           {/* Tiến trình 2 bước: visual timeline thay vì text khô. */}
           <View style={styles.steps}>
-            <View style={[styles.stepPill, styles.stepDone]}>
-              <Text style={[styles.stepText, styles.stepTextDone]}>✓ Email</Text>
+            <View
+              style={[
+                styles.stepPill,
+                step === "code" ? styles.stepDone : styles.stepActive,
+              ]}
+            >
+              <Text style={[styles.stepText, styles.stepTextActive]}>
+                {step === "code" ? "✓ Email" : "1 · Email"}
+              </Text>
             </View>
             <View style={styles.stepLine} />
-            <View style={[styles.stepPill, step === "code" && styles.stepDone]}>
-              <Text style={[styles.stepText, step === "code" && styles.stepTextDone]}>
+            <View style={[styles.stepPill, step === "code" && styles.stepActive]}>
+              <Text
+                style={[styles.stepText, step === "code" && styles.stepTextActive]}
+              >
                 2 · Mật khẩu mới
               </Text>
             </View>
@@ -170,10 +194,15 @@ export function ForgotPasswordScreen({ navigation }: Props) {
                   placeholder="ban@example.com"
                   placeholderTextColor={colors.muted}
                   value={email}
-                  onChangeText={setEmail}
+                  onChangeText={(v) => {
+                    setEmail(v);
+                    if (error) setError(null);
+                  }}
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  textContentType="emailAddress"
+                  autoComplete="email"
                   maxLength={EMAIL_MAX}
                   returnKeyType="send"
                   onSubmitEditing={sendCode}
@@ -189,27 +218,46 @@ export function ForgotPasswordScreen({ navigation }: Props) {
                   placeholder="• • • • • •"
                   placeholderTextColor={colors.muted}
                   value={code}
-                  onChangeText={(v) => setCode(sanitizeDigits(v))}
+                  onChangeText={(v) => {
+                    setCode(sanitizeDigits(v));
+                    if (error) setError(null);
+                  }}
                   keyboardType="number-pad"
+                  textContentType="oneTimeCode"
+                  autoComplete="one-time-code"
                   maxLength={6}
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => passwordRef.current?.focus()}
                 />
               </View>
               <View style={styles.field}>
                 <Text style={styles.label}>Mật khẩu mới</Text>
                 <View style={styles.pwWrap}>
                   <TextInput
+                    ref={passwordRef}
                     style={styles.pwInput}
                     placeholder="Từ 8 ký tự"
                     placeholderTextColor={colors.muted}
                     value={password}
-                    onChangeText={setPassword}
+                    onChangeText={(v) => {
+                      setPassword(v);
+                      if (error) setError(null);
+                    }}
                     secureTextEntry={!showPw}
+                    textContentType="newPassword"
+                    autoComplete="password-new"
                     maxLength={PASSWORD_MAX}
+                    returnKeyType="next"
+                    blurOnSubmit={false}
+                    onSubmitEditing={() => confirmRef.current?.focus()}
                   />
                   <TouchableOpacity
                     onPress={() => setShowPw((s) => !s)}
                     hitSlop={8}
                     style={styles.peek}
+                    accessibilityRole="button"
+                    accessibilityLabel={showPw ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
                   >
                     <Text style={styles.peekText}>{showPw ? "Ẩn" : "Hiện"}</Text>
                   </TouchableOpacity>
@@ -218,12 +266,18 @@ export function ForgotPasswordScreen({ navigation }: Props) {
               <View style={styles.field}>
                 <Text style={styles.label}>Nhập lại mật khẩu mới</Text>
                 <TextInput
+                  ref={confirmRef}
                   style={styles.input}
                   placeholder="Giống hệt ô trên"
                   placeholderTextColor={colors.muted}
                   value={confirm}
-                  onChangeText={setConfirm}
+                  onChangeText={(v) => {
+                    setConfirm(v);
+                    if (error) setError(null);
+                  }}
                   secureTextEntry={!showPw}
+                  textContentType="newPassword"
+                  autoComplete="password-new"
                   maxLength={PASSWORD_MAX}
                   returnKeyType="go"
                   onSubmitEditing={submitReset}
@@ -233,8 +287,8 @@ export function ForgotPasswordScreen({ navigation }: Props) {
           )}
 
           {error ? (
-            <View style={styles.errorBox}>
-              <Text style={styles.error}>⚠️ {error}</Text>
+            <View style={styles.errorBox} accessibilityRole="alert">
+              <Text style={styles.error}>{error}</Text>
             </View>
           ) : null}
 
@@ -261,18 +315,24 @@ export function ForgotPasswordScreen({ navigation }: Props) {
               onPress={sendCode}
               disabled={busy || cooldown > 0}
               style={styles.resendWrap}
+              accessibilityRole="button"
+              accessibilityLabel={
+                cooldown > 0 ? `Gửi lại mã sau ${cooldown} giây` : "Gửi lại mã xác nhận"
+              }
             >
               <Text style={[styles.resend, cooldown > 0 && styles.resendOff]}>
-                {cooldown > 0 ? `Gửi lại mã sau ${cooldown}s ⏳` : "Chưa nhận mã? Gửi lại"}
+                {cooldown > 0 ? `Gửi lại mã sau ${cooldown}s` : "Chưa nhận mã? Gửi lại"}
               </Text>
             </TouchableOpacity>
           ) : null}
 
           <TouchableOpacity
-            onPress={() =>
-              step === "code" ? setStep("email") : navigation.goBack()
-            }
+            onPress={goBackStep}
             style={styles.backLink}
+            accessibilityRole="button"
+            accessibilityLabel={
+              step === "code" ? "Đổi email khác" : "Quay lại đăng nhập"
+            }
           >
             <Text style={styles.backText}>
               {step === "code" ? "Đổi email khác" : "Quay lại đăng nhập"}
@@ -322,7 +382,7 @@ const styles = StyleSheet.create({
     textAlign: "center",
     marginTop: -8,
   },
-  // Tiến trình bước: pill nối nhau, bước xong nền mint.
+  // Tiến trình bước: bước hiện tại viền aqua nổi, bước xong nền mint.
   steps: { flexDirection: "row", alignItems: "center", gap: 8 },
   stepPill: {
     flex: 1,
@@ -333,10 +393,11 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     alignItems: "center",
   },
-  stepDone: { backgroundColor: colors.accentSoft, borderColor: outline.aqua30 },
+  stepActive: { backgroundColor: colors.accentSoft, borderColor: outline.aqua30 },
+  stepDone: { backgroundColor: colors.mintBg, borderColor: colors.mint },
   stepLine: { width: 16, height: 2, borderRadius: 1, backgroundColor: colors.aqua },
   stepText: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.body },
-  stepTextDone: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
+  stepTextActive: { color: colors.primaryDark, fontWeight: "700", fontFamily: fonts.bold },
   form: { gap: 12, minWidth: 0 },
   field: { gap: 8, minWidth: 0 },
   label: {
@@ -399,8 +460,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   peekText: {
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
     color: colors.primaryDark,
@@ -414,8 +475,8 @@ const styles = StyleSheet.create({
   },
   error: {
     color: colors.error,
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.semiBold,
     textAlign: "center",
   },

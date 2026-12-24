@@ -1,6 +1,7 @@
 import {
   ActivityIndicator,
   BackHandler,
+  Linking,
   Platform,
   StyleSheet,
   Text,
@@ -55,6 +56,7 @@ import {
   formatWalking,
   openLabel,
 } from "../utils/format";
+import { noti } from "../utils/noti";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
 
@@ -180,6 +182,34 @@ export function DirectionsScreen({ navigation, route }: Props) {
               : `${currentMode.emoji} ${formatWalking(trip.data.durationSeconds / 60)} · ${formatDistance(trip.data.distanceMeters)}`;
   const showTripRetry = trip.isError || (trip.data?.fallback ?? false);
   const overlayTop = pillBottom > 0 ? pillBottom + spacing.sm : 64;
+  const placeName = displayPlaceName(detail.data?.name);
+  const showAddress =
+    !!detail.data?.address &&
+    detail.data.address.trim().toLowerCase() !== placeName.trim().toLowerCase();
+
+  const openExternalMaps = async () => {
+    if (lat == null || lng == null) return;
+    const gMode =
+      mode === "car" ? "driving" : mode === "bike" ? "bicycling" : "walking";
+    const googleWeb = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=${gMode}`;
+    try {
+      if (Platform.OS === "ios") {
+        const googleApp = `comgooglemaps://?daddr=${lat},${lng}&directionsmode=${gMode}`;
+        if (await Linking.canOpenURL(googleApp)) {
+          await Linking.openURL(googleApp);
+          return;
+        }
+        const appleFlag = mode === "car" ? "d" : "w";
+        await Linking.openURL(
+          `http://maps.apple.com/?daddr=${lat},${lng}&dirflg=${appleFlag}`,
+        );
+        return;
+      }
+      await Linking.openURL(googleWeb);
+    } catch {
+      noti("Không mở được bản đồ", "Không tìm thấy ứng dụng bản đồ trên thiết bị.");
+    }
+  };
 
   return (
     <View
@@ -422,11 +452,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
         <View style={styles.summaryRow}>
           <View style={styles.trip}>
             <Text style={styles.dest} numberOfLines={1} ellipsizeMode="tail">
-              {displayPlaceName(detail.data?.name)}
+              {placeName}
             </Text>
-            <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
-              {tripLine}
-            </Text>
+            {showAddress ? (
+              <Text style={styles.details} numberOfLines={1} ellipsizeMode="tail">
+                {detail.data?.address}
+              </Text>
+            ) : null}
             {detail.data && (
               <View style={styles.metaRow}>
                 <View
@@ -466,6 +498,18 @@ export function DirectionsScreen({ navigation, route }: Props) {
             )}
           </View>
         </View>
+        {hasCoords && (
+          <TouchableOpacity
+            style={styles.extMapsBtn}
+            onPress={openExternalMaps}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Mở chỉ đường bằng Google Maps"
+          >
+            <ArtIcon name="compass" size={20} />
+            <Text style={styles.extMapsText}>Mở Google Maps</Text>
+          </TouchableOpacity>
+        )}
         {/* Banner quảng cáo đáy màn hình (adaptive, co giãn theo bề ngang). */}
         {AD_BANNER_UNIT ? (
           <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
@@ -528,10 +572,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    // shadowColor: colors.primaryDark,
-    // shadowOpacity: 0.2,
-    // shadowRadius: 12,
-    // shadowOffset: { width: 0, height: 6 },
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
   tripPillText: {
@@ -571,6 +615,10 @@ const styles = StyleSheet.create({
     borderColor: colors.surface,
     borderRadius: 999,
     padding: spacing.xs,
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.14,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 6,
   },
   modeChip: {
@@ -735,4 +783,23 @@ const styles = StyleSheet.create({
   metaOpenText: { color: colors.okDark },
   metaClosedText: { color: colors.error },
   metaMutedText: { color: colors.body },
+  extMapsBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.primaryDark,
+    borderRadius: 999,
+    minHeight: 46,
+    paddingHorizontal: spacing.lg,
+    marginTop: spacing.xs,
+  },
+  extMapsText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
 });

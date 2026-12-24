@@ -123,15 +123,15 @@ export function BottomNav({
         >
           <View style={styles.checkinWrap}>
             <View style={styles.checkinSpacer} />
-            {/* <Text
+            <Text
               numberOfLines={1}
               ellipsizeMode="clip"
               adjustsFontSizeToFit
               minimumFontScale={0.8}
-              style={styles.label}
+              style={[styles.label, styles.checkinLabel]}
             >
               Check-in
-            </Text> */}
+            </Text>
           </View>
         </View>
 
@@ -257,10 +257,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
   },
   // Nút giữa: khối đồ chơi teal nổi, viền trắng dày, chứa mascot 3D.
-  checkinWrap: { alignItems: "center", justifyContent: "center", gap: 4 },
-  // Giữ chỗ trong hàng tab để label thẳng hàng: cao 24dp = phần nút còn lại
-  // trong layout cũ (56dp + marginTop -26), FAB thật render absolute.
-  checkinSpacer: { width: 60, height: 24 },
+  checkinWrap: { alignItems: "center", justifyContent: "center", gap: 4, paddingVertical: 6 },
+  // Khớp chiều cao glyphWrap (28dp) + paddingVertical (6dp) của tabBody
+  // để nhãn "Check-in" nằm ngang hàng với 4 tab bên cạnh và cách FAB 6dp.
+  checkinSpacer: { width: 60, height: 28 },
+  checkinLabel: {
+    color: colors.primaryDark,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   // FAB nằm trên cùng wrapper: absolute -> không tham gia layout, không bị
   // container bar clip; top 0 nằm trong vùng paddingTop của host.
   fabAbs: { position: "absolute", top: 0, alignSelf: "center" },
