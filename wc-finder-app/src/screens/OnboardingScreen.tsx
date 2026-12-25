@@ -23,17 +23,17 @@ type Props = NativeStackScreenProps<RootStackParamList, "Onboarding">;
 
 const SLIDES = [
   {
-    artUri: ONBOARD_ART_1.uri,
+    source: ONBOARD_ART_1.source,
     title: "Tìm WC gần bạn\ntrong tích tắc",
     desc: "Bản đồ trực quan kèm thời gian đi bộ: gần thì xanh, xa dần cam đỏ.",
   },
   {
-    artUri: ONBOARD_ART_2.uri,
+    source: ONBOARD_ART_2.source,
     title: "Biết trước có sạch\nkhông",
     desc: "Đánh giá thật từ cộng đồng: sạch sẽ, miễn phí, có vòi xịt...",
   },
   {
-    artUri: ONBOARD_ART_3.uri,
+    source: ONBOARD_ART_3.source,
     title: "Check-in, lên level\nthành Thổ địa",
     desc: "Chia sẻ WC mới, gom điểm sạch sẽ và đóng góp cho cộng đồng.",
   },
@@ -101,7 +101,7 @@ export function OnboardingScreen({ navigation }: Props) {
         {SLIDES.map((s, i) => (
           <View key={i} style={[styles.slide, { width }]}>
             <View style={styles.artZone}>
-              <ArtTile artUri={s.artUri} size={160} radius={52} />
+              <ArtTile source={s.source} size={160} radius={52} />
               <View style={styles.ground} />
             </View>
             <Text style={styles.title}>{s.title}</Text>

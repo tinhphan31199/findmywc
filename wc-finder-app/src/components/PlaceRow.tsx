@@ -1,4 +1,4 @@
-import { memo } from "react";
+import { memo, useCallback } from "react";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceCard } from "./PlaceCard";
@@ -21,18 +21,21 @@ export const PlaceRow = memo(function PlaceRow({
   etaMinutes?: number;
 }) {
   const navigation = useNavigation<Nav>();
-  const isFavorite = useFavorites((s) => s.has(toilet.id));
+  const isFavorite = useFavorites((s) => s.ids.has(toilet.id));
   const toggleFav = useFavorites((s) => s.toggle);
-  const guardFav = () => {
+  const guardFav = useCallback(() => {
     if (!requireLogin(() => navigation.navigate("Login"), "lưu địa điểm yêu thích"))
       return;
     toggleFav(toilet);
-  };
+  }, [navigation, toggleFav, toilet]);
+  const openDetail = useCallback(() => {
+    navigation.navigate("Detail", { id: toilet.id });
+  }, [navigation, toilet.id]);
   return (
     <PlaceCard
       toilet={toilet}
       etaMinutes={etaMinutes}
-      onPress={() => navigation.navigate("Detail", { id: toilet.id })}
+      onPress={openDetail}
       isFavorite={isFavorite}
       onToggleFavorite={guardFav}
     />

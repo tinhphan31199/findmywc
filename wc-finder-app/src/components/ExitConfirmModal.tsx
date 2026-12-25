@@ -38,7 +38,7 @@ export function ExitConfirmModal({
           onPress={() => {}}
         >
           <Image
-            source={BUBBLE_MASCOT_ANIM}
+            source={BUBBLE_MASCOT_ANIM.source}
             style={styles.mascot}
             contentFit="contain"
             autoplay={!reducedMotion}

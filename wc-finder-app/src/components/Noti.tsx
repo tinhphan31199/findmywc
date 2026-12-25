@@ -38,7 +38,7 @@ export const Noti = memo(function Noti({
   const body = (
     <View style={[styles.card, item.unread && styles.cardUnread]}>
       <CardBg
-        uri={CARD_BG_ART[item.kind === "pin" ? "NOTI_PIN" : "NOTI_BELL"].uri}
+        source={CARD_BG_ART[item.kind === "pin" ? "NOTI_PIN" : "NOTI_BELL"].source}
         dim={!item.unread}
       />
       <View

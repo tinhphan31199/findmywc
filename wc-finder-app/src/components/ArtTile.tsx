@@ -1,23 +1,20 @@
-import { useMemo } from "react";
-import { Image, StyleProp, StyleSheet, View, ViewStyle } from "react-native";
+import { Image, StyleProp, StyleSheet, View, ViewStyle, type ImageSourcePropType } from "react-native";
 import { colors, shadow } from "../theme";
 
 // Khung ảnh vuông bo tròn viền trắng (cùng họ khung "truyện tranh" của app)
 // cho mascot/illustration: rim trắng 4dp bo ngoài, stage con bo trong + clip
 // ảnh; shadow đặt ở khung ngoài để không bị cắt trên Android.
 export function ArtTile({
-  artUri,
+  source,
   size = 88,
   radius = 28,
   style,
 }: {
-  artUri: string;
+  source: ImageSourcePropType;
   size?: number;
   radius?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  // Chi truyen uri cho RN Image (khong kem width/height) de khong bi zoom.
-  const source = useMemo(() => ({ uri: artUri }), [artUri]);
   const rim = 4;
   return (
     <View
@@ -58,5 +55,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.canvas,
   },
-  img: { ...StyleSheet.absoluteFillObject },
+  img: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
 });

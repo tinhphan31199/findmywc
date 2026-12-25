@@ -17,6 +17,8 @@ import { colors, fonts, outline, spacing } from "../theme";
 import { ArtIcon } from "./ArtIcon";
 import { XMark } from "./icons";
 
+const SNAP_POINTS = ["72%"];
+
 // Sheet chọn điểm đi khi GPS tắt: gõ địa chỉ -> gợi ý (Nominatim) ->
 // chạm là ghim làm origin lộ trình thay cho tâm bản đồ.
 export const StartPointSheet = forwardRef<
@@ -81,7 +83,7 @@ export const StartPointSheet = forwardRef<
     <BottomSheet
       ref={ref}
       index={-1}
-      snapPoints={["72%"]}
+      snapPoints={SNAP_POINTS}
       enablePanDownToClose
       onChange={(idx) => onOpenChange?.(idx >= 0)}
       keyboardBehavior="interactive"

@@ -167,7 +167,7 @@ export function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <HeroBanner
-          artUri={PROFILE_COVER.uri}
+          source={PROFILE_COVER.source}
           height={128}
           style={styles.cover}
         />

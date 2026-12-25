@@ -115,7 +115,7 @@ export function HistoryScreen({ navigation }: Props) {
         </View>
       ) : items.length === 0 ? (
         <EmptyArtCard
-          artUri={HISTORY_EMPTY_BG.uri}
+          source={HISTORY_EMPTY_BG.source}
           title="Chưa có hoạt động nào."
           desc="Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây."
           onPressCta={() => navigation.navigate("Search", undefined)}

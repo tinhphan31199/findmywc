@@ -11,6 +11,7 @@ const keyFor = (accountId: string | null) =>
 
 interface FavoritesState {
   items: NearbyToilet[];
+  ids: ReadonlySet<string>;
   accountId: string | null;
   loaded: boolean;
   load: () => Promise<void>;
@@ -21,6 +22,7 @@ interface FavoritesState {
 
 export const useFavorites = create<FavoritesState>((set, get) => ({
   items: [],
+  ids: new Set<string>(),
   accountId: null,
   loaded: false,
   load: async () => {
@@ -38,17 +40,21 @@ export const useFavorites = create<FavoritesState>((set, get) => ({
           await AsyncStorage.removeItem("wc_favorites").catch(() => {});
         }
       }
-      set({ items: raw ? JSON.parse(raw) : [], accountId, loaded: true });
+      const items: NearbyToilet[] = raw ? JSON.parse(raw) : [];
+      set({ items, ids: new Set(items.map((t) => t.id)), accountId, loaded: true });
     } catch {
-      set({ items: [], accountId, loaded: true });
+      set({ items: [], ids: new Set<string>(), accountId, loaded: true });
     }
   },
   toggle: (toilet) => {
-    const exists = get().items.some((t) => t.id === toilet.id);
+    const exists = get().ids.has(toilet.id);
     const items = exists
       ? get().items.filter((t) => t.id !== toilet.id)
       : [...get().items, toilet];
-    set({ items });
+    const ids = new Set(get().ids);
+    if (exists) ids.delete(toilet.id);
+    else ids.add(toilet.id);
+    set({ items, ids });
     AsyncStorage.setItem(keyFor(get().accountId), JSON.stringify(items)).catch(
       () => {},
     );
@@ -67,5 +73,5 @@ export const useFavorites = create<FavoritesState>((set, get) => ({
       .getState()
       .log(exists ? "unfavorite" : "favorite", title, null, toilet.id);
   },
-  has: (id) => get().items.some((t) => t.id === id),
+  has: (id) => get().ids.has(id),
 }));

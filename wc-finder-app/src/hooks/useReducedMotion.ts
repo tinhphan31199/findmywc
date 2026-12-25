@@ -1,25 +1,41 @@
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import { AccessibilityInfo } from "react-native";
 
-// Người dùng bật "giảm chuyển động" trong hệ điều hành -> các micro-animation
-// nên bỏ qua (hook theo dõi thay đổi runtime, không chỉ lúc mount).
-export function useReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
+let reduced = false;
+let generation = 0;
+let subscription: ReturnType<typeof AccessibilityInfo.addEventListener> | null = null;
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    let mounted = true;
-    AccessibilityInfo.isReduceMotionEnabled().then((value) => {
-      if (mounted) setReduced(value);
+function publish(value: boolean) {
+  if (value === reduced) return;
+  reduced = value;
+  listeners.forEach((notify) => notify());
+}
+
+function subscribe(notify: () => void) {
+  listeners.add(notify);
+  if (!subscription) {
+    const initialGeneration = ++generation;
+    subscription = AccessibilityInfo.addEventListener("reduceMotionChanged", (value) => {
+      generation++;
+      publish(value);
     });
-    const sub = AccessibilityInfo.addEventListener(
-      "reduceMotionChanged",
-      setReduced,
-    );
-    return () => {
-      mounted = false;
-      sub.remove();
-    };
-  }, []);
+    AccessibilityInfo.isReduceMotionEnabled().then((value) => {
+      if (generation === initialGeneration) publish(value);
+    }).catch(() => {});
+  }
+  return () => {
+    listeners.delete(notify);
+    if (listeners.size === 0) {
+      generation++;
+      subscription?.remove();
+      subscription = null;
+    }
+  };
+}
 
-  return reduced;
+const getSnapshot = () => reduced;
+
+export function useReducedMotion(): boolean {
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

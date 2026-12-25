@@ -80,7 +80,7 @@ export function FavoritesScreen() {
         </View>
       ) : items.length === 0 ? (
         <EmptyArtCard
-          artUri={FAVORITES_EMPTY_BG.uri}
+          source={FAVORITES_EMPTY_BG.source}
           title="Chưa có WC ruột nào 💗"
           desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
           onPressCta={() => setTab("home")}

@@ -149,7 +149,7 @@ export function ForgotPasswordScreen({ navigation }: Props) {
 
           {/* Mascot + headline theo bước (trấn an user đang bí mật khẩu). */}
           <ArtTile
-            artUri={FORGOT_HERO.uri}
+            source={FORGOT_HERO.source}
             size={84}
             radius={28}
             style={styles.mascot}

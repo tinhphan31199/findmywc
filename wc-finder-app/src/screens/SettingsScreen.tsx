@@ -248,7 +248,7 @@ export function SettingsScreen({ navigation }: Props) {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <HeroBanner artUri={SETTINGS_HERO.uri} height={148} />
+        <HeroBanner source={SETTINGS_HERO.source} height={148} />
         <View style={styles.groupBox}>
           <Text style={styles.group}>Tài khoản</Text>
 

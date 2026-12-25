@@ -9,6 +9,7 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { ArtIcon } from "./ArtIcon";
 import { CachedImage } from "./CachedImage";
 import { PhotoLightbox } from "./PhotoLightbox";
 import { XMark } from "./icons";
@@ -111,8 +112,9 @@ export function ReviewDiscussionModal({
                 </Text>
               </View>
               <View style={styles.ratingPill}>
+                <ArtIcon name="star" size={15} />
                 <Text style={styles.ratingStars}>
-                  ★ {Math.max(1, Math.min(5, review.rating))}
+                  {Math.max(1, Math.min(5, review.rating))}
                 </Text>
               </View>
             </View>
@@ -264,6 +266,9 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   ratingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     backgroundColor: colors.amberBg,
     borderRadius: 999,
     paddingHorizontal: 12,

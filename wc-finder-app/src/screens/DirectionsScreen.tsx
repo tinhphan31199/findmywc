@@ -18,7 +18,7 @@ import {
   type CameraRef,
   type PointAnnotationRef,
 } from "@maplibre/maplibre-react-native";
-import { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
+import mobileAds, { BannerAd, BannerAdSize, TestIds } from "react-native-google-mobile-ads";
 import type BottomSheet from "@gorhom/bottom-sheet";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useQuery } from "@tanstack/react-query";
@@ -78,7 +78,22 @@ const MODES: {
   { key: "car", label: "Ô tô", emoji: "🚗" },
 ];
 
+let adsInitialization: Promise<unknown> | null = null;
+
 export function DirectionsScreen({ navigation, route }: Props) {
+  const [adsReady, setAdsReady] = useState(false);
+  useEffect(() => {
+    if (!AD_BANNER_UNIT) return;
+    let mounted = true;
+    adsInitialization ??= mobileAds().initialize().catch(() => {
+      adsInitialization = null;
+      return null;
+    });
+    void adsInitialization.then((result) => {
+      if (mounted && result) setAdsReady(true);
+    });
+    return () => { mounted = false; };
+  }, []);
   const insets = useSafeAreaInsets();
   const { id } = route.params;
   const detail = useQuery({
@@ -233,13 +248,13 @@ export function DirectionsScreen({ navigation, route }: Props) {
       <View style={styles.mapWrap}>
         {detail.isLoading ? (
           <View style={styles.loadingBox}>
-            <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
+            <ArtTile source={ONBOARD_ART_1.source} size={72} radius={25} />
             <ActivityIndicator color={colors.primary} />
             <Text style={styles.loadingText}>Đang tải địa điểm...</Text>
           </View>
         ) : detail.isError ? (
           <View style={styles.errorBox}>
-            <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
+            <ArtTile source={ONBOARD_ART_1.source} size={72} radius={25} />
             <Text style={styles.errorTitle}>Không tải được địa điểm 😵</Text>
             <Text style={styles.errorDesc}>Kiểm tra mạng rồi thử lại nhé.</Text>
             <ArtButton
@@ -417,7 +432,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </>
         ) : (
           <View style={styles.errorBox}>
-            <ArtTile artUri={ONBOARD_ART_1.uri} size={72} radius={25} />
+            <ArtTile source={ONBOARD_ART_1.source} size={72} radius={25} />
             <Text style={styles.errorTitle}>Chưa có tọa độ 🗺️</Text>
             <Text style={styles.errorDesc}>
               Địa điểm này thiếu vị trí nên không vẽ đường được.
@@ -511,7 +526,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
           </TouchableOpacity>
         )}
         {/* Banner quảng cáo đáy màn hình (adaptive, co giãn theo bề ngang). */}
-        {AD_BANNER_UNIT ? (
+        {AD_BANNER_UNIT && adsReady ? (
           <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />
         ) : null}
       </View>

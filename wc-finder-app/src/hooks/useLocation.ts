@@ -16,7 +16,7 @@ export type LocationState =
 
 const HCMC = { latitude: 10.7769, longitude: 106.7009 };
 // Nhịp dò định vị bật/tắt giữa chừng khi app đang mở.
-const SERVICES_POLL_MS = 4000;
+const SERVICES_POLL_MS = 15000;
 // GPS yếu (ERROR) thử lấy lại vị trí thưa hơn, tránh gọi liên tục.
 const ERROR_RETRY_MS = 30000;
 

@@ -1,5 +1,6 @@
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
+import { enableFreeze } from "react-native-screens";
 import { Toast } from "../components/Toast";
 import { NotiDialog } from "../components/NotiDialog";
 import { PermissionDialog } from "../components/PermissionDialog";
@@ -20,12 +21,14 @@ import { ToiletDetailScreen } from "../screens/ToiletDetailScreen";
 import { navigationRef } from "./ref";
 import type { RootStackParamList } from "./types";
 
+enableFreeze(true);
+
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function Navigation() {
   return (
     <NavigationContainer ref={navigationRef}>
-      <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false }}>
+      <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false, freezeOnBlur: true }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
         <Stack.Screen name="Login" component={LoginScreen} />

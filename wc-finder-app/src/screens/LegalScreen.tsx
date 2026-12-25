@@ -55,7 +55,7 @@ export function LegalScreen({ navigation, route }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <HeroBanner artUri={LEGAL_HERO.uri} height={148} />
+        <HeroBanner source={LEGAL_HERO.source} height={148} />
         <View style={styles.card}>
           <Text style={styles.body} selectable>
             {doc.body}

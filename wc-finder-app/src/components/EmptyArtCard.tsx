@@ -1,5 +1,4 @@
-import { useMemo } from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import { Image, StyleSheet, Text, View, type ImageSourcePropType } from "react-native";
 import { ArtButton } from "./ArtButton";
 import { colors, fonts, radius, shadow, spacing } from "../theme";
 
@@ -8,21 +7,18 @@ import { colors, fonts, radius, shadow, spacing } from "../theme";
 // Shadow dat o card cha (khong overflow hidden) de khong cat elevation
 // Android; chi stage con bo goc + clip anh.
 export function EmptyArtCard({
-  artUri,
+  source,
   title,
   desc,
   onPressCta,
   tip,
 }: {
-  artUri: string;
+  source: ImageSourcePropType;
   title: string;
   desc: string;
   onPressCta: () => void;
   tip?: string;
 }) {
-  // Chi truyen uri cho RN Image: kem width/height trong source thi Image tu
-  // ep kich thuoc theo dp de len style absoluteFill -> anh bi zoom.
-  const source = useMemo(() => ({ uri: artUri }), [artUri]);
 
   return (
     <View style={styles.emptyCard}>
@@ -66,7 +62,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.canvas,
   },
-  emptyBg: { ...StyleSheet.absoluteFillObject },
+  emptyBg: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
   emptyContent: {
     flex: 1,
     alignItems: "center",

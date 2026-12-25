@@ -20,7 +20,7 @@ export async function clearLocalData(): Promise<void> {
   );
   if (ours.length) await AsyncStorage.multiRemove(ours);
 
-  useFavorites.setState({ items: [], loaded: true });
+  useFavorites.setState({ items: [], ids: new Set<string>(), loaded: true });
   useHistory.setState({ items: [], loaded: true });
   useNotifications.setState({ items: [], hydrated: true });
   useSettings.setState({

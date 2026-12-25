@@ -370,7 +370,7 @@ export function SearchScreen() {
           }
           ListEmptyComponent={
             <View style={styles.noResult}>
-              <ArtTile artUri={SEARCH_EMPTY_ART.uri} size={120} radius={36} />
+              <ArtTile source={SEARCH_EMPTY_ART.source} size={120} radius={36} />
               <Text style={styles.noResultTitle}>
                 {debouncedQ.trim()
                   ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`

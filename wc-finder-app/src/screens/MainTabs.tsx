@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { Animated, BackHandler, StyleSheet, View } from "react-native";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
+import { Screen, ScreenContainer } from "react-native-screens";
 import type {
   NativeStackNavigationProp,
   NativeStackScreenProps,
@@ -26,7 +27,7 @@ type Props = NativeStackScreenProps<RootStackParamList, "Main">;
 
 const TAB_ORDER: TabKey[] = ["home", "favorites", "notifications", "profile"];
 
-function tabScreen(tab: TabKey) {
+const TabScreen = memo(function TabScreen({ tab }: { tab: TabKey }) {
   switch (tab) {
     case "favorites":
       return <FavoritesScreen />;
@@ -38,19 +39,18 @@ function tabScreen(tab: TabKey) {
     default:
       return <HomeScreen />;
   }
-}
+});
 
 // Tab host theo pen: Trang chủ / Yêu thích / Thông báo / Cá nhân.
 // Các tab giữ mounted sau lần mở đầu (map Home không re-init khi quay lại),
 // chuyển tab bằng crossfade ngắn thay vì "snap".
 export function MainTabs(_props: Props) {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const focused = useIsFocused();
   const activeTab = useSession((s) => s.activeTab);
   const setTab = useSession((s) => s.setTab);
   const signedIn = useSession((s) => s.signedIn);
   const userId = useSession((s) => s.userId);
-  const userLocation = useMapStore((s) => s.userLocation);
-  const center = useMapStore((s) => s.center);
 
   // Nạp hộp thư đã lưu máy + prefetch stats ngay khi vào app để tab
   // Cá nhân không còn chờ cold-start BE (trước đây hiện "–" 15-20s).
@@ -69,11 +69,22 @@ export function MainTabs(_props: Props) {
   const feedSynced = useRef(false);
   useEffect(() => {
     if (!signedIn || feedSynced.current) return;
-    const c = userLocation ?? center;
-    if (!c) return;
-    feedSynced.current = true;
-    useNotifications.getState().syncNearbyToilets(c);
-  }, [signedIn, userLocation, center]);
+    const sync = () => {
+      if (feedSynced.current) return;
+      const { userLocation, center } = useMapStore.getState();
+      const c = userLocation ?? center;
+      if (!c) return;
+      feedSynced.current = true;
+      void useNotifications.getState().syncNearbyToilets(c);
+    };
+    sync();
+    if (feedSynced.current) return;
+    const unsubscribe = useMapStore.subscribe(() => {
+      sync();
+      if (feedSynced.current) unsubscribe();
+    });
+    return unsubscribe;
+  }, [signedIn]);
 
   const reducedMotion = useReducedMotion();
   const fade = useRef(new Animated.Value(1)).current;
@@ -109,9 +120,7 @@ export function MainTabs(_props: Props) {
     Animated.timing(fade, {
       toValue: 1,
       duration: motion.tab,
-      // JS driver: native driver không tiến trên dev build New Architecture
-      // (kẹt ở giá trị khởi tạo); opacity 1 view 180ms thì JS driver ổn.
-      useNativeDriver: false,
+      useNativeDriver: true,
     }).start(({ finished }) => {
       if (finished) setLeavingTab(null);
     });
@@ -140,15 +149,15 @@ export function MainTabs(_props: Props) {
 
   // Check-in cần tài khoản: khách bấm -> modal bắt đăng nhập,
   // OK thì mở màn check-in trong stack.
-  const openCheckin = () => {
+  const openCheckin = useCallback(() => {
     if (!requireLogin(() => navigation.navigate("Login"), "check-in địa điểm"))
       return;
     navigation.navigate("Checkin");
-  };
+  }, [navigation]);
 
   // 2 tab Yêu thích / Thông báo cần tài khoản: khách bấm -> modal
   // bắt đăng nhập, OK thì nhảy sang Login, ở lại tab hiện tại.
-  const changeTab = (tab: TabKey) => {
+  const changeTab = useCallback((tab: TabKey) => {
     if (tab === "favorites") {
       if (!requireLogin(() => navigation.navigate("Login"), "xem địa điểm yêu thích"))
         return;
@@ -157,7 +166,7 @@ export function MainTabs(_props: Props) {
         return;
     }
     setTab(tab);
-  };
+  }, [navigation, setTab]);
 
   return (
     <View style={styles.root}>
@@ -180,7 +189,7 @@ export function MainTabs(_props: Props) {
                   : [styles.layer, { display: "none" }]
               }
             >
-              {tabScreen(tab)}
+              <TabScreen tab={tab} />
             </Animated.View>
           );
         })}

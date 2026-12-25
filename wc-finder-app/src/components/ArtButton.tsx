@@ -1,3 +1,4 @@
+import { memo } from "react";
 import {
   Image,
   StyleSheet,
@@ -11,7 +12,7 @@ import { BUTTON_ART, type ButtonArtName } from "../assets/buttonArtSource";
 // ảnh). `fluid` cho ảnh giãn theo bề ngang container (nút full-width form/
 // sheet); mặc định giữ đúng kích thước dp gốc của ảnh. accessibilityLabel
 // bắt buộc truyền vì chữ đã nằm trong ảnh, TalkBack/VoiceOver không đọc được.
-export function ArtButton({
+export const ArtButton = memo(function ArtButton({
   art,
   onPress,
   disabled = false,
@@ -45,14 +46,14 @@ export function ArtButton({
       ]}
     >
       <Image
-        source={{ uri: a.uri }}
+        source={a.source}
         style={styles.img}
         resizeMode="contain"
         accessible={false}
       />
     </TouchableOpacity>
   );
-}
+});
 
 const styles = StyleSheet.create({
   btn: { alignSelf: "center" },

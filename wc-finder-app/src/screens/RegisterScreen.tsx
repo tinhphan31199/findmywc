@@ -94,7 +94,7 @@ export function RegisterScreen({ navigation }: Props) {
 
           {/* Chào new user: mascot + lời hứa giá trị, minimal options. */}
           <ArtTile
-            artUri={REGISTER_HERO.uri}
+            source={REGISTER_HERO.source}
             size={84}
             radius={28}
             style={styles.mascot}

@@ -148,7 +148,7 @@ export function LoginScreen({ navigation, route }: Props) {
 
           {/* Chào mừng: mascot mini + headline thân thiện. */}
           <ArtTile
-            artUri={LOGIN_HERO.uri}
+            source={LOGIN_HERO.source}
             size={84}
             radius={28}
             style={styles.mascot}

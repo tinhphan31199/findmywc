@@ -410,7 +410,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <View style={styles.stateHeaderSide} />
         </View>
         <View style={styles.errorState}>
-          <ArtTile artUri={ONBOARD_ART_1.uri} size={84} radius={28} />
+          <ArtTile source={ONBOARD_ART_1.source} size={84} radius={28} />
           <Text style={styles.errorTitle}>Không tải được chi tiết</Text>
           <Text style={styles.errorDesc}>
             Kiểm tra kết nối mạng rồi thử lại.
@@ -533,7 +533,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           )
         ) : (
           <View style={styles.mapFallback}>
-            <ArtTile artUri={ONBOARD_ART_1.uri} size={64} radius={22} />
+            <ArtTile source={ONBOARD_ART_1.source} size={64} radius={22} />
             <Text style={styles.mapFallbackTitle}>Chưa có vị trí</Text>
             <Text style={styles.mapFallbackDesc}>
               {t.address ?? "Địa điểm này chưa có tọa độ nên không vẽ bản đồ được."}
@@ -610,9 +610,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </Text>
           <Text style={styles.statusPillText}>{openLabel(t.open_now)}</Text>
           <View style={styles.statusDiv} />
-          <Text style={styles.statusStar}>
-            ★ {t.rating != null ? t.rating.toFixed(1) : "Mới"}
-          </Text>
+          <View style={styles.statusStarRow}>
+            <ArtIcon name="star" size={16} />
+            <Text style={styles.statusStar}>
+              {t.rating != null ? t.rating.toFixed(1) : "Mới"}
+            </Text>
+          </View>
         </View>
       </View>
 
@@ -637,11 +640,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         <Text style={styles.address}>{t.address ?? "Chưa cập nhật địa chỉ"}</Text>
         {/* Mở/đóng đã có pill nổi trên map — hàng này chỉ còn điểm + số đánh giá. */}
         <View style={styles.ratingRow}>
-          <Text style={styles.rating}>
-            {t.rating != null
-              ? `★ ${t.rating.toFixed(1)} · ${t.review_count.toLocaleString("vi-VN")} lượt đánh giá${ratingSource ? ` (${ratingSource})` : ""}`
-              : "★ Mới · chưa có đánh giá"}
-          </Text>
+          <View style={styles.ratingBadge}>
+            <ArtIcon name="star" size={16} />
+            <Text style={styles.rating}>
+              {t.rating != null
+                ? `${t.rating.toFixed(1)} · ${t.review_count.toLocaleString("vi-VN")} lượt đánh giá${ratingSource ? ` (${ratingSource})` : ""}`
+                : "Mới · chưa có đánh giá"}
+            </Text>
+          </View>
         </View>
 
         {/* Thông tin nhanh ngay dưới tên: giờ mở / giá / giới tính / xác minh —
@@ -727,7 +733,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               </Text>
             </View>
             <Image
-              source={{ uri: BUTTON_ART.detailPhotoCta.uri }}
+              source={BUTTON_ART.detailPhotoCta.source}
               style={styles.photoCtaArt}
               resizeMode="contain"
               accessible={false}
@@ -801,7 +807,11 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 hitSlop={10}
                 accessibilityLabel={`Chấm ${s} sao`}
               >
-                <Text style={[styles.star, s <= stars && styles.starOn]}>★</Text>
+                <ArtIcon
+                  name="star"
+                  size={36}
+                  style={s > stars ? styles.starOff : undefined}
+                />
               </TouchableOpacity>
             ))}
           </View>
@@ -931,8 +941,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     </Text>
                   </View>
                   <View style={styles.reviewRatingPill}>
+                    <ArtIcon name="star" size={15} />
                     <Text style={styles.reviewStars}>
-                      ★ {Math.max(1, Math.min(5, r.rating))}
+                      {Math.max(1, Math.min(5, r.rating))}
                     </Text>
                   </View>
                 </View>
@@ -1139,6 +1150,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   statusDiv: { width: 1, height: 16, backgroundColor: colors.line },
+  statusStarRow: { flexDirection: "row", alignItems: "center", gap: 4 },
   statusStar: {
     fontSize: 14,
     lineHeight: 20,
@@ -1252,9 +1264,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  starRow: { flexDirection: "row", gap: 8, marginTop: spacing.sm },
-  star: { fontSize: 36, lineHeight: 40, color: colors.line },
-  starOn: { color: colors.star },
+  starRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: spacing.sm, marginBottom: 4 },
+  starOff: { tintColor: colors.line },
   // Nhãn cảm xúc theo sao đã chọn.
   rateLabel: {
     fontSize: 14,
@@ -1374,6 +1385,9 @@ const styles = StyleSheet.create({
   },
   // Điểm sao dạng pill hổ phách: nổi bật, dễ quét hơn text trơn.
   reviewRatingPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     backgroundColor: colors.amberBg,
     borderRadius: 999,
     paddingHorizontal: 12,
@@ -1460,16 +1474,23 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     minWidth: 0,
   },
+  ratingBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: colors.amberBg,
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    flexShrink: 1,
+    minWidth: 0,
+  },
   rating: {
     fontSize: 14,
     lineHeight: 20,
     color: colors.amber,
     fontFamily: fonts.bold,
-    backgroundColor: colors.amberBg,
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    overflow: "hidden",
+    flexShrink: 1,
   },
   // Chưa có ảnh: hàng gọn + CTA thay hộp trống cao 120dp.
   photoEmpty: {

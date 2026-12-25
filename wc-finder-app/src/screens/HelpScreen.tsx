@@ -89,7 +89,7 @@ export function HelpScreen({ navigation }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <HeroBanner artUri={HELP_HERO.uri} height={148} />
+        <HeroBanner source={HELP_HERO.source} height={148} />
         <Text style={styles.section}>Câu hỏi thường gặp</Text>
         {FAQS.map((f, i) => {
           const isOpen = open === i;

@@ -93,7 +93,7 @@ export function SplashScreen({ navigation }: Props) {
           </View>
           <Text style={[styles.spark, styles.sparkA]}>✦</Text>
           <Text style={[styles.spark, styles.sparkB]}>✦</Text>
-          <ArtTile artUri={SPLASH_HERO.uri} size={96} radius={32} />
+          <ArtTile source={SPLASH_HERO.source} size={96} radius={32} />
           <View style={styles.ground} />
         </View>
         <Text style={styles.name}>Flushy</Text>

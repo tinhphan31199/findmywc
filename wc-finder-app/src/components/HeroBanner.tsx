@@ -1,20 +1,17 @@
-import { useMemo } from "react";
-import { Image, StyleProp, StyleSheet, View, ViewStyle } from "react-native";
+import { Image, StyleProp, StyleSheet, View, ViewStyle, type ImageSourcePropType } from "react-native";
 import { colors, radius, shadow } from "../theme";
 
 // Banner minh hoa 16:9 bo tròn viền trắng (cùng khung "truyện tranh" với
 // EmptyArtCard). Shadow đặt ở card cha, clip ảnh ở stage con.
 export function HeroBanner({
-  artUri,
+  source,
   height = 152,
   style,
 }: {
-  artUri: string;
+  source: ImageSourcePropType;
   height?: number;
   style?: StyleProp<ViewStyle>;
 }) {
-  // Chi truyen uri cho RN Image (khong kem width/height) de khong bi zoom.
-  const source = useMemo(() => ({ uri: artUri }), [artUri]);
   return (
     <View style={[styles.card, style]}>
       <View style={[styles.stage, { height }]}>
@@ -41,5 +38,5 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     backgroundColor: colors.canvas,
   },
-  img: { ...StyleSheet.absoluteFillObject },
+  img: { ...StyleSheet.absoluteFillObject, width: "100%", height: "100%" },
 });

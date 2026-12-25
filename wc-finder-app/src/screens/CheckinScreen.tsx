@@ -396,7 +396,7 @@ export function CheckinScreen() {
   if (celebrate) {
     return (
       <View style={[styles.root, styles.celeb, { paddingTop: insets.top }]}>
-        <ArtTile artUri={CELEBRATE_ART.uri} size={160} radius={52} />
+        <ArtTile source={CELEBRATE_ART.source} size={160} radius={52} />
         <Text style={styles.celebTitle}>Tuyệt vời!</Text>
         <Text style={styles.celebDesc}>
           +1 địa điểm mới cho cộng đồng 🎯{"\n"}
@@ -497,7 +497,7 @@ export function CheckinScreen() {
           </View>
         ) : (
           <View style={styles.photoEmpty}>
-            <ArtTile artUri={CHECKIN_PHOTO_ART.uri} size={112} radius={36} />
+            <ArtTile source={CHECKIN_PHOTO_ART.source} size={112} radius={36} />
             <Text style={styles.photoHint}>
               Chụp ảnh toilet để mọi người dễ nhận biết
             </Text>

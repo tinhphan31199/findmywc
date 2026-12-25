@@ -1,16 +1,18 @@
+import { memo } from "react";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { CARD_BG_ART, placeCardBgKey } from "../assets/cardBgSource";
 import { colors, fonts, outline, shadow, spacing, type } from "../theme";
 import type { NearbyToilet } from "../types";
 import { displayPlaceName, distanceBubble, formatDistance } from "../utils/format";
 import { getPlaceIcon, placeCategoryLabel } from "../utils/placeIcon";
+import { ArtIcon } from "./ArtIcon";
 import { CardBg } from "./CardBg";
 import { MarkerGlyph } from "./markerArt";
 import { PopHeart } from "./ui";
 
 // Kawaii place card: rounded-20 white toy card, soft teal shadow,
 // pastel icon tile, distance bubble (aqua/orange/red theo phút đi bộ).
-export function PlaceCard({
+export const PlaceCard = memo(function PlaceCard({
   toilet,
   onPress,
   isFavorite,
@@ -41,12 +43,12 @@ export function PlaceCard({
     toilet.review_count != null ? Number(toilet.review_count) : null;
   const ratingText =
     rating != null && Number.isFinite(rating)
-      ? `★ ${rating.toFixed(1)}${
+      ? `${rating.toFixed(1)}${
           reviewCount != null && Number.isFinite(reviewCount)
             ? ` (${reviewCount.toLocaleString("vi-VN")})`
             : ""
         }`
-      : "★ Mới";
+      : "Mới";
   const showAddress =
     !!toilet.address &&
     toilet.address.trim().toLowerCase() !== displayName.trim().toLowerCase();
@@ -78,7 +80,7 @@ export function PlaceCard({
       accessibilityRole="button"
       accessibilityLabel={a11yLabel}
     >
-      <CardBg uri={bg.uri} dim />
+      <CardBg source={bg.source} dim />
       <View style={[styles.photo, { backgroundColor: tileFor(toilet.toilet_type) }]}>
         <MarkerGlyph kind={toilet.toilet_type} size={40} />
       </View>
@@ -108,9 +110,12 @@ export function PlaceCard({
               {distanceText}
             </Text>
           </View>
-          <Text style={styles.rating} numberOfLines={1}>
-            {ratingText}
-          </Text>
+          <View style={styles.ratingInline}>
+            <ArtIcon name="star" size={15} />
+            <Text style={styles.rating} numberOfLines={1}>
+              {ratingText}
+            </Text>
+          </View>
           {toilet.open_now != null && (
             <View style={styles.statusInline}>
               <View
@@ -137,7 +142,7 @@ export function PlaceCard({
       </View>
     </TouchableOpacity>
   );
-}
+});
 
 // Tile pastel cố định theo loại điểm — cùng bảng với ToiletMarker
 // để card trong list và pin trên bản đồ luôn đồng màu.
@@ -242,6 +247,12 @@ const styles = StyleSheet.create({
     columnGap: 8,
     rowGap: 6,
     marginTop: 4,
+  },
+  ratingInline: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    flexShrink: 0,
   },
   rating: {
     fontFamily: fonts.bold,

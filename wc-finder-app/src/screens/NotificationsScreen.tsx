@@ -111,7 +111,7 @@ export function NotificationsScreen() {
       )}
       {items.length === 0 ? (
         <EmptyArtCard
-          artUri={NOTIFICATIONS_EMPTY_BG.uri}
+          source={NOTIFICATIONS_EMPTY_BG.source}
           title="Chưa có thông báo nào"
           desc="WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!"
           onPressCta={() => setTabMain("home")}
