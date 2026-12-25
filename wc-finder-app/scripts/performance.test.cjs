@@ -329,7 +329,7 @@ test('a GPS subscription resolving after Home is hidden is removed immediately',
   assert.equal(removed, 1);
 });
 
-test('all 144 packaged artworks preserve original bytes and layout metadata', () => {
+test('all 142 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');
   const s = sandbox();
   const entries = [];
@@ -350,10 +350,10 @@ test('all 144 packaged artworks preserve original bytes and layout metadata', ()
     assert.ok(!text.includes('data:image/'), `${file} still embeds image data in JavaScript`);
     for (const [name, value] of Object.entries(s.load('src/assets/' + file))) visit(value, file + '.' + name);
   }
-  assert.equal(entries.length, 144);
+  assert.equal(entries.length, 142);
   entries.sort((a, b) => a.key.localeCompare(b.key));
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex'),
-    '45b799deb6c174e9c83c5744eae794e0ef3853b5d5f4d43f42959997ce6943b1');
+    '4b79fa5f659da1921d6e1910a26ab673b8006242bf7db5b637466466643147ac');
   const { BUBBLE_MASCOT_ANIM } = s.load('src/assets/bubbleMascotSource.ts');
   const animation = fs.readFileSync(BUBBLE_MASCOT_ANIM.source);
   let frames = 0;

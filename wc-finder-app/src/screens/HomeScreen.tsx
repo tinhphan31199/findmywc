@@ -205,7 +205,7 @@ export function HomeScreen() {
   const focusedScreen = useIsFocused();
   const activeHome = useSession((s) => s.activeTab === "home");
   const { state: locationState, requestAccess: requestLocationAccess } =
-    useLocation();
+    useLocation(activeHome && focusedScreen);
   const {
     items: toilets,
     total,

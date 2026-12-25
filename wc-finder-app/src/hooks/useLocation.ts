@@ -60,7 +60,7 @@ export type LocationAccess = {
   requestAccess: () => void;
 };
 
-export function useLocation(): LocationAccess {
+export function useLocation(active = true): LocationAccess {
   const [state, setState] = useState<LocationState>("LOADING");
   const setUserLocation = useMapStore((s) => s.setUserLocation);
   const setCenter = useMapStore((s) => s.setCenter);
@@ -76,8 +76,11 @@ export function useLocation(): LocationAccess {
   const requestAccessRef = useRef<() => void>(() => {});
 
   useEffect(() => {
+    if (!active) return;
+    let disposed = false;
     let done = false;
     const switchState = (s: LocationState) => {
+      if (disposed) return;
       stateRef.current = s;
       setState(s);
     };
@@ -89,24 +92,27 @@ export function useLocation(): LocationAccess {
     // chốt riêng (gpsOrigin, snapshot lúc chọn WC) nên chấm chạy không
     // làm tuyến bị tính lại liên tục.
     const startWatch = async () => {
-      if (watchRef.current) return;
+      if (watchRef.current || disposed) return;
       try {
-        watchRef.current = await Location.watchPositionAsync(
+        const subscription = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.Balanced,
             distanceInterval: 75,
           },
-          (p) =>
+          (p) => {
+            if (disposed) return;
             setUserLocation({
               latitude: p.coords.latitude,
               longitude: p.coords.longitude,
-            }),
+            });
+          },
         );
+        if (disposed) subscription.remove();
+        else watchRef.current = subscription;
       } catch {
         // Thiết bị không hỗ trợ watch: giữ vị trí 1 lần, app vẫn dùng được.
       }
     };
-    let disposed = false;
     const markFresh = (
       fresh: { coords: { latitude: number; longitude: number } },
       hadFixAtStart: boolean,
@@ -149,6 +155,7 @@ export function useLocation(): LocationAccess {
         Location.getLastKnownPositionAsync(),
         3000,
       ).catch(() => null);
+      if (disposed) return false;
       const fetchFresh = () =>
         withTimeout(
           Location.getCurrentPositionAsync({
@@ -172,7 +179,7 @@ export function useLocation(): LocationAccess {
         return true;
       }
       const fresh = await fetchFresh();
-      if (!fresh) return false;
+      if (!fresh || disposed) return false;
       markFresh(fresh, hadFix, forceCenter, null);
       return true;
     };
@@ -181,6 +188,7 @@ export function useLocation(): LocationAccess {
     // getForegroundPermissions...) thì sau 15s vẫn vào map ở HCMC. Popup xin
     // quyền của app do user quyết định nên tạm dừng lưới này khi đang mở.
     const finishBoot = (s: LocationState) => {
+      if (disposed) return;
       done = true;
       if (hardTimer) clearTimeout(hardTimer);
       hardTimer = undefined;
@@ -263,11 +271,13 @@ export function useLocation(): LocationAccess {
     (async () => {
       try {
         const enabled = await Location.hasServicesEnabledAsync();
+        if (disposed) return;
         if (!enabled) {
           finishBoot("DISABLED");
           return;
         }
         const perm = await Location.getForegroundPermissionsAsync();
+        if (disposed) return;
         if (perm.status !== "granted") {
           if (perm.status === "undetermined") {
             // Lần đầu hỏi quyền: popup của app trước, user đồng ý mới gọi
@@ -321,6 +331,7 @@ export function useLocation(): LocationAccess {
       } catch {
         return;
       }
+      if (disposed) return;
       const cur = stateRef.current;
       if (!enabled) {
         if (cur === "GRANTED" || cur === "ERROR") {
@@ -341,6 +352,7 @@ export function useLocation(): LocationAccess {
         // đồng ý popup của app); chỉ tiếp tục khi quyền đã thực sự được
         // cấp, vd. user vừa bật trong Cài đặt rồi quay lại app.
         const perm = await Location.getForegroundPermissionsAsync();
+        if (disposed) return;
         if (perm.status !== "granted") {
           if (cur !== "DENIED") switchState("DENIED");
           return;
@@ -376,7 +388,7 @@ export function useLocation(): LocationAccess {
       appStateSub.remove();
       stopWatch();
     };
-  }, [setCenter, setGpsOrigin, setUserLocation]);
+  }, [active, setCenter, setGpsOrigin, setUserLocation]);
 
   const requestAccess = useCallback(() => {
     requestAccessRef.current();

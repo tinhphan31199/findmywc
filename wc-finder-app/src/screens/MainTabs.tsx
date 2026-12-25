@@ -170,30 +170,31 @@ export function MainTabs(_props: Props) {
 
   return (
     <View style={styles.root}>
-      <View style={styles.body}>
+      <ScreenContainer style={styles.body}>
         {TAB_ORDER.map((tab) => {
           if (!visited.current[tab]) return null;
           const active = tab === activeTab;
           const shown = active || tab === leavingTab;
           return (
-            <Animated.View
+            <Screen
               key={tab}
+              activityState={active ? 2 : shown ? 1 : 0}
+              freezeOnBlur
+              shouldFreeze={!shown || !focused}
               pointerEvents={active ? "auto" : "none"}
               accessibilityElementsHidden={!active}
               importantForAccessibility={active ? "auto" : "no-hide-descendants"}
-              style={
-                shown
-                  ? active
-                    ? [styles.layer, { zIndex: 1, opacity: fade }]
-                    : [styles.layer, { zIndex: 0 }]
-                  : [styles.layer, { display: "none" }]
-              }
+              style={styles.layer}
             >
-              <TabScreen tab={tab} />
-            </Animated.View>
+              <Animated.View
+                style={active ? [styles.screen, { opacity: fade }] : styles.screen}
+              >
+                <TabScreen tab={tab} />
+              </Animated.View>
+            </Screen>
           );
         })}
-      </View>
+      </ScreenContainer>
       <BottomNav active={activeTab} onChange={changeTab} onCheckin={openCheckin} />
       <ExitConfirmModal
         visible={askExit}
@@ -207,7 +208,6 @@ export function MainTabs(_props: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.surface },
   body: { flex: 1 },
-  // Các tab xếp chồng toàn màn: tab active nổi trên (zIndex 1) và fade-in
-  // đè lên tab cũ đang hiển thị bên dưới -> crossfade không chớp nền.
   layer: { ...StyleSheet.absoluteFillObject },
+  screen: { flex: 1 },
 });
