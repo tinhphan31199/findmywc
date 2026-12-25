@@ -286,7 +286,7 @@ test('inactive Home does not request location permissions or start GPS services'
     react: { useCallback: (fn) => fn, useEffect: (effect) => effects.push(effect),
       useRef: (value) => ({ current: value }), useState: (value) => [value, () => {}] },
     'react-native': { AppState: { currentState: 'active', addEventListener() { nativeCalls++; return { remove() {} }; } }, Linking: {} },
-    'expo-location': { hasServicesEnabledAsync() { nativeCalls++; return Promise.resolve(false); } },
+    'expo-location': { Accuracy: { Balanced: 1 }, hasServicesEnabledAsync() { nativeCalls++; return Promise.resolve(false); } },
     '../stores/mapStore': { useMapStore: (selector) => selector({ setCenter() {}, setGpsOrigin() {}, setUserLocation() {} }) },
     '../stores/permissionDialog': {}, '../utils/permissions': {},
   });
@@ -329,6 +329,354 @@ test('a GPS subscription resolving after Home is hidden is removed immediately',
   assert.equal(removed, 1);
 });
 
+test('routing uses the cached backend directions endpoint and preserves real turn instructions', async () => {
+  const calls = [];
+  const payload = { distanceMeters: 220, durationSeconds: 180,
+    coords: [{ latitude: 10, longitude: 106 }, { latitude: 10.001, longitude: 106 }, { latitude: 10.001, longitude: 106.001 }],
+    steps: [
+      { name: 'Đường A', distanceMeters: 111, durationSeconds: 90, maneuver: { type: 'depart', location: { latitude: 10, longitude: 106 } } },
+      { name: 'Đường B', distanceMeters: 109, durationSeconds: 90, maneuver: { type: 'turn', modifier: 'right', location: { latitude: 10.001, longitude: 106 } } },
+      { name: '', distanceMeters: 0, durationSeconds: 0, maneuver: { type: 'arrive', location: { latitude: 10.001, longitude: 106.001 } } },
+    ] };
+  let handler = async () => payload;
+  const s = sandbox({
+    './api': { api: { get: async (path, auth, timeoutMs) => { calls.push({ path, auth, timeoutMs }); return handler(path); } } },
+    './session': { ensureToken: async () => 'token' },
+  });
+  const source = fs.readFileSync(path.join(root, 'src/services/directions.ts'), 'utf8');
+  assert.doesNotMatch(source, /routing\.openstreetmap\.de/, 'client must route through the Redis-cached backend');
+  const previousFetch = global.fetch;
+  global.fetch = async () => { throw new Error('client must not call OSRM directly'); };
+  try {
+    const { fetchRoute } = s.load('src/services/directions.ts');
+    const origin = { latitude: 10, longitude: 106 };
+    const dest = { latitude: 10.001, longitude: 106.001 };
+    const result = await fetchRoute(origin, dest);
+    const firstUrl = new URL(calls[0].path, 'http://api.local');
+    assert.equal(firstUrl.pathname, '/route/directions');
+    assert.equal(firstUrl.searchParams.get('origin_lat'), '10.000000');
+    assert.equal(firstUrl.searchParams.get('origin_lng'), '106.000000');
+    assert.equal(firstUrl.searchParams.get('dest_lat'), '10.001000');
+    assert.equal(firstUrl.searchParams.get('dest_lng'), '106.001000');
+    assert.equal(firstUrl.searchParams.get('mode'), 'foot');
+    assert.equal(calls[0].auth, true);
+    assert.equal(calls[0].timeoutMs, 8000);
+    assert.equal(result.fallback, false);
+    assert.equal(result.steps.length, 3);
+    assert.equal(result.steps[1].maneuver.type, 'turn');
+    assert.equal(result.steps[1].maneuver.modifier, 'right');
+    assert.deepEqual(result.steps[1].maneuver.location, { latitude: 10.001, longitude: 106 });
+    const motorbike = await fetchRoute(origin, dest, 'motorbike');
+    assert.equal(new URL(calls[1].path, 'http://api.local').searchParams.get('mode'), 'motorbike');
+    assert.equal(motorbike.fallback, false);
+    await fetchRoute(origin, dest, 'car');
+    assert.equal(new URL(calls[2].path, 'http://api.local').searchParams.get('mode'), 'car');
+    handler = async () => ({ ...payload, steps: [{ name: 'bad step', distanceMeters: 1, durationSeconds: 1, maneuver: { type: 'turn' } }] });
+    assert.deepEqual((await fetchRoute(origin, dest)).steps, []);
+    handler = async () => ({ ...payload, coords: [{ latitude: 10, longitude: 106 }] });
+    const malformed = await fetchRoute(origin, dest);
+    assert.equal(malformed.fallback, true);
+    assert.deepEqual(malformed.coords, [origin, dest]);
+    handler = async () => { throw new Error('offline fixture'); };
+    const offline = await fetchRoute(origin, dest);
+    assert.equal(offline.fallback, true);
+    assert.deepEqual(offline.steps, []);
+  } finally { global.fetch = previousFetch; }
+});
+
+const navigationTrip = () => ({
+  coords: [{ latitude: 10, longitude: 106 }, { latitude: 10.001, longitude: 106 }, { latitude: 10.001, longitude: 106.001 }],
+  distanceMeters: 220, durationSeconds: 180, fallback: false,
+  steps: [
+    { name: 'Đường A', distanceMeters: 111, durationSeconds: 90, maneuver: { type: 'depart', location: { latitude: 10, longitude: 106 } } },
+    { name: 'Đường B', distanceMeters: 109, durationSeconds: 90, maneuver: { type: 'turn', modifier: 'right', location: { latitude: 10.001, longitude: 106 } } },
+    { name: '', distanceMeters: 0, durationSeconds: 0, maneuver: { type: 'arrive', location: { latitude: 10.001, longitude: 106.001 } } },
+  ],
+});
+function navigationUtils() {
+  assert.ok(fs.existsSync(path.join(root, 'src/utils/navigationProgress.ts')), 'live route progress is not implemented');
+  return sandbox().load('src/utils/navigationProgress.ts');
+}
+test('live route progress reduces remaining distance and advances to the real next maneuver', () => {
+  const { getNavigationProgress, describeManeuver } = navigationUtils();
+  const progress = getNavigationProgress(navigationTrip(), { latitude: 10.0005, longitude: 106 });
+  assert.ok(Math.abs(progress.remainingDistanceMeters - 165) < 3);
+  assert.ok(Math.abs(progress.remainingSeconds - 135) < 3);
+  assert.ok(Math.abs(progress.distanceToManeuver - 55) < 3);
+  assert.equal(progress.nextStep.name, 'Đường B');
+  assert.equal(describeManeuver(progress.nextStep), 'Rẽ phải');
+  assert.equal(progress.arrived, false);
+  const afterTurn = getNavigationProgress(navigationTrip(), { latitude: 10.001, longitude: 106.0005 });
+  assert.equal(afterTurn.nextStep.maneuver.type, 'arrive');
+  assert.ok(Math.abs(afterTurn.remainingDistanceMeters - 55) < 3);
+  assert.equal(afterTurn.arrived, false);
+  assert.equal(getNavigationProgress(navigationTrip(), { latitude: 10.001, longitude: 106.001 }).arrived, true);
+});
+test('live navigation previews the maneuver after the current turn', () => {
+  const { getNavigationProgress, describeFollowingManeuver } = navigationUtils();
+  const trip = navigationTrip();
+  trip.steps = [
+    { name: 'Đường A', distanceMeters: 111, durationSeconds: 90, maneuver: { type: 'depart', location: { latitude: 10, longitude: 106 } } },
+    { name: 'Đường C', distanceMeters: 110, durationSeconds: 90, maneuver: { type: 'turn', modifier: 'left', location: { latitude: 10.001, longitude: 106 } } },
+    { name: 'Đường D', distanceMeters: 0, durationSeconds: 0, maneuver: { type: 'turn', modifier: 'right', location: { latitude: 10.001, longitude: 106.001 } } },
+    { name: '', distanceMeters: 0, durationSeconds: 0, maneuver: { type: 'arrive', location: { latitude: 10.001, longitude: 106.001 } } },
+  ];
+  const progress = getNavigationProgress(trip, { latitude: 10.0005, longitude: 106 });
+  assert.equal(progress.nextStep.name, 'Đường C');
+  assert.equal(progress.followingStep.name, 'Đường D');
+  assert.equal(describeFollowingManeuver(progress.followingStep), 'Sau đó rẽ phải · Đường D');
+  assert.equal(describeFollowingManeuver(null), null);
+  const afterTurn = getNavigationProgress(trip, { latitude: 10.001, longitude: 106.0005 });
+  assert.equal(afterTurn.nextStep.name, 'Đường D');
+  assert.equal(afterTurn.followingStep.maneuver.type, 'arrive');
+  assert.equal(describeFollowingManeuver(afterTurn.followingStep), 'Sau đó đến điểm đến');
+  const source = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
+  assert.match(source, /describeFollowingManeuver/);
+  assert.match(source, /followingGuidance/);
+  assert.match(source, /nav\.progress\?\.followingStep/);
+  assert.match(source, /styles\.guidanceNextRow/);
+});
+test('progress does not mistake proximity to an early crossing for arrival and never fabricates a turn', () => {
+  const { getNavigationProgress, describeManeuver } = navigationUtils();
+  const loop = navigationTrip();
+  loop.coords.push({ latitude: 10.0001, longitude: 106 });
+  loop.distanceMeters = 440;
+  assert.equal(getNavigationProgress(loop, { latitude: 10, longitude: 106 }).arrived, false);
+  const noSteps = { ...navigationTrip(), steps: [] };
+  assert.equal(getNavigationProgress(noSteps, { latitude: 10, longitude: 106 }).nextStep, null);
+  assert.equal(describeManeuver(null), 'Tiếp tục theo tuyến đường');
+  assert.equal(describeManeuver({ maneuver: { type: 'roundabout', exit: 3 } }), 'Vào vòng xuyến, ra lối thứ 3');
+});
+test('off-route recalculation needs confirmed good GPS and respects a cooldown', () => {
+  const { shouldRecalculateRoute, isUsableNavigationFix, bearingBetween } = navigationUtils();
+  assert.equal(shouldRecalculateRoute(80, 10, 1, 0, 20000), false);
+  assert.equal(shouldRecalculateRoute(80, 10, 2, 0, 20000), true);
+  assert.equal(shouldRecalculateRoute(80, 45, 2, 0, 20000), false);
+  assert.equal(shouldRecalculateRoute(80, 10, 2, 15000, 20000), false);
+  assert.equal(shouldRecalculateRoute(20, 10, 4, 0, 20000), false);
+  assert.equal(isUsableNavigationFix({ timestamp: 20000, coords: { accuracy: 10 } }, 21000), true);
+  assert.equal(isUsableNavigationFix({ timestamp: 0, coords: { accuracy: 10 } }, 40000), false);
+  assert.equal(isUsableNavigationFix({ timestamp: 20000, coords: { accuracy: 200 } }, 21000), false);
+  assert.equal(isUsableNavigationFix(null, 21000), false);
+  assert.ok(Math.abs(bearingBetween({ latitude: 10, longitude: 106 }, { latitude: 10, longitude: 106.001 }) - 90) < 0.01);
+});
+test('navigation GPS uses high accuracy continuous updates and exposes the actual fix', async () => {
+  const effects = [], values = [];
+  let options;
+  const fix = { timestamp: Date.now(), coords: { latitude: 10, longitude: 106, accuracy: 8, heading: 90, speed: 2, altitude: null, altitudeAccuracy: null } };
+  const store = { userLocation: null, center: null, setCenter(value) { store.center = value; }, setGpsOrigin() {}, setUserLocation(value) { store.userLocation = value; } };
+  const useMapStore = selector => selector(store);
+  useMapStore.getState = () => store;
+  let ready;
+  const watched = new Promise(resolve => { ready = resolve; });
+  const s = sandbox({
+    react: { useCallback: fn => fn, useEffect: fn => effects.push(fn), useRef: value => ({ current: value }),
+      useState: value => [value, value => values.push(value)] },
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) }, Linking: {} },
+    'expo-location': { Accuracy: { Balanced: 1, High: 4 }, hasServicesEnabledAsync: async () => true,
+      getForegroundPermissionsAsync: async () => ({ status: 'granted' }), getLastKnownPositionAsync: async () => null,
+      getCurrentPositionAsync: async () => fix,
+      watchPositionAsync: async (input, callback) => { options = input; callback(fix); ready(); return { remove() {} }; } },
+    '../stores/mapStore': { useMapStore }, '../stores/permissionDialog': {}, '../utils/permissions': {},
+  });
+  s.load('src/hooks/useLocation.ts').useLocation(true, { accuracy: 4, distanceInterval: 0, timeInterval: 1000 });
+  const cleanups = effects.map(effect => effect());
+  try {
+    await watched;
+    assert.equal(options.accuracy, 4);
+    assert.equal(options.distanceInterval, 0);
+    assert.equal(options.timeInterval, 1000);
+    assert.ok(values.includes(fix));
+  } finally { cleanups.forEach(cleanup => cleanup?.()); }
+});
+
+function renderHook(factory, overrides) {
+  const states = [], refs = [], memos = [], effects = [];
+  let cursor = 0, dirty = true, value;
+  const equal = (a, b) => a && b && a.length === b.length && a.every((item, index) => Object.is(item, b[index]));
+  const react = {
+    useState(initial) {
+      const index = cursor++;
+      if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial;
+      return [states[index], next => {
+        const result = typeof next === 'function' ? next(states[index]) : next;
+        if (!Object.is(result, states[index])) { states[index] = result; dirty = true; }
+      }];
+    },
+    useRef(initial) { const index = cursor++; return refs[index] ?? (refs[index] = { current: initial }); },
+    useMemo(fn, deps) { const index = cursor++; if (!equal(memos[index]?.deps, deps)) memos[index] = { deps, value: fn() }; return memos[index].value; },
+    useCallback(fn, deps) { return react.useMemo(() => fn, deps); },
+    useEffect(fn, deps) { const index = cursor++; if (!equal(effects[index]?.deps, deps)) effects[index] = { deps, fn, pending: true, cleanup: effects[index]?.cleanup }; },
+  };
+  const s = sandbox({ ...overrides, react });
+  const run = factory(s);
+  const render = () => {
+    dirty = true;
+    let turns = 0;
+    while (dirty) {
+      assert.ok(++turns < 25, 'hook renders must settle');
+      dirty = false; cursor = 0; value = run();
+      for (const effect of effects) if (effect?.pending) {
+        effect.pending = false; effect.cleanup?.(); effect.cleanup = effect.fn();
+      }
+    }
+    return value;
+  };
+  return { render, cleanup: () => effects.forEach(effect => effect?.cleanup?.()) };
+}
+
+test('live navigation starts with fresh GPS, allows map exploration and ends without losing the preview', () => {
+  assert.ok(fs.existsSync(path.join(root, 'src/hooks/useNavigationRoute.ts')), 'live navigation session is not implemented');
+  const fix = { timestamp: Date.now(), coords: { latitude: 10, longitude: 106, accuracy: 8, heading: 0, speed: 1, altitude: null, altitudeAccuracy: null } };
+  let location = { state: 'GRANTED', position: fix, requestAccess() {} };
+  const trip = { data: navigationTrip(), isFetching: false, isError: false, refetch() {} };
+  const renderer = renderHook(s => { const { useNavigationRoute } = s.load('src/hooks/useNavigationRoute.ts'); return () => useNavigationRoute({ latitude: 10.001, longitude: 106.001 }, 'foot', true); }, {
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
+    'expo-location': { Accuracy: { High: 4 } },
+    './useLocation': { useLocation: () => location }, './useRoute': { useRoute: () => trip },
+    '../stores/mapStore': { useMapStore: selector => selector({ routeStart: null }) },
+  });
+  try {
+    let nav = renderer.render();
+    assert.equal(nav.started, false);
+    assert.equal(nav.start(), true);
+    nav = renderer.render();
+    assert.equal(nav.started, true);
+    assert.equal(nav.following, true);
+    nav.setFollowing(false);
+    assert.equal(renderer.render().following, false);
+    location = { ...location, state: 'DISABLED' };
+    assert.equal(renderer.render().gpsReady, false);
+    nav.stop();
+    nav = renderer.render();
+    assert.equal(nav.started, false);
+    assert.equal(nav.route.fallback, false);
+    assert.equal(nav.start(), false);
+  } finally { renderer.cleanup(); }
+});
+test('navigation reroutes after two distinct off-route fixes, not every GPS tick', () => {
+  assert.ok(fs.existsSync(path.join(root, 'src/hooks/useNavigationRoute.ts')), 'live navigation session is not implemented');
+  let fix = { timestamp: Date.now(), coords: { latitude: 10, longitude: 106, accuracy: 8, heading: 0, speed: 1, altitude: null, altitudeAccuracy: null } };
+  const origins = [];
+  const trip = { data: navigationTrip(), isFetching: false, isError: false, refetch() {} };
+  const renderer = renderHook(s => { const { useNavigationRoute } = s.load('src/hooks/useNavigationRoute.ts'); return () => useNavigationRoute({ latitude: 10.001, longitude: 106.001 }, 'foot', true); }, {
+    'react-native': { AppState: { currentState: 'active', addEventListener: () => ({ remove() {} }) } },
+    'expo-location': { Accuracy: { High: 4 } },
+    './useLocation': { useLocation: () => ({ state: 'GRANTED', position: fix, requestAccess() {} }) },
+    './useRoute': { useRoute: origin => { if (origin && !origins.some(item => item.latitude === origin.latitude && item.longitude === origin.longitude)) origins.push(origin); return trip; } },
+    '../stores/mapStore': { useMapStore: selector => selector({ routeStart: null }) },
+  });
+  try {
+    renderer.render().start(); renderer.render();
+    fix = { ...fix, timestamp: fix.timestamp + 1, coords: { ...fix.coords, latitude: 10.0005, longitude: 106.002 } };
+    renderer.render();
+    assert.equal(origins.length, 1);
+    fix = { ...fix, timestamp: fix.timestamp + 1 };
+    renderer.render();
+    assert.equal(origins.length, 2);
+    assert.equal(origins[1].longitude, 106.002);
+    fix = { ...fix, timestamp: fix.timestamp + 1, coords: { ...fix.coords, longitude: 106.003 } };
+    renderer.render();
+    assert.equal(origins.length, 2);
+  } finally { renderer.cleanup(); }
+});
+
+test('navigation bottom info maps real photos and secondary details without inventing data', () => {
+  const file = 'src/utils/navigationPlaceInfo.ts';
+  assert.equal(fs.existsSync(path.join(root, file)), true, 'navigation place info is missing');
+  const { getNavigationPlaceInfo } = sandbox().load(file);
+  const detail = {
+    id: 'wc1', name: 'WC Bến Thành', toilet_type: 'CONVENIENCE_STORE', address: '  12 Lê Lợi, Quận 1  ',
+    content: null, gender: 'unisex', location: { latitude: 10.77, longitude: 106.7 },
+    rating: 4.5, review_count: 1234, is_free: false, open_now: true, opening_hours: '06:00-22:00',
+    features: { wheelchair: true, baby_changing: false, bidet: true, shower: null },
+    verification: { status: 'COMMUNITY_VERIFIED', last_verified_at: null },
+    photos: ['https://cdn.example/1.jpg', 'https://cdn.example/1.jpg', '  ', 'javascript:alert(1)', 'http://cdn.example/2.jpg'],
+  };
+  const info = getNavigationPlaceInfo(detail);
+  assert.deepEqual(info.photos, ['https://cdn.example/1.jpg', 'http://cdn.example/2.jpg']);
+  assert.equal(info.address, '12 Lê Lợi, Quận 1');
+  assert.equal(info.ratingText, '4.5 · 1.234 lượt đánh giá');
+  assert.equal(info.hoursText, 'Đang mở · 06:00-22:00');
+  assert.equal(info.feeLabel, 'Có phí');
+  assert.equal(info.genderLabel, 'Unisex');
+  assert.equal(info.categoryLabel, 'Cửa hàng tiện lợi');
+  assert.equal(info.amenitiesText, 'Xe lăn · Vòi xịt');
+  assert.equal(info.verificationText, 'Cộng đồng xác minh');
+  assert.equal(info.openNow, true);
+});
+test('navigation bottom info handles missing rating, photos and optional details honestly', () => {
+  const file = 'src/utils/navigationPlaceInfo.ts';
+  assert.equal(fs.existsSync(path.join(root, file)), true, 'navigation place info is missing');
+  const { getNavigationPlaceInfo } = sandbox().load(file);
+  const info = getNavigationPlaceInfo({
+    id: 'wc2', name: 'WC công cộng', toilet_type: 'PUBLIC', address: '   ',
+    content: null, gender: null, location: { latitude: 10.77, longitude: 106.7 },
+    rating: null, review_count: 0, is_free: null, open_now: null, opening_hours: null,
+    features: { wheelchair: false, baby_changing: null, bidet: false, shower: null },
+    verification: { status: 'UNVERIFIED', last_verified_at: null }, photos: [],
+  });
+  assert.deepEqual(info.photos, []);
+  assert.equal(info.address, null);
+  assert.equal(info.ratingText, 'Mới · chưa có đánh giá');
+  assert.equal(info.hoursText, 'Chưa rõ giờ mở');
+  assert.equal(info.feeLabel, 'Chưa rõ phí');
+  assert.equal(info.genderLabel, null);
+  assert.equal(info.categoryLabel, 'WC công cộng');
+  assert.equal(info.amenitiesText, null);
+  assert.equal(info.verificationText, 'Chưa xác minh');
+  assert.equal(info.openNow, null);
+});
+
+test('directions keeps the AdMob banner at the bottom in preview and live navigation', () => {
+  const source = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
+  assert.ok(source.includes('<BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />'), 'AdMob banner is missing');
+  assert.equal(source.includes('!nav.started && AD_BANNER_UNIT && adsReady'), false, 'AdMob banner is hidden while navigating');
+  assert.ok(source.includes('mobileAds().initialize()'), 'AdMob initialization is missing');
+});
+
+test('directions keeps the info panel collapsed and compact during navigation', () => {
+  const source = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
+  assert.match(source, /placeInfo && activeInfoOpen && <PlaceInfoCard info=\{placeInfo\} onOpenPhoto=\{openPhoto\} \/>/);
+  assert.equal(source.includes('(!nav.started || activeInfoOpen)'), false, 'place info should stay collapsed until requested');
+  assert.equal(source.includes('styles.summaryDestination'), false, 'active navigation should not spend a row on destination');
+  const summaryRowStart = source.indexOf('<View style={styles.summaryRow}>');
+  const previewActionsStart = source.indexOf('{!nav.started && <View style={styles.previewActions}>');
+  assert.ok(summaryRowStart > 0 && previewActionsStart > summaryRowStart);
+  assert.match(source.slice(summaryRowStart, previewActionsStart), /styles\.activeInfoButton/, 'active navigation should use a compact info icon button');
+  assert.match(source.slice(previewActionsStart, source.indexOf('activeInfoOpen && <PlaceInfoCard')), /styles\.activeInfoToggle/, 'preview should expose the info toggle in the compact action row');
+  assert.match(source, /activeInfoButton: \{ width: 44, height: 44/);
+  assert.match(source, /photoFrame: \{ width: 96, height: 64 \}/);
+  assert.match(source, /factPill: \{[^\n]*minHeight: 26/);
+});
+
+test('directions offers walking, motorbike and car with a dashed walking route', () => {
+  const { dashArrayForWidth, DASHED_ROUTE_PATTERN_PX } = sandbox().load('src/utils/navigationStyle.ts');
+  const source = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
+  assert.match(source, /key:\s*"foot",\s*label:\s*"Đi bộ"/);
+  assert.match(source, /key:\s*"motorbike",\s*label:\s*"Xe máy"/);
+  assert.match(source, /key:\s*"car",\s*label:\s*"Ô tô"/);
+  assert.equal(/"bike"|Xe đạp|bicycling/.test(source), false, 'bicycle mode is still present');
+  assert.match(source, /mode === "foot" \? "w" : "d"/, 'Apple Maps must drive for motorbike and car');
+  assert.match(source, /routeDash = nav\.route\?\.fallback \|\| mode === "foot" \? DASHED_ROUTE_PATTERN_PX : null/);
+  assert.equal(source.includes('[1, 2]'), false, 'dasharray must use pixel lengths scaled per line width');
+  const outlineStart = source.indexOf('id="directions-route-outline"');
+  const lineStart = source.indexOf('id="directions-route-line"');
+  const lineEnd = source.indexOf('</ShapeSource>', lineStart);
+  assert.ok(outlineStart > 0 && lineStart > outlineStart && lineEnd > lineStart);
+  const outline = source.slice(outlineStart, lineStart);
+  const line = source.slice(lineStart, lineEnd);
+  assert.match(source, /outlineDash = dashArrayForWidth\(11,\s*routeDash\)/);
+  assert.match(source, /routeLineDash = dashArrayForWidth\(7,\s*routeDash\)/);
+  assert.match(source, /traveledDash = dashArrayForWidth\(6,\s*travelDash\)/);
+  assert.match(outline, /lineDasharray:\s*outlineDash/, 'walking route outline must be dashed');
+  assert.match(line, /lineDasharray:\s*routeLineDash/, 'walking route line must be dashed');
+  assert.match(source.slice(source.indexOf('id="directions-traveled-line"'), outlineStart), /lineDasharray:\s*traveledDash/);
+  assert.deepEqual(dashArrayForWidth(11, DASHED_ROUTE_PATTERN_PX).map((value) => value * 11), DASHED_ROUTE_PATTERN_PX);
+  assert.deepEqual(dashArrayForWidth(7, DASHED_ROUTE_PATTERN_PX).map((value) => value * 7), DASHED_ROUTE_PATTERN_PX);
+  assert.deepEqual(dashArrayForWidth(6, DASHED_ROUTE_PATTERN_PX).map((value) => value * 6), DASHED_ROUTE_PATTERN_PX);
+  assert.equal(dashArrayForWidth(7, null), undefined);
+});
 test('all 142 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');
   const s = sandbox();

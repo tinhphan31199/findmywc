@@ -105,6 +105,23 @@ def ward_detail_key(code: int) -> str:
     return f"wards:{code}"
 
 
+# Cache lộ trình OSRM: tọa độ làm tròn 4 chữ số (~11 m) để lần mở lại gần đúng
+# vị trí GPS vẫn trúng cache; OSRM không có giao thông thời gian thực nên giữ lâu.
+DIRECTIONS_CACHE_TTL = 24 * 3600
+
+
+def directions_cache_key(
+    origin_lat: float,
+    origin_lng: float,
+    dest_lat: float,
+    dest_lng: float,
+    mode: str,
+) -> str:
+    coords = f"{origin_lat:.4f},{origin_lng:.4f};{dest_lat:.4f},{dest_lng:.4f}"
+    digest = hashlib.sha256(f"{mode}:{coords}".encode()).hexdigest()[:16]
+    return f"route:directions:{mode}:{digest}"
+
+
 # Cache gợi ý địa chỉ (Places Autocomplete) — TTL ngắn để giảm quota
 # khi người dùng xoá rồi gõ lại cùng từ khoá.
 PLACES_CACHE_TTL = 600

@@ -55,13 +55,21 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 
 export type LocationAccess = {
   state: LocationState;
+  position: Location.LocationObject | null;
   // User bấm "Bật vị trí" (banner) khi quyền chưa được cấp: popup của app
   // hỏi trước, đồng ý mới gọi hộp thoại hệ thống / mở Cài đặt.
   requestAccess: () => void;
 };
 
-export function useLocation(active = true): LocationAccess {
+export function useLocation(
+  active = true,
+  options: Pick<Location.LocationOptions, "accuracy" | "distanceInterval" | "timeInterval"> = {},
+): LocationAccess {
+  const accuracy = options.accuracy ?? Location.Accuracy.Balanced;
+  const distanceInterval = options.distanceInterval ?? 75;
+  const timeInterval = options.timeInterval;
   const [state, setState] = useState<LocationState>("LOADING");
+  const [position, setPosition] = useState<Location.LocationObject | null>(null);
   const setUserLocation = useMapStore((s) => s.setUserLocation);
   const setCenter = useMapStore((s) => s.setCenter);
   const setGpsOrigin = useMapStore((s) => s.setGpsOrigin);
@@ -96,11 +104,13 @@ export function useLocation(active = true): LocationAccess {
       try {
         const subscription = await Location.watchPositionAsync(
           {
-            accuracy: Location.Accuracy.Balanced,
-            distanceInterval: 75,
+            accuracy,
+            distanceInterval,
+            ...(timeInterval != null ? { timeInterval } : {}),
           },
           (p) => {
             if (disposed) return;
+            setPosition(p);
             setUserLocation({
               latitude: p.coords.latitude,
               longitude: p.coords.longitude,
@@ -114,11 +124,12 @@ export function useLocation(active = true): LocationAccess {
       }
     };
     const markFresh = (
-      fresh: { coords: { latitude: number; longitude: number } },
+      fresh: Location.LocationObject,
       hadFixAtStart: boolean,
       forceCenter: boolean,
       cachedCenter: { latitude: number; longitude: number } | null,
     ) => {
+      setPosition(fresh);
       const coords = {
         latitude: fresh.coords.latitude,
         longitude: fresh.coords.longitude,
@@ -158,9 +169,7 @@ export function useLocation(active = true): LocationAccess {
       if (disposed) return false;
       const fetchFresh = () =>
         withTimeout(
-          Location.getCurrentPositionAsync({
-            accuracy: Location.Accuracy.Balanced,
-          }),
+          Location.getCurrentPositionAsync({ accuracy }),
           10000,
         ).catch(() => null);
       if (cached) {
@@ -388,11 +397,11 @@ export function useLocation(active = true): LocationAccess {
       appStateSub.remove();
       stopWatch();
     };
-  }, [active, setCenter, setGpsOrigin, setUserLocation]);
+  }, [active, accuracy, distanceInterval, timeInterval, setCenter, setGpsOrigin, setUserLocation]);
 
   const requestAccess = useCallback(() => {
     requestAccessRef.current();
   }, []);
 
-  return { state, requestAccess };
+  return { state, position, requestAccess };
 }

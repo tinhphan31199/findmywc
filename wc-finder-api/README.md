@@ -23,7 +23,7 @@ docker compose up -d --build  # lần đầu; sau đó: docker compose up -d
 | --- | --- | --- |
 | `api` | 8000 | Uvicorn; `./app` và `./migrations` mount live, `./secrets` mount read-only |
 | `db` | 5433 | postgis/postgis:15-3.4, user/db mặc định `wc` / `wcfinder` |
-| `redis` | 6380 | cache nearby/province (fail-open nếu không có Redis) |
+| `redis` | 6380 | cache nearby/province/lộ trình (fail-open nếu không có Redis) |
 | `minio` | 9000 (API), 9001 (console) | S3-compatible cho ảnh |
 
 Sau khi sửa code trong `app/` hoặc `migrations/`, chỉ cần `docker compose restart api`
@@ -106,7 +106,7 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 | AI | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODELS` | Model mặc định `gemini-3.5-flash-lite` |
 | Search | `ELASTICSEARCH_URL`, `ELASTICSEARCH_SYNC_ON_STARTUP`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`, `ELASTICSEARCH_CA_CERT` | Không set URL → no-op, tự fallback PostGIS/ILIKE; `ELASTICSEARCH_SYNC_ON_STARTUP=false` mặc định tắt sync lúc start |
 | Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Dùng cho mã reset mật khẩu; thiếu → 503 |
-| Places/Route | `GOONG_API_KEY` | Goong REST v2 là nhà cung cấp duy nhất (autocomplete, place detail, distance matrix). Goong không có dữ liệu giao thông thời gian thực nên `/route/eta` trả ETA lái xe ước tính (`eta_seconds`, `distance_meters`). Thiếu key → 503 |
+| Places/Route | `GOONG_API_KEY` | Goong REST v2 là nhà cung cấp duy nhất cho autocomplete, place detail, distance matrix. Goong không có dữ liệu giao thông thời gian thực nên `/route/eta` trả ETA lái xe ước tính (`eta_seconds`, `distance_meters`). Thiếu key → 503. `/route/directions` dùng OSRM FOSSGIS (không cần key) và cache Redis 24h theo cặp điểm + phương tiện |
 
 Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 
@@ -118,7 +118,7 @@ Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 - `/auth` — anonymous, register, login, Google, refresh, forgot, reset
 - `/users` — me, me/stats, delete me
 - `/provinces`, `/wards` — dữ liệu khu vực
-- `/places` — tìm kiếm địa chỉ (Goong REST v2); `/route/eta` — ETA lái xe ước tính (Goong Distance Matrix)
+- `/places` — tìm kiếm địa chỉ (Goong REST v2); `/route/eta` — ETA lái xe ước tính (Goong Distance Matrix); `/route/directions` — lộ trình chi tiết (OSRM, cache Redis)
 - `/health` — healthcheck
 
 ## Cấu trúc thư mục
@@ -134,7 +134,7 @@ wc-finder-api/
 │   ├── models/               # Toilet, Review, Report, ToiletPhoto, User, PasswordReset, Province, Ward
 │   ├── repositories/         # toilet_repository (PostGIS queries)
 │   ├── schemas/              # Pydantic: toilet, review, report, upload, auth, user
-│   ├── services/             # gemini_service, elastic_service, ai_scan_jobs, search_service, text_utils, goong_service
+│   ├── services/             # gemini_service, elastic_service, ai_scan_jobs, search_service, text_utils, goong_service, osrm_service
 │   ├── seeds/                # JSON seed WC (wcway/Google Maps) + runner.py
 │   └── workers/              # wcway_import, google_maps_import, fuel_retail_import, province_sync, osm_import, province_bboxes
 ├── migrations/               # Alembic 0001–0015

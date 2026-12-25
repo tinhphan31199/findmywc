@@ -1,13 +1,19 @@
 import logging
+from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from app.core.cache import cache_get, cache_set
+from app.core.cache import (
+    DIRECTIONS_CACHE_TTL,
+    cache_get,
+    cache_set,
+    directions_cache_key,
+)
 from app.core.config import get_settings
 from app.core.rate_limit import limiter, user_or_ip_key
 from app.core.security import get_current_user
-from app.services import goong_service
+from app.services import goong_service, osrm_service
 
 router = APIRouter(prefix="/route", tags=["route"])
 
@@ -101,4 +107,39 @@ def traffic_eta(
         )
     out = {"results": results}
     cache_set(ck, out, ETA_CACHE_TTL)
+    return out
+
+
+@router.get("/directions")
+@limiter.limit("60/minute")
+@limiter.limit("60/minute", key_func=user_or_ip_key)
+def directions(
+    request: Request,
+    origin_lat: float = Query(ge=-90, le=90),
+    origin_lng: float = Query(ge=-180, le=180),
+    dest_lat: float = Query(ge=-90, le=90),
+    dest_lng: float = Query(ge=-180, le=180),
+    mode: Literal["foot", "motorbike", "car"] = Query("foot"),
+    user_id: str = Depends(get_current_user),
+):
+    """Lộ trình chi tiết qua OSRM, cache Redis theo cặp điểm + phương tiện."""
+    o_lat = round(origin_lat, 4) + 0.0
+    o_lng = round(origin_lng, 4) + 0.0
+    d_lat = round(dest_lat, 4) + 0.0
+    d_lng = round(dest_lng, 4) + 0.0
+    ck = directions_cache_key(o_lat, o_lng, d_lat, d_lng, mode)
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
+
+    out = None
+    try:
+        out = osrm_service.directions(o_lat, o_lng, d_lat, d_lng, mode)
+    except httpx.HTTPStatusError as e:
+        log.warning("directions OSRM HTTP %s", e.response.status_code)
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("directions OSRM lỗi: %s", type(e).__name__)
+    if not out:
+        raise HTTPException(502, "Không tính được lộ trình, thử lại sau")
+    cache_set(ck, out, DIRECTIONS_CACHE_TTL)
     return out

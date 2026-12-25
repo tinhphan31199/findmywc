@@ -202,6 +202,7 @@ async function request<T>(
   init: RequestInit = {},
   auth: boolean = false,
   _retried = false,
+  timeoutMs: number = 15000,
 ): Promise<T> {
   if (!API_BASE) {
     throw new Error(
@@ -218,7 +219,7 @@ async function request<T>(
   }
   const url = `${API_BASE}${path}`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
     res = await fetch(url, { ...init, headers, signal: controller.signal });
@@ -235,10 +236,10 @@ async function request<T>(
   if (res.status === 401 && auth && !_retried) {
     const wasSignedIn = signedInProbe ? signedInProbe() : true;
     const refreshed = await refreshAccessToken();
-    if (refreshed) return request<T>(path, init, auth, true);
+    if (refreshed) return request<T>(path, init, auth, true, timeoutMs);
     if (!wasSignedIn && anonymousReauth) {
       const minted = await anonymousReauth();
-      if (minted) return request<T>(path, init, auth, true);
+      if (minted) return request<T>(path, init, auth, true, timeoutMs);
     }
   }
   const text = await res.text().catch(() => "");
@@ -256,7 +257,8 @@ async function request<T>(
 }
 
 export const api = {
-  get: <T>(path: string, auth = false) => request<T>(path, {}, auth),
+  get: <T>(path: string, auth = false, timeoutMs = 15000) =>
+    request<T>(path, {}, auth, false, timeoutMs),
   post: <T>(path: string, payload: unknown, auth = false) =>
     request<T>(path, { method: "POST", body: JSON.stringify(payload) }, auth),
   patch: <T>(path: string, payload: unknown, auth = false) =>
