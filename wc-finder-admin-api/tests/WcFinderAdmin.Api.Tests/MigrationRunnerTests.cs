@@ -1,0 +1,17 @@
+using WcFinderAdmin.Api.Data;
+
+namespace WcFinderAdmin.Api.Tests;
+
+public class MigrationRunnerTests
+{
+    [Fact]
+    public void LoadMigrations_finds_admin_tables_migration()
+    {
+        var migrations = MigrationRunner.LoadMigrations();
+
+        var migration = Assert.Single(migrations, m => m.Version == "0001_admin_tables");
+        Assert.Contains("CREATE TABLE IF NOT EXISTS admin_users", migration.Sql);
+        Assert.Contains("CREATE TABLE IF NOT EXISTS admin_refresh_tokens", migration.Sql);
+        Assert.Contains("CREATE TABLE IF NOT EXISTS admin_audit_logs", migration.Sql);
+    }
+}

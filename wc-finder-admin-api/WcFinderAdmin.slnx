@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/WcFinderAdmin.Api/WcFinderAdmin.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/WcFinderAdmin.Api.Tests/WcFinderAdmin.Api.Tests.csproj" />
+  </Folder>
+</Solution>

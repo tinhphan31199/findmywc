@@ -1,0 +1,360 @@
+import type { Permission, Role } from "./permissions";
+
+export interface ApiProblem {
+  title: string;
+  status: number;
+  detail?: string;
+}
+
+export interface PagedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export interface AdminProfile {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  isActive: boolean;
+  permissions: Permission[];
+  createdAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface LoginPayload {
+  email: string;
+  password: string;
+}
+
+export interface UpdateProfilePayload {
+  name: string;
+}
+
+export interface ChangePasswordPayload {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export interface ChangePasswordResponse {
+  message: string;
+}
+
+export interface AdminListItem {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lastLoginAt: string | null;
+}
+
+export interface AdminCreatePayload {
+  email: string;
+  name: string;
+  password: string;
+  role: Role;
+}
+
+export interface AdminUpdatePayload {
+  name?: string;
+  role?: Role;
+  isActive?: boolean;
+}
+
+export interface AdminResetPasswordPayload {
+  newPassword: string;
+}
+
+export type ToiletStatus = "ACTIVE" | "HIDDEN";
+
+export type VerificationStatus =
+  | "UNVERIFIED"
+  | "COMMUNITY_VERIFIED"
+  | "ADMIN_VERIFIED"
+  | "REPORTED"
+  | "CLOSED";
+
+export type ToiletType =
+  | "PUBLIC"
+  | "MALL"
+  | "RESTAURANT"
+  | "CAFE"
+  | "CONVENIENCE_STORE"
+  | "GAS_STATION"
+  | "TRANSPORT"
+  | "PARK"
+  | "HOSPITAL"
+  | "OTHER";
+
+export type Gender = "MALE" | "FEMALE" | "UNISEX";
+
+export type PhotoStatus = "ACTIVE" | "HIDDEN" | "DELETED";
+
+export type ReportStatus = "OPEN" | "RESOLVED" | "DISMISSED";
+
+export type ReportType =
+  | "CLOSED"
+  | "WRONG_LOCATION"
+  | "WRONG_INFORMATION"
+  | "NO_TOILET"
+  | "DIRTY"
+  | "NOT_ACCESSIBLE"
+  | "DUPLICATE"
+  | "OTHER";
+
+export type UserActivityKind = "REVIEW" | "PHOTO" | "REPORT";
+
+export interface ToiletListItem {
+  id: string;
+  name: string | null;
+  latitude: number;
+  longitude: number;
+  address: string | null;
+  toiletType: ToiletType | null;
+  gender: Gender | null;
+  isFree: boolean | null;
+  isOpen24h: boolean | null;
+  openingHours: string | null;
+  openingTime: string | null;
+  closingTime: string | null;
+  rating: number | null;
+  cleanlinessScore: number | null;
+  reviewCount: number;
+  source: string | null;
+  sourceId: string | null;
+  status: ToiletStatus;
+  verificationStatus: VerificationStatus;
+  activePhotoCount: number;
+  createdAt: string | null;
+  updatedAt: string | null;
+  lastVerifiedAt: string | null;
+}
+
+export interface ToiletDetail extends ToiletListItem {
+  content: string | null;
+  wheelchair: boolean | null;
+  babyChanging: boolean | null;
+  bidet: boolean | null;
+  shower: boolean | null;
+  createdBy: string | null;
+  photos: ToiletPhoto[];
+  reviews: Review[];
+  reports: Report[];
+}
+
+export interface ToiletWritePayload {
+  name?: string | null;
+  address?: string | null;
+  latitude: number;
+  longitude: number;
+  content?: string | null;
+  toiletType?: ToiletType | null;
+  gender?: Gender | null;
+  isFree?: boolean | null;
+  isOpen24h?: boolean | null;
+  openingHours?: string | null;
+  openingTime?: string | null;
+  closingTime?: string | null;
+  wheelchair?: boolean | null;
+  babyChanging?: boolean | null;
+  bidet?: boolean | null;
+  shower?: boolean | null;
+  source?: string | null;
+  sourceId?: string | null;
+  status?: ToiletStatus | null;
+  verificationStatus?: VerificationStatus | null;
+  rating?: number | null;
+  cleanlinessScore?: number | null;
+  reviewCount?: number | null;
+}
+
+export interface ToiletStatusPayload {
+  status?: ToiletStatus;
+  verificationStatus?: VerificationStatus;
+}
+
+export interface ToiletStatusResponse {
+  id: string;
+  status: ToiletStatus;
+  verificationStatus: VerificationStatus;
+}
+
+export interface ToiletPhoto {
+  id: string;
+  toiletId: string;
+  userId: string;
+  url: string;
+  thumbnailUrl: string | null;
+  reviewId: string | null;
+  status: PhotoStatus;
+  createdAt: string;
+}
+
+export interface PhotoStatusPayload {
+  status: PhotoStatus;
+}
+
+export interface Review {
+  id: string;
+  toiletId: string;
+  toiletName: string | null;
+  userId: string;
+  userName: string | null;
+  rating: number;
+  cleanliness: number | null;
+  comment: string | null;
+  visitedAt: string | null;
+  createdAt: string;
+}
+
+export interface Report {
+  id: string;
+  toiletId: string;
+  toiletName: string | null;
+  toiletAddress: string | null;
+  userId: string;
+  userName: string | null;
+  type: ReportType;
+  comment: string | null;
+  status: ReportStatus;
+  createdAt: string;
+}
+
+export interface ReportStatusUpdatePayload {
+  status: ReportStatus;
+  note?: string | null;
+}
+
+export interface DashboardStats {
+  totalToilets: number;
+  activeToilets: number;
+  hiddenToilets: number;
+  verifiedToilets: number;
+  openReports: number;
+  totalReports: number;
+  totalReviews: number;
+  totalUsers: number;
+  activePhotos: number;
+}
+
+export interface DashboardResponse {
+  stats: DashboardStats;
+  recentOpenReports: Report[];
+  recentToilets: ToiletListItem[];
+}
+
+export interface ImportError {
+  row: number;
+  field: string | null;
+  message: string;
+}
+
+export interface ImportResult {
+  totalRows: number;
+  creates: number;
+  updates: number;
+  errors: ImportError[];
+}
+
+export interface UserListItem {
+  id: string;
+  email: string;
+  name: string | null;
+  createdAt: string | null;
+  reviewCount: number;
+  photoCount: number;
+  reportCount: number;
+}
+
+export interface UserActivity {
+  kind: UserActivityKind;
+  id: string;
+  toiletId: string;
+  toiletName: string | null;
+  rating: number | null;
+  comment: string | null;
+  type: ReportType | null;
+  status: string | null;
+  url: string | null;
+  createdAt: string;
+}
+
+export interface UserDetail extends UserListItem {
+  recentActivity: UserActivity[];
+}
+
+export interface Province {
+  code: number;
+  name: string;
+  codename: string | null;
+  divisionType: string | null;
+  phoneCode: number | null;
+  latitude: number | null;
+  longitude: number | null;
+  wardCount: number;
+}
+
+export interface ProvinceCreatePayload {
+  code: number;
+  name: string;
+  codename?: string | null;
+  divisionType?: string | null;
+  phoneCode?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface ProvinceUpdatePayload {
+  name: string;
+  codename?: string | null;
+  divisionType?: string | null;
+  phoneCode?: number | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface Ward {
+  code: number;
+  name: string;
+  codename: string | null;
+  divisionType: string | null;
+  provinceCode: number;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+export interface WardCreatePayload {
+  code: number;
+  name: string;
+  codename?: string | null;
+  divisionType?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface WardUpdatePayload {
+  name: string;
+  codename?: string | null;
+  divisionType?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+}
+
+export interface AuditLog {
+  id: number;
+  adminUserId: string | null;
+  adminEmail: string | null;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  summary: string | null;
+  metadata: unknown;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+}
