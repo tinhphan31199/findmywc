@@ -1,59 +1,121 @@
-# WC Finder Admin
+# WC Finder Admin API
 
-Giao diện quản trị WC Finder (Next.js 16 App Router, React 19, Tailwind CSS v4) với BFF giữ JWT trong cookie HttpOnly.
+Backend quản trị WC Finder viết bằng ASP.NET Core (.NET 10), dùng chung PostgreSQL/PostGIS với
+FastAPI và cung cấp API cho `wc-finder-admin` (Next.js).
 
-## Tính năng
+## Thành phần
 
-- `/login`: đăng nhập quản trị, session cookie HttpOnly `wc_admin_at` / `wc_admin_rt`.
-- `/dashboard`: chỉ số tổng quan, báo cáo đang mở, WC cập nhật gần đây.
-- `/toilets`, `/toilets/new`, `/toilets/[id]`: danh sách/lọc/tìm, tạo/sửa WC với bản đồ Leaflet/OSM chọn toạ độ, đổi trạng thái kiểm duyệt, xoá có xác nhận, upload/ẩn/khôi phục ảnh, review và báo cáo liên quan.
-- `/reports`: hàng đợi báo cáo và xử lý kèm ghi chú.
-- `/reviews`: danh sách đánh giá, xoá kèm xác nhận.
-- `/users`, `/users/[id]`: người dùng (chỉ đọc) và hoạt động gần đây.
-- `/provinces`: quản lý tỉnh/phường hai khung, chặn xoá tỉnh còn phường.
-- `/import-export`: export CSV theo bộ lọc; import CSV qua bước dry-run hiển thị lỗi và chỉ cho áp dụng khi dữ liệu hợp lệ.
-- `/admins`: quản lý tài khoản quản trị (chỉ `SUPER_ADMIN`), tạo/sửa/đặt lại mật khẩu, tự bảo vệ tài khoản đang đăng nhập.
-- `/audit`: nhật ký thao tác có bộ lọc, phân trang và metadata mở rộng.
+- Xác thực JWT cho quản trị viên: access token 20 phút, refresh token 7 ngày (xoay vòng, thu hồi khi đổi mật khẩu/vô hiệu hoá tài khoản).
+- Phân quyền theo 4 vai trò `SUPER_ADMIN`, `ADMIN`, `MODERATOR`, `VIEWER`.
+- Nghiệp vụ: dashboard, CRUD/kiểm duyệt WC, upload & kiểm duyệt ảnh, hàng đợi báo cáo, đánh giá, người dùng (chỉ đọc), tỉnh/phường, import/export CSV, quản trị viên, audit log.
+- Migration khởi động tự tạo `admin_users`, `admin_refresh_tokens`, `admin_audit_logs`; không tạo/sửa schema nghiệp vụ của FastAPI.
+- Tích hợp ngoài DB đều fail-soft (log cảnh báo, không làm request thất bại):
+  - Redis: `INCR nearby:ver`, `SCAN+DEL` các key `provinces:*`, `wards:*`.
+  - OpenSearch (tùy chọn): tạo index `toilets` và index/delete document theo schema tương đương FastAPI.
+  - S3/MinIO (tùy chọn): lưu ảnh upload key `toilets/<uuid>.<ext>`, xoá object khi xoá WC.
 
-Menu tài khoản cho phép đổi tên và mật khẩu. Giao diện ẩn/hiện hành động theo quyền của vai trò;
-backend vẫn là nơi quyết định quyền cuối cùng. Không bao gồm push notification.
+## Yêu cầu
+
+- .NET SDK 10.
+- PostgreSQL/PostGIS có schema của `wc-finder-api` (local dùng service `db` trong `wc-finder-api/docker-compose.yml`, cổng `5433`).
+- Redis, OpenSearch, S3/MinIO là tùy chọn.
 
 ## Cấu hình
 
-Sao chép `.env.local.example` thành `.env.local` (không commit) và điền:
+Sao chép `.env.example` thành `.env` (không commit) rồi điền giá trị. `.NET` không tự đọc `.env`;
+nạp bằng `set -a; source .env; set +a` hoặc đặt biến môi trường trực tiếp.
 
-- `ADMIN_API_URL`: địa chỉ `wc-finder-admin-api` (.NET), mặc định `http://localhost:5080`.
-- `WC_FINDER_API_URL`: địa chỉ FastAPI `wc-finder-api`, dùng cho proxy ảnh `/api/media/photos`.
-- `ADMIN_COOKIE_SECURE`: `false` cho HTTP local, `true` khi chạy HTTPS/production.
+| Biến | Mặc định | Ghi chú |
+| --- | --- | --- |
+| `DATABASE_URL` | `postgresql+psycopg2://wc:wc@localhost:5433/wcfinder` | Tự chuẩn hoá sang định dạng Npgsql; dùng chung DB với FastAPI |
+| `REDIS_URL` | `redis://localhost:6380/0` | Hỗ trợ `redis://`/`rediss://`; rỗng để tắt |
+| `ADMIN_JWT_SECRET` | secret dev mặc định | Bắt buộc ≥ 32 ký tự; production fail-fast nếu thiếu hoặc dùng secret dev |
+| `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` | trống | Chỉ tạo `SUPER_ADMIN` đầu tiên khi `admin_users` rỗng; mật khẩu ≥ 12 ký tự; phải đủ cả hai |
+| `ADMIN_DB_MIGRATE_ON_START` | `true` | Chạy migration bảng admin lúc khởi động |
+| `ADMIN_CORS_ORIGINS` | rỗng | Danh sách origin cách nhau dấu phẩy; không cần khi Next gọi server-to-server |
+| `ASPNETCORE_URLS` | `http://localhost:5121` theo launch profile | Đặt `http://localhost:5080` cho local theo tài liệu |
+| `ELASTICSEARCH_URL` | trống | Tùy chọn OpenSearch; chỉ cần 1 URL, không cần user/pass |
+| `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET` | trống | Tùy chọn S3/MinIO; hỗ trợ alias `S3_*` |
 
-Không đặt bí mật của backend vào biến `NEXT_PUBLIC_*`. Các biến trên chỉ đọc ở server (BFF).
+Không dùng chung `JWT_SECRET` của FastAPI cho `ADMIN_JWT_SECRET`.
 
 ## Chạy local
 
-Cần backend `wc-finder-admin-api` chạy trước (xem `../wc-finder-admin-api/README.md`). Sau đó:
+Từ thư mục gốc monorepo, khởi động DB/Redis (và MinIO nếu cần) bằng compose có sẵn rồi chạy API:
+
+```bash
+cd wc-finder-api
+docker compose up -d db redis minio
+cd ../wc-finder-admin
+
+cp .env.example .env          # điền ADMIN_BOOTSTRAP_* nếu muốn tự tạo SUPER_ADMIN
+set -a; source .env; set +a
+ASPNETCORE_URLS=http://localhost:5080 \
+  dotnet run --project wc-finder-admin-server/WcFinderAdmin.Api --no-launch-profile
+```
+
+Kiểm tra nhanh: `curl http://localhost:5080/health` trả `{"status":"ok","service":"wc-finder-admin-api"}`.
+Lần khởi động đầu tiên cần `wc-finder-api` đã chạy migration schema nghiệp vụ (`toilets`, `reviews`, `reports`, `photos`, `users`, `provinces`, `wards`).
+
+Bootstrap chỉ chạy khi bảng `admin_users` rỗng. Nếu chưa cấu hình biến bootstrap, API vẫn chạy nhưng
+ghi cảnh báo và không có tài khoản đăng nhập; hãy cấu hình rồi khởi động lại (hoặc chạy migration DB
+và tạo tài khoản qua quy trình bootstrap).
+
+## Docker (gộp API + giao diện admin)
+
+`Dockerfile` đóng gói cả API .NET và Next.js admin (standalone) trong một image. Khi container chạy:
+
+- Cổng `8080` phục vụ giao diện admin (Next.js + BFF).
+- API .NET chỉ lắng nghe nội bộ `127.0.0.1:5080`; BFF gọi API qua mạng nội bộ container.
+
+Build từ thư mục `wc-finder-admin` (context gồm `wc-finder-admin-client` và `wc-finder-admin-server`):
 
 ```bash
 cd wc-finder-admin
-cp .env.local.example .env.local
-npm install
-npm run dev
+docker build -t wc-finder-admin .
+docker run --rm -p 8080:8080 --env-file .env wc-finder-admin
 ```
 
-Mở `http://localhost:3000`. Khi backend dùng DB local chung với FastAPI, cần DB/Redis đang chạy
-(ví dụ `docker compose up -d db redis minio` trong `wc-finder-api`).
+Mở `http://localhost:8080`. Biến cần cấu hình: `DATABASE_URL`, `REDIS_URL` (nếu DB/Redis ở host
+thì trỏ `host.docker.internal`), `ADMIN_JWT_SECRET`, `ADMIN_BOOTSTRAP_EMAIL/PASSWORD` (lần đầu),
+`WC_FINDER_API_URL` (địa chỉ FastAPI nhìn từ container) và `ADMIN_COOKIE_SECURE` (`false` khi
+truy cập bằng HTTP local, `true` cho HTTPS/production).
 
-Các lệnh kiểm tra:
+## Vai trò và quyền
+
+| Vai trò | Quyền chính |
+| --- | --- |
+| `VIEWER` | `dashboard.read`, `toilets.read`, `reports.read`, `reviews.read`, `provinces.read` |
+| `MODERATOR` | Thêm `toilets.moderate`, `photos.moderate`, `reports.write`, `reviews.delete`, `users.read` |
+| `ADMIN` | Thêm `toilets.write`, `toilets.delete`, `provinces.write`, `import.run`, `export.run`, `audit.read` |
+| `SUPER_ADMIN` | Toàn bộ quyền trên + `admins.manage` |
+
+Backend tự kiểm tra quyền ở từng endpoint; frontend chỉ ẩn/hiện nút theo cùng ma trận.
+Tài khoản đang đăng nhập không thể tự vô hiệu hoá hoặc tự đổi vai trò; hệ thống chặn thao tác làm mất
+`SUPER_ADMIN` hoạt động cuối cùng. Đặt lại mật khẩu hoặc vô hiệu hoá tài khoản sẽ thu hồi refresh token.
+
+## Nhóm endpoint
+
+Tiền tố chung `/api/admin` (trừ `/health`):
+
+- Auth: `POST /auth/login`, `/auth/refresh`, `/auth/logout`; `GET/PATCH /auth/me`; `POST /auth/change-password`.
+- `GET /dashboard`.
+- `/toilets` (list, detail, create, update, delete, status), `/toilets/export`, `POST /toilets/import?dryRun=`.
+- `/toilets/{id}/photos`, `PATCH /photos/{id}`.
+- `/reports`, `PATCH /reports/{id}`.
+- `/reviews`, `DELETE /reviews/{id}`.
+- `/users`, `/users/{id}`.
+- `/provinces`, `/provinces/{code}`, `/provinces/{code}/wards`, `/wards/{code}`.
+- `/admins` (chỉ `admins.manage`), `POST /admins/{id}/reset-password`.
+- `/audit-logs`, `/audit-logs/entities/{entityType}/{entityId}`.
+
+## Kiểm tra
 
 ```bash
-npm test
-npm run typecheck
-npm run lint
-npm run build
+cd wc-finder-admin
+dotnet build WcFinderAdmin.slnx
+dotnet test WcFinderAdmin.slnx --no-build
 ```
 
-## Kiến trúc BFF
-
-- `src/app/api/auth/*`: đăng nhập, làm mới phiên, đăng xuất; token được ghi vào cookie HttpOnly `wc_admin_at` / `wc_admin_rt`, không trả token về trình duyệt.
-- `src/app/api/admin/[...path]`: kiểm tra Origin với request ghi, gắn Bearer token, tự làm mới khi token sắp hết hạn (30 giây) hoặc upstream trả 401, thử lại một lần với body đã buffer, single-flight refresh theo refresh token.
-- `src/app/api/media/photos`: chỉ chấp nhận key dạng `toilets/<uuid>.(jpg|jpeg|png|webp)` và `size=thumb|full`, chuyển tiếp tới FastAPI `/api/v1/photos/view`.
-- Logic dùng chung nằm ở `src/lib` và có unit test bằng Vitest trong `tests/`.
+Unit test dùng xUnit và không cần mạng/DB. Chạy toàn bộ chuỗi kiểm tra (bao gồm frontend) theo
+`wc-finder-admin/README.md`.

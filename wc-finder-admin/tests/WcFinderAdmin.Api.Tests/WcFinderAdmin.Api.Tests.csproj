@@ -19,7 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\WcFinderAdmin.Api\WcFinderAdmin.Api.csproj" />
+    <ProjectReference Include="..\..\wc-finder-admin-server\WcFinderAdmin.Api\WcFinderAdmin.Api.csproj" />
   </ItemGroup>
 
 </Project>

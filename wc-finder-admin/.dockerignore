@@ -1,0 +1,20 @@
+# Context build là thư mục wc-finder-admin/
+**/node_modules
+**/.next
+**/bin
+**/obj
+**/.vs
+**/.vscode
+**/.idea
+**/.DS_Store
+**/*.user
+**/*.suo
+**/.env
+**/.env.*
+!**/.env.example
+
+wc-finder-admin-client/tests
+wc-finder-admin-client/tsconfig.tsbuildinfo
+tests
+Dockerfile
+.dockerignore
