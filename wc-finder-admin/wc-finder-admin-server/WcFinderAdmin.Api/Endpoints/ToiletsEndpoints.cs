@@ -393,6 +393,36 @@ public static class ToiletsEndpoints
 
         await using var connection = await database.OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
+        var duplicates = (await connection.QueryAsync<DuplicateToiletRow>(new CommandDefinition(
+            """
+            SELECT t.id AS Id,
+                   t.name AS Name,
+                   t.address AS Address
+            FROM toilets t
+            WHERE t.status = 'ACTIVE'
+              AND ST_DWithin(
+                  t.location,
+                  ST_SetSRID(ST_MakePoint(@Longitude, @Latitude), 4326)::geography,
+                  30)
+            ORDER BY ST_Distance(
+                  t.location,
+                  ST_SetSRID(ST_MakePoint(@Longitude, @Latitude), 4326)::geography) ASC
+            LIMIT 5
+            """,
+            new { input.Longitude, input.Latitude },
+            transaction,
+            cancellationToken: ct))).ToList();
+        if (duplicates.Count > 0)
+        {
+            var names = string.Join("; ", duplicates.Select(item =>
+                string.IsNullOrWhiteSpace(item.Name)
+                    ? item.Id.ToString()
+                    : string.IsNullOrWhiteSpace(item.Address)
+                        ? item.Name
+                        : $"{item.Name} ({item.Address})"));
+            throw ApiException.Conflict(
+                $"Đã có WC đang hoạt động trong bán kính 30m: {names}. Kiểm tra trước khi tạo mới.");
+        }
         await connection.ExecuteAsync(new CommandDefinition(
             InsertToiletSql,
             InsertParameters(input, id, now, createdBy),
@@ -670,10 +700,19 @@ public static class ToiletsEndpoints
             """,
             new { Id = id },
             cancellationToken: ct))).ToList();
+        var reviewPhotos = photos
+            .Where(photo => photo.ReviewId.HasValue && photo.Status == "ACTIVE")
+            .GroupBy(photo => photo.ReviewId!.Value)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<ToiletPhotoDto>)group.ToList());
         foreach (var review in reviews)
         {
             review.ToiletName = detail.Name;
             review.UserName = UserDisplay.Resolve(review.UserId, review.UserName);
+            review.Photos = reviewPhotos.TryGetValue(review.Id, out var photosForReview)
+                ? photosForReview
+                : [];
         }
 
         var reports = (await connection.QueryAsync<ReportDto>(new CommandDefinition(
@@ -739,11 +778,11 @@ public static class ToiletsEndpoints
         }
         if (toiletTypeValue is not null)
         {
-            clauses.Add("t.toilet_type = @ToiletType");
+            clauses.Add("UPPER(t.toilet_type) = @ToiletType");
         }
         if (genderValue is not null)
         {
-            clauses.Add("t.gender = @Gender");
+            clauses.Add("UPPER(t.gender) = @Gender");
         }
 
         var where = clauses.Count == 0 ? string.Empty : " WHERE " + string.Join(" AND ", clauses);
@@ -1036,4 +1075,12 @@ public static class ToiletsEndpoints
         public decimal? CleanlinessScore { get; set; }
         public int ReviewCount { get; set; }
     }
+
+internal sealed class DuplicateToiletRow
+{
+    public Guid Id { get; set; }
+    public string? Name { get; set; }
+    public string? Address { get; set; }
+}
+
 }

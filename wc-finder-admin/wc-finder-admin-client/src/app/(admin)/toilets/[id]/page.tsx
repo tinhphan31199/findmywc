@@ -12,6 +12,7 @@ import ErrorState from "@/components/ErrorState";
 import ModerationPanel from "@/components/ModerationPanel";
 import PageHeader from "@/components/PageHeader";
 import PhotoManager from "@/components/PhotoManager";
+import ReviewPhotoStrip from "@/components/ReviewPhotoStrip";
 import Skeleton from "@/components/Skeleton";
 import {
   ReportStatusBadge,
@@ -493,6 +494,10 @@ function RelatedReviews({
                     Không có nhận xét.
                   </p>
                 )}
+                <ReviewPhotoStrip
+                  photos={review.photos ?? []}
+                  className="mt-2"
+                />
               </li>
             );
           })}

@@ -42,7 +42,10 @@ export function getNavigationPlaceInfo(detail: ToiletDetail): NavigationPlaceInf
     hoursText: `${openLabel(detail.open_now)}${order ? ` · ${order}` : ""}`,
     categoryLabel: placeCategoryLabel(detail.toilet_type),
     feeLabel: detail.is_free === true ? "Miễn phí" : detail.is_free === false ? "Có phí" : "Chưa rõ phí",
-    genderLabel: detail.gender === "male" ? "Nam" : detail.gender === "female" ? "Nữ" : detail.gender === "unisex" ? "Unisex" : null,
+    genderLabel: (() => {
+      const gender = (detail.gender ?? "").trim().toLowerCase();
+      return gender === "male" ? "Nam" : gender === "female" ? "Nữ" : gender === "unisex" ? "Unisex" : null;
+    })(),
     amenitiesText: amenities.length > 0 ? amenities.join(" · ") : null,
     verificationText: verifiedAgo ? `${verified} · ${verifiedAgo}` : verified,
     openNow: detail.open_now,

@@ -147,7 +147,7 @@ export const PlaceCard = memo(function PlaceCard({
 // Tile pastel cố định theo loại điểm — cùng bảng với ToiletMarker
 // để card trong list và pin trên bản đồ luôn đồng màu.
 function tileFor(kind: string | null | undefined): string {
-  switch (kind) {
+  switch ((kind ?? "").trim().toUpperCase()) {
     case "CONVENIENCE_STORE":
       return colors.peach;
     case "SUPERMARKET":
@@ -158,9 +158,20 @@ function tileFor(kind: string | null | undefined): string {
       return colors.blush;
     case "GAS_STATION":
       return colors.sunny;
+    case "RESTAURANT":
+      return colors.peach;
+    case "CAFE":
+      return colors.sunny;
+    case "TRANSPORT":
+      return colors.skySoft;
+    case "PARK":
+      return colors.mintBg;
+    case "HOSPITAL":
+      return colors.blush;
     case "PRIVATE":
       return colors.mintBg;
     case "PUBLIC":
+    case "OTHER":
     default:
       return colors.accentSoft;
   }

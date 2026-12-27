@@ -142,6 +142,7 @@ function ReportsQueue() {
   function handleProcessed() {
     void queryClient.invalidateQueries({ queryKey: ["reports"] });
     void queryClient.invalidateQueries({ queryKey: ["toilet"] });
+    void queryClient.invalidateQueries({ queryKey: ["toilets"] });
     void queryClient.invalidateQueries({ queryKey: ["users"] });
     void queryClient.invalidateQueries({ queryKey: ["user"] });
     void queryClient.invalidateQueries({ queryKey: ["dashboard"] });

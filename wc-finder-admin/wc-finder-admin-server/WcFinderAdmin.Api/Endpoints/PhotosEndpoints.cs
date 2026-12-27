@@ -37,6 +37,15 @@ public static class PhotosEndpoints
         {
             throw ApiException.Unprocessable("Chỉ hỗ trợ ảnh JPEG, PNG hoặc WEBP.");
         }
+        byte[] cleanedBytes;
+        try
+        {
+            cleanedBytes = ImageMetadataStripper.Strip(bytes);
+        }
+        catch (InvalidDataException)
+        {
+            throw ApiException.Unprocessable("Ảnh không hợp lệ hoặc bị hỏng.");
+        }
 
         var photoId = Guid.NewGuid();
         var key = $"toilets/{photoId:D}.{extension}";
@@ -58,7 +67,7 @@ public static class PhotosEndpoints
         var uploaded = false;
         try
         {
-            await storage.UploadAsync(key, bytes, contentType, ct);
+            await storage.UploadAsync(key, cleanedBytes, contentType, ct);
             uploaded = true;
             await connection.ExecuteAsync(new CommandDefinition(
                 """
@@ -90,7 +99,8 @@ public static class PhotosEndpoints
                     toiletId = id,
                     photoId,
                     key,
-                    size = bytes.Length,
+                    size = cleanedBytes.Length,
+                    originalSize = bytes.Length,
                     contentType,
                 },
                 http.ClientIp(),

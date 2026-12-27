@@ -7,12 +7,12 @@ FastAPI và cung cấp API cho `wc-finder-admin` (Next.js).
 
 - Xác thực JWT cho quản trị viên: access token 20 phút, refresh token 7 ngày (xoay vòng, thu hồi khi đổi mật khẩu/vô hiệu hoá tài khoản).
 - Phân quyền theo 4 vai trò `SUPER_ADMIN`, `ADMIN`, `MODERATOR`, `VIEWER`.
-- Nghiệp vụ: dashboard, CRUD/kiểm duyệt WC, upload & kiểm duyệt ảnh, hàng đợi báo cáo, đánh giá, người dùng (chỉ đọc), tỉnh/phường, import/export CSV, quản trị viên, audit log.
+- Nghiệp vụ: dashboard, CRUD/kiểm duyệt WC (chặn tạo trùng trong bán kính 30m), upload & kiểm duyệt ảnh (lọc EXIF/metadata trước khi lưu), hàng đợi báo cáo (cập nhật kèm trạng thái/xác minh WC), đánh giá kèm ảnh, người dùng (chỉ đọc), tỉnh/phường, import/export CSV, quản trị viên, audit log.
 - Migration khởi động tự tạo `admin_users`, `admin_refresh_tokens`, `admin_audit_logs`; không tạo/sửa schema nghiệp vụ của FastAPI.
 - Tích hợp ngoài DB đều fail-soft (log cảnh báo, không làm request thất bại):
   - Redis: `INCR nearby:ver`, `SCAN+DEL` các key `provinces:*`, `wards:*`.
   - OpenSearch (tùy chọn): tạo index `toilets` và index/delete document theo schema tương đương FastAPI.
-  - S3/MinIO (tùy chọn): lưu ảnh upload key `toilets/<uuid>.<ext>`, xoá object khi xoá WC.
+  - S3/MinIO (tùy chọn): lưu ảnh upload key `toilets/<uuid>.<ext>` sau khi loại bỏ metadata, xoá object khi xoá WC.
 
 ## Yêu cầu
 

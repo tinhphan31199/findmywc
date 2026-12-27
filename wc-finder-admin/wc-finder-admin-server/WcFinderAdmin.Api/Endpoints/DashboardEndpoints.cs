@@ -29,7 +29,8 @@ public static class DashboardEndpoints
                 (SELECT count(*) FROM reports) AS TotalReports,
                 (SELECT count(*) FROM reviews) AS TotalReviews,
                 (SELECT count(*) FROM users) AS TotalUsers,
-                (SELECT count(*) FROM toilet_photos WHERE status = 'ACTIVE') AS ActivePhotos
+                (SELECT count(*) FROM toilet_photos
+                 WHERE status = 'ACTIVE' AND user_id IS DISTINCT FROM 'AI') AS ActivePhotos
             """,
             cancellationToken: ct));
 

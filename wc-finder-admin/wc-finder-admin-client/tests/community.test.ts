@@ -53,6 +53,23 @@ describe("report helpers", () => {
       status: "DISMISSED",
     });
     expect(buildReportStatusPayload("OPEN", "")).toEqual({ status: "OPEN" });
+    expect(
+      buildReportStatusPayload("RESOLVED", "  Đã xử lý  ", {
+        toiletStatus: "HIDDEN",
+        verificationStatus: "CLOSED",
+      }),
+    ).toEqual({
+      status: "RESOLVED",
+      note: "Đã xử lý",
+      toiletStatus: "HIDDEN",
+      verificationStatus: "CLOSED",
+    });
+    expect(
+      buildReportStatusPayload("OPEN", "   ", {
+        toiletStatus: null,
+        verificationStatus: null,
+      }),
+    ).toEqual({ status: "OPEN" });
   });
 
   it("validates report note length and resolves reporter names", () => {

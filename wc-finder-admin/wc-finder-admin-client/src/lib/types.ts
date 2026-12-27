@@ -210,6 +210,7 @@ export interface Review {
   comment: string | null;
   visitedAt: string | null;
   createdAt: string;
+  photos: ToiletPhoto[];
 }
 
 export interface Report {
@@ -228,6 +229,8 @@ export interface Report {
 export interface ReportStatusUpdatePayload {
   status: ReportStatus;
   note?: string | null;
+  toiletStatus?: ToiletStatus | null;
+  verificationStatus?: VerificationStatus | null;
 }
 
 export interface DashboardStats {

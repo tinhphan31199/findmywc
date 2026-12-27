@@ -134,7 +134,7 @@ export function HelpScreen({ navigation }: Props) {
             onPress={() =>
               noti(
                 "Báo lỗi toilet",
-                "Mở chi tiết toilet đó, kéo xuống phần đánh giá/báo cáo để gửi thông tin sai lệch.",
+                "Mở chi tiết toilet đó, kéo xuống phần đánh giá / Báo cáo vấn đề để gửi thông tin sai lệch.",
               )
             }
           activeOpacity={0.7}

@@ -127,6 +127,7 @@ public sealed class ReviewDto
     public string? Comment { get; set; }
     public DateTime? VisitedAt { get; set; }
     public DateTime CreatedAt { get; set; }
+    public IReadOnlyList<ToiletPhotoDto> Photos { get; set; } = [];
 }
 
 public sealed class ReportDto
@@ -175,6 +176,8 @@ public sealed class ReportStatusUpdateRequest
 {
     public string? Status { get; set; }
     public string? Note { get; set; }
+    public string? ToiletStatus { get; set; }
+    public string? VerificationStatus { get; set; }
 }
 
 public sealed class UserListItemDto

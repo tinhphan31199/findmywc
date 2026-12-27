@@ -6,9 +6,9 @@ Giao diện quản trị WC Finder (Next.js 16 App Router, React 19, Tailwind CS
 
 - `/login`: đăng nhập quản trị, session cookie HttpOnly `wc_admin_at` / `wc_admin_rt`.
 - `/dashboard`: chỉ số tổng quan, báo cáo đang mở, WC cập nhật gần đây.
-- `/toilets`, `/toilets/new`, `/toilets/[id]`: danh sách/lọc/tìm, tạo/sửa WC với bản đồ Leaflet/OSM chọn toạ độ, đổi trạng thái kiểm duyệt, xoá có xác nhận, upload/ẩn/khôi phục ảnh, review và báo cáo liên quan.
-- `/reports`: hàng đợi báo cáo và xử lý kèm ghi chú.
-- `/reviews`: danh sách đánh giá, xoá kèm xác nhận.
+- `/toilets`, `/toilets/new`, `/toilets/[id]`: danh sách/lọc/tìm, tạo/sửa WC với bản đồ Leaflet/OSM chọn toạ độ, đổi trạng thái kiểm duyệt, xoá có xác nhận, upload/ẩn/khôi phục ảnh, review kèm ảnh đính kèm và báo cáo liên quan.
+- `/reports`: hàng đợi báo cáo và xử lý kèm ghi chú, tùy chọn cập nhật trạng thái/xác minh WC.
+- `/reviews`: danh sách đánh giá kèm ảnh đính kèm, xoá kèm xác nhận.
 - `/users`, `/users/[id]`: người dùng (chỉ đọc) và hoạt động gần đây.
 - `/provinces`: quản lý tỉnh/phường hai khung, chặn xoá tỉnh còn phường.
 - `/import-export`: export CSV theo bộ lọc; import CSV qua bước dry-run hiển thị lỗi và chỉ cho áp dụng khi dữ liệu hợp lệ.

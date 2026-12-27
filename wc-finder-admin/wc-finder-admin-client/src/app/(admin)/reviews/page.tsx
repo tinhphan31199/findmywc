@@ -13,6 +13,7 @@ import ConfirmDialog from "@/components/ConfirmDialog";
 import EmptyState from "@/components/EmptyState";
 import ErrorState from "@/components/ErrorState";
 import PageHeader from "@/components/PageHeader";
+import ReviewPhotoStrip from "@/components/ReviewPhotoStrip";
 import Skeleton from "@/components/Skeleton";
 import { useToast } from "@/components/ToastProvider";
 import {
@@ -384,6 +385,10 @@ export default function ReviewsPage() {
                             >
                               {review.comment?.trim() || "Không có nhận xét"}
                             </p>
+                            <ReviewPhotoStrip
+                              photos={review.photos ?? []}
+                              className="mt-2 max-w-[20rem]"
+                            />
                           </td>
                           <td>
                             <div className="min-w-[12rem] max-w-[18rem]">

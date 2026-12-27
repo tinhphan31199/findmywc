@@ -20,6 +20,8 @@ import { auditNote, formatAuditMetadata } from "@/lib/audit";
 import { adminFetch, errorMessage } from "@/lib/client";
 import {
   REPORT_STATUS_LABELS,
+  TOILET_STATUS_LABELS,
+  VERIFICATION_STATUS_LABELS,
   formatDateTime,
   formatNumber,
   shortId,
@@ -27,6 +29,8 @@ import {
 import {
   REPORT_NOTE_MAX_LENGTH,
   REPORT_STATUS_OPTIONS,
+  REPORT_TOILET_STATUS_OPTIONS,
+  REPORT_VERIFICATION_STATUS_OPTIONS,
   buildReportStatusPayload,
   reportReporterName,
   validateReportNote,
@@ -37,6 +41,8 @@ import type {
   Report,
   ReportStatus,
   ReportStatusUpdatePayload,
+  ToiletStatus,
+  VerificationStatus,
 } from "@/lib/types";
 
 export interface ReportProcessDialogProps {
@@ -57,12 +63,18 @@ export default function ReportProcessDialog({
   onClose,
 }: ReportProcessDialogProps) {
   const [status, setStatus] = useState<ReportStatus>(report.status);
+  const [toiletStatus, setToiletStatus] = useState<ToiletStatus | "">("");
+  const [verificationStatus, setVerificationStatus] = useState<
+    VerificationStatus | ""
+  >("");
   const [note, setNote] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const titleId = useId();
   const descriptionId = useId();
   const statusId = useId();
+  const toiletStatusId = useId();
+  const verificationStatusId = useId();
   const noteId = useId();
   const noteErrorId = useId();
   const { toast } = useToast();
@@ -70,8 +82,12 @@ export default function ReportProcessDialog({
   const noteError = validateReportNote(note);
   const trimmedNote = note.trim();
   const statusChanged = status !== report.status;
+  const extrasChanged = Boolean(toiletStatus || verificationStatus);
   const canSubmit =
-    canWrite && !pending && !noteError && (statusChanged || trimmedNote.length > 0);
+    canWrite &&
+    !pending &&
+    !noteError &&
+    (statusChanged || trimmedNote.length > 0 || extrasChanged);
 
   const historyQuery = useQuery({
     queryKey: ["audit", "entity", "report", report.id],
@@ -109,7 +125,7 @@ export default function ReportProcessDialog({
       setError(noteError);
       return;
     }
-    if (!statusChanged && !trimmedNote) {
+    if (!statusChanged && !trimmedNote && !extrasChanged) {
       return;
     }
     setPending(true);
@@ -118,13 +134,22 @@ export default function ReportProcessDialog({
       const body: ReportStatusUpdatePayload = buildReportStatusPayload(
         status,
         note,
+        {
+          toiletStatus: toiletStatus || null,
+          verificationStatus: verificationStatus || null,
+        },
       );
       const updated = await adminFetch<Report>(
         `/api/admin/reports/${encodeURIComponent(report.id)}`,
         { method: "PATCH", body },
       );
       await onProcessed(updated);
-      toast("Đã cập nhật báo cáo.", "success");
+      toast(
+        extrasChanged
+          ? "Đã cập nhật báo cáo và trạng thái WC."
+          : "Đã cập nhật báo cáo.",
+        "success",
+      );
       onClose();
     } catch (cause) {
       setError(
@@ -255,6 +280,71 @@ export default function ReportProcessDialog({
                   Chọn “Đã xử lý” sau khi đã kiểm tra hoặc khắc phục, “Đã bỏ
                   qua” nếu báo cáo không hợp lệ.
                 </p>
+              </div>
+
+              <div className="rounded-xl border border-line bg-surface-muted/40 p-3.5">
+                <p className="text-xs font-semibold text-ink-soft">
+                  Cập nhật trạng thái WC{" "}
+                  <span className="font-normal text-muted">
+                    (không bắt buộc)
+                  </span>
+                </p>
+                <p className="hint mt-0.5">
+                  Chọn khi báo cáo cần đổi trạng thái hiển thị hoặc xác minh
+                  của WC. Mặc định giữ nguyên.
+                </p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label htmlFor={toiletStatusId} className="label">
+                      Trạng thái WC
+                    </label>
+                    <select
+                      id={toiletStatusId}
+                      className="select"
+                      value={toiletStatus}
+                      onChange={(event) => {
+                        setToiletStatus(event.target.value as ToiletStatus | "");
+                        if (error) {
+                          setError(null);
+                        }
+                      }}
+                      disabled={pending}
+                    >
+                      <option value="">Giữ nguyên</option>
+                      {REPORT_TOILET_STATUS_OPTIONS.map((value) => (
+                        <option key={value} value={value}>
+                          {TOILET_STATUS_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor={verificationStatusId} className="label">
+                      Trạng thái xác minh
+                    </label>
+                    <select
+                      id={verificationStatusId}
+                      className="select"
+                      value={verificationStatus}
+                      onChange={(event) => {
+                        setVerificationStatus(
+                          event.target.value as VerificationStatus | "",
+                        );
+                        if (error) {
+                          setError(null);
+                        }
+                      }}
+                      disabled={pending}
+                    >
+                      <option value="">Giữ nguyên</option>
+                      {REPORT_VERIFICATION_STATUS_OPTIONS.map((value) => (
+                        <option key={value} value={value}>
+                          {VERIFICATION_STATUS_LABELS[value]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
               </div>
 
               <div>

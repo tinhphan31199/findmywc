@@ -129,7 +129,7 @@ export const ToiletMarker = memo(function ToiletMarker({
 // Tile pastel theo loại điểm — cùng bảng với PlaceCard để list
 // và bản đồ có rhythm đồng bộ.
 function tileForGlyph(kind: string | null | undefined): string {
-  switch (kind) {
+  switch ((kind ?? "").trim().toUpperCase()) {
     case "CONVENIENCE_STORE":
       return colors.peach;
     case "SUPERMARKET":
@@ -140,9 +140,20 @@ function tileForGlyph(kind: string | null | undefined): string {
       return colors.blush;
     case "GAS_STATION":
       return colors.sunny;
+    case "RESTAURANT":
+      return colors.peach;
+    case "CAFE":
+      return colors.sunny;
+    case "TRANSPORT":
+      return colors.skySoft;
+    case "PARK":
+      return colors.mintBg;
+    case "HOSPITAL":
+      return colors.blush;
     case "PRIVATE":
       return colors.mintBg;
     case "PUBLIC":
+    case "OTHER":
     default:
       return colors.accentSoft;
   }

@@ -94,12 +94,57 @@ public static class ReviewsEndpoints
             SelectSql + whereSql + " ORDER BY r.created_at DESC, r.id ASC LIMIT @Limit OFFSET @Offset",
             parameters,
             cancellationToken: ct))).ToList();
+        var reviews = new List<ReviewDto>(items.Count);
         foreach (var item in items)
         {
             item.UserName = UserDisplay.Resolve(item.UserId, item.UserName);
+            reviews.Add(item);
         }
+        await AttachPhotosAsync(connection, reviews, ct);
 
         return Results.Ok(new PagedResult<ReviewDto>(items, total, normalizedPage, normalizedPageSize));
+    }
+
+    internal static async Task AttachPhotosAsync(
+        NpgsqlConnection connection,
+        IReadOnlyList<ReviewDto> reviews,
+        CancellationToken ct)
+    {
+        if (reviews.Count == 0)
+        {
+            return;
+        }
+
+        var reviewIds = reviews.Select(review => review.Id).ToArray();
+        var photos = await connection.QueryAsync<ToiletPhotoDto>(new CommandDefinition(
+            """
+            SELECT id AS Id,
+                   toilet_id AS ToiletId,
+                   user_id AS UserId,
+                   url AS Url,
+                   thumbnail_url AS ThumbnailUrl,
+                   review_id AS ReviewId,
+                   status AS Status,
+                   created_at AS CreatedAt
+            FROM toilet_photos
+            WHERE review_id IN @ReviewIds
+              AND status = 'ACTIVE'
+            ORDER BY created_at DESC, id ASC
+            """,
+            new { ReviewIds = reviewIds },
+            cancellationToken: ct));
+        var byReview = photos
+            .Where(photo => photo.ReviewId.HasValue)
+            .GroupBy(photo => photo.ReviewId!.Value)
+            .ToDictionary(
+                group => group.Key,
+                group => (IReadOnlyList<ToiletPhotoDto>)group.ToList());
+        foreach (var review in reviews)
+        {
+            review.Photos = byReview.TryGetValue(review.Id, out var reviewPhotos)
+                ? reviewPhotos
+                : [];
+        }
     }
 
     private static async Task<IResult> Delete(

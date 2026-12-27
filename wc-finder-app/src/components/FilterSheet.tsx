@@ -30,6 +30,26 @@ import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
 
+// Đồng bộ enum ToiletType / ToiletGender của BE (chữ hoa).
+const TOILET_TYPES = [
+  ["PUBLIC", "WC công cộng"],
+  ["MALL", "Trung tâm thương mại"],
+  ["RESTAURANT", "Nhà hàng"],
+  ["CAFE", "Quán cà phê"],
+  ["CONVENIENCE_STORE", "Cửa hàng tiện lợi"],
+  ["GAS_STATION", "Cây xăng"],
+  ["TRANSPORT", "Giao thông"],
+  ["PARK", "Công viên"],
+  ["HOSPITAL", "Bệnh viện"],
+  ["OTHER", "Khác"],
+] as const;
+
+const GENDERS = [
+  ["MALE", "Nam"],
+  ["FEMALE", "Nữ"],
+  ["UNISEX", "Unisex"],
+] as const;
+
 type Picking = null | "province" | "ward";
 type SheetTab = "filters" | "area";
 
@@ -575,52 +595,52 @@ export const FilterSheet = forwardRef<
 
                 <Text style={styles.group}>Loại địa điểm</Text>
                 <View style={styles.chips}>
-                  {(
-                    [
-                      ["PUBLIC", "WC công cộng"],
-                      ["PRIVATE", "WC nội bộ"],
-                      ["GAS_STATION", "Cây xăng"],
-                    ] as const
-                  ).map(([v, label]) => (
-                    <TouchableOpacity
-                      key={v}
-                      onPress={() =>
-                        setFilters({
-                          toilet_type: filters.toilet_type === v ? undefined : v,
-                        })
-                      }
-                      style={[styles.chip, filters.toilet_type === v && styles.chipOn]}
-                      accessibilityLabel={label}
-                    >
-                      <Text
-                        style={[
-                          styles.chipText,
-                          filters.toilet_type === v && styles.chipTextOn,
-                        ]}
+                  {TOILET_TYPES.map(([v, label]) => {
+                    const active =
+                      (filters.toilet_type ?? "").trim().toUpperCase() === v;
+                    return (
+                      <TouchableOpacity
+                        key={v}
+                        onPress={() =>
+                          setFilters({ toilet_type: active ? undefined : v })
+                        }
+                        style={[styles.chip, active && styles.chipOn]}
+                        accessibilityLabel={label}
                       >
-                        {label}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text
+                          style={[
+                            styles.chipText,
+                            active && styles.chipTextOn,
+                          ]}
+                        >
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 <Text style={styles.group}>Giới tính</Text>
                 <View style={styles.chips}>
-                  {["male", "female", "unisex"].map((g) => (
-                    <TouchableOpacity
-                      key={g}
-                      onPress={() =>
-                        setFilters({ gender: filters.gender === g ? undefined : g })
-                      }
-                      style={[styles.chip, filters.gender === g && styles.chipOn]}
-                    >
-                      <Text
-                        style={[styles.chipText, filters.gender === g && styles.chipTextOn]}
+                  {GENDERS.map(([g, label]) => {
+                    const active =
+                      (filters.gender ?? "").trim().toUpperCase() === g;
+                    return (
+                      <TouchableOpacity
+                        key={g}
+                        onPress={() =>
+                          setFilters({ gender: active ? undefined : g })
+                        }
+                        style={[styles.chip, active && styles.chipOn]}
                       >
-                        {g === "male" ? "Nam" : g === "female" ? "Nữ" : "Unisex"}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
+                        <Text
+                          style={[styles.chipText, active && styles.chipTextOn]}
+                        >
+                          {label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
 
                 {error && <Text style={styles.error}>{error}</Text>}

@@ -111,20 +111,31 @@ public static class ReportsEndpoints
         ReportStatusUpdateRequest request,
         Database database,
         AuditService audit,
+        SideEffects sideEffects,
+        TimeProvider timeProvider,
         CancellationToken ct)
     {
         var actor = http.RequireAdmin();
-        var status = DomainRules.NormalizeEnum(request.Status);
-        if (status is null || !DomainRules.IsValidReportStatus(status))
-        {
-            throw ApiException.Unprocessable("Trạng thái báo cáo không hợp lệ.");
-        }
+        var status = ValidateOptionalEnum(request.Status, "Trạng thái báo cáo", DomainRules.IsValidReportStatus);
+        var toiletStatus = ValidateOptionalEnum(
+            request.ToiletStatus,
+            "Trạng thái WC",
+            DomainRules.IsValidToiletStatus);
+        var verificationStatus = ValidateOptionalEnum(
+            request.VerificationStatus,
+            "Trạng thái kiểm duyệt",
+            DomainRules.IsValidVerificationStatus);
         var note = EndpointHelpers.Optional(request.Note);
         if (note is { Length: > 2000 })
         {
             throw ApiException.Unprocessable("Ghi chú tối đa 2000 ký tự.");
         }
+        if (status is null && toiletStatus is null && verificationStatus is null && note is null)
+        {
+            throw ApiException.Unprocessable("Cần chọn trạng thái báo cáo hoặc trạng thái WC để cập nhật.");
+        }
 
+        var now = DateTime.SpecifyKind(timeProvider.GetUtcNow().UtcDateTime, DateTimeKind.Unspecified);
         await using var connection = await database.OpenAsync(ct);
         await using var transaction = await connection.BeginTransactionAsync(ct);
         var existing = await connection.QuerySingleOrDefaultAsync<ReportGuardRow>(new CommandDefinition(
@@ -133,22 +144,60 @@ public static class ReportsEndpoints
                    r.toilet_id AS ToiletId,
                    r.type AS Type,
                    r.status AS Status,
-                   t.name AS ToiletName
+                   t.name AS ToiletName,
+                   t.status AS ToiletStatus,
+                   t.verification_status AS ToiletVerificationStatus
             FROM reports r
             JOIN toilets t ON t.id = r.toilet_id
             WHERE r.id = @Id
-            FOR UPDATE OF r
+            FOR UPDATE OF r, t
             """,
             new { Id = id },
             transaction,
             cancellationToken: ct))
             ?? throw ApiException.NotFound("Không tìm thấy báo cáo.");
 
-        await connection.ExecuteAsync(new CommandDefinition(
-            "UPDATE reports SET status = @Status WHERE id = @Id",
-            new { Id = id, Status = status },
-            transaction,
-            cancellationToken: ct));
+        var newReportStatus = status ?? existing.Status;
+        var newToiletStatus = toiletStatus ?? existing.ToiletStatus ?? DomainRules.DefaultStatus;
+        var newVerificationStatus = verificationStatus
+            ?? existing.ToiletVerificationStatus
+            ?? DomainRules.DefaultVerificationStatus;
+        var reportChanged = !string.Equals(newReportStatus, existing.Status, StringComparison.Ordinal);
+        var toiletChanged = !string.Equals(newToiletStatus, existing.ToiletStatus, StringComparison.Ordinal)
+            || !string.Equals(newVerificationStatus, existing.ToiletVerificationStatus, StringComparison.Ordinal);
+
+        if (reportChanged)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                "UPDATE reports SET status = @Status WHERE id = @Id",
+                new { Id = id, Status = newReportStatus },
+                transaction,
+                cancellationToken: ct));
+        }
+        if (toiletChanged)
+        {
+            await connection.ExecuteAsync(new CommandDefinition(
+                """
+                UPDATE toilets
+                SET status = @Status,
+                    verification_status = @VerificationStatus,
+                    updated_at = @Now
+                WHERE id = @Id
+                """,
+                new
+                {
+                    Id = existing.ToiletId,
+                    Status = newToiletStatus,
+                    VerificationStatus = newVerificationStatus,
+                    Now = now,
+                },
+                transaction,
+                cancellationToken: ct));
+        }
+
+        var toiletSummary = toiletChanged
+            ? $", WC {existing.ToiletStatus}/{existing.ToiletVerificationStatus} → {newToiletStatus}/{newVerificationStatus}"
+            : string.Empty;
         await audit.WriteAsync(
             connection,
             transaction,
@@ -156,20 +205,37 @@ public static class ReportsEndpoints
             "report.status",
             "report",
             id.ToString(),
-            $"Cập nhật báo cáo {existing.Type} của WC {existing.ToiletName ?? existing.ToiletId.ToString()}: {existing.Status} → {status}",
+            $"Cập nhật báo cáo {existing.Type} của WC {existing.ToiletName ?? existing.ToiletId.ToString()}: {existing.Status} → {newReportStatus}{toiletSummary}",
             new
             {
                 toiletId = existing.ToiletId,
                 type = existing.Type,
                 before = existing.Status,
-                after = status,
+                after = newReportStatus,
                 note,
+                toilet = new
+                {
+                    before = new
+                    {
+                        status = existing.ToiletStatus,
+                        verificationStatus = existing.ToiletVerificationStatus,
+                    },
+                    after = new
+                    {
+                        status = newToiletStatus,
+                        verificationStatus = newVerificationStatus,
+                    },
+                },
             },
             http.ClientIp(),
             http.UserAgent(),
             ct);
         await transaction.CommitAsync(ct);
 
+        if (toiletChanged)
+        {
+            sideEffects.ToiletChanged(existing.ToiletId);
+        }
         var updated = await LoadAsync(connection, id, ct)
             ?? throw ApiException.NotFound("Không tìm thấy báo cáo.");
         return Results.Ok(updated);
@@ -215,5 +281,7 @@ public static class ReportsEndpoints
         public string Type { get; set; } = string.Empty;
         public string Status { get; set; } = string.Empty;
         public string? ToiletName { get; set; }
+        public string? ToiletStatus { get; set; }
+        public string? ToiletVerificationStatus { get; set; }
     }
 }

@@ -38,6 +38,10 @@ export const toiletApi = {
     offset = 0,
     q?: string,
   ): Promise<NearbyResponse> {
+    // BE/DB lưu enum chữ hoa (OSM import cũ có thể còn chữ thường) —
+    // chuẩn hoá để bộ lọc đã lưu từ bản cũ vẫn khớp.
+    const gender = f.gender?.trim().toUpperCase() || undefined;
+    const toiletType = f.toilet_type?.trim().toUpperCase() || undefined;
     return api.get<NearbyResponse>(
       `/toilets/nearby?${query({
         lat,
@@ -47,9 +51,9 @@ export const toiletApi = {
         offset,
         free_only: f.free_only,
         wheelchair: f.wheelchair,
-        gender: f.gender,
+        gender,
         open_now: f.open_now,
-        toilet_type: f.toilet_type,
+        toilet_type: toiletType,
         sort: f.sort,
         q,
       })}`,
@@ -136,6 +140,9 @@ export const toiletApi = {
     longitude: number;
     address?: string;
     type?: string;
+    gender?: string;
+    content?: string;
+    source?: string;
     is_free?: boolean;
     features?: Record<string, boolean>;
     // Khung giờ "HH:MM-HH:MM" (vd "07:00-22:00") hoặc "24/7"; BE parse được

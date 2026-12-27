@@ -4,6 +4,8 @@ import type {
   ReportStatus,
   ReportStatusUpdatePayload,
   ReportType,
+  ToiletStatus,
+  VerificationStatus,
 } from "./types";
 
 export const REPORT_PAGE_SIZE = 20;
@@ -14,6 +16,20 @@ export const REPORT_STATUS_OPTIONS: readonly ReportStatus[] = [
   "RESOLVED",
   "DISMISSED",
 ];
+
+export const REPORT_TOILET_STATUS_OPTIONS: readonly ToiletStatus[] = [
+  "ACTIVE",
+  "HIDDEN",
+];
+
+export const REPORT_VERIFICATION_STATUS_OPTIONS: readonly VerificationStatus[] =
+  [
+    "UNVERIFIED",
+    "COMMUNITY_VERIFIED",
+    "ADMIN_VERIFIED",
+    "REPORTED",
+    "CLOSED",
+  ];
 
 export const REPORT_TYPE_OPTIONS: readonly ReportType[] = [
   "CLOSED",
@@ -80,12 +96,28 @@ export function hasActiveReportFilters(filters: ReportFilterValues): boolean {
   );
 }
 
+export interface ReportStatusPayloadExtras {
+  toiletStatus?: ToiletStatus | null;
+  verificationStatus?: VerificationStatus | null;
+}
+
 export function buildReportStatusPayload(
   status: ReportStatus,
   note: string,
+  extras?: ReportStatusPayloadExtras,
 ): ReportStatusUpdatePayload {
+  const payload: ReportStatusUpdatePayload = { status };
   const trimmed = note.trim();
-  return trimmed ? { status, note: trimmed } : { status };
+  if (trimmed) {
+    payload.note = trimmed;
+  }
+  if (extras?.toiletStatus) {
+    payload.toiletStatus = extras.toiletStatus;
+  }
+  if (extras?.verificationStatus) {
+    payload.verificationStatus = extras.verificationStatus;
+  }
+  return payload;
 }
 
 export function validateReportNote(note: string): string | null {

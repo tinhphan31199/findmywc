@@ -8,6 +8,12 @@ export type PlaceKind =
   | "DEPARTMENT_STORE"
   | "GAS_STATION"
   | "PUBLIC"
+  | "RESTAURANT"
+  | "CAFE"
+  | "TRANSPORT"
+  | "PARK"
+  | "HOSPITAL"
+  | "OTHER"
   | "PRIVATE"
   | string
   | null
@@ -69,42 +75,60 @@ const CATEGORY_LABELS: Record<string, string> = {
   MALL: "Trung tâm thương mại",
   DEPARTMENT_STORE: "Cửa hàng bách hóa",
   GAS_STATION: "Cây xăng",
+  RESTAURANT: "Nhà hàng",
+  CAFE: "Quán cà phê",
+  TRANSPORT: "Giao thông / bến tàu",
+  PARK: "Công viên",
+  HOSPITAL: "Bệnh viện",
+  OTHER: "Khác",
   PRIVATE: "WC nội bộ",
   PUBLIC: "WC công cộng",
 };
 
 // Nhãn danh mục trơn (không brand) — dùng khi brand label trùng tên điểm.
 export function placeCategoryLabel(kind: PlaceKind): string {
-  return CATEGORY_LABELS[kind ?? ""] ?? "WC công cộng";
+  const key = (kind ?? "").trim().toUpperCase();
+  return CATEGORY_LABELS[key] ?? "WC công cộng";
 }
 
 export function getPlaceIcon(
   toilet_type: PlaceKind,
   name?: string | null,
 ): PlaceIcon {
-  switch (toilet_type) {
+  const kind = (toilet_type ?? "").trim().toUpperCase();
+  switch (kind) {
     case "CONVENIENCE_STORE": {
       const brand = brandOf(name, CONVENIENCE_BRANDS);
-      return { emoji: "🏪", label: brand ?? placeCategoryLabel(toilet_type) };
+      return { emoji: "🏪", label: brand ?? placeCategoryLabel(kind) };
     }
     case "SUPERMARKET": {
       const brand = brandOf(name, MALL_BRANDS);
-      return { emoji: "🛒", label: brand ?? placeCategoryLabel(toilet_type) };
+      return { emoji: "🛒", label: brand ?? placeCategoryLabel(kind) };
     }
     case "MALL": {
       const brand = brandOf(name, MALL_BRANDS);
-      return { emoji: "🏬", label: brand ?? placeCategoryLabel(toilet_type) };
+      return { emoji: "🏬", label: brand ?? placeCategoryLabel(kind) };
     }
     case "DEPARTMENT_STORE":
-      return { emoji: "🏢", label: placeCategoryLabel(toilet_type) };
+      return { emoji: "🏢", label: placeCategoryLabel(kind) };
     case "GAS_STATION": {
       const brand = brandOf(name, GAS_BRANDS);
-      return { emoji: "⛽", label: brand ?? placeCategoryLabel(toilet_type) };
+      return { emoji: "⛽", label: brand ?? placeCategoryLabel(kind) };
     }
+    case "RESTAURANT":
+      return { emoji: "🍽️", label: placeCategoryLabel(kind) };
+    case "CAFE":
+      return { emoji: "☕", label: placeCategoryLabel(kind) };
+    case "TRANSPORT":
+      return { emoji: "🚉", label: placeCategoryLabel(kind) };
+    case "PARK":
+      return { emoji: "🌳", label: placeCategoryLabel(kind) };
+    case "HOSPITAL":
+      return { emoji: "🏥", label: placeCategoryLabel(kind) };
+    case "OTHER":
     case "PRIVATE":
-      return { emoji: "🚻", label: placeCategoryLabel(toilet_type) };
     case "PUBLIC":
     default:
-      return { emoji: "🚻", label: placeCategoryLabel(toilet_type) };
+      return { emoji: "🚻", label: placeCategoryLabel(kind) };
   }
 }

@@ -48,9 +48,19 @@ const TYPES = [
   { label: "Trung tâm thương mại", value: "MALL" },
   { label: "Cây xăng", value: "GAS_STATION" },
   { label: "Nhà hàng", value: "RESTAURANT" },
+  { label: "Giao thông / bến tàu", value: "TRANSPORT" },
   { label: "Công viên", value: "PARK" },
+  { label: "Bệnh viện", value: "HOSPITAL" },
   { label: "Khác", value: "OTHER" },
 ] as const;
+
+const GENDERS = [
+  { label: "Nam", value: "MALE" },
+  { label: "Nữ", value: "FEMALE" },
+  { label: "Unisex", value: "UNISEX" },
+] as const;
+
+type GenderValue = (typeof GENDERS)[number]["value"];
 
 const FEATURE_KEYS = [
   { key: "wheelchair", label: "Xe lăn" },
@@ -107,6 +117,9 @@ export function CheckinScreen() {
   const pickedTextRef = useRef<string | null>(null);
   const searchSeq = useRef(0);
   const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
+  const [gender, setGender] = useState<GenderValue | null>(null);
+  const [content, setContent] = useState("");
+  const [isOpen24h, setIsOpen24h] = useState(false);
   const [isFree, setIsFree] = useState<boolean | null>(null);
   const [features, setFeatures] = useState<Record<string, boolean>>({});
   // Khung giờ đóng/mở (24h): chọn qua time picker, gửi BE dạng "HH:MM-HH:MM".
@@ -299,8 +312,8 @@ export function CheckinScreen() {
       // Khung giờ: nhập 1 trong 2 thì bắt buộc cả 2 phải hợp lệ.
       const openRaw = openTime.trim();
       const closeRaw = closeTime.trim();
-      let openingHours: string | undefined;
-      if (openRaw || closeRaw) {
+      let openingHours: string | undefined = isOpen24h ? "24/7" : undefined;
+      if (!isOpen24h && (openRaw || closeRaw)) {
         const po = parseHHMM(openRaw);
         const pc = parseHHMM(closeRaw);
         if (!po || !pc) throw new Error("BAD_HOURS");
@@ -315,9 +328,13 @@ export function CheckinScreen() {
         longitude: picked.longitude,
         address: sanitizeText(address, 255) || undefined,
         type: type.value,
+        gender: gender ?? undefined,
+        content: sanitizeText(content, 5000) || undefined,
+        source: "COMMUNITY",
         is_free: isFree ?? undefined,
         features,
         opening_hours: openingHours,
+        is_open_24h: isOpen24h || undefined,
       });
       if (photoUri) {
         // Ảnh tải nền sau khi tạo WC: không bắt user ngồi chờ upload
@@ -450,6 +467,9 @@ export function CheckinScreen() {
           name.trim() !== "" ||
           address.trim() !== "" ||
           type.value !== "PUBLIC" ||
+          gender !== null ||
+          content.trim() !== "" ||
+          isOpen24h ||
           isFree !== null ||
           openTime.trim() !== "" ||
           closeTime.trim() !== "" ||
@@ -616,6 +636,26 @@ export function CheckinScreen() {
           ))}
         </View>
 
+        <Text style={styles.label}>Giới tính</Text>
+        <View style={styles.chips}>
+          {GENDERS.map((g) => {
+            const active = gender === g.value;
+            return (
+              <TouchableOpacity
+                key={g.value}
+                onPress={() => setGender(active ? null : g.value)}
+                style={[styles.chip, active && styles.chipOn]}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.chipText, active && styles.chipTextOn]}>
+                  {active ? "✓ " : ""}
+                  {g.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         <Text style={styles.label}>Giá</Text>
         <View style={styles.chips}>
           {[
@@ -642,83 +682,127 @@ export function CheckinScreen() {
         </View>
 
         <Text style={styles.label}>Giờ mở cửa</Text>
-        <View style={styles.hoursRow}>
+        <View style={styles.chips}>
           <TouchableOpacity
-            style={[
-              styles.hoursField,
-              styles.hoursInput,
-              hoursError != null && styles.hoursInputError,
-            ]}
-            activeOpacity={0.7}
-            onPress={() => setPickerFor("open")}
-          >
-            <Text style={openTime ? styles.hoursValue : styles.hoursPlaceholder}>
-              {openTime || "Mở · 07:00"}
-            </Text>
-            {openTime ? (
-              <TouchableOpacity
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                onPress={() => {
-                  setOpenTime("");
-                  setHoursError(null);
-                }}
-                accessibilityLabel="Xoá giờ mở"
-              >
-                <Text style={styles.hoursClear}>×</Text>
-              </TouchableOpacity>
-            ) : null}
-          </TouchableOpacity>
-          <Text style={styles.hoursDash}>–</Text>
-          <TouchableOpacity
-            style={[
-              styles.hoursField,
-              styles.hoursInput,
-              hoursError != null && styles.hoursInputError,
-            ]}
-            activeOpacity={0.7}
-            onPress={() => setPickerFor("close")}
-          >
-            <Text style={closeTime ? styles.hoursValue : styles.hoursPlaceholder}>
-              {closeTime || "Đóng · 22:00"}
-            </Text>
-            {closeTime ? (
-              <TouchableOpacity
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                onPress={() => {
-                  setCloseTime("");
-                  setHoursError(null);
-                }}
-                accessibilityLabel="Xoá giờ đóng"
-              >
-                <Text style={styles.hoursClear}>×</Text>
-              </TouchableOpacity>
-            ) : null}
-          </TouchableOpacity>
-        </View>
-        {pickerFor != null ? (
-          <DateTimePicker
-            value={timePickerValue(
-              pickerFor === "open" ? openTime : closeTime,
-              pickerFor === "open" ? 7 : 22,
-            )}
-            mode="time"
-            is24Hour
-            display="default"
-            onChange={(event, date) => {
-              // Android: hộp thoại tự đóng, event.type = "set" | "dismissed".
-              if (Platform.OS !== "ios") setPickerFor(null);
-              if (event.type === "set" && date) {
-                const v = toHHMM(date);
-                if (pickerFor === "open") setOpenTime(v);
-                else setCloseTime(v);
+            onPress={() => {
+              const next = !isOpen24h;
+              setIsOpen24h(next);
+              if (next) {
+                setOpenTime("");
+                setCloseTime("");
                 setHoursError(null);
+                setPickerFor(null);
               }
             }}
-          />
-        ) : null}
-        <Text style={[styles.hoursHint, hoursError != null && styles.hoursHintError]}>
-          {hoursError ?? "Chạm để chọn giờ mở / đóng (24h). Bỏ trống nếu không rõ giờ."}
-        </Text>
+            style={[styles.chip, isOpen24h && styles.chipOn]}
+            activeOpacity={0.8}
+            accessibilityLabel="Mở cửa 24/7"
+            accessibilityState={{ selected: isOpen24h }}
+          >
+            <Text style={[styles.chipText, isOpen24h && styles.chipTextOn]}>
+              {isOpen24h ? "✓ " : ""}
+              Mở cửa 24/7
+            </Text>
+          </TouchableOpacity>
+        </View>
+        {isOpen24h ? (
+          <Text style={styles.hoursHint}>
+            Đang mở cả ngày (24/7). Bỏ chọn để nhập giờ mở / đóng.
+          </Text>
+        ) : (
+          <>
+            <View style={styles.hoursRow}>
+              <TouchableOpacity
+                style={[
+                  styles.hoursField,
+                  styles.hoursInput,
+                  hoursError != null && styles.hoursInputError,
+                ]}
+                activeOpacity={0.7}
+                onPress={() => setPickerFor("open")}
+              >
+                <Text style={openTime ? styles.hoursValue : styles.hoursPlaceholder}>
+                  {openTime || "Mở · 07:00"}
+                </Text>
+                {openTime ? (
+                  <TouchableOpacity
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    onPress={() => {
+                      setOpenTime("");
+                      setHoursError(null);
+                    }}
+                    accessibilityLabel="Xoá giờ mở"
+                  >
+                    <Text style={styles.hoursClear}>×</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </TouchableOpacity>
+              <Text style={styles.hoursDash}>–</Text>
+              <TouchableOpacity
+                style={[
+                  styles.hoursField,
+                  styles.hoursInput,
+                  hoursError != null && styles.hoursInputError,
+                ]}
+                activeOpacity={0.7}
+                onPress={() => setPickerFor("close")}
+              >
+                <Text style={closeTime ? styles.hoursValue : styles.hoursPlaceholder}>
+                  {closeTime || "Đóng · 22:00"}
+                </Text>
+                {closeTime ? (
+                  <TouchableOpacity
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    onPress={() => {
+                      setCloseTime("");
+                      setHoursError(null);
+                    }}
+                    accessibilityLabel="Xoá giờ đóng"
+                  >
+                    <Text style={styles.hoursClear}>×</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </TouchableOpacity>
+            </View>
+            {pickerFor != null ? (
+              <DateTimePicker
+                value={timePickerValue(
+                  pickerFor === "open" ? openTime : closeTime,
+                  pickerFor === "open" ? 7 : 22,
+                )}
+                mode="time"
+                is24Hour
+                display="default"
+                onChange={(event, date) => {
+                  // Android: hộp thoại tự đóng, event.type = "set" | "dismissed".
+                  if (Platform.OS !== "ios") setPickerFor(null);
+                  if (event.type === "set" && date) {
+                    const v = toHHMM(date);
+                    if (pickerFor === "open") setOpenTime(v);
+                    else setCloseTime(v);
+                    setHoursError(null);
+                  }
+                }}
+              />
+            ) : null}
+            <Text
+              style={[styles.hoursHint, hoursError != null && styles.hoursHintError]}
+            >
+              {hoursError ?? "Chạm để chọn giờ mở / đóng (24h). Bỏ trống nếu không rõ giờ."}
+            </Text>
+          </>
+        )}
+
+        <Text style={styles.label}>Mô tả thêm (tùy chọn)</Text>
+        <TextInput
+          style={[styles.input, styles.contentInput]}
+          placeholder="VD: Sạch sẽ, có vòi xịt, có giấy..."
+          placeholderTextColor={colors.muted}
+          value={content}
+          onChangeText={setContent}
+          multiline
+          maxLength={5000}
+        />
 
         <Text style={styles.label}>Tiện ích</Text>
         <View style={styles.chips}>
@@ -1006,6 +1090,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     color: colors.ink,
     backgroundColor: colors.surface,
+  },
+  contentInput: {
+    height: 104,
+    paddingTop: 12,
+    paddingBottom: 12,
+    textAlignVertical: "top",
   },
   // Dropdown gợi ý địa chỉ từ API tìm kiếm.
   suggBox: {

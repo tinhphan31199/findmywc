@@ -34,7 +34,7 @@ export function buildToiletFeatures(toilets: NearbyToilet[]): FeatureCollection<
 }
 
 function iconFor(kind: string | null | undefined): string {
-  switch (kind) {
+  switch ((kind ?? "").trim().toUpperCase()) {
     case "CONVENIENCE_STORE": return "store";
     case "SUPERMARKET": return "cart";
     case "MALL": return "mall";

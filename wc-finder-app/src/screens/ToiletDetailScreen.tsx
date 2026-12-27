@@ -20,6 +20,7 @@ import {
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { Card, PopHeart } from "../components/ui";
 import { ArtButton } from "../components/ArtButton";
 import { BUTTON_ART, type ButtonArtName } from "../assets/buttonArtSource";
@@ -32,7 +33,7 @@ import { MarkerGlyph } from "../components/markerArt";
 import { ONBOARD_ART_1 } from "../assets/slideArtSource";
 import { CachedImage } from "../components/CachedImage";
 import type { RootStackParamList } from "../navigation/types";
-import type { ReviewItem } from "../types";
+import type { ReportType, ReviewItem } from "../types";
 import { ApiError } from "../services/api";
 import { ensureToken } from "../services/session";
 import { toiletApi } from "../services/toilets";
@@ -98,11 +99,38 @@ const SOURCE_LABELS: Record<string, string> = {
   WCWAY: "WCWay",
 };
 
+const REPORT_OPTIONS: { type: ReportType; label: string }[] = [
+  { type: "CLOSED", label: "WC đã đóng" },
+  { type: "WRONG_LOCATION", label: "Sai vị trí" },
+  { type: "WRONG_INFORMATION", label: "Sai thông tin" },
+  { type: "NO_TOILET", label: "Không có WC" },
+  { type: "DIRTY", label: "Không sạch sẽ" },
+  { type: "NOT_ACCESSIBLE", label: "Không tiếp cận được" },
+  { type: "DUPLICATE", label: "Trùng địa điểm" },
+  { type: "OTHER", label: "Khác" },
+];
+
+function formatDay(d: Date): string {
+  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+}
+
+function normalizeVisitedAt(d: Date): Date {
+  // Giữ ngày theo múi giờ địa phương (buổi trưa) và không gửi thời điểm tương lai.
+  const noon = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12, 0, 0, 0);
+  const now = new Date();
+  return noon.getTime() > now.getTime() ? now : noon;
+}
+
 export function ToiletDetailScreen({ navigation, route }: Props) {
   const insets = useSafeAreaInsets();
   const { id } = route.params;
   const [stars, setStars] = useState(0);
+  const [cleanliness, setCleanliness] = useState<number | null>(null);
+  const [visitedAt, setVisitedAt] = useState<Date | null>(null);
+  const [showVisitedPicker, setShowVisitedPicker] = useState(false);
   const [comment, setComment] = useState("");
+  const [reportType, setReportType] = useState<ReportType | null>(null);
+  const [reportComment, setReportComment] = useState("");
   // Lightbox phóng to ảnh: chạm thumbnail để xem full-res + pinch-zoom.
   const [lightbox, setLightbox] = useState<{
     urls: string[];
@@ -319,7 +347,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       await ensureToken();
       const res = await toiletApi.addReview(id, {
         rating: stars,
+        cleanliness: cleanliness ?? undefined,
         comment: sanitizeText(comment, 2000) || undefined,
+        visited_at: visitedAt ? visitedAt.toISOString() : undefined,
       });
       // Gửi đánh giá xong thì tải ảnh đính kèm lên song song, gắn vào review này.
       const results = await Promise.allSettled(
@@ -332,6 +362,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     },
     onSuccess: ({ failedPhotos, photoCount }) => {
       setComment("");
+      setCleanliness(null);
+      setVisitedAt(null);
+      setShowVisitedPicker(false);
       setReviewPhotos([]);
       setStars(0);
       qc.invalidateQueries({ queryKey: ["reviews", id] });
@@ -363,6 +396,42 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         );
       } else {
         noti("Lỗi", "Không gửi được đánh giá. Thử lại sau.");
+      }
+    },
+  });
+
+  const submitReport = useMutation({
+    mutationFn: async (type: ReportType) => {
+      await ensureToken();
+      return toiletApi.addReport(
+        id,
+        type,
+        sanitizeText(reportComment, 2000) || undefined,
+      );
+    },
+    onSuccess: (res) => {
+      setReportType(null);
+      setReportComment("");
+      qc.invalidateQueries({ queryKey: ["toilet", id] });
+      qc.invalidateQueries({ queryKey: ["nearby"] });
+      qc.invalidateQueries({ queryKey: ["reviews", id] });
+      noti(
+        "Đã gửi báo cáo",
+        res.verification_status === "REPORTED"
+          ? "Cảm ơn bạn! WC đã được đánh dấu để quản trị viên kiểm tra."
+          : "Cảm ơn bạn! Báo cáo đã được ghi nhận.",
+      );
+    },
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 401) {
+        noti("Cần đăng nhập", "Đăng nhập để gửi báo cáo vấn đề.");
+      } else if (e instanceof ApiError && (e.status === 422 || e.status === 400)) {
+        noti(
+          "Báo cáo chưa hợp lệ",
+          "Chọn loại vấn đề và nhập mô tả dưới 2000 ký tự.",
+        );
+      } else {
+        noti("Lỗi", "Không gửi được báo cáo. Thử lại sau.");
       }
     },
   });
@@ -440,12 +509,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   ];
   const priceLabel =
     t.is_free === true ? "Miễn phí" : t.is_free === false ? "Có phí" : "Chưa rõ";
+  const genderValue = (t.gender ?? "").trim().toLowerCase();
   const genderLabel =
-    t.gender === "male"
+    genderValue === "male"
       ? "Nam"
-      : t.gender === "female"
+      : genderValue === "female"
         ? "Nữ"
-        : t.gender === "unisex"
+        : genderValue === "unisex"
           ? "Unisex"
           : "Chưa rõ";
 
@@ -816,6 +886,80 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             ))}
           </View>
           <Text style={styles.rateLabel}>{RATING_LABELS[stars]}</Text>
+          <Text style={styles.formSubLabel}>Độ sạch sẽ (tùy chọn)</Text>
+          <View style={styles.choiceRow}>
+            {[1, 2, 3, 4, 5].map((n) => {
+              const active = cleanliness === n;
+              return (
+                <TouchableOpacity
+                  key={n}
+                  onPress={() => setCleanliness(active ? null : n)}
+                  style={[styles.choiceChip, active && styles.choiceChipOn]}
+                  accessibilityLabel={`Sạch sẽ ${n} trên 5`}
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text
+                    style={[
+                      styles.choiceChipText,
+                      active && styles.choiceChipTextOn,
+                    ]}
+                  >
+                    {n}/5
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <Text style={styles.formSubLabel}>Ngày ghé (tùy chọn)</Text>
+          <View style={styles.dateRow}>
+            <TouchableOpacity
+              style={styles.dateField}
+              onPress={() => setShowVisitedPicker((v) => !v)}
+              accessibilityLabel="Chọn ngày ghé"
+            >
+              <Text style={visitedAt ? styles.dateValue : styles.datePlaceholder}>
+                {visitedAt ? formatDay(visitedAt) : "Chọn ngày"}
+              </Text>
+            </TouchableOpacity>
+            {visitedAt ? (
+              <TouchableOpacity
+                onPress={() => {
+                  setVisitedAt(null);
+                  setShowVisitedPicker(false);
+                }}
+                hitSlop={10}
+                style={styles.dateClear}
+                accessibilityLabel="Xóa ngày ghé"
+              >
+                <Text style={styles.dateClearText}>×</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+          {showVisitedPicker ? (
+            <View style={styles.datePickerWrap}>
+              <DateTimePicker
+                value={visitedAt ?? new Date()}
+                mode="date"
+                maximumDate={new Date()}
+                display={Platform.OS === "ios" ? "inline" : "default"}
+                onChange={(event, date) => {
+                  if (Platform.OS !== "ios") setShowVisitedPicker(false);
+                  if (event.type === "set" && date) {
+                    setVisitedAt(normalizeVisitedAt(date));
+                  }
+                }}
+              />
+              {Platform.OS === "ios" ? (
+                <TouchableOpacity
+                  onPress={() => setShowVisitedPicker(false)}
+                  style={styles.dateDone}
+                  accessibilityLabel="Xong"
+                >
+                  <Text style={styles.dateDoneText}>Xong</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
           <TextInput
             style={styles.commentInput}
             placeholder="Chia sẻ trải nghiệm: sạch sẽ? có vòi xịt? mất phí?"
@@ -1001,6 +1145,85 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             ) : null}
           </>
         )}
+
+        {/* Báo cáo vấn đề: gửi BE để cộng đồng/quản trị viên kiểm tra. */}
+        <Text style={styles.sectionTitle}>Báo cáo vấn đề</Text>
+        <View style={styles.formCard}>
+          <Text style={styles.formLabel}>Thấy thông tin chưa đúng?</Text>
+          <Text style={styles.reportHint}>
+            Chọn vấn đề bạn gặp phải để quản trị viên kiểm tra.
+          </Text>
+          <View style={styles.choiceRow}>
+            {REPORT_OPTIONS.map((o) => {
+              const active = reportType === o.type;
+              return (
+                <TouchableOpacity
+                  key={o.type}
+                  onPress={() => setReportType(active ? null : o.type)}
+                  style={[styles.choiceChip, active && styles.choiceChipOn]}
+                  accessibilityLabel={o.label}
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text
+                    style={[
+                      styles.choiceChipText,
+                      active && styles.choiceChipTextOn,
+                    ]}
+                  >
+                    {o.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TextInput
+            style={styles.commentInput}
+            placeholder="Mô tả thêm (không bắt buộc)..."
+            placeholderTextColor={colors.muted}
+            multiline
+            value={reportComment}
+            onChangeText={setReportComment}
+            onFocus={() => {
+              requireLogin(() => navigation.navigate("Login"), "báo cáo vấn đề");
+            }}
+            maxLength={2000}
+          />
+          <TouchableOpacity
+            onPress={() => {
+              if (submitReport.isPending) return;
+              if (!reportType) {
+                noti(
+                  "Chưa chọn vấn đề",
+                  "Chọn loại vấn đề bạn gặp phải trước khi gửi báo cáo nhé.",
+                );
+                return;
+              }
+              if (
+                !requireLogin(
+                  () => navigation.navigate("Login"),
+                  "báo cáo vấn đề",
+                )
+              ) {
+                return;
+              }
+              submitReport.mutate(reportType);
+            }}
+            disabled={submitReport.isPending}
+            style={[
+              styles.reportBtn,
+              submitReport.isPending && styles.reportBtnBusy,
+            ]}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={
+              submitReport.isPending ? "Đang gửi báo cáo" : "Gửi báo cáo"
+            }
+          >
+            <Text style={styles.reportBtnText}>
+              {submitReport.isPending ? "Đang gửi..." : "Gửi báo cáo"}
+            </Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
 
       {/* Lightbox phóng to ảnh: full-res + pinch-zoom + chuyển ảnh. */}
@@ -1633,4 +1856,127 @@ const styles = StyleSheet.create({
   },
   photoStrip: { gap: spacing.sm },
   photoThumb: { width: 160, height: 112, borderRadius: 20 },
+  formSubLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+    marginTop: spacing.sm,
+    marginBottom: 6,
+  },
+  choiceRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  choiceChip: {
+    minHeight: 36,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  choiceChipOn: {
+    backgroundColor: colors.primaryDark,
+    borderColor: colors.primaryDark,
+  },
+  choiceChipText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+  },
+  choiceChipTextOn: {
+    color: colors.surface,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
+  dateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  dateField: {
+    flex: 1,
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    paddingHorizontal: 14,
+    justifyContent: "center",
+  },
+  dateValue: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  datePlaceholder: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+  },
+  dateClear: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.canvas,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  dateClearText: {
+    fontSize: 18,
+    lineHeight: 20,
+    color: colors.muted,
+    fontFamily: fonts.semiBold,
+  },
+  datePickerWrap: {
+    backgroundColor: colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: spacing.sm,
+    marginBottom: spacing.sm,
+  },
+  dateDone: {
+    alignSelf: "flex-end",
+    paddingHorizontal: 14,
+    minHeight: 36,
+    justifyContent: "center",
+  },
+  dateDoneText: {
+    fontSize: 13,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
+  reportHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    marginTop: 4,
+    marginBottom: spacing.sm,
+  },
+  reportBtn: {
+    minHeight: 48,
+    borderRadius: 999,
+    backgroundColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  reportBtnBusy: { opacity: 0.65 },
+  reportBtnText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
 });
