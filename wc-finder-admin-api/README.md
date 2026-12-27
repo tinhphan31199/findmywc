@@ -34,7 +34,7 @@ nạp bằng `set -a; source .env; set +a` hoặc đặt biến môi trường t
 | `ADMIN_DB_MIGRATE_ON_START` | `true` | Chạy migration bảng admin lúc khởi động |
 | `ADMIN_CORS_ORIGINS` | rỗng | Danh sách origin cách nhau dấu phẩy; không cần khi Next gọi server-to-server |
 | `ASPNETCORE_URLS` | `http://localhost:5121` theo launch profile | Đặt `http://localhost:5080` cho local theo tài liệu |
-| `ELASTICSEARCH_URL`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY` | trống / `true` | Tùy chọn OpenSearch |
+| `ELASTICSEARCH_URL` | trống | Tùy chọn OpenSearch; chỉ cần 1 URL, không cần user/pass |
 | `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `S3_BUCKET` | trống | Tùy chọn S3/MinIO; hỗ trợ alias `S3_*` |
 
 Không dùng chung `JWT_SECRET` của FastAPI cho `ADMIN_JWT_SECRET`.

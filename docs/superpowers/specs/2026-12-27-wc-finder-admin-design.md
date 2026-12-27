@@ -231,9 +231,9 @@ summary, metadata, IP, user-agent). Không ghi mật khẩu/token vào audit.
 | Sửa tỉnh/phường | `SCAN+DEL provinces:*`, `wards:*` | — | — |
 
 - Redis dùng `REDIS_URL` (hỗ trợ dạng `redis://[:pass@]host:port/db`).
-- OpenSearch dùng `ELASTICSEARCH_URL`, `ELASTICSEARCH_USERNAME`,
-  `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`; tạo index `toilets` với mapping
-  tương đương FastAPI nếu chưa có; doc gồm các trường trong `SYNC_SQL` của FastAPI.
+- OpenSearch dùng một URL duy nhất qua `ELASTICSEARCH_URL` (không cần user/password);
+  tạo index `toilets` với mapping tương đương FastAPI nếu chưa có; doc gồm các trường trong
+  `SYNC_SQL` của FastAPI.
 - S3 dùng `AWS_ENDPOINT_URL_S3`/`S3_ENDPOINT`, `AWS_ACCESS_KEY_ID`/`S3_ACCESS_KEY`,
   `AWS_SECRET_ACCESS_KEY`/`S3_SECRET_KEY`, `AWS_REGION`/`S3_REGION`, `S3_BUCKET`.
 - Mọi lỗi tích hợp ngoài DB đều log cảnh báo, không làm request thất bại.
@@ -246,7 +246,7 @@ summary, metadata, IP, user-agent). Không ghi mật khẩu/token vào audit.
 - `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_PASSWORD` (chỉ dùng khi chưa có admin).
 - `ADMIN_CORS_ORIGINS` (mặc định rỗng — không cần vì Next gọi server-to-server),
   `ADMIN_DB_MIGRATE_ON_START=true`.
-- `S3_*`/`AWS_*`, `ELASTICSEARCH_*` như trên (tùy chọn).
+- `S3_*`/`AWS_*`, `ELASTICSEARCH_URL` như trên (tùy chọn).
 - `ASPNETCORE_URLS=http://localhost:5080`.
 
 Next.js (`wc-finder-admin/.env.local.example`):

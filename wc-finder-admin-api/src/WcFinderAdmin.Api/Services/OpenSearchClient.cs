@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Dapper;
@@ -87,7 +86,6 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
     private readonly bool _enabled;
     private readonly HttpClient? _http;
     private readonly string? _baseUrl;
-    private readonly AuthenticationHeaderValue? _authorization;
     private volatile bool _indexEnsured;
     private long _downUntilTicks;
 
@@ -120,15 +118,6 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
             return;
         }
 
-        var user = settings.ElasticsearchUsername;
-        var password = settings.ElasticsearchPassword;
-        if (!string.IsNullOrEmpty(uri.UserInfo))
-        {
-            var parts = uri.UserInfo.Split(':', 2);
-            user = Uri.UnescapeDataString(parts[0]);
-            password = parts.Length == 2 ? Uri.UnescapeDataString(parts[1]) : null;
-        }
-
         var builder = new UriBuilder(uri)
         {
             UserName = string.Empty,
@@ -136,20 +125,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         };
         _baseUrl = builder.Uri.ToString().TrimEnd('/');
 
-        if (!string.IsNullOrEmpty(user))
-        {
-            var token = Convert.ToBase64String(Encoding.UTF8.GetBytes($"{user}:{password ?? string.Empty}"));
-            _authorization = new AuthenticationHeaderValue("Basic", token);
-        }
-
-        var handler = new HttpClientHandler();
-        if (!settings.ElasticsearchVerify)
-        {
-            handler.ServerCertificateCustomValidationCallback =
-                HttpClientHandler.DangerousAcceptAnyServerCertificateValidator;
-        }
-
-        _http = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(10) };
+        _http = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
         _enabled = true;
     }
 
@@ -397,10 +373,6 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         string? contentType = null)
     {
         var request = new HttpRequestMessage(method, _baseUrl + path);
-        if (_authorization is not null)
-        {
-            request.Headers.Authorization = _authorization;
-        }
 
         if (body is not null)
         {

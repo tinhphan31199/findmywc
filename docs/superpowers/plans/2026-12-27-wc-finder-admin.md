@@ -36,7 +36,7 @@
 - Test: `wc-finder-admin-api/tests/WcFinderAdmin.Api.Tests/{WcFinderAdmin.Api.Tests.csproj,DatabaseUrlTests.cs,AdminSettingsTests.cs}`
 
 **Interfaces:**
-- `AdminSettings.Load(IConfiguration, string environmentName)` → settings record with `DatabaseUrl`, `RedisUrl`, `JwtSecret`, `BootstrapEmail`, `BootstrapPassword`, `CorsOrigins`, `MigrateOnStart`, `ElasticsearchUrl/Username/Password/Verify`, `S3Endpoint/Bucket/AccessKey/SecretKey/Region`.
+- `AdminSettings.Load(IConfiguration, string environmentName)` → settings record with `DatabaseUrl`, `RedisUrl`, `JwtSecret`, `BootstrapEmail`, `BootstrapPassword`, `CorsOrigins`, `MigrateOnStart`, `ElasticsearchUrl`, `S3Endpoint/Bucket/AccessKey/SecretKey/Region`.
 - `DatabaseUrl.Normalize(string raw)` → Npgsql connection string; accepts `postgresql+psycopg2://`, URL-encoded credentials, `sslmode` query.
 - `Database` opens `NpgsqlConnection` from a singleton `NpgsqlDataSource`.
 - `MigrationRunner.MigrateAsync()` applies embedded `0001_admin_tables.sql` transactionally with advisory lock and `admin_schema_migrations`.

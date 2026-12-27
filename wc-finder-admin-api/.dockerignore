@@ -1,0 +1,14 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/.idea/
+**/.git/
+**/.DS_Store
+**/*.user
+**/*.suo
+tests/
+.env
+.env.*
+!.env.example
+README.md

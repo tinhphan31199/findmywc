@@ -18,9 +18,6 @@ public sealed record AdminSettings
     public required string[] CorsOrigins { get; init; }
     public required bool MigrateOnStart { get; init; }
     public string? ElasticsearchUrl { get; init; }
-    public string? ElasticsearchUsername { get; init; }
-    public string? ElasticsearchPassword { get; init; }
-    public required bool ElasticsearchVerify { get; init; }
     public string? S3Endpoint { get; init; }
     public string? S3Bucket { get; init; }
     public string? S3AccessKey { get; init; }
@@ -65,7 +62,6 @@ public sealed record AdminSettings
         var databaseUrl = FirstNonEmpty(configuration["DATABASE_URL"], DefaultDatabaseUrl)!;
         var redisUrl = ReadWithDefault(configuration, "REDIS_URL", DefaultRedisUrl);
         var migrate = ParseBool(configuration["ADMIN_DB_MIGRATE_ON_START"], true);
-        var esVerify = ParseBool(configuration["ELASTICSEARCH_VERIFY"], true);
         var cors = (configuration["ADMIN_CORS_ORIGINS"] ?? string.Empty)
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(o => o.TrimEnd('/'))
@@ -94,9 +90,6 @@ public sealed record AdminSettings
             CorsOrigins = cors,
             MigrateOnStart = migrate,
             ElasticsearchUrl = Trim(configuration["ELASTICSEARCH_URL"]),
-            ElasticsearchUsername = Trim(configuration["ELASTICSEARCH_USERNAME"]),
-            ElasticsearchPassword = Trim(configuration["ELASTICSEARCH_PASSWORD"]),
-            ElasticsearchVerify = esVerify,
             S3Endpoint = s3Endpoint,
             S3Bucket = s3Bucket,
             S3AccessKey = FirstNonEmpty(
