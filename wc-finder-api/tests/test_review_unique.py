@@ -164,7 +164,7 @@ def test_migration_0017_head_and_0016_constraint():
     cfg.set_main_option("script_location", str(root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["0021"]
+    assert heads == ["0022"]
     rev = script.get_revision("0016")
     assert rev.down_revision == "0015"
     src = pathlib.Path(rev.path).read_text()
@@ -196,3 +196,8 @@ def test_migration_0017_head_and_0016_constraint():
     presence_src = pathlib.Path(presence.path).read_text()
     assert "in_app" in presence_src
     assert "user_sessions" in presence_src
+    parkings = script.get_revision("0022")
+    assert parkings.down_revision == "0021"
+    parkings_src = pathlib.Path(parkings.path).read_text()
+    assert "parkings" in parkings_src
+    assert "idx_parkings_location" in parkings_src

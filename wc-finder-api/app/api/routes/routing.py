@@ -6,14 +6,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
 from app.core.cache import (
     DIRECTIONS_CACHE_TTL,
+    PARKING_CACHE_TTL,
     cache_get,
     cache_set,
     directions_cache_key,
+    parking_nearby_key,
 )
 from app.core.config import get_settings
 from app.core.rate_limit import limiter, user_or_ip_key
 from app.core.security import get_current_user
-from app.services import goong_service, osrm_service
+from app.services import goong_service, osrm_service, overpass_service
 
 router = APIRouter(prefix="/route", tags=["route"])
 
@@ -142,4 +144,41 @@ def directions(
     if not out:
         raise HTTPException(502, "Không tính được lộ trình, thử lại sau")
     cache_set(ck, out, DIRECTIONS_CACHE_TTL)
+    return out
+
+
+@router.get("/parking")
+@limiter.limit("30/minute")
+@limiter.limit("30/minute", key_func=user_or_ip_key)
+def parking_nearby(
+    request: Request,
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    mode: Literal["motorbike", "car"] = Query("motorbike"),
+    radius_m: int = Query(500, ge=200, le=1500),
+    user_id: str = Depends(get_current_user),
+):
+    """Gợi ý bãi đỗ xe máy/ô tô quanh WC từ OpenStreetMap (Overpass), cache Redis."""
+    c_lat = round(lat, 4) + 0.0
+    c_lng = round(lng, 4) + 0.0
+    ck = parking_nearby_key(c_lat, c_lng, mode, radius_m)
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
+
+    try:
+        items = overpass_service.nearby_parking(c_lat, c_lng, mode, radius_m=radius_m)
+    except httpx.HTTPStatusError as e:
+        log.warning("parking Overpass HTTP %s", e.response.status_code)
+        raise HTTPException(502, "Chưa tải được gợi ý bãi đỗ, thử lại sau") from e
+    except (httpx.HTTPError, ValueError) as e:
+        log.warning("parking Overpass lỗi: %s", type(e).__name__)
+        raise HTTPException(502, "Chưa tải được gợi ý bãi đỗ, thử lại sau") from e
+    out = {
+        "items": items,
+        "mode": mode,
+        "radiusMeters": radius_m,
+        "source": "OpenStreetMap",
+    }
+    cache_set(ck, out, PARKING_CACHE_TTL)
     return out

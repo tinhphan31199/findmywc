@@ -12,6 +12,7 @@ import Svg, { Path } from "react-native-svg";
 import type { RootStackParamList } from "../navigation/types";
 import { useNavigationRoute } from "../hooks/useNavigationRoute";
 import type { RouteMode, RouteStep } from "../services/directions";
+import { fetchNearbyParking, type ParkingMode, type ParkingSuggestion } from "../services/parking";
 import { toiletApi } from "../services/toilets";
 import { useMapStore } from "../stores/mapStore";
 import { colors, fonts, outline, spacing } from "../theme";
@@ -24,12 +25,14 @@ import { ToiletArt } from "../components/markerArt";
 import { HomeUserDot } from "../components/home/HomeMapLayers";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { MapLoadOverlay } from "../components/MapLoadOverlay";
+import { ParkingSuggestions } from "../components/ParkingSuggestions";
 import { StartPointSheet } from "../components/StartPointSheet";
 import { clearNativeCameraStop, clearNativeCameraStopOnRegionChange, easeMapCamera, fitMapCamera, GOONG_MAP_STYLE_URL, HOME_ZOOM, lineFeature, MAX_MAP_ZOOM, MIN_MAP_ZOOM } from "../utils/goongMap";
 import { thumbUrl } from "../utils/image";
 import { getNavigationPlaceInfo, type NavigationPlaceInfo } from "../utils/navigationPlaceInfo";
 import { DASHED_ROUTE_PATTERN_PX, dashArrayForWidth } from "../utils/navigationStyle";
 import { describeFollowingManeuver, describeManeuver } from "../utils/navigationProgress";
+import { distanceMeters } from "../utils/distance";
 import { displayPlaceName, formatDistance, formatWalking } from "../utils/format";
 import { noti } from "../utils/noti";
 
@@ -110,7 +113,17 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const lng = detail.data?.location.longitude;
   const destination = useMemo(() => lat != null && lng != null ? { latitude: lat, longitude: lng } : null, [lat, lng]);
   const [mode, setMode] = useState<RouteMode>("foot");
+  const parkingMode: ParkingMode | null = mode === "motorbike" || mode === "car" ? mode : null;
   const nav = useNavigationRoute(destination, mode, focused);
+  const parkingQuery = useQuery({
+    queryKey: ["parking", lat, lng, parkingMode],
+    queryFn: async () => (destination && parkingMode ? fetchNearbyParking(destination, parkingMode) : []),
+    enabled: destination != null && parkingMode != null,
+    staleTime: 5 * 60_000,
+    gcTime: 15 * 60_000,
+    retry: false,
+  });
+  const parking = useMemo(() => (parkingMode ? parkingQuery.data ?? [] : []), [parkingMode, parkingQuery.data]);
   const manualOrigin = useMapStore((state) => state.routeStart);
   const cameraRef = useRef<CameraRef>(null);
   const arrowRef = useRef<PointAnnotationRef>(null);
@@ -126,6 +139,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const [adsReady, setAdsReady] = useState(false);
   const [lightbox, setLightbox] = useState<{ urls: string[]; index: number } | null>(null);
   const [activeInfoOpen, setActiveInfoOpen] = useState(false);
+  const [selectedParkingId, setSelectedParkingId] = useState<string | null>(null);
   const placeName = displayPlaceName(detail.data?.name);
   const placeInfo = useMemo(() => (detail.data ? getNavigationPlaceInfo(detail.data) : null), [detail.data]);
   const openPhoto = useCallback((urls: string[], index: number) => setLightbox({ urls, index }), []);
@@ -155,6 +169,12 @@ export function DirectionsScreen({ navigation, route }: Props) {
   useEffect(() => {
     if (nav.started) setActiveInfoOpen(false);
   }, [nav.started]);
+  useEffect(() => {
+    setSelectedParkingId(null);
+  }, [lat, lng, mode]);
+  useEffect(() => {
+    if (selectedParkingId && !parking.some((spot) => spot.id === selectedParkingId)) setSelectedParkingId(null);
+  }, [parking, selectedParkingId]);
   useEffect(() => {
     if (!AD_BANNER_UNIT) return;
     let mounted = true;
@@ -212,6 +232,24 @@ export function DirectionsScreen({ navigation, route }: Props) {
       await Linking.openURL(googleWeb);
     } catch { noti("Không mở được bản đồ", "Không tìm thấy ứng dụng bản đồ trên thiết bị."); }
   };
+  const selectParking = (spot: ParkingSuggestion) => {
+    setSelectedParkingId(spot.id);
+    if (!mapReady || !destination) return;
+    const paddingTop = insets.top + topHeight + 24;
+    const paddingBottom = bottomHeight + 24;
+    if (distanceMeters(destination, spot) < 80) {
+      easeMapCamera(cameraRef.current, {
+        centerCoordinate: [spot.longitude, spot.latitude],
+        zoomLevel: 17.5,
+        heading: 0,
+        pitch: 0,
+        padding: { paddingTop, paddingRight: 32, paddingBottom, paddingLeft: 32 },
+        animationDuration: 500,
+      });
+      return;
+    }
+    fitMapCamera(cameraRef.current, [destination, spot], [paddingTop, 48, paddingBottom, 48], 500);
+  };
 
   return <View style={styles.root}>
     {nav.started && focused && <NavigationAwake />}
@@ -247,6 +285,14 @@ export function DirectionsScreen({ navigation, route }: Props) {
         <LineLayer id="directions-route-outline" style={{ lineColor: outline.white95, lineWidth: 11, lineCap: "round", lineJoin: "round", ...(outlineDash ? { lineDasharray: outlineDash } : {}) }} />
         <LineLayer id="directions-route-line" style={{ lineColor: offline ? colors.body : ROUTE_BLUE, lineWidth: 7, lineCap: "round", lineJoin: "round", ...(routeLineDash ? { lineDasharray: routeLineDash } : {}) }} />
       </ShapeSource>}
+      {!nav.started && parkingMode && mapReady && parking.map((spot, index) => {
+        const selected = selectedParkingId === spot.id;
+        return <PointAnnotation key={`parking-${spot.id}`} id={`directions-parking-${index}`} coordinate={[spot.longitude, spot.latitude]} anchor={{ x: 0.5, y: 0.5 }} onSelected={() => selectParking(spot)}>
+          <View collapsable={false} style={[styles.parkingMarker, selected && styles.parkingMarkerSelected]}>
+            <Text style={[styles.parkingMarkerText, selected && styles.parkingMarkerTextSelected]} allowFontScaling={false}>P</Text>
+          </View>
+        </PointAnnotation>;
+      })}
       {mapReady && position && (nav.started ? <PointAnnotation ref={arrowRef} id="navigation-user" coordinate={[position.coords.longitude, position.coords.latitude]} anchor={{ x: 0.5, y: 0.5 }}>
         <View collapsable={false} style={styles.arrowWrap} onLayout={() => arrowRef.current?.refresh()}>
           <Svg width={52} height={52} viewBox="0 0 52 52" accessible={false}>
@@ -309,6 +355,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
         {nav.started && placeInfo && <TouchableOpacity style={[styles.activeInfoButton, activeInfoOpen && styles.controlActive]} onPress={() => setActiveInfoOpen((value) => !value)} accessibilityRole="button" accessibilityState={{ expanded: activeInfoOpen }} accessibilityLabel={activeInfoOpen ? "Ẩn ảnh và thông tin địa điểm" : "Xem ảnh và thông tin địa điểm"}><ArtIcon name="gallery" size={20} /></TouchableOpacity>}
         {!nav.started && <TouchableOpacity style={[styles.startButton, !canStart && styles.buttonDisabled]} disabled={!canStart} onPress={nav.start} accessibilityRole="button" accessibilityState={{ disabled: !canStart }}><ManeuverIcon step={null} size={20} /><Text style={styles.primaryText}>Bắt đầu</Text></TouchableOpacity>}
       </View>
+      {!nav.started && parkingMode && <ParkingSuggestions items={parking} mode={parkingMode} loading={parkingQuery.isFetching} error={parkingQuery.isError} offline={offline} selectedId={selectedParkingId} onSelect={selectParking} onRetry={() => parkingQuery.refetch()} />}
       {!nav.started && <View style={styles.previewActions}>
         {placeInfo && <TouchableOpacity style={styles.activeInfoToggle} onPress={() => setActiveInfoOpen((value) => !value)} accessibilityRole="button" accessibilityState={{ expanded: activeInfoOpen }} accessibilityLabel={activeInfoOpen ? "Ẩn ảnh và thông tin địa điểm" : "Xem ảnh và thông tin địa điểm"}>
           <ArtIcon name="gallery" size={16} />
@@ -360,6 +407,10 @@ const styles = StyleSheet.create({
   destinationMarker: { alignItems: "center", padding: 5 },
   destinationPin: { width: 48, height: 48, borderRadius: 18, backgroundColor: colors.accentSoft, borderWidth: 3, borderColor: colors.surface, alignItems: "center", justifyContent: "center" },
   pinTail: { width: 10, height: 10, backgroundColor: colors.primaryDark, transform: [{ rotate: "45deg" }], marginTop: -5 },
+  parkingMarker: { width: 30, height: 30, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: colors.surface, borderWidth: 2, borderColor: colors.primaryDark, elevation: 4, shadowColor: colors.ink, shadowOpacity: 0.2, shadowRadius: 4, shadowOffset: { width: 0, height: 2 } },
+  parkingMarkerSelected: { backgroundColor: colors.primaryDark, borderColor: colors.surface, transform: [{ scale: 1.12 }] },
+  parkingMarkerText: { fontFamily: fonts.extraBold, fontSize: 14, lineHeight: 18, color: colors.primaryDark, includeFontPadding: false, textAlignVertical: "center" },
+  parkingMarkerTextSelected: { color: colors.surface },
   summary: { position: "absolute", bottom: 0, left: 0, right: 0, paddingTop: 8, gap: 8, backgroundColor: colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, elevation: 10, shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: -4 } },
   sheetHandle: { width: 32, height: 4, borderRadius: 2, alignSelf: "center", backgroundColor: colors.line, marginBottom: 2 },
   placeInfo: { gap: 6 },

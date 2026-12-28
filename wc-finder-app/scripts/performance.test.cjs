@@ -775,6 +775,130 @@ test('routing uses the cached backend directions endpoint and preserves real tur
   } finally { global.fetch = previousFetch; }
 });
 
+test('parking suggestions fetch from the cached backend endpoint and tolerate malformed items', async () => {
+  const calls = [];
+  let handler = async () => ({
+    items: [
+      {
+        id: 'node/1', name: '  Bãi đỗ Bến Thành  ', address: ' 12 Lê Lợi ',
+        latitude: 10.7774, longitude: 106.701, distanceMeters: 60,
+        kind: 'mixed', fee: true, covered: false, capacity: 80,
+      },
+      {
+        id: 'node/2', name: 'Tọa độ lỗi', address: null,
+        latitude: 999, longitude: 106.7, distanceMeters: 10,
+        kind: 'car', fee: null, covered: null, capacity: null,
+      },
+      {
+        id: 'node/3', name: '   ', address: null,
+        latitude: 10.77, longitude: 106.7, distanceMeters: 10,
+        kind: 'car', fee: null, covered: null, capacity: null,
+      },
+      {
+        id: 'node/4', name: 'Loại lạ', address: null,
+        latitude: 10.77, longitude: 106.7, distanceMeters: 10,
+        kind: 'bus', fee: null, covered: null, capacity: null,
+      },
+      {
+        id: 'node/5', name: 'Khoảng cách âm', address: null,
+        latitude: 10.77, longitude: 106.7, distanceMeters: -1,
+        kind: 'motorbike', fee: null, covered: null, capacity: null,
+      },
+      {
+        id: 'node/6', name: 'Bãi xe máy', address: '',
+        latitude: 10.776, longitude: 106.7, distanceMeters: 12.4,
+        kind: 'motorbike', fee: null, covered: true, capacity: 0,
+      },
+    ],
+  });
+  const s = sandbox({
+    './api': { api: { get: async (path, auth, timeoutMs) => { calls.push({ path, auth, timeoutMs }); return handler(); } } },
+    './session': { ensureToken: async () => 'token' },
+  });
+  const { fetchNearbyParking } = s.load('src/services/parking.ts');
+  const items = await fetchNearbyParking({ latitude: 10.7769, longitude: 106.7009 }, 'motorbike');
+  const firstUrl = new URL(calls[0].path, 'http://api.local');
+  assert.equal(firstUrl.pathname, '/route/parking');
+  assert.equal(firstUrl.searchParams.get('lat'), '10.776900');
+  assert.equal(firstUrl.searchParams.get('lng'), '106.700900');
+  assert.equal(firstUrl.searchParams.get('mode'), 'motorbike');
+  assert.equal(firstUrl.searchParams.get('radius_m'), '500');
+  assert.equal(calls[0].auth, true);
+  assert.equal(calls[0].timeoutMs, 8000);
+  assert.equal(items.length, 2);
+  assert.deepEqual(items[0], {
+    id: 'node/1', name: 'Bãi đỗ Bến Thành', address: '12 Lê Lợi',
+    latitude: 10.7774, longitude: 106.701, distanceMeters: 60,
+    kind: 'mixed', fee: true, covered: false, capacity: 80,
+  });
+  assert.equal(items[1].address, null);
+  assert.equal(items[1].fee, null);
+  assert.equal(items[1].covered, true);
+  assert.equal(items[1].capacity, null);
+
+  await fetchNearbyParking({ latitude: 10, longitude: 106 }, 'car', 700);
+  const carUrl = new URL(calls[1].path, 'http://api.local');
+  assert.equal(carUrl.searchParams.get('mode'), 'car');
+  assert.equal(carUrl.searchParams.get('radius_m'), '700');
+
+  handler = async () => ({ items: 'bad' });
+  assert.deepEqual(await fetchNearbyParking({ latitude: 10, longitude: 106 }, 'car'), []);
+  handler = async () => { throw new Error('offline fixture'); };
+  await assert.rejects(fetchNearbyParking({ latitude: 10, longitude: 106 }, 'car'), /offline fixture/);
+});
+
+test('parking helpers describe vehicle type, fee, cover and capacity for cards', () => {
+  const s = sandbox();
+  const { parkingKindLabel, parkingDetailLabels } = s.load('src/utils/parking.ts');
+  assert.equal(parkingKindLabel('motorbike'), 'Xe máy');
+  assert.equal(parkingKindLabel('car'), 'Ô tô');
+  assert.equal(parkingKindLabel('mixed'), 'Xe máy & ô tô');
+  const base = { id: 'node/1', name: 'Bãi đỗ', address: null, latitude: 10.77, longitude: 106.7, distanceMeters: 40 };
+  assert.deepEqual(parkingDetailLabels({ ...base, kind: 'motorbike', fee: true, covered: true, capacity: 120 }, 'motorbike'), ['Xe máy', 'Có phí', 'Có mái che']);
+  assert.deepEqual(parkingDetailLabels({ ...base, kind: 'car', fee: false, covered: null, capacity: 40 }, 'car'), ['Ô tô', 'Miễn phí', '40 chỗ']);
+  assert.deepEqual(parkingDetailLabels({ ...base, kind: 'mixed', fee: null, covered: null, capacity: null }, 'motorbike'), ['Xe máy & ô tô']);
+});
+
+test('directions suggests nearby parking only for motorbike and car without breaking compact navigation', () => {
+  const source = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
+  const component = fs.readFileSync(path.join(root, 'src/components/ParkingSuggestions.tsx'), 'utf8');
+  assert.match(source, /const parkingMode: ParkingMode \| null = mode === "motorbike" \|\| mode === "car" \? mode : null;/);
+  assert.match(source, /queryKey: \["parking", lat, lng, parkingMode\]/);
+  assert.match(source, /enabled: destination != null && parkingMode != null/);
+  assert.match(source, /fetchNearbyParking\(destination, parkingMode\)/);
+  assert.match(source, /\{!nav\.started && parkingMode && <ParkingSuggestions[^>]*selectedId=\{selectedParkingId\}/);
+  assert.match(source, /\{!nav\.started && parkingMode && mapReady && parking\.map\(\(spot, index\) =>/);
+  assert.match(source, /id=\{`directions-parking-\$\{index\}`\}/);
+  assert.match(source, /onSelected=\{\(\) => selectParking\(spot\)\}/);
+  assert.match(source, /setSelectedParkingId\(null\)/);
+  assert.match(source, /easeMapCamera\(cameraRef\.current/);
+  assert.match(source, /fitMapCamera\(cameraRef\.current, \[destination/);
+  assert.equal(source.includes('parking.map((spot, index) =>'), true);
+  assert.ok(source.indexOf('styles.summaryRow') < source.indexOf('<ParkingSuggestions'));
+  assert.ok(source.indexOf('<ParkingSuggestions') < source.indexOf('styles.previewActions'));
+  assert.ok(source.includes('<BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />'));
+  assert.ok(component.includes('activityIndicator') || component.includes('ActivityIndicator'));
+  assert.ok(component.includes('Chỗ đỗ gần WC'));
+  assert.ok(component.includes('OpenStreetMap'));
+  assert.ok(component.includes('Cách WC'));
+  assert.ok(component.includes('accessibilityState={{ selected }}'));
+  assert.ok(component.includes('onPress={() => onSelect(spot)}'));
+  assert.ok(component.includes('onRetry'));
+});
+
+test('parking suggestion strip handles loading, offline, error, empty and selectable cards', () => {
+  const component = fs.readFileSync(path.join(root, 'src/components/ParkingSuggestions.tsx'), 'utf8');
+  assert.ok(component.includes('Đang tìm chỗ đỗ xe…'));
+  assert.ok(component.includes('Cần mạng để gợi ý chỗ đỗ xe'));
+  assert.ok(component.includes('Chưa tải được gợi ý chỗ đỗ'));
+  assert.ok(component.includes('Chưa tìm thấy chỗ đỗ xe gần WC'));
+  assert.ok(component.includes('Thử lại'));
+  assert.ok(component.includes('accessibilityRole="button"'));
+  assert.match(component, /<ScrollView[\s\S]*?horizontal/);
+  assert.ok(component.includes('parkingDetailLabels'));
+  assert.match(component, /minHeight: 44/);
+});
+
 const navigationTrip = () => ({
   coords: [{ latitude: 10, longitude: 106 }, { latitude: 10.001, longitude: 106 }, { latitude: 10.001, longitude: 106.001 }],
   distanceMeters: 220, durationSeconds: 180, fallback: false,

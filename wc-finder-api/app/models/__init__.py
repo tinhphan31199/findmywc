@@ -1,5 +1,6 @@
 from app.models.favorite import Favorite
 from app.models.gamification import ContributionEvent, ToiletVerification
+from app.models.parking import Parking
 from app.models.password_reset import PasswordReset
 from app.models.photo import ToiletPhoto
 from app.models.province import Province, Ward
@@ -12,6 +13,7 @@ from app.models.user_session import UserSession
 __all__ = [
     "ContributionEvent",
     "Favorite",
+    "Parking",
     "PasswordReset",
     "Province",
     "Report",

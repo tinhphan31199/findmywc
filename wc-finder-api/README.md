@@ -8,7 +8,7 @@ Backend FastAPI cho app Flushy: tìm WC gần nhất, chi tiết địa điểm,
 - **Hạ tầng:** PostgreSQL/PostGIS (Docker `db`, port 5433), Redis (6380), MinIO/S3 (9000/9001)
 - **Tích hợp optional:** OpenSearch (`ELASTICSEARCH_URL`),
   Google Sign-In (`GOOGLE_CLIENT_IDS` / `GOOGLE_CLIENT_SECRET_FILE`), SMTP (reset mật khẩu),
-  Places/Route (`GOONG_API_KEY` — Goong REST v2).
+  Places/Route (`GOONG_API_KEY` — Goong REST v2), gợi ý bãi đỗ OpenStreetMap/Overpass (không cần key).
   Thiếu key thì tính năng tương ứng fail-soft / trả lỗi rõ ràng.
 
 ## Chạy nhanh với Docker Compose
@@ -61,7 +61,7 @@ Trong container: `docker compose exec api alembic upgrade head` (nếu muốn ch
 
 ## Migrations (Alembic)
 
-- Thư mục `migrations/versions/`, head hiện tại **0015** (`0015_trgm_search_indexes.py`).
+- Thư mục `migrations/versions/`, head hiện tại **0022** (`0022_parkings.py`).
 - Tạo revision mới: `alembic revision -m "mô tả ngắn"`.
 - Xem SQL offline: `alembic upgrade head --sql`.
 - Migration mới sẽ tự apply ở lần start API kế tiếp.
@@ -105,18 +105,19 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 | Storage | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_PUBLIC_URL` | Nhận alias `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_S3_PUBLIC_URL` |
 | Search | `ELASTICSEARCH_URL`, `ELASTICSEARCH_SYNC_ON_STARTUP`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`, `ELASTICSEARCH_CA_CERT` | Không set URL → no-op, tự fallback PostGIS/ILIKE; `ELASTICSEARCH_SYNC_ON_STARTUP=false` mặc định tắt sync lúc start |
 | Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Dùng cho mã reset mật khẩu; thiếu → 503 |
-| Places/Route | `GOONG_API_KEY` | Goong REST v2 là nhà cung cấp duy nhất cho autocomplete, place detail, distance matrix. Goong không có dữ liệu giao thông thời gian thực nên `/route/eta` trả ETA lái xe ước tính (`eta_seconds`, `distance_meters`). Thiếu key → 503. `/route/directions` dùng OSRM FOSSGIS (không cần key) và cache Redis 24h theo cặp điểm + phương tiện |
+| Places/Route | `GOONG_API_KEY` | Goong REST v2 là nhà cung cấp duy nhất cho autocomplete, place detail, distance matrix. Goong không có dữ liệu giao thông thời gian thực nên `/route/eta` trả ETA lái xe ước tính (`eta_seconds`, `distance_meters`). Thiếu key → 503. `/route/directions` dùng OSRM FOSSGIS (không cần key) và cache Redis 24h theo cặp điểm + phương tiện. `/route/parking` dùng Overpass API (OpenStreetMap, không cần key) và cache Redis 1h theo WC + phương tiện + bán kính |
 
 Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 
 ## Endpoint chính (`/api/v1`)
 
 - `/toilets` — nearby, duplicates, detail; thêm (`POST /toilets`), cập nhật kèm ảnh/review/ảnh thảo luận (`PUT|PATCH /toilets/{id}`), xoá (`DELETE /toilets/{id}`) không cần đăng nhập — xem [docs/toilet-crud-api.md](docs/toilet-crud-api.md)
+- `/parkings` — thêm bãi đỗ xe vào bảng `parkings` (`POST /parkings`, không cần đăng nhập) — xem [docs/parking-api.md](docs/parking-api.md)
 - `/toilets/{id}/reviews`, `/toilets/{id}/reports`, ảnh cộng đồng (`uploads.py`)
 - `/auth` — anonymous, register, login, Google, refresh, forgot, reset
 - `/users` — me, me/stats, delete me
 - `/provinces`, `/wards` — dữ liệu khu vực
-- `/places` — tìm kiếm địa chỉ (Goong REST v2); `/route/eta` — ETA lái xe ước tính (Goong Distance Matrix); `/route/directions` — lộ trình chi tiết (OSRM, cache Redis)
+- `/places` — tìm kiếm địa chỉ (Goong REST v2); `/route/eta` — ETA lái xe ước tính (Goong Distance Matrix); `/route/directions` — lộ trình chi tiết (OSRM, cache Redis); `/route/parking` — gợi ý bãi đỗ xe máy/ô tô quanh WC (Overpass/OpenStreetMap, cache Redis 1h, `mode=motorbike|car`, `radius_m=200..1500`)
 - `/health` — healthcheck
 
 ## Cấu trúc thư mục
@@ -125,17 +126,17 @@ Không commit `.env` hay file trong `secrets/` (đã ignore trong `.gitignore`).
 wc-finder-api/
 ├── app/
 │   ├── main.py               # FastAPI app, lifespan, middleware, router wiring
-│   ├── api/routes/           # health, toilets, reviews, reports,
+│   ├── api/routes/           # health, toilets, parkings, reviews, reports,
 │   │                         #   uploads, auth, users, provinces (+wards), places, routing
 │   ├── core/                 # config, database, security, passwords, google, mailer,
 │   │                         #   cache (Redis), rate_limit (slowapi)
-│   ├── models/               # Toilet, Review, Report, ToiletPhoto, User, PasswordReset, Province, Ward
+│   ├── models/               # Toilet, Parking, Review, Report, ToiletPhoto, User, PasswordReset, Province, Ward
 │   ├── repositories/         # toilet_repository (PostGIS queries)
-│   ├── schemas/              # Pydantic: toilet, review, report, upload, auth, user
+│   ├── schemas/              # Pydantic: toilet, parking, review, report, upload, auth, user
 │   ├── services/             # elastic_service, search_service, text_utils, goong_service, osrm_service
 │   ├── seeds/                # JSON seed WC (wcway/Google Maps) + runner.py
 │   └── workers/              # wcway_import, google_maps_import, fuel_retail_import, province_sync, osm_import, province_bboxes
-├── migrations/               # Alembic 0001–0015
+├── migrations/               # Alembic 0001–0022
 ├── tests/                    # pytest + conftest.py
 ├── alembic.ini
 ├── docker-compose.yml
