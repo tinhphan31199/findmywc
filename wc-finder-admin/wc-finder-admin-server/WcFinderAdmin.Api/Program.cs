@@ -58,6 +58,7 @@ app.MapAuthEndpoints();
 app.MapAdminsEndpoints();
 app.MapDashboardEndpoints();
 app.MapToiletsEndpoints();
+app.MapParkingsEndpoints();
 app.MapPhotosEndpoints();
 app.MapReportsEndpoints();
 app.MapReviewsEndpoints();

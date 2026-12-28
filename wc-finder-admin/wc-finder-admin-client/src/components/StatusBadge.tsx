@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import {
+  parkingStatusLabel,
   photoStatusLabel,
   reportStatusLabel,
   reportTypeLabel,
@@ -9,6 +10,7 @@ import {
 } from "@/lib/format";
 import type { Role } from "@/lib/permissions";
 import type {
+  ParkingStatus,
   PhotoStatus,
   ReportStatus,
   ReportType,
@@ -41,6 +43,19 @@ export function ToiletStatusBadge({ status }: { status: ToiletStatus }) {
   return (
     <StatusBadge tone={TOILET_STATUS_TONE[status] ?? "neutral"}>
       {toiletStatusLabel(status)}
+    </StatusBadge>
+  );
+}
+
+const PARKING_STATUS_TONE: Record<ParkingStatus, BadgeTone> = {
+  ACTIVE: "success",
+  HIDDEN: "warn",
+};
+
+export function ParkingStatusBadge({ status }: { status: ParkingStatus }) {
+  return (
+    <StatusBadge tone={PARKING_STATUS_TONE[status] ?? "neutral"}>
+      {parkingStatusLabel(status)}
     </StatusBadge>
   );
 }

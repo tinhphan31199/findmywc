@@ -356,3 +356,12 @@ export function IconCamera(props: IconProps) {
     </Svg>
   );
 }
+
+export function IconParking(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="4" />
+      <path d="M9.5 17V7.5h3.2a2.7 2.7 0 0 1 0 5.4H9.5" />
+    </Svg>
+  );
+}

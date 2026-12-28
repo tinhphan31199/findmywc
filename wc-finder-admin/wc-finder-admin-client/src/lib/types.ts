@@ -188,6 +188,42 @@ export interface ToiletStatusResponse {
   verificationStatus: VerificationStatus;
 }
 
+export type ParkingKind = "motorbike" | "car" | "mixed";
+
+export type ParkingStatus = "ACTIVE" | "HIDDEN";
+
+export interface Parking {
+  id: string;
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  kind: ParkingKind;
+  fee: boolean | null;
+  covered: boolean | null;
+  capacity: number | null;
+  source: string;
+  sourceId: string | null;
+  status: ParkingStatus;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ParkingWritePayload {
+  name: string;
+  address: string | null;
+  latitude: number;
+  longitude: number;
+  kind: ParkingKind;
+  fee: boolean | null;
+  covered: boolean | null;
+  capacity: number | null;
+  source: string | null;
+  sourceId: string | null;
+  status: ParkingStatus;
+}
+
 export interface ToiletPhoto {
   id: string;
   toiletId: string;

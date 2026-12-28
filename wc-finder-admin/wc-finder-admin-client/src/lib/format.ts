@@ -90,6 +90,17 @@ export const USER_ACTIVITY_LABELS: Record<string, string> = {
   REPORT: "Báo cáo",
 };
 
+export const PARKING_KIND_LABELS: Record<string, string> = {
+  motorbike: "Xe máy",
+  car: "Ô tô",
+  mixed: "Xe máy & ô tô",
+};
+
+export const PARKING_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "Đang hiển thị",
+  HIDDEN: "Đã ẩn",
+};
+
 function parseApiDate(value: string | null | undefined): Date | null {
   if (!value) {
     return null;
@@ -205,4 +216,32 @@ export function toiletTypeLabel(value: string | null | undefined): string {
 
 export function genderLabel(value: string | null | undefined): string {
   return lookup(GENDER_LABELS, value);
+}
+
+export function parkingKindLabel(value: string | null | undefined): string {
+  return lookup(PARKING_KIND_LABELS, value);
+}
+
+export function parkingStatusLabel(value: string | null | undefined): string {
+  return lookup(PARKING_STATUS_LABELS, value);
+}
+
+export function parkingFeeLabel(value: boolean | null | undefined): string {
+  if (value === true) {
+    return "Có phí";
+  }
+  if (value === false) {
+    return "Miễn phí";
+  }
+  return "Chưa rõ";
+}
+
+export function parkingCoveredLabel(value: boolean | null | undefined): string {
+  if (value === true) {
+    return "Có mái che";
+  }
+  if (value === false) {
+    return "Không mái che";
+  }
+  return "Chưa rõ";
 }

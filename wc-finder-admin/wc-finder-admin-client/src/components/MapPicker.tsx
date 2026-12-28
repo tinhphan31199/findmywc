@@ -7,7 +7,11 @@ export interface MapPickerProps {
   longitude: number | null;
   onPick: (latitude: number, longitude: number) => void;
   disabled?: boolean;
+  ariaLabel?: string;
 }
+
+const DEFAULT_MAP_ARIA_LABEL =
+  "Bản đồ chọn vị trí WC. Nhấp vào bản đồ hoặc kéo ghim để chọn tọa độ.";
 
 const LeafletMapCanvas = dynamic(() => import("./LeafletMapCanvas"), {
   ssr: false,
@@ -27,6 +31,7 @@ export default function MapPicker({
   longitude,
   onPick,
   disabled = false,
+  ariaLabel = DEFAULT_MAP_ARIA_LABEL,
 }: MapPickerProps) {
   return (
     <div
@@ -37,6 +42,7 @@ export default function MapPicker({
         latitude={latitude}
         longitude={longitude}
         onPick={onPick}
+        ariaLabel={ariaLabel}
       />
     </div>
   );

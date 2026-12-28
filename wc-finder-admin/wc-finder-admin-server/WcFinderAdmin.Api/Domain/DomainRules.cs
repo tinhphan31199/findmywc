@@ -15,6 +15,7 @@ public static class DomainRules
     public const string DefaultSource = "COMMUNITY";
     public const string DefaultStatus = "ACTIVE";
     public const string DefaultVerificationStatus = "UNVERIFIED";
+    public const string DefaultParkingKind = "mixed";
 
     public const int MaxNameLength = 255;
     public const int MaxAddressLength = 2000;
@@ -24,6 +25,7 @@ public static class DomainRules
     public const int MaxOpeningHoursLength = 100;
     public const int MaxSourceLength = 50;
     public const int MaxSourceIdLength = 255;
+    public const int MaxParkingCapacity = 100000;
 
     public static readonly string[] ToiletTypes =
     [
@@ -50,6 +52,10 @@ public static class DomainRules
 
     public static readonly string[] ReportStatuses = ["OPEN", "RESOLVED", "DISMISSED"];
 
+    public static readonly string[] ParkingKinds = ["motorbike", "car", "mixed"];
+
+    public static readonly string[] ParkingStatuses = ["ACTIVE", "HIDDEN"];
+
     private static readonly HashSet<string> ToiletTypeSet = new(ToiletTypes, StringComparer.Ordinal);
     private static readonly HashSet<string> GenderSet = new(Genders, StringComparer.Ordinal);
     private static readonly HashSet<string> ToiletStatusSet = new(ToiletStatuses, StringComparer.Ordinal);
@@ -57,6 +63,8 @@ public static class DomainRules
     private static readonly HashSet<string> PhotoStatusSet = new(PhotoStatuses, StringComparer.Ordinal);
     private static readonly HashSet<string> ReportTypeSet = new(ReportTypes, StringComparer.Ordinal);
     private static readonly HashSet<string> ReportStatusSet = new(ReportStatuses, StringComparer.Ordinal);
+    private static readonly HashSet<string> ParkingKindSet = new(ParkingKinds, StringComparer.Ordinal);
+    private static readonly HashSet<string> ParkingStatusSet = new(ParkingStatuses, StringComparer.Ordinal);
 
     private static readonly Regex TimeRegex = new(
         @"^([01]\d|2[0-3]):[0-5]\d$",
@@ -78,6 +86,26 @@ public static class DomainRules
         }
         return value.Trim().ToUpperInvariant();
     }
+
+    public static string? NormalizeParkingKind(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+        return value.Trim().ToLowerInvariant();
+    }
+
+    public static bool IsValidParkingKind(string? value)
+    {
+        var normalized = NormalizeParkingKind(value);
+        return normalized is not null && ParkingKindSet.Contains(normalized);
+    }
+
+    public static bool IsValidParkingStatus(string? value) => IsIn(ParkingStatusSet, value);
+
+    public static bool IsValidParkingCapacity(int? value) =>
+        value is null || (value >= 1 && value <= MaxParkingCapacity);
 
     public static bool IsValidToiletType(string? value) => IsIn(ToiletTypeSet, value);
 

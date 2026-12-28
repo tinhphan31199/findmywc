@@ -7,6 +7,7 @@ Giao diện quản trị WC Finder (Next.js 16 App Router, React 19, Tailwind CS
 - `/login`: đăng nhập quản trị, session cookie HttpOnly `wc_admin_at` / `wc_admin_rt`.
 - `/dashboard`: chỉ số tổng quan, báo cáo đang mở, WC cập nhật gần đây.
 - `/toilets`, `/toilets/new`, `/toilets/[id]`: danh sách/lọc/tìm, tạo/sửa WC với bản đồ Leaflet/OSM chọn toạ độ, đổi trạng thái kiểm duyệt, xoá có xác nhận, upload/ẩn/khôi phục ảnh, review kèm ảnh đính kèm và báo cáo liên quan.
+- `/parkings`: danh sách/lọc/tìm bãi đỗ xe theo loại và trạng thái, tạo/sửa bãi đỗ xe với bản đồ Leaflet/OSM chọn toạ độ, xoá có xác nhận; thao tác ghi/xoá yêu cầu quyền `parkings.write`/`parkings.delete`.
 - `/reports`: hàng đợi báo cáo và xử lý kèm ghi chú, tùy chọn cập nhật trạng thái/xác minh WC.
 - `/reviews`: danh sách đánh giá kèm ảnh đính kèm, xoá kèm xác nhận.
 - `/users`, `/users/[id]`: người dùng (chỉ đọc) và hoạt động gần đây.

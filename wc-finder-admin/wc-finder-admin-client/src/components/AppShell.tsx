@@ -18,6 +18,7 @@ import {
   IconMap,
   IconMapPin,
   IconMenu,
+  IconParking,
   IconScroll,
   IconShield,
   IconStar,
@@ -55,6 +56,12 @@ const NAV_GROUPS: readonly NavGroup[] = [
         label: "WC Finder",
         icon: IconMapPin,
         permissions: ["toilets.read"],
+      },
+      {
+        href: "/parkings",
+        label: "Bãi đỗ xe",
+        icon: IconParking,
+        permissions: ["parkings.read"],
       },
       {
         href: "/reports",

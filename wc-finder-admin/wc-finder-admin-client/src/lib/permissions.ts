@@ -8,6 +8,9 @@ export const PERMISSIONS = [
   "toilets.write",
   "toilets.delete",
   "toilets.moderate",
+  "parkings.read",
+  "parkings.write",
+  "parkings.delete",
   "photos.moderate",
   "reports.read",
   "reports.write",
@@ -30,6 +33,7 @@ export const PERMISSIONS_BY_ROLE: Record<Role, readonly Permission[]> = {
   ADMIN: [
     "dashboard.read",
     "toilets.read",
+    "parkings.read",
     "reports.read",
     "reviews.read",
     "provinces.read",
@@ -41,6 +45,8 @@ export const PERMISSIONS_BY_ROLE: Record<Role, readonly Permission[]> = {
     "sessions.manage",
     "toilets.write",
     "toilets.delete",
+    "parkings.write",
+    "parkings.delete",
     "provinces.write",
     "import.run",
     "export.run",
@@ -49,6 +55,7 @@ export const PERMISSIONS_BY_ROLE: Record<Role, readonly Permission[]> = {
   MODERATOR: [
     "dashboard.read",
     "toilets.read",
+    "parkings.read",
     "reports.read",
     "reviews.read",
     "provinces.read",
@@ -58,7 +65,14 @@ export const PERMISSIONS_BY_ROLE: Record<Role, readonly Permission[]> = {
     "reviews.delete",
     "users.read",
   ],
-  VIEWER: ["dashboard.read", "toilets.read", "reports.read", "reviews.read", "provinces.read"],
+  VIEWER: [
+    "dashboard.read",
+    "toilets.read",
+    "parkings.read",
+    "reports.read",
+    "reviews.read",
+    "provinces.read",
+  ],
 };
 
 const ROLE_PERMISSION_SETS: Record<Role, ReadonlySet<Permission>> = {

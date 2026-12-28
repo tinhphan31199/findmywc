@@ -7,7 +7,7 @@ FastAPI và cung cấp API cho `wc-finder-admin` (Next.js).
 
 - Xác thực JWT cho quản trị viên: access token 20 phút, refresh token 7 ngày (xoay vòng, thu hồi khi đổi mật khẩu/vô hiệu hoá tài khoản).
 - Phân quyền theo 4 vai trò `SUPER_ADMIN`, `ADMIN`, `MODERATOR`, `VIEWER`.
-- Nghiệp vụ: dashboard, CRUD/kiểm duyệt WC (chặn tạo trùng trong bán kính 30m), upload & kiểm duyệt ảnh (lọc EXIF/metadata trước khi lưu), hàng đợi báo cáo (cập nhật kèm trạng thái/xác minh WC), đánh giá kèm ảnh, người dùng (chỉ đọc), tỉnh/phường, import/export CSV, quản trị viên, audit log.
+- Nghiệp vụ: dashboard, CRUD/kiểm duyệt WC (chặn tạo trùng trong bán kính 30m), CRUD bãi đỗ xe, upload & kiểm duyệt ảnh (lọc EXIF/metadata trước khi lưu), hàng đợi báo cáo (cập nhật kèm trạng thái/xác minh WC), đánh giá kèm ảnh, người dùng (chỉ đọc), tỉnh/phường, import/export CSV, quản trị viên, audit log.
 - Migration khởi động tự tạo `admin_users`, `admin_refresh_tokens`, `admin_audit_logs`; không tạo/sửa schema nghiệp vụ của FastAPI.
 - Tích hợp ngoài DB đều fail-soft với side effect tự động (log cảnh báo, không làm request thất bại):
   - Redis: `INCR nearby:ver`, `SCAN+DEL` các key `provinces:*`, `wards:*`.
@@ -56,7 +56,7 @@ ASPNETCORE_URLS=http://localhost:5080 \
 ```
 
 Kiểm tra nhanh: `curl http://localhost:5080/health` trả `{"status":"ok","service":"wc-finder-admin-api"}`.
-Lần khởi động đầu tiên cần `wc-finder-api` đã chạy migration schema nghiệp vụ (`toilets`, `reviews`, `reports`, `photos`, `users`, `provinces`, `wards`).
+Lần khởi động đầu tiên cần `wc-finder-api` đã chạy migration schema nghiệp vụ (`toilets`, `parkings`, `reviews`, `reports`, `photos`, `users`, `provinces`, `wards`).
 
 Bootstrap chỉ chạy khi bảng `admin_users` rỗng. Nếu chưa cấu hình biến bootstrap, API vẫn chạy nhưng
 ghi cảnh báo và không có tài khoản đăng nhập; hãy cấu hình rồi khởi động lại (hoặc chạy migration DB
@@ -86,9 +86,9 @@ truy cập bằng HTTP local, `true` cho HTTPS/production).
 
 | Vai trò | Quyền chính |
 | --- | --- |
-| `VIEWER` | `dashboard.read`, `toilets.read`, `reports.read`, `reviews.read`, `provinces.read` |
+| `VIEWER` | `dashboard.read`, `toilets.read`, `parkings.read`, `reports.read`, `reviews.read`, `provinces.read` |
 | `MODERATOR` | Thêm `toilets.moderate`, `photos.moderate`, `reports.write`, `reviews.delete`, `users.read` |
-| `ADMIN` | Thêm `toilets.write`, `toilets.delete`, `provinces.write`, `import.run`, `export.run`, `audit.read` |
+| `ADMIN` | Thêm `toilets.write`, `toilets.delete`, `parkings.write`, `parkings.delete`, `provinces.write`, `import.run`, `export.run`, `audit.read` |
 | `SUPER_ADMIN` | Toàn bộ quyền trên + `admins.manage` |
 
 Backend tự kiểm tra quyền ở từng endpoint; frontend chỉ ẩn/hiện nút theo cùng ma trận.
@@ -102,6 +102,7 @@ Tiền tố chung `/api/admin` (trừ `/health`):
 - Auth: `POST /auth/login`, `/auth/refresh`, `/auth/logout`; `GET/PATCH /auth/me`; `POST /auth/change-password`.
 - `GET /dashboard`.
 - `/toilets` (list, detail, create, update, delete, status), `/toilets/export`, `POST /toilets/import?dryRun=`, `POST /toilets/reindex` (đồng bộ toàn bộ OpenSearch, quyền `import.run`).
+- `/parkings` (list, detail, create, update, delete).
 - `/toilets/{id}/photos`, `PATCH /photos/{id}`.
 - `/reports`, `PATCH /reports/{id}`.
 - `/reviews`, `DELETE /reviews/{id}`.

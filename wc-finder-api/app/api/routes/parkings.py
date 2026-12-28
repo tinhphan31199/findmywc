@@ -1,11 +1,10 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
-from app.core.rate_limit import limiter, user_or_ip_key
 from app.core.security import get_optional_user
 from app.models.parking import Parking
 from app.schemas.parking import ParkingCreateRequest
@@ -67,10 +66,7 @@ def _do_create(payload: ParkingCreateRequest, user_id: str | None, db: Session):
 
 
 @router.post("", status_code=201)
-@limiter.limit("10/minute")
-@limiter.limit("3/minute", key_func=user_or_ip_key)
 def create_parking(
-    request: Request,
     payload: ParkingCreateRequest,
     user_id: str | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
@@ -79,10 +75,7 @@ def create_parking(
 
 
 @router.post("/", status_code=201, include_in_schema=False)
-@limiter.limit("10/minute")
-@limiter.limit("3/minute", key_func=user_or_ip_key)
 def create_parking_slash(
-    request: Request,
     payload: ParkingCreateRequest,
     user_id: str | None = Depends(get_optional_user),
     db: Session = Depends(get_db),

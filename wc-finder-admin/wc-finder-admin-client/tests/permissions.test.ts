@@ -9,10 +9,10 @@ import {
 } from "../src/lib/permissions";
 
 describe("admin permission matrix", () => {
-  it("defines all four roles and eighteen permissions", () => {
+  it("defines all four roles and twenty-one permissions", () => {
     expect(ROLES).toEqual(["SUPER_ADMIN", "ADMIN", "MODERATOR", "VIEWER"]);
-    expect(PERMISSIONS).toHaveLength(18);
-    expect(new Set(PERMISSIONS).size).toBe(18);
+    expect(PERMISSIONS).toHaveLength(21);
+    expect(new Set(PERMISSIONS).size).toBe(21);
   });
 
   it("grants SUPER_ADMIN every permission", () => {
@@ -22,9 +22,11 @@ describe("admin permission matrix", () => {
   });
 
   it("grants ADMIN everything except admin management", () => {
-    expect(PERMISSIONS_BY_ROLE.ADMIN).toHaveLength(17);
+    expect(PERMISSIONS_BY_ROLE.ADMIN).toHaveLength(20);
     expect(hasPermission("ADMIN", "toilets.write")).toBe(true);
     expect(hasPermission("ADMIN", "toilets.delete")).toBe(true);
+    expect(hasPermission("ADMIN", "parkings.write")).toBe(true);
+    expect(hasPermission("ADMIN", "parkings.delete")).toBe(true);
     expect(hasPermission("ADMIN", "provinces.write")).toBe(true);
     expect(hasPermission("ADMIN", "import.run")).toBe(true);
     expect(hasPermission("ADMIN", "export.run")).toBe(true);
@@ -37,6 +39,7 @@ describe("admin permission matrix", () => {
     expect(PERMISSIONS_BY_ROLE.MODERATOR).toEqual([
       "dashboard.read",
       "toilets.read",
+      "parkings.read",
       "reports.read",
       "reviews.read",
       "provinces.read",
@@ -50,6 +53,9 @@ describe("admin permission matrix", () => {
     expect(hasPermission("MODERATOR", "reports.write")).toBe(true);
     expect(hasPermission("MODERATOR", "reviews.delete")).toBe(true);
     expect(hasPermission("MODERATOR", "users.read")).toBe(true);
+    expect(hasPermission("MODERATOR", "parkings.read")).toBe(true);
+    expect(hasPermission("MODERATOR", "parkings.write")).toBe(false);
+    expect(hasPermission("MODERATOR", "parkings.delete")).toBe(false);
     expect(hasPermission("MODERATOR", "sessions.manage")).toBe(false);
     expect(hasPermission("MODERATOR", "toilets.write")).toBe(false);
     expect(hasPermission("MODERATOR", "toilets.delete")).toBe(false);
@@ -64,6 +70,7 @@ describe("admin permission matrix", () => {
     expect(PERMISSIONS_BY_ROLE.VIEWER).toEqual([
       "dashboard.read",
       "toilets.read",
+      "parkings.read",
       "reports.read",
       "reviews.read",
       "provinces.read",

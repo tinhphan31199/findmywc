@@ -7,6 +7,7 @@ interface LeafletMapCanvasProps {
   latitude: number | null;
   longitude: number | null;
   onPick: (latitude: number, longitude: number) => void;
+  ariaLabel?: string;
 }
 
 type LeafletModule = {
@@ -53,6 +54,7 @@ export default function LeafletMapCanvas({
   latitude,
   longitude,
   onPick,
+  ariaLabel = "Bản đồ chọn vị trí WC. Nhấp vào bản đồ hoặc kéo ghim để chọn tọa độ.",
 }: LeafletMapCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<LeafletMap | null>(null);
@@ -218,7 +220,7 @@ export default function LeafletMapCanvas({
       ref={containerRef}
       className="flushy-map-container h-72 w-full overflow-hidden rounded-xl border border-line bg-surface-muted"
       role="application"
-      aria-label="Bản đồ chọn vị trí WC. Nhấp vào bản đồ hoặc kéo ghim để chọn tọa độ."
+      aria-label={ariaLabel}
     />
   );
 }

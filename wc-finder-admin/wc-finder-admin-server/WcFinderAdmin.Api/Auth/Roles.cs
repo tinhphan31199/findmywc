@@ -19,6 +19,9 @@ public static class Permissions
     public const string ToiletsWrite = "toilets.write";
     public const string ToiletsDelete = "toilets.delete";
     public const string ToiletsModerate = "toilets.moderate";
+    public const string ParkingsRead = "parkings.read";
+    public const string ParkingsWrite = "parkings.write";
+    public const string ParkingsDelete = "parkings.delete";
     public const string PhotosModerate = "photos.moderate";
     public const string ReportsRead = "reports.read";
     public const string ReportsWrite = "reports.write";
@@ -40,6 +43,9 @@ public static class Permissions
         ToiletsWrite,
         ToiletsDelete,
         ToiletsModerate,
+        ParkingsRead,
+        ParkingsWrite,
+        ParkingsDelete,
         PhotosModerate,
         ReportsRead,
         ReportsWrite,
@@ -61,6 +67,7 @@ public static class Permissions
         [
             DashboardRead,
             ToiletsRead,
+            ParkingsRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -69,6 +76,7 @@ public static class Permissions
         [
             DashboardRead,
             ToiletsRead,
+            ParkingsRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -82,6 +90,7 @@ public static class Permissions
         [
             DashboardRead,
             ToiletsRead,
+            ParkingsRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -93,6 +102,8 @@ public static class Permissions
             SessionsManage,
             ToiletsWrite,
             ToiletsDelete,
+            ParkingsWrite,
+            ParkingsDelete,
             ProvincesWrite,
             ImportRun,
             ExportRun,
@@ -102,6 +113,7 @@ public static class Permissions
         [
             DashboardRead,
             ToiletsRead,
+            ParkingsRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -113,6 +125,8 @@ public static class Permissions
             SessionsManage,
             ToiletsWrite,
             ToiletsDelete,
+            ParkingsWrite,
+            ParkingsDelete,
             ProvincesWrite,
             ImportRun,
             ExportRun,

@@ -8,18 +8,6 @@ from sqlalchemy import select
 from app.models.parking import Parking
 
 
-@pytest.fixture(autouse=True)
-def _disable_rate_limit():
-    from app.core.rate_limit import limiter
-
-    prev = limiter.enabled
-    limiter.enabled = False
-    try:
-        yield
-    finally:
-        limiter.enabled = prev
-
-
 @pytest.fixture
 def parking_session(sqlite_session_factory, db_override, monkeypatch):
     from app.core import security as security_mod
@@ -147,6 +135,15 @@ def test_create_with_bearer_and_created_by_precedence(parking_session, client):
     }, headers={"Authorization": "Bearer not-a-token"})
     assert r3.status_code == 201, r3.text
     assert r3.json()["created_by"] == "api"
+
+
+def test_create_has_no_rate_limit(parking_session, client):
+    for i in range(15):
+        r = client.post("/api/v1/parkings", json={
+            "name": f"Bãi {i}", "latitude": 10.7, "longitude": 106.7,
+        })
+        assert r.status_code == 201, f"request {i + 1}: {r.status_code} {r.text}"
+    assert len(_all_parkings(parking_session)) == 15
 
 
 @pytest.mark.parametrize("payload", [

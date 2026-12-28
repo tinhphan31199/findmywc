@@ -152,6 +152,40 @@ public sealed class ReportDto
 
 public sealed record ToiletStatusResponse(Guid Id, string Status, string VerificationStatus);
 
+public sealed class ParkingWriteRequest
+{
+    public string? Name { get; set; }
+    public string? Address { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? Kind { get; set; }
+    public bool? Fee { get; set; }
+    public bool? Covered { get; set; }
+    public int? Capacity { get; set; }
+    public string? Source { get; set; }
+    public string? SourceId { get; set; }
+    public string? Status { get; set; }
+}
+
+public sealed class ParkingDto
+{
+    public Guid Id { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? Address { get; set; }
+    public double Latitude { get; set; }
+    public double Longitude { get; set; }
+    public string Kind { get; set; } = string.Empty;
+    public bool? Fee { get; set; }
+    public bool? Covered { get; set; }
+    public int? Capacity { get; set; }
+    public string Source { get; set; } = string.Empty;
+    public string? SourceId { get; set; }
+    public string Status { get; set; } = string.Empty;
+    public string? CreatedBy { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
 public sealed class DashboardStats
 {
     public long TotalToilets { get; set; }

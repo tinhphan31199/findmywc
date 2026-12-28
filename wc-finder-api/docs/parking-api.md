@@ -12,20 +12,19 @@ Tài liệu API thêm bãi đỗ xe (parking) vào bảng `parkings` của Flush
 > **Cảnh báo bảo mật:** API này mở công khai — bất kỳ ai gọi được đều có thể thêm
 > parking vào DB. Nếu không muốn mở hoàn toàn, hãy chặn/bảo vệ ở tầng
 > gateway/reverse proxy (Cloudflare Access, allowlist IP, basic auth, WAF rule...)
-> hoặc thêm API key ở tầng hạ tầng. Rate limit bên dưới chỉ giảm spam cơ bản, không
-> phải phân quyền.
+> hoặc thêm API key ở tầng hạ tầng.
 
 ## Tổng quan endpoint
 
-| Method | Path | Chức năng | Thành công | Rate limit |
-| --- | --- | --- | --- | --- |
-| `POST` | `/api/v1/parkings` | Thêm parking vào bảng `parkings` | `201` | `10/phút` theo IP + `3/phút` theo user-or-IP |
+| Method | Path | Chức năng | Thành công |
+| --- | --- | --- | --- |
+| `POST` | `/api/v1/parkings` | Thêm parking vào bảng `parkings` | `201` |
 
 Ghi chú:
 
 - `POST /api/v1/parkings/` (có dấu `/` cuối) là alias của `POST /api/v1/parkings`.
-- Rate limit user-or-IP: nếu request có Bearer token hợp lệ thì đếm theo user id,
-  ngược lại theo IP client. Vượt hạn mức trả `429 Too Many Requests`.
+- Endpoint không áp dụng rate limit nội bộ; nếu cần giới hạn tần suất, cấu hình ở
+  gateway/reverse proxy.
 - API này **chỉ thêm mới** parking; không kiểm tra trùng — mỗi request hợp lệ tạo một
   bản ghi mới với `id` UUID riêng.
 - Phân biệt với `GET /api/v1/route/parking`: endpoint đó là gợi ý bãi đỗ tạm thời từ
@@ -176,7 +175,6 @@ Index: `idx_parkings_location (latitude, longitude)`.
 | --- | --- | --- |
 | `201` | Tạo parking thành công | Response phía trên |
 | `422` | Thiếu/sai kiểu field, vi phạm giới hạn, field lạ, `name` rỗng, toạ độ ngoài phạm vi, `kind`/`status` không hợp lệ, `capacity` ngoài 1..100000 | `{"detail": [...]}` (Pydantic) |
-| `429` | Vượt rate limit | `{"detail": "rate limit exceeded"}` |
 | `500` | Lỗi DB / server khi lưu | `Internal Server Error` |
 
 Lưu ý: vì endpoint công khai, **không** trả `401` khi thiếu token; token sai/hết hạn
@@ -248,4 +246,5 @@ trong body).
 - Toạ độ lưu dạng `latitude`/`longitude` kiểu `double precision` (không dùng PostGIS)
   kèm index `(latitude, longitude)` để query gần đây sau này.
 - API không đồng bộ OpenSearch, không xoá cache Redis và không cộng điểm gamification.
+- Endpoint không gắn rate limit của `slowapi`/`limiter`.
 - Không có endpoint đọc/sửa/xoá parking trong phạm vi tài liệu này.
