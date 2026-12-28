@@ -9,6 +9,8 @@ export type RootStackParamList = {
   Detail: { id: string };
   Directions: { id: string };
   Checkin: undefined;
+  AffiliateDiscover: undefined;
+  AffiliateProduct: { id: string };
   Settings: undefined;
   History: undefined;
   Leaderboard: undefined;

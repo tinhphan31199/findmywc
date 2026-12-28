@@ -9,10 +9,10 @@ import {
 } from "../src/lib/permissions";
 
 describe("admin permission matrix", () => {
-  it("defines all four roles and twenty-one permissions", () => {
+  it("defines all four roles and twenty-four permissions", () => {
     expect(ROLES).toEqual(["SUPER_ADMIN", "ADMIN", "MODERATOR", "VIEWER"]);
-    expect(PERMISSIONS).toHaveLength(21);
-    expect(new Set(PERMISSIONS).size).toBe(21);
+    expect(PERMISSIONS).toHaveLength(24);
+    expect(new Set(PERMISSIONS).size).toBe(24);
   });
 
   it("grants SUPER_ADMIN every permission", () => {
@@ -22,11 +22,14 @@ describe("admin permission matrix", () => {
   });
 
   it("grants ADMIN everything except admin management", () => {
-    expect(PERMISSIONS_BY_ROLE.ADMIN).toHaveLength(20);
+    expect(PERMISSIONS_BY_ROLE.ADMIN).toHaveLength(23);
     expect(hasPermission("ADMIN", "toilets.write")).toBe(true);
     expect(hasPermission("ADMIN", "toilets.delete")).toBe(true);
     expect(hasPermission("ADMIN", "parkings.write")).toBe(true);
     expect(hasPermission("ADMIN", "parkings.delete")).toBe(true);
+    expect(hasPermission("ADMIN", "affiliate.read")).toBe(true);
+    expect(hasPermission("ADMIN", "affiliate.write")).toBe(true);
+    expect(hasPermission("ADMIN", "affiliate.delete")).toBe(true);
     expect(hasPermission("ADMIN", "provinces.write")).toBe(true);
     expect(hasPermission("ADMIN", "import.run")).toBe(true);
     expect(hasPermission("ADMIN", "export.run")).toBe(true);
@@ -40,6 +43,7 @@ describe("admin permission matrix", () => {
       "dashboard.read",
       "toilets.read",
       "parkings.read",
+      "affiliate.read",
       "reports.read",
       "reviews.read",
       "provinces.read",
@@ -56,6 +60,9 @@ describe("admin permission matrix", () => {
     expect(hasPermission("MODERATOR", "parkings.read")).toBe(true);
     expect(hasPermission("MODERATOR", "parkings.write")).toBe(false);
     expect(hasPermission("MODERATOR", "parkings.delete")).toBe(false);
+    expect(hasPermission("MODERATOR", "affiliate.read")).toBe(true);
+    expect(hasPermission("MODERATOR", "affiliate.write")).toBe(false);
+    expect(hasPermission("MODERATOR", "affiliate.delete")).toBe(false);
     expect(hasPermission("MODERATOR", "sessions.manage")).toBe(false);
     expect(hasPermission("MODERATOR", "toilets.write")).toBe(false);
     expect(hasPermission("MODERATOR", "toilets.delete")).toBe(false);
@@ -71,6 +78,7 @@ describe("admin permission matrix", () => {
       "dashboard.read",
       "toilets.read",
       "parkings.read",
+      "affiliate.read",
       "reports.read",
       "reviews.read",
       "provinces.read",

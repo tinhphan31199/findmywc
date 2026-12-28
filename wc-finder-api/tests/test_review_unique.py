@@ -164,7 +164,7 @@ def test_migration_0017_head_and_0016_constraint():
     cfg.set_main_option("script_location", str(root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["0022"]
+    assert heads == ["0024"]
     rev = script.get_revision("0016")
     assert rev.down_revision == "0015"
     src = pathlib.Path(rev.path).read_text()
@@ -201,3 +201,10 @@ def test_migration_0017_head_and_0016_constraint():
     parkings_src = pathlib.Path(parkings.path).read_text()
     assert "parkings" in parkings_src
     assert "idx_parkings_location" in parkings_src
+    affiliate = script.get_revision("0023")
+    assert affiliate.down_revision == "0022"
+    more_products = script.get_revision("0024")
+    assert more_products.down_revision == "0023"
+    more_src = pathlib.Path(more_products.path).read_text()
+    assert "ON CONFLICT DO NOTHING" in more_src
+    assert "b0000000-0000-4000-8000-000000000026" in more_src

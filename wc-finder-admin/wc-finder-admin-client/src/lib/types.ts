@@ -429,3 +429,135 @@ export interface AuditLog {
   userAgent: string | null;
   createdAt: string;
 }
+
+export type AffiliateStatus = "ACTIVE" | "HIDDEN";
+
+export type AffiliateArtworkKey =
+  | "AFFILIATE_HERO"
+  | "AFFILIATE_COLLECTION_WC"
+  | "AFFILIATE_COLLECTION_TRAVEL"
+  | "AFFILIATE_COLLECTION_MOTO"
+  | "AFFILIATE_EMPTY";
+
+export interface AffiliateCategory {
+  id: string;
+  name: string;
+  slug: string;
+  description: string | null;
+  imageKey: string | null;
+  displayOrder: number;
+  status: AffiliateStatus;
+  productCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AffiliateCategoryWritePayload {
+  name: string;
+  slug: string | null;
+  description: string | null;
+  imageKey: string | null;
+  displayOrder: number;
+  status: AffiliateStatus;
+}
+
+export interface AffiliateProvider {
+  id: string;
+  name: string;
+  slug: string;
+  websiteUrl: string;
+  allowedDomains: string;
+  status: AffiliateStatus;
+  productCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AffiliateProviderWritePayload {
+  name: string;
+  slug: string | null;
+  websiteUrl: string;
+  allowedDomains: string;
+  status: AffiliateStatus;
+}
+
+export interface AffiliateProductAdmin {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  categorySlug: string;
+  providerId: string;
+  providerName: string;
+  name: string;
+  slug: string;
+  shortDescription: string;
+  description: string | null;
+  imageKey: string | null;
+  imageUrl: string | null;
+  affiliateUrl: string;
+  priceOriginal: number | null;
+  priceSale: number | null;
+  commissionRate: number | null;
+  reason: string;
+  ctaLabel: string;
+  featured: boolean;
+  displayOrder: number;
+  status: AffiliateStatus;
+  startsAt: string | null;
+  endsAt: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+  viewCount: number;
+  clickCount: number;
+}
+
+export interface AffiliateProductWritePayload {
+  categoryId: string;
+  providerId: string;
+  name: string;
+  slug: string | null;
+  shortDescription: string;
+  description: string | null;
+  imageKey: string | null;
+  imageUrl: string | null;
+  affiliateUrl: string;
+  priceOriginal: number | null;
+  priceSale: number | null;
+  commissionRate: number | null;
+  reason: string;
+  ctaLabel: string | null;
+  featured: boolean;
+  displayOrder: number;
+  status: AffiliateStatus;
+  startsAt: string | null;
+  endsAt: string | null;
+}
+
+export interface AffiliateTopProduct {
+  productId: string;
+  name: string;
+  slug: string;
+  viewCount: number;
+  clickCount: number;
+  clickThroughRate: number;
+}
+
+export interface AffiliateStats {
+  days: number;
+  totalProducts: number;
+  activeProducts: number;
+  hiddenProducts: number;
+  featuredProducts: number;
+  totalCategories: number;
+  activeCategories: number;
+  totalProviders: number;
+  activeProviders: number;
+  totalViews: number;
+  totalClicks: number;
+  periodViews: number;
+  periodClicks: number;
+  periodClickThroughRate: number;
+  topProducts: AffiliateTopProduct[];
+} 
+

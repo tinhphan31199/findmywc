@@ -365,3 +365,13 @@ export function IconParking(props: IconProps) {
     </Svg>
   );
 }
+
+export function IconBag(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <path d="M5.5 8.5h13l1 11a1 1 0 0 1-1 1.1H5.5a1 1 0 0 1-1-1.1l1-11Z" />
+      <path d="M9 9V7a3 3 0 0 1 6 0v2" />
+      <path d="M9.3 13.5h.01M14.7 13.5h.01" />
+    </Svg>
+  );
+}

@@ -1335,6 +1335,13 @@ export function HomeScreen() {
               nav
               onPress={() => navigation.navigate("History")}
             />
+            <Chip
+              label="Góc tiện ích"
+              icon="store"
+              on={false}
+              nav
+              onPress={() => navigation.navigate("AffiliateDiscover")}
+            />
           </ScrollView>
           {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bao giờ bị
               cuộn khuất hay đè bởi nút Lọc. */}
@@ -1775,11 +1782,13 @@ function Chip({
   label,
   on,
   nav = false,
+  icon = "clock",
   onPress,
 }: {
   label: string;
   on: boolean;
   nav?: boolean;
+  icon?: "clock" | "store";
   onPress: () => void;
 }) {
   return (
@@ -1789,7 +1798,7 @@ function Chip({
       accessibilityRole={nav ? "button" : "checkbox"}
       accessibilityState={nav ? undefined : { checked: on }}
     >
-      {nav && <ArtIcon name="clock" size={16} />}
+      {nav && <ArtIcon name={icon} size={16} />}
       <Text style={[styles.chipText, on && styles.chipTextOn, nav && styles.chipNavText]}>
         {label}
       </Text>

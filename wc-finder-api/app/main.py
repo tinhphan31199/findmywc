@@ -12,6 +12,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from app.api.routes.health import router as health_router
 from app.api.routes.toilets import router as toilets_router
 from app.api.routes.parkings import router as parkings_router
+from app.api.routes.affiliate import router as affiliate_router
 from app.api.routes.reviews import router as reviews_router
 from app.api.routes.reports import router as reports_router
 from app.api.routes.uploads import router as uploads_router
@@ -232,6 +233,7 @@ async def log_requests(request: Request, call_next):
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     path = request.url.path
     if (path.startswith("/api/v1/auth")
+            or path.startswith("/api/v1/affiliate")
             or path.startswith("/api/v1/gamification")
             or path.startswith("/api/v1/users/me/favorites")
             or path in ("/api/v1/users/me", "/api/v1/users/me/stats")):
@@ -251,6 +253,7 @@ app.include_router(health_router)
 app.include_router(health_router, prefix="/api/v1", include_in_schema=False)
 app.include_router(toilets_router, prefix="/api/v1")
 app.include_router(parkings_router, prefix="/api/v1")
+app.include_router(affiliate_router, prefix="/api/v1")
 app.include_router(reviews_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(uploads_router, prefix="/api/v1")

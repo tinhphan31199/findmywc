@@ -4,6 +4,8 @@ import { enableFreeze } from "react-native-screens";
 import { Toast } from "../components/Toast";
 import { NotiDialog } from "../components/NotiDialog";
 import { PermissionDialog } from "../components/PermissionDialog";
+import { AffiliateDiscoverScreen } from "../screens/AffiliateDiscoverScreen";
+import { AffiliateProductDetailScreen } from "../screens/AffiliateProductDetailScreen";
 import { DirectionsScreen } from "../screens/DirectionsScreen";
 import { CheckinScreen } from "../screens/CheckinScreen";
 import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
@@ -59,6 +61,16 @@ export function Navigation() {
           name="Settings"
           component={SettingsScreen}
           options={{ title: "Cài đặt" }}
+        />
+        <Stack.Screen
+          name="AffiliateDiscover"
+          component={AffiliateDiscoverScreen}
+          options={{ title: "Góc tiện ích" }}
+        />
+        <Stack.Screen
+          name="AffiliateProduct"
+          component={AffiliateProductDetailScreen}
+          options={{ title: "Chi tiết sản phẩm" }}
         />
         <Stack.Screen
           name="History"

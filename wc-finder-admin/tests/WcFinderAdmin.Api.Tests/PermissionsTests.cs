@@ -9,6 +9,7 @@ public class PermissionsTests
         Permissions.DashboardRead,
         Permissions.ToiletsRead,
         Permissions.ParkingsRead,
+        Permissions.AffiliateRead,
         Permissions.ReportsRead,
         Permissions.ReviewsRead,
         Permissions.ProvincesRead,
@@ -32,6 +33,8 @@ public class PermissionsTests
         Permissions.ToiletsDelete,
         Permissions.ParkingsWrite,
         Permissions.ParkingsDelete,
+        Permissions.AffiliateWrite,
+        Permissions.AffiliateDelete,
         Permissions.ProvincesWrite,
         Permissions.ImportRun,
         Permissions.ExportRun,
@@ -80,9 +83,9 @@ public class PermissionsTests
     }
 
     [Fact]
-    public void All_contains_exactly_the_twenty_one_defined_permissions()
+    public void All_contains_exactly_the_twenty_four_defined_permissions()
     {
-        Assert.Equal(21, Permissions.All.Length);
+        Assert.Equal(24, Permissions.All.Length);
         Assert.Equal(Permissions.All.Length, Permissions.All.Distinct(StringComparer.Ordinal).Count());
     }
 

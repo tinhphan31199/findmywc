@@ -1192,7 +1192,7 @@ test('directions offers walking, motorbike and car with a dashed walking route',
   assert.deepEqual(dashArrayForWidth(6, DASHED_ROUTE_PATTERN_PX).map((value) => value * 6), DASHED_ROUTE_PATTERN_PX);
   assert.equal(dashArrayForWidth(7, null), undefined);
 });
-test('all 156 packaged artworks preserve approved bytes and layout metadata', () => {
+test('all 161 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');
   const s = sandbox();
   const entries = [];
@@ -1213,10 +1213,22 @@ test('all 156 packaged artworks preserve approved bytes and layout metadata', ()
     assert.ok(!text.includes('data:image/'), `${file} still embeds image data in JavaScript`);
     for (const [name, value] of Object.entries(s.load('src/assets/' + file))) visit(value, file + '.' + name);
   }
-  assert.equal(entries.length, 156);
+  assert.equal(entries.length, 161);
   entries.sort((a, b) => a.key.localeCompare(b.key));
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex'),
-    '07db17c26bc39018011b7ecfdcef68812bc3d9029c4f4f302af28375afb87d80');
+    '7251cb398d689c0de6d97e36e58defe10db31e510746e368be5fe12154dad3d9');
+  const { AFFILIATE_ART, AFFILIATE_COLLECTION_KEYS, affiliateArtFor, collectionArtFor, isAffiliateArtKey } = s.load('src/assets/affiliateArtSource.ts');
+  assert.equal(Object.keys(AFFILIATE_ART).length, 5);
+  assert.deepEqual(AFFILIATE_COLLECTION_KEYS, ['AFFILIATE_COLLECTION_WC', 'AFFILIATE_COLLECTION_TRAVEL', 'AFFILIATE_COLLECTION_MOTO']);
+  assert.equal(AFFILIATE_ART.AFFILIATE_HERO.width, 1280);
+  assert.equal(AFFILIATE_ART.AFFILIATE_HERO.height, 720);
+  assert.equal(AFFILIATE_ART.AFFILIATE_EMPTY.width, 768);
+  assert.equal(isAffiliateArtKey('PRODUCT_WET_WIPES'), false);
+  assert.equal(isAffiliateArtKey('AFFILIATE_COLLECTION_MOTO'), true);
+  assert.equal(collectionArtFor({ slug: 'du-lich-2-ngay', imageKey: null }), AFFILIATE_ART.AFFILIATE_COLLECTION_TRAVEL);
+  assert.equal(collectionArtFor({ slug: 'phu-kien-xe-may', imageKey: 'AFFILIATE_COLLECTION_WC' }), AFFILIATE_ART.AFFILIATE_COLLECTION_WC);
+  assert.equal(collectionArtFor({ slug: 'khac', imageKey: 'UNKNOWN' }), AFFILIATE_ART.AFFILIATE_COLLECTION_WC);
+  assert.equal(affiliateArtFor(null, 'AFFILIATE_COLLECTION_MOTO'), AFFILIATE_ART.AFFILIATE_COLLECTION_MOTO);
   const { BUBBLE_MASCOT_ANIM } = s.load('src/assets/bubbleMascotSource.ts');
   const animation = fs.readFileSync(BUBBLE_MASCOT_ANIM.source);
   let frames = 0;
@@ -1656,4 +1668,110 @@ test('Goong map style loader filters, caches in flight and retries after failure
     if (previousKey === undefined) delete process.env.EXPO_PUBLIC_GOONG_MAPTILES_KEY;
     else process.env.EXPO_PUBLIC_GOONG_MAPTILES_KEY = previousKey;
   }
+});
+
+test('affiliate helpers format VND, discount and guard outbound URLs', () => {
+  const s = sandbox();
+  const {
+    formatAffiliatePrice,
+    affiliateDiscountPercent,
+    isSafeAffiliateHttpsUrl,
+  } = s.load('src/utils/affiliate.ts');
+  assert.equal(formatAffiliatePrice(25000), '25.000 ₫');
+  assert.equal(formatAffiliatePrice(0), '0 ₫');
+  assert.equal(formatAffiliatePrice(null), '—');
+  assert.equal(formatAffiliatePrice(Number.NaN), '—');
+  assert.equal(affiliateDiscountPercent(25000, 19000), 24);
+  assert.equal(affiliateDiscountPercent(25000, 25000), null);
+  assert.equal(affiliateDiscountPercent(null, 19000), null);
+  assert.equal(affiliateDiscountPercent(0, 0), null);
+  assert.equal(isSafeAffiliateHttpsUrl('https://shopee.vn/product/1?a=2'), true);
+  assert.equal(isSafeAffiliateHttpsUrl('https://shopee.vn:443/product/1'), true);
+  assert.equal(isSafeAffiliateHttpsUrl('http://shopee.vn/product/1'), false);
+  assert.equal(isSafeAffiliateHttpsUrl('https://user:pass@shopee.vn/x'), false);
+  assert.equal(isSafeAffiliateHttpsUrl('https://shopee.vn:8443/x'), false);
+  assert.equal(isSafeAffiliateHttpsUrl('https://shopee.vn/x y'), false);
+  assert.equal(isSafeAffiliateHttpsUrl('https://shopee.vn\\evil'), false);
+  assert.equal(isSafeAffiliateHttpsUrl('javascript:alert(1)'), false);
+  assert.equal(isSafeAffiliateHttpsUrl(null), false);
+  assert.equal(isSafeAffiliateHttpsUrl(''), false);
+});
+
+test('affiliate product art prefers product app art then custom HTTPS image then collection art', () => {
+  const s = sandbox();
+  const { affiliateProductArtSource } = s.load('src/utils/affiliate.ts');
+  const { AFFILIATE_ART } = s.load('src/assets/affiliateArtSource.ts');
+  const collection = { slug: 'du-lich-2-ngay', imageKey: null };
+  assert.equal(
+    affiliateProductArtSource(
+      { imageKey: 'AFFILIATE_COLLECTION_MOTO', imageUrl: 'https://cdn.example.com/a.jpg' },
+      collection,
+    ),
+    AFFILIATE_ART.AFFILIATE_COLLECTION_MOTO.source,
+  );
+  assert.deepEqual(
+    affiliateProductArtSource(
+      { imageKey: null, imageUrl: 'https://cdn.example.com/a.jpg' },
+      collection,
+    ),
+    { uri: 'https://cdn.example.com/a.jpg' },
+  );
+  assert.equal(
+    affiliateProductArtSource(
+      { imageKey: null, imageUrl: 'http://insecure.example.com/a.jpg' },
+      collection,
+    ),
+    AFFILIATE_ART.AFFILIATE_COLLECTION_TRAVEL.source,
+  );
+  assert.equal(
+    affiliateProductArtSource(
+      { imageKey: 'UNKNOWN', imageUrl: null },
+      { slug: 'phu-kien-xe-may', imageKey: null },
+    ),
+    AFFILIATE_ART.AFFILIATE_COLLECTION_MOTO.source,
+  );
+  assert.equal(
+    affiliateProductArtSource({ imageKey: null, imageUrl: null }, null),
+    AFFILIATE_ART.AFFILIATE_COLLECTION_WC.source,
+  );
+});
+
+test('affiliate service keeps tracking payloads and rejects unsafe click URLs', async () => {
+  const posts = [];
+  const gets = [];
+  let clickUrl = 'https://shopee.vn/san-pham';
+  const s = sandbox({
+    './api': {
+      api: {
+        get: async (path) => {
+          gets.push(path);
+          return { collections: [] };
+        },
+        post: async (path, payload, auth) => {
+          posts.push({ path, payload, auth });
+          if (path.endsWith('/click')) return { url: clickUrl };
+          return { ok: true };
+        },
+      },
+    },
+  });
+  const { affiliateApi } = s.load('src/services/affiliate.ts');
+  assert.deepEqual(await affiliateApi.discover(), { collections: [] });
+  assert.equal(gets[0], '/affiliate/discover');
+  await affiliateApi.detail('abc def');
+  assert.equal(gets[1], '/affiliate/products/abc%20def');
+  await affiliateApi.recordView('p1');
+  assert.deepEqual(posts[0], {
+    path: '/affiliate/products/p1/view',
+    payload: { source: 'app' },
+    auth: true,
+  });
+  assert.equal(await affiliateApi.click('p1'), 'https://shopee.vn/san-pham');
+  assert.deepEqual(posts[1], {
+    path: '/affiliate/products/p1/click',
+    payload: { source: 'app' },
+    auth: true,
+  });
+  clickUrl = 'http://shopee.vn/unsafe';
+  await assert.rejects(affiliateApi.click('p1'), /Liên kết sản phẩm chưa hợp lệ/);
 });

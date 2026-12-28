@@ -330,6 +330,11 @@ export function ProfileScreen() {
         ) : null}
         <View style={styles.menu}>
           <MenuItem
+            icon="store"
+            label="Góc tiện ích"
+            onPress={() => navigation.navigate("AffiliateDiscover")}
+          />
+          <MenuItem
             icon="trophy"
             label="Bảng xếp hạng"
             onPress={() => navigation.navigate("Leaderboard")}

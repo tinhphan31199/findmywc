@@ -12,6 +12,7 @@ import {
   IconChevronRight,
   IconClock,
   IconClose,
+  IconBag,
   IconDashboard,
   IconFlag,
   IconLogout,
@@ -62,6 +63,12 @@ const NAV_GROUPS: readonly NavGroup[] = [
         label: "Bãi đỗ xe",
         icon: IconParking,
         permissions: ["parkings.read"],
+      },
+      {
+        href: "/affiliate",
+        label: "Góc tiện ích",
+        icon: IconBag,
+        permissions: ["affiliate.read"],
       },
       {
         href: "/reports",

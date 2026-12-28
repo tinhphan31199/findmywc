@@ -22,6 +22,9 @@ public static class Permissions
     public const string ParkingsRead = "parkings.read";
     public const string ParkingsWrite = "parkings.write";
     public const string ParkingsDelete = "parkings.delete";
+    public const string AffiliateRead = "affiliate.read";
+    public const string AffiliateWrite = "affiliate.write";
+    public const string AffiliateDelete = "affiliate.delete";
     public const string PhotosModerate = "photos.moderate";
     public const string ReportsRead = "reports.read";
     public const string ReportsWrite = "reports.write";
@@ -46,6 +49,9 @@ public static class Permissions
         ParkingsRead,
         ParkingsWrite,
         ParkingsDelete,
+        AffiliateRead,
+        AffiliateWrite,
+        AffiliateDelete,
         PhotosModerate,
         ReportsRead,
         ReportsWrite,
@@ -68,6 +74,7 @@ public static class Permissions
             DashboardRead,
             ToiletsRead,
             ParkingsRead,
+            AffiliateRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -77,6 +84,7 @@ public static class Permissions
             DashboardRead,
             ToiletsRead,
             ParkingsRead,
+            AffiliateRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -91,6 +99,7 @@ public static class Permissions
             DashboardRead,
             ToiletsRead,
             ParkingsRead,
+            AffiliateRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -104,6 +113,8 @@ public static class Permissions
             ToiletsDelete,
             ParkingsWrite,
             ParkingsDelete,
+            AffiliateWrite,
+            AffiliateDelete,
             ProvincesWrite,
             ImportRun,
             ExportRun,
@@ -114,6 +125,7 @@ public static class Permissions
             DashboardRead,
             ToiletsRead,
             ParkingsRead,
+            AffiliateRead,
             ReportsRead,
             ReviewsRead,
             ProvincesRead,
@@ -127,6 +139,8 @@ public static class Permissions
             ToiletsDelete,
             ParkingsWrite,
             ParkingsDelete,
+            AffiliateWrite,
+            AffiliateDelete,
             ProvincesWrite,
             ImportRun,
             ExportRun,

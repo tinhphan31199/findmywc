@@ -1,3 +1,4 @@
+from app.models.affiliate import AffiliateCategory, AffiliateEvent, AffiliateProduct, AffiliateProvider
 from app.models.favorite import Favorite
 from app.models.gamification import ContributionEvent, ToiletVerification
 from app.models.parking import Parking
@@ -11,6 +12,10 @@ from app.models.user import User
 from app.models.user_session import UserSession
 
 __all__ = [
+    "AffiliateCategory",
+    "AffiliateEvent",
+    "AffiliateProduct",
+    "AffiliateProvider",
     "ContributionEvent",
     "Favorite",
     "Parking",
