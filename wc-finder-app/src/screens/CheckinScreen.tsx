@@ -133,6 +133,9 @@ export function CheckinScreen() {
   const [celebrate, setCelebrate] = useState<{
     id: string;
     photoFailed: boolean;
+    pointsAwarded?: number;
+    totalPoints?: number;
+    levelName?: string;
   } | null>(null);
   // Scroll + vị trí Y từng section để bấm step là nhảy tới đúng chỗ.
   const scrollRef = useRef<ScrollView>(null);
@@ -354,11 +357,16 @@ export function CheckinScreen() {
             );
           });
       }
-      return { status: "saved", id: created.id } as const;
+      return {
+        status: "saved",
+        id: created.id,
+        gamification: created.gamification,
+      } as const;
     },
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["nearby"] });
       qc.invalidateQueries({ queryKey: ["me-stats"] });
+      qc.invalidateQueries({ queryKey: ["leaderboard"] });
       useHistory
         .getState()
         .log(
@@ -369,7 +377,13 @@ export function CheckinScreen() {
         );
       // Peak moment: màn ăn mừng + điểm cộng đồng + CTA xem WC vừa tạo
       // (ending có nudge quay lại), thay vì toast khô rồi đóng.
-      setCelebrate({ id: r.id, photoFailed: r.status !== "saved" });
+      setCelebrate({
+        id: r.id,
+        photoFailed: r.status !== "saved",
+        pointsAwarded: r.gamification?.points_awarded,
+        totalPoints: r.gamification?.points,
+        levelName: r.gamification?.level.name,
+      });
     },
     onError: (e) => {
       if (e instanceof Error && e.message === "NO_NAME") {
@@ -422,6 +436,24 @@ export function CheckinScreen() {
             ? "\n(Ảnh tải lên thất bại — bạn có thể thêm lại ở màn chi tiết.)"
             : ""}
         </Text>
+        {celebrate.pointsAwarded != null && celebrate.pointsAwarded > 0 ? (
+          <View style={styles.celebReward}>
+            <View style={styles.celebRewardIcon}>
+              <ArtIcon name="star" size={24} />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.celebRewardTitle}>
+                +{celebrate.pointsAwarded} điểm đóng góp
+              </Text>
+              <Text style={styles.celebRewardSub}>
+                {celebrate.levelName ? `Cấp ${celebrate.levelName}` : "Cảm ơn đóng góp của bạn"}
+                {typeof celebrate.totalPoints === "number"
+                  ? ` · ${celebrate.totalPoints} điểm`
+                  : ""}
+              </Text>
+            </View>
+          </View>
+        ) : null}
         <View style={styles.celebCtas}>
           <ArtButton
             art="checkinView"
@@ -968,6 +1000,41 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   celebCtas: { width: "100%", maxWidth: 340, gap: spacing.sm, marginTop: spacing.sm },
+  celebReward: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    width: "100%",
+    maxWidth: 340,
+    paddingVertical: 12,
+    paddingHorizontal: spacing.md,
+    borderRadius: 18,
+    backgroundColor: colors.sunny,
+    borderWidth: 1,
+    borderColor: colors.amberLine,
+  },
+  celebRewardIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  celebRewardTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  celebRewardSub: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.body,
+  },
   // Header hòa vào nền canvas (trong suốt, không viền) để đồng bộ
   // với StepPills + body bên dưới — nút X trắng vẫn nổi rõ.
   header: {

@@ -35,6 +35,11 @@ function featureMeta(feature: string): { body: string; icon: DialogIcon } {
       icon: "plus",
       body: "Điểm của bạn lên bản đồ cho cả cộng đồng, có streak điểm. Đăng nhập ngay?",
     };
+  if (feature.includes("xác minh"))
+    return {
+      icon: "shield",
+      body: "Xác minh WC giúp cộng đồng tin tưởng hơn và nhận +10 điểm. Đăng nhập ngay?",
+    };
   if (feature.includes("cài đặt"))
     return {
       icon: "gear",

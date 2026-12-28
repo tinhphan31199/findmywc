@@ -155,7 +155,7 @@ def test_model_declares_unique_constraint():
     assert any(c.name == "uq_reviews_toilet_user" for c in constraints)
 
 
-def test_migration_0016_is_head_and_adds_constraint():
+def test_migration_0017_head_and_0016_constraint():
     from alembic.script import ScriptDirectory
     from alembic.config import Config
 
@@ -164,10 +164,15 @@ def test_migration_0016_is_head_and_adds_constraint():
     cfg.set_main_option("script_location", str(root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["0016"]
+    assert heads == ["0017"]
     rev = script.get_revision("0016")
     assert rev.down_revision == "0015"
     src = pathlib.Path(rev.path).read_text()
     assert "uq_reviews_toilet_user" in src
     assert "create_unique_constraint" in src
     assert "DELETE FROM reviews" in src
+    head = script.get_revision("0017")
+    assert head.down_revision == "0016"
+    head_src = pathlib.Path(head.path).read_text()
+    assert "contribution_events" in head_src
+    assert "toilet_verifications" in head_src

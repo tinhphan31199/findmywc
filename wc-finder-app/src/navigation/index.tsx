@@ -10,6 +10,7 @@ import { ForgotPasswordScreen } from "../screens/ForgotPasswordScreen";
 import { HelpScreen } from "../screens/HelpScreen";
 import { HistoryScreen } from "../screens/HistoryScreen";
 import { LegalScreen } from "../screens/LegalScreen";
+import { LeaderboardScreen } from "../screens/LeaderboardScreen";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { MainTabs } from "../screens/MainTabs";
@@ -63,6 +64,11 @@ export function Navigation() {
           name="History"
           component={HistoryScreen}
           options={{ title: "Lịch sử hoạt động" }}
+        />
+        <Stack.Screen
+          name="Leaderboard"
+          component={LeaderboardScreen}
+          options={{ title: "Bảng xếp hạng" }}
         />
         <Stack.Screen
           name="Help"

@@ -24,18 +24,18 @@ import { HeroBanner } from "../components/HeroBanner";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import type { ArtIconName } from "../assets/iconArtSource";
 import { PROFILE_COVER } from "../assets/heroArtSource";
-import { colors, fonts, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
+import { gamificationIcon } from "../utils/gamification";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
-// Gamification nhẹ (designspec: "slightly gamified") — tính local từ
-// số liệu sẵn có, không cần backend: review 10đ, đóng góp 20đ, yêu thích 2đ.
-const LEVELS: { xp: number; icon: ArtIconName; name: string }[] = [
-  { xp: 0, icon: "sprout", name: "Mầm non sạch sẽ" },
-  { xp: 50, icon: "compass", name: "Người dẫn đường" },
-  { xp: 150, icon: "pin", name: "Thổ địa WC" },
-  { xp: 300, icon: "trophy", name: "Huyền thoại WC" },
-];
+const FALLBACK_LEVEL = {
+  code: "EXPLORER",
+  name: "Explorer",
+  min_points: 0,
+  icon: "sprout",
+  description: "Khám phá và thêm những WC đầu tiên cho bản đồ.",
+};
 
 // Chuỗi ngày liên tiếp có review/check-in (tính từ hôm nay, cho phép
 // hôm nay chưa có thì tính từ hôm qua).
@@ -82,24 +82,14 @@ export function ProfileScreen() {
     loadHistory();
   }, [loadHistory]);
 
-  const xp = useMemo(() => {
-    const r = stats.data?.reviews ?? 0;
-    const c = stats.data?.contributions ?? 0;
-    return r * 10 + c * 20 + favCount * 2;
-  }, [stats.data, favCount]);
-  const levelIdx = useMemo(() => {
-    let idx = 0;
-    LEVELS.forEach((l, i) => {
-      if (xp >= l.xp) idx = i;
-    });
-    return idx;
-  }, [xp]);
   const streak = useMemo(() => dayStreak(historyItems), [historyItems]);
-  const level = LEVELS[levelIdx];
-  const next = LEVELS[levelIdx + 1] ?? null;
-  const progress = next
-    ? Math.min(1, (xp - level.xp) / (next.xp - level.xp))
-    : 1;
+  const gam = stats.data?.gamification;
+  const points = gam?.points ?? 0;
+  const level = gam?.level ?? FALLBACK_LEVEL;
+  const next = gam?.next_level ?? null;
+  const progress = Math.min(1, Math.max(0, gam?.progress ?? 0));
+  const badges = gam?.badges ?? [];
+  const earnedBadges = badges.filter((b) => b.earned).length;
 
   const goLogin = () => navigation.navigate("Login");
 
@@ -184,11 +174,14 @@ export function ProfileScreen() {
         <View style={styles.levelCard}>
           <View style={styles.levelRow}>
             <View style={styles.levelBadge}>
-              <ArtIcon name={level.icon} size={38} />
+              <ArtIcon
+                name={gamificationIcon(level.icon, "sprout")}
+                size={38}
+              />
             </View>
             <View style={styles.levelInfo}>
               <Text style={styles.levelName}>{level.name}</Text>
-              <Text style={styles.levelXp}>{xp} điểm sạch sẽ</Text>
+              <Text style={styles.levelXp}>{points} điểm đóng góp</Text>
             </View>
             {streak > 0 && (
               <View style={styles.streak}>
@@ -202,8 +195,8 @@ export function ProfileScreen() {
           </View>
           <Text style={styles.levelHint}>
             {next
-              ? `Còn ${next.xp - xp} điểm nữa để lên ${next.name}!`
-              : "Bạn đã max level — cộng đồng cảm ơn bạn! 🎉"}
+              ? `Còn ${gam?.points_to_next ?? 0} điểm nữa để lên ${next.name}!`
+              : "Bạn đã đạt cấp Guardian — cộng đồng cảm ơn bạn! 🎉"}
           </Text>
         </View>
         <View style={styles.stats}>
@@ -243,7 +236,75 @@ export function ProfileScreen() {
             <Text style={styles.statLabel}>Yêu thích</Text>
           </View>
         </View>
+        {badges.length > 0 ? (
+          <View style={styles.badgeCard}>
+            <View style={styles.badgeHead}>
+              <View style={styles.badgeTitleRow}>
+                <ArtIcon name="trophy" size={22} />
+                <Text style={styles.badgeTitle}>Huy hiệu</Text>
+              </View>
+              <Text style={styles.badgeCount}>
+                {earnedBadges}/{badges.length} đã đạt
+              </Text>
+            </View>
+            <View style={styles.badgeGrid}>
+              {badges.map((b) => (
+                <View
+                  key={b.code}
+                  style={[styles.badgeTile, b.earned && styles.badgeTileEarned]}
+                >
+                  <View style={styles.badgeRow}>
+                    <View
+                      style={[
+                        styles.badgeIcon,
+                        b.earned && styles.badgeIconEarned,
+                      ]}
+                    >
+                      <ArtIcon
+                        name={gamificationIcon(b.icon, "star")}
+                        size={28}
+                        style={!b.earned ? styles.badgeIconLocked : undefined}
+                      />
+                    </View>
+                    <View style={styles.badgeBody}>
+                      <Text
+                        style={[
+                          styles.badgeName,
+                          !b.earned && styles.badgeNameLocked,
+                        ]}
+                        numberOfLines={2}
+                      >
+                        {b.name}
+                      </Text>
+                      <Text style={styles.badgeStatus}>
+                        {b.earned ? "Đã đạt" : `${b.current}/${b.target}`}
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={styles.badgeDesc} numberOfLines={2}>
+                    {b.description}
+                  </Text>
+                  <View style={styles.badgeTrack}>
+                    <View
+                      style={[
+                        styles.badgeFill,
+                        { flex: Math.max(b.progress, 0.001) },
+                        !b.earned && styles.badgeFillLocked,
+                      ]}
+                    />
+                    <View style={{ flex: Math.max(1 - b.progress, 0.001) }} />
+                  </View>
+                </View>
+              ))}
+            </View>
+          </View>
+        ) : null}
         <View style={styles.menu}>
+          <MenuItem
+            icon="trophy"
+            label="Bảng xếp hạng"
+            onPress={() => navigation.navigate("Leaderboard")}
+          />
           <MenuItem
             icon="clock"
             label="Lịch sử hoạt động"
@@ -454,6 +515,105 @@ const styles = StyleSheet.create({
   // Chỗ chờ số liệu cao bằng dòng statValue để layout không nhảy.
   statSpinner: { height: 26 },
   statLabel: { fontSize: 12, color: colors.body, fontFamily: fonts.medium },
+  badgeCard: {
+    alignSelf: "stretch",
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 16,
+    gap: 12,
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 2,
+  },
+  badgeHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
+  },
+  badgeTitleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  badgeTitle: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  badgeCount: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.muted,
+  },
+  badgeGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  badgeTile: {
+    width: "48%",
+    backgroundColor: colors.canvas,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: 10,
+    gap: 6,
+  },
+  badgeTileEarned: {
+    backgroundColor: colors.surfaceTint,
+    borderColor: outline.aqua30,
+  },
+  badgeRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  badgeIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  badgeIconEarned: {
+    backgroundColor: colors.sunny,
+    borderColor: colors.amberLine,
+  },
+  badgeIconLocked: { opacity: 0.4 },
+  badgeBody: { flex: 1, minWidth: 0, gap: 1 },
+  badgeName: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  badgeNameLocked: { color: colors.body },
+  badgeStatus: {
+    fontSize: 11,
+    lineHeight: 14,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDeep,
+  },
+  badgeDesc: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+  },
+  badgeTrack: {
+    flexDirection: "row",
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: colors.accentSoft,
+    overflow: "hidden",
+  },
+  badgeFill: { backgroundColor: colors.primary, borderRadius: 3 },
+  badgeFillLocked: { backgroundColor: colors.muted },
   menu: {
     gap: 12,
     alignSelf: "stretch",

@@ -8,12 +8,14 @@ from app.core.cache import revoke_user_tokens
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rate_limit import limiter
+from app.models.gamification import ContributionEvent, ToiletVerification
 from app.models.photo import ToiletPhoto
 from app.models.report import Report
 from app.models.review import Review
 from app.models.toilet import Toilet
 from app.models.user import User
 from app.schemas.user import NameBody
+from app.services.gamification_service import get_gamification_summary
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -78,6 +80,7 @@ def my_stats(request: Request,
         "photos": photos,
         "toilets": toilets,
         "contributions": toilets + photos,
+        "gamification": get_gamification_summary(db, user_id),
     }
 
 
@@ -108,6 +111,8 @@ def delete_me(request: Request,
     db.execute(sa_delete(Review).where(Review.user_id == uid))
     db.execute(sa_delete(ToiletPhoto).where(ToiletPhoto.user_id == uid))
     db.execute(sa_delete(Report).where(Report.user_id == uid))
+    db.execute(sa_delete(ContributionEvent).where(ContributionEvent.user_id == uid))
+    db.execute(sa_delete(ToiletVerification).where(ToiletVerification.user_id == uid))
     recalc_toilets_ratings(db, toilet_ids)
     db.delete(user)
     db.commit()

@@ -10,6 +10,7 @@ from app.api.routes.uploads import _asset_base, _resolve_url
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.security import get_optional_user
+from app.models.gamification import ContributionEvent, ToiletVerification
 from app.models.photo import ToiletPhoto
 from app.models.report import Report
 from app.models.review import Review
@@ -17,6 +18,12 @@ from app.models.toilet import Toilet
 from app.repositories.toilet_repository import (
     search_nearby, search_nearby_with_total, count_nearby, items_by_ids)
 from app.services import elastic_service
+from app.services.gamification_service import (
+    ACTION_TOILET_ADDED,
+    get_gamification_summary,
+    record_contribution,
+    resolve_province,
+)
 from app.services.search_service import (
     apply_open_filter,
     is_open_now,
@@ -338,6 +345,20 @@ def _do_create(payload: ToiletCreateRequest, user_id: str | None, db: Session,
         _apply_score_overrides(t, payload)
         if payload.verification_status is not None:
             t.verification_status = payload.verification_status
+        awarded_points = 0
+        if user_id and t.created_by == user_id:
+            province_code, province_name = resolve_province(
+                db, t.address, payload.latitude, payload.longitude)
+            event, created = record_contribution(
+                db,
+                user_id=user_id,
+                action=ACTION_TOILET_ADDED,
+                toilet_id=t.id,
+                province_code=province_code,
+                province_name=province_name,
+            )
+            if created:
+                awarded_points = event.points
         db.commit()
     except HTTPException:
         db.rollback()
@@ -353,7 +374,15 @@ def _do_create(payload: ToiletCreateRequest, user_id: str | None, db: Session,
         background.add_task(elastic_service.index_doc, doc)
     else:
         elastic_service.index_doc(doc)
-    return JSONResponse(status_code=201, content=_manage_response(db, t))
+    body = _manage_response(db, t)
+    if awarded_points and user_id:
+        summary = get_gamification_summary(db, user_id)
+        body["gamification"] = {
+            "action": ACTION_TOILET_ADDED,
+            "points_awarded": awarded_points,
+            **summary,
+        }
+    return JSONResponse(status_code=201, content=body)
 
 
 # API thêm toilet: không yêu cầu đăng nhập. Nếu có Bearer token hợp lệ thì
@@ -460,6 +489,8 @@ def delete_toilet(request: Request, toilet_id: str, background: BackgroundTasks,
     photos = db.execute(delete(ToiletPhoto).where(ToiletPhoto.toilet_id == tid))
     reviews = db.execute(delete(Review).where(Review.toilet_id == tid))
     reports = db.execute(delete(Report).where(Report.toilet_id == tid))
+    db.execute(delete(ContributionEvent).where(ContributionEvent.toilet_id == tid))
+    db.execute(delete(ToiletVerification).where(ToiletVerification.toilet_id == tid))
     db.delete(t)
     db.commit()
     invalidate_nearby_cache()

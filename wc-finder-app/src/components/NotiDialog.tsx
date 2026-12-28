@@ -30,6 +30,8 @@ function DialogGlyph({ icon }: { icon: DialogIcon }) {
       return <ArtIcon name="plus" size={32} />;
     case "gear":
       return <ArtIcon name="gear" size={32} />;
+    case "shield":
+      return <ArtIcon name="shield" size={32} />;
     default:
       return <ArtIcon name="bell" size={34} />;
   }

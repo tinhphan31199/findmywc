@@ -130,6 +130,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const [comment, setComment] = useState("");
   const [reportType, setReportType] = useState<ReportType | null>(null);
   const [reportComment, setReportComment] = useState("");
+  const [verifiedByMe, setVerifiedByMe] = useState(false);
   // Lightbox phóng to ảnh: chạm thumbnail để xem full-res + pinch-zoom.
   const [lightbox, setLightbox] = useState<{
     urls: string[];
@@ -407,6 +408,64 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       }
     },
   });
+
+  const submitVerify = useMutation({
+    mutationFn: async () => {
+      await ensureToken();
+      return toiletApi.verify(id);
+    },
+    onSuccess: (res) => {
+      setVerifiedByMe(true);
+      qc.invalidateQueries({ queryKey: ["toilet", id] });
+      qc.invalidateQueries({ queryKey: ["nearby"] });
+      qc.invalidateQueries({ queryKey: ["me-stats"] });
+      qc.invalidateQueries({ queryKey: ["leaderboard"] });
+      if (res.already_verified) {
+        noti(
+          "Bạn đã xác minh địa điểm này",
+          "Cảm ơn bạn! Mỗi người chỉ được tính điểm xác minh một lần cho mỗi địa điểm.",
+        );
+        return;
+      }
+      const parts: string[] = [];
+      if (res.points_awarded > 0) parts.push(`+${res.points_awarded} điểm`);
+      if (res.promoted) parts.push("địa điểm đã được cộng đồng xác minh");
+      if (res.verifier_count > 0) parts.push(`${res.verifier_count} người đã xác minh`);
+      noti(
+        "Đã xác minh địa điểm",
+        parts.length
+          ? `Cảm ơn bạn! ${parts.join(" · ")}.`
+          : "Cảm ơn bạn đã giúp cộng đồng tin tưởng hơn.",
+      );
+    },
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 401) {
+        noti(
+          "Cần đăng nhập",
+          "Đăng nhập để xác minh địa điểm và nhận điểm đóng góp.",
+        );
+      } else if (e instanceof ApiError && e.status === 409) {
+        const body = e.body as { detail?: unknown } | null;
+        const detail =
+          typeof body?.detail === "string" && body.detail.trim()
+            ? body.detail
+            : "Bạn không thể tự xác minh địa điểm do mình thêm.";
+        noti("Không thể tự xác minh", detail);
+      } else if (e instanceof ApiError && e.status === 404) {
+        noti("Không tìm thấy địa điểm", "Địa điểm này có thể đã bị xóa.");
+      } else {
+        noti("Lỗi", "Không gửi được xác minh. Kiểm tra mạng rồi thử lại.");
+      }
+    },
+  });
+
+  const openVerify = () => {
+    if (submitVerify.isPending) return;
+    if (!requireLogin(() => navigation.navigate("Login"), "xác minh địa điểm")) {
+      return;
+    }
+    submitVerify.mutate();
+  };
 
   if (detail.isLoading) {
     return (
@@ -718,6 +777,46 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 : ""}
             </Text>
           </View>
+          <TouchableOpacity
+            onPress={openVerify}
+            disabled={verifiedByMe || submitVerify.isPending}
+            activeOpacity={0.85}
+            style={[styles.verifyCta, verifiedByMe && styles.verifyCtaDone]}
+            accessibilityRole="button"
+            accessibilityLabel={
+              verifiedByMe
+                ? "Bạn đã xác minh địa điểm"
+                : "Xác minh địa điểm, nhận 10 điểm"
+            }
+            accessibilityState={{
+              disabled: verifiedByMe || submitVerify.isPending,
+            }}
+          >
+            <View style={styles.verifyCtaIcon}>
+              {submitVerify.isPending ? (
+                <ActivityIndicator size="small" color={colors.primaryDark} />
+              ) : (
+                <ArtIcon name={verifiedByMe ? "check" : "shield"} size={22} />
+              )}
+            </View>
+            <View style={styles.verifyCtaBody}>
+              <Text style={styles.verifyCtaTitle}>
+                {verifiedByMe
+                  ? "Bạn đã xác minh địa điểm"
+                  : "Xác minh địa điểm này"}
+              </Text>
+              <Text style={styles.verifyCtaSub}>
+                {verifiedByMe
+                  ? "Cảm ơn bạn đã giúp cộng đồng tin tưởng hơn."
+                  : "Giúp mọi người tin tưởng hơn · nhận +10 điểm"}
+              </Text>
+            </View>
+            {!verifiedByMe && !submitVerify.isPending ? (
+              <View style={styles.verifyPts}>
+                <Text style={styles.verifyPtsText}>+10</Text>
+              </View>
+            ) : null}
+          </TouchableOpacity>
         </Card>
 
         {/* Photos: strip khi đã có ảnh; chưa có thì hàng gọn + CTA thay hộp
@@ -1920,6 +2019,63 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     fontWeight: "700",
     fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  verifyCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+    padding: 12,
+    borderRadius: 16,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua30,
+  },
+  verifyCtaDone: {
+    backgroundColor: colors.surfaceTint,
+    borderColor: colors.line,
+  },
+  verifyCtaIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  verifyCtaBody: { flex: 1, minWidth: 0, gap: 1 },
+  verifyCtaTitle: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  verifyCtaSub: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
+  verifyPts: {
+    minWidth: 42,
+    height: 30,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    backgroundColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  verifyPtsText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
     color: colors.surface,
   },
 });

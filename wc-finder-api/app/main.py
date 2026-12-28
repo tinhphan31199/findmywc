@@ -16,6 +16,7 @@ from app.api.routes.reports import router as reports_router
 from app.api.routes.uploads import router as uploads_router
 from app.api.routes.admin import router as admin_router
 from app.api.routes.client_errors import router as client_errors_router
+from app.api.routes.gamification import router as gamification_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.users import router as users_router
 from app.api.routes.provinces import router as provinces_router
@@ -219,7 +220,9 @@ async def log_requests(request: Request, call_next):
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     path = request.url.path
-    if path.startswith("/api/v1/auth") or path in ("/api/v1/users/me", "/api/v1/users/me/stats"):
+    if (path.startswith("/api/v1/auth")
+            or path.startswith("/api/v1/gamification")
+            or path in ("/api/v1/users/me", "/api/v1/users/me/stats")):
         response.headers.setdefault("Cache-Control", "no-store")
     if _IS_PROD and (
         request.url.scheme == "https"
@@ -239,6 +242,7 @@ app.include_router(reviews_router, prefix="/api/v1")
 app.include_router(reports_router, prefix="/api/v1")
 app.include_router(uploads_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
+app.include_router(gamification_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
 app.include_router(provinces_router, prefix="/api/v1")
 app.include_router(wards_router, prefix="/api/v1")

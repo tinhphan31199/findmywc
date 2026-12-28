@@ -11,6 +11,7 @@ export type RootStackParamList = {
   Checkin: undefined;
   Settings: undefined;
   History: undefined;
+  Leaderboard: undefined;
   Help: undefined;
   Legal: { doc: "terms" | "privacy" };
 };

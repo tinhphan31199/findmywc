@@ -16,6 +16,7 @@ import type {
   ReviewItem,
   ToiletDetail,
 } from "../types";
+import type { GamificationSummary } from "./user";
 
 function query(params: Record<string, string | number | boolean | undefined>) {
   const sp = new URLSearchParams();
@@ -90,11 +91,29 @@ export const toiletApi = {
     opening_hours?: string;
     is_open_24h?: boolean;
   }) {
-    return api.post<{ id: string; verification_status: string }>(
-      "/toilets",
-      payload,
-      true,
-    );
+    return api.post<{
+      id: string;
+      verification_status: string;
+      gamification?: {
+        action: string;
+        points_awarded: number;
+      } & GamificationSummary;
+    }>("/toilets", payload, true);
+  },
+
+  verify(id: string) {
+    return api.post<{
+      ok: boolean;
+      toilet_id: string;
+      verification_status: string;
+      last_verified_at: string | null;
+      verifier_count: number;
+      promoted: boolean;
+      already_verified: boolean;
+      points_awarded: number;
+      action: string;
+      gamification: GamificationSummary;
+    }>(`/toilets/${id}/verify`, {}, true);
   },
 
   addReview(id: string, input: ReviewInput) {

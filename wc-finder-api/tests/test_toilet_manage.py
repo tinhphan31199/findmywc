@@ -12,10 +12,13 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import select
 
+from app.models.gamification import ContributionEvent, ToiletVerification
 from app.models.photo import ToiletPhoto
+from app.models.province import Province, Ward
 from app.models.report import Report
 from app.models.review import Review
 from app.models.toilet import Toilet
+from app.models.user import User
 
 
 @pytest.fixture(autouse=True)
@@ -116,8 +119,11 @@ def store(sqlite_session_factory, db_override, monkeypatch):
     from app.core import security as security_mod
     from app.services import elastic_service
 
-    TestingSession = sqlite_session_factory(
-        [ToiletPhoto.__table__, Review.__table__, Report.__table__])
+    TestingSession = sqlite_session_factory([
+        ToiletPhoto.__table__, Review.__table__, Report.__table__,
+        ContributionEvent.__table__, ToiletVerification.__table__,
+        Province.__table__, Ward.__table__, User.__table__,
+    ])
     toilets: dict = {}
 
     def override_db():
@@ -312,6 +318,61 @@ def test_create_with_bearer_sets_created_by(store, client):
     assert t.name is None
     assert t.verification_status == "UNVERIFIED" and t.source == "COMMUNITY"
     assert r.json()["photos"] == [] and r.json()["reviews"] == []
+
+
+def test_create_with_bearer_awards_points_and_resolves_province(store, client):
+    from app.core.security import create_token
+
+    add_row(store, Province(
+        code=79, name="Thành phố Hồ Chí Minh", codename="ho_chi_minh",
+        division_type="province", phone_code=28))
+    uid = str(uuid.uuid4())
+    r = client.post("/api/v1/toilets", json={
+        "latitude": 10.7769, "longitude": 106.7009,
+        "address": "12 Lê Lợi, Quận 1, TP. Hồ Chí Minh",
+    }, headers={"Authorization": f"Bearer {create_token(uid)}"})
+    assert r.status_code == 201, r.text
+    body = r.json()
+    tid = uuid.UUID(body["id"])
+    gam = body["gamification"]
+    assert gam["action"] == "TOILET_ADDED"
+    assert gam["points_awarded"] == 20
+    assert gam["points"] == 20
+    assert gam["toilets_added"] == 1
+    assert gam["contributions"] == 1
+    assert gam["level"]["code"] == "EXPLORER"
+    assert gam["next_level"]["code"] == "CONTRIBUTOR"
+    assert gam["points_to_next"] == 80
+    assert gam["progress"] == 0.2
+    badges = {b["code"]: b for b in gam["badges"]}
+    assert badges["active_contributor"]["name"] == "Người đóng góp tích cực"
+    assert badges["active_contributor"]["earned"] is False
+    events = rows(store, ContributionEvent)
+    assert len(events) == 1
+    ev = events[0]
+    assert ev.user_id == uid and ev.action == "TOILET_ADDED" and ev.points == 20
+    assert ev.toilet_id == tid
+    assert ev.province_code == 79
+    assert ev.province_name == "Thành phố Hồ Chí Minh"
+
+
+def test_create_no_auth_or_spoofed_creator_gets_no_points(store, client):
+    from app.core.security import create_token
+
+    # Không token -> không có sự kiện/gamification.
+    r = client.post("/api/v1/toilets", json={"latitude": 10.7, "longitude": 106.7})
+    assert r.status_code == 201, r.text
+    assert "gamification" not in r.json()
+    assert rows(store, ContributionEvent) == []
+
+    # Token hợp lệ nhưng body tự nhận created_by người khác -> không cộng điểm.
+    uid = str(uuid.uuid4())
+    r = client.post("/api/v1/toilets", json={
+        "latitude": 10.8, "longitude": 106.8, "created_by": "someone-else",
+    }, headers={"Authorization": f"Bearer {create_token(uid)}"})
+    assert r.status_code == 201, r.text
+    assert "gamification" not in r.json()
+    assert rows(store, ContributionEvent) == []
 
 
 def test_create_invalid_bearer_falls_back_to_anonymous(store, client):
@@ -770,6 +831,26 @@ def test_delete_does_not_touch_other_toilet_data(store, client):
     assert r.json()["deleted"] == {"photos": 1, "reviews": 0, "reports": 0}
     remaining = rows(store, ToiletPhoto)
     assert len(remaining) == 1 and remaining[0].toilet_id == b.id
+
+
+def test_delete_also_cleans_gamification_rows(store, client):
+    from app.core.security import create_token
+
+    creator = str(uuid.uuid4())
+    verifier = str(uuid.uuid4())
+    r = client.post("/api/v1/toilets", json={"latitude": 10.7, "longitude": 106.7},
+                    headers={"Authorization": f"Bearer {create_token(creator)}"})
+    assert r.status_code == 201, r.text
+    tid = uuid.UUID(r.json()["id"])
+    assert len(rows(store, ContributionEvent)) == 1
+    add_row(store, ToiletVerification(toilet_id=tid, user_id=verifier,
+                                      created_at=datetime.now(timezone.utc)))
+    r = client.delete(f"/api/v1/toilets/{tid}")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"ok": True, "id": str(tid),
+                        "deleted": {"photos": 0, "reviews": 0, "reports": 0}}
+    assert rows(store, ContributionEvent) == []
+    assert rows(store, ToiletVerification) == []
 
 
 def test_delete_unknown_or_malformed_404(store, client):

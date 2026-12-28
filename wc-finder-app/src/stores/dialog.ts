@@ -10,7 +10,7 @@ export interface NotiAction {
 
 // Icon đầu thẻ dialog, chọn theo ngữ cảnh (âm lịch đăng nhập yêu thích
 // khác với thông báo/điểm check-in — trước đây luôn là chuông).
-export type DialogIcon = "bell" | "heart" | "clock" | "plus" | "gear";
+export type DialogIcon = "bell" | "heart" | "clock" | "plus" | "gear" | "shield";
 
 interface NotiDialogState {
   visible: boolean;

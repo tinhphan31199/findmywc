@@ -1,11 +1,78 @@
 import { api } from "./api";
 import { ensureToken } from "./session";
 
+export interface GamificationLevel {
+  code: string;
+  name: string;
+  min_points: number;
+  icon: string;
+  description: string;
+}
+
+export interface GamificationBadge {
+  code: string;
+  name: string;
+  description: string;
+  icon: string;
+  earned: boolean;
+  current: number;
+  target: number;
+  progress: number;
+}
+
+export interface PointsRule {
+  action: string;
+  label: string;
+  points: number;
+}
+
+export interface GamificationSummary {
+  points: number;
+  toilets_added: number;
+  verifications: number;
+  contributions: number;
+  level: GamificationLevel;
+  next_level: GamificationLevel | null;
+  points_to_next: number;
+  progress: number;
+  badges: GamificationBadge[];
+  points_rules: PointsRule[];
+}
+
+export interface LeaderboardProvince {
+  code: number;
+  name: string;
+  points: number;
+  contributions: number;
+}
+
+export interface LeaderboardItem {
+  rank: number;
+  display_name: string;
+  is_me: boolean;
+  points: number;
+  level: GamificationLevel;
+  toilets_added: number;
+  verifications: number;
+  contributions: number;
+}
+
+export interface LeaderboardResponse {
+  province: { code: number; name: string } | null;
+  provinces: LeaderboardProvince[];
+  items: LeaderboardItem[];
+  total: number;
+  limit: number;
+  my_ranking: LeaderboardItem | null;
+  points_rules: PointsRule[];
+}
+
 export interface UserStats {
   reviews: number;
   photos: number;
   toilets: number;
   contributions: number;
+  gamification?: GamificationSummary;
 }
 
 export interface UserProfile {
@@ -26,6 +93,15 @@ export const userApi = {
   },
   updateName(name: string): Promise<UserProfile> {
     return api.patch<UserProfile>("/users/me", { name }, true);
+  },
+  leaderboard(provinceCode?: number, limit = 50): Promise<LeaderboardResponse> {
+    const qs = new URLSearchParams();
+    if (provinceCode != null) qs.set("province_code", String(provinceCode));
+    qs.set("limit", String(limit));
+    return api.get<LeaderboardResponse>(
+      `/gamification/leaderboard?${qs.toString()}`,
+      true,
+    );
   },
   // Xoá tài khoản trên máy chủ (đánh giá/ảnh/báo cáo đi kèm). Máy chủ cũ
   // chưa có endpoint -> 405/404, caller hiện thông báo phù hợp.
