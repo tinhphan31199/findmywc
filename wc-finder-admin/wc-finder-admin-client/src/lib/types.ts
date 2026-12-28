@@ -315,6 +315,7 @@ export interface UserSession {
   createdAt: string;
   lastSeenAt: string;
   expiresAt: string;
+  inApp: boolean;
 }
 
 export interface RevokeAllSessionsResult {

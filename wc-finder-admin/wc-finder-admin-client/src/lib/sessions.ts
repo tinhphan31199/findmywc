@@ -52,6 +52,10 @@ export function sessionPlatformLabel(value: string | null | undefined): string {
   return PLATFORM_LABELS[trimmed.toLowerCase()] ?? trimmed;
 }
 
+export function sessionPresenceLabel(inApp: boolean): string {
+  return inApp ? "Trong app" : "Đã thoát app";
+}
+
 export function sessionDeviceLabel(
   session: Pick<UserSession, "deviceName" | "deviceId" | "platform">,
 ): string {

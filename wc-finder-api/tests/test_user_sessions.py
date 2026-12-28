@@ -358,3 +358,131 @@ def test_anonymous_token_still_works_without_session(
     )
     assert r2.status_code == 200
     assert r2.json()["email"] is None
+
+
+def test_heartbeat_tracks_in_app_presence(sqlite_session_factory, db_override):
+    TestingSession, _ = _setup(sqlite_session_factory, db_override)
+    data = _login(device_id="device-presence-1").json()
+    headers = {"Authorization": f"Bearer {data['access_token']}"}
+
+    db = TestingSession()
+    try:
+        session = db.execute(select(UserSession)).scalar_one()
+        assert session.in_app is True
+        sid = session.id
+    finally:
+        db.close()
+
+    out = client.post(
+        "/api/v1/auth/session/heartbeat",
+        json={"in_app": False},
+        headers=headers,
+    )
+    assert out.status_code == 200, out.text
+    db = TestingSession()
+    try:
+        assert db.get(UserSession, sid).in_app is False
+    finally:
+        db.close()
+
+    back = client.post(
+        "/api/v1/auth/session/heartbeat",
+        json={"in_app": True},
+        headers=headers,
+    )
+    assert back.status_code == 200, back.text
+    db = TestingSession()
+    try:
+        assert db.get(UserSession, sid).in_app is True
+    finally:
+        db.close()
+
+
+def test_ensure_creates_session_for_legacy_logged_in_user(
+    sqlite_session_factory, db_override
+):
+    from app.core.security import create_access_token, decode_token_claims
+
+    TestingSession, uid = _setup(sqlite_session_factory, db_override)
+    legacy_token = create_access_token(uid)
+    r = client.post(
+        "/api/v1/auth/session/ensure",
+        json={
+            "device_id": "device-legacy-123",
+            "device_name": "iPhone 15",
+            "platform": "ios",
+            "app_version": "2.0.0",
+        },
+        headers={"Authorization": f"Bearer {legacy_token}"},
+    )
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["created"] is True
+    assert data["access_token"] and data["refresh_token"]
+    access = decode_token_claims(data["access_token"], expect_typ="access")
+    refresh = decode_token_claims(data["refresh_token"], expect_typ="refresh")
+    assert access["sub"] == uid
+    assert access["sid"] == refresh["sid"]
+    sid = access["sid"]
+
+    db = TestingSession()
+    try:
+        session = db.execute(select(UserSession)).scalar_one()
+        assert str(session.id) == sid
+        assert str(session.user_id) == uid
+        assert session.device_id == "device-legacy-123"
+        assert session.device_name == "iPhone 15"
+        assert session.platform == "ios"
+        assert session.app_version == "2.0.0"
+        assert session.in_app is True
+    finally:
+        db.close()
+
+    new_headers = {"Authorization": f"Bearer {data['access_token']}"}
+    assert client.get("/api/v1/users/me", headers=new_headers).status_code == 200
+    assert (
+        client.post(
+            "/api/v1/auth/session/heartbeat",
+            json={"in_app": False},
+            headers=new_headers,
+        ).status_code
+        == 200
+    )
+    again = client.post(
+        "/api/v1/auth/session/ensure",
+        json={"device_id": "device-legacy-123"},
+        headers=new_headers,
+    )
+    assert again.status_code == 200, again.text
+    again_data = again.json()
+    assert again_data["created"] is False
+    assert "access_token" not in again_data
+    db = TestingSession()
+    try:
+        rows = db.execute(select(UserSession)).scalars().all()
+        assert len(rows) == 1
+        assert rows[0].in_app is True
+    finally:
+        db.close()
+
+
+def test_ensure_skips_anonymous_user_without_creating_session(
+    sqlite_session_factory, db_override
+):
+    from app.core.security import create_access_token
+
+    TestingSession, _ = _setup(sqlite_session_factory, db_override)
+    anon_id = str(uuid.uuid5(uuid.NAMESPACE_DNS, "device-anon-ensure-123"))
+    token = create_access_token(anon_id)
+    r = client.post(
+        "/api/v1/auth/session/ensure",
+        json={"device_id": "device-anon-ensure-123"},
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert r.status_code == 200, r.text
+    assert r.json()["created"] is False
+    db = TestingSession()
+    try:
+        assert db.execute(select(UserSession)).scalars().all() == []
+    finally:
+        db.close()

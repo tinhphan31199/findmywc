@@ -8,3 +8,8 @@ cd /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app
 
 # 3) Mở app để kiểm tra
 ~/Library/Android/sdk/platform-tools/adb -s 5PTOEEVSZXONCYQK shell am start -n com.wcfinder.app/.MainActivity
+
+
+cd /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app
+set -a && . ./.env && set +a
+./android/gradlew -p android assembleRelease --console=plains

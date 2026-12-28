@@ -10,6 +10,7 @@ import EmptyState from "@/components/EmptyState";
 import ErrorState from "@/components/ErrorState";
 import PageHeader from "@/components/PageHeader";
 import Skeleton from "@/components/Skeleton";
+import StatusBadge from "@/components/StatusBadge";
 import { useToast } from "@/components/ToastProvider";
 import {
   IconChevronLeft,
@@ -27,6 +28,7 @@ import {
   buildSessionSearchParams,
   sessionDeviceLabel,
   sessionPlatformLabel,
+  sessionPresenceLabel,
   sessionUserDisplayName,
 } from "@/lib/sessions";
 import type {
@@ -203,7 +205,7 @@ export default function SessionsPage() {
       <PageHeader
         kicker="WC Finder · Phiên đăng nhập"
         title="Phiên đăng nhập"
-        description="Theo dõi tài khoản đang đăng nhập trên ứng dụng di động và chấm dứt phiên khi cần thiết. Danh sách tự động làm mới mỗi 30 giây."
+        description="Theo dõi tài khoản đang đăng nhập trên ứng dụng di động, trạng thái trong app hay đã thoát app và chấm dứt phiên khi cần thiết. Danh sách tự động làm mới mỗi 30 giây."
         actions={
           <>
             <button
@@ -359,10 +361,11 @@ export default function SessionsPage() {
                 }`}
                 aria-busy={refreshing || undefined}
               >
-                <table className="data-table min-w-[72rem]">
+                <table className="data-table min-w-[78rem]">
                   <thead>
                     <tr>
                       <th>Người dùng</th>
+                      <th>Trạng thái</th>
                       <th>Thiết bị</th>
                       <th>IP</th>
                       <th>Bắt đầu</th>
@@ -413,6 +416,22 @@ export default function SessionsPage() {
                                 </p>
                               </div>
                             </div>
+                          </td>
+                          <td>
+                            <span
+                              title={
+                                session.inApp
+                                  ? "Người dùng đang mở ứng dụng"
+                                  : "Người dùng đã thoát hoặc chuyển ứng dụng ra nền"
+                              }
+                            >
+                              <StatusBadge
+                                tone={session.inApp ? "success" : "neutral"}
+                                className="whitespace-nowrap"
+                              >
+                                {sessionPresenceLabel(session.inApp)}
+                              </StatusBadge>
+                            </span>
                           </td>
                           <td>
                             <div className="min-w-[15rem] max-w-[19rem]">
@@ -562,10 +581,11 @@ function SessionsTableSkeleton() {
       aria-label="Đang tải danh sách phiên đăng nhập"
     >
       <div className="table-scroll">
-        <table className="data-table min-w-[72rem]">
+        <table className="data-table min-w-[78rem]">
           <thead>
             <tr>
               <th>Người dùng</th>
+              <th>Trạng thái</th>
               <th>Thiết bị</th>
               <th>IP</th>
               <th>Bắt đầu</th>
@@ -585,6 +605,9 @@ function SessionsTableSkeleton() {
                       <Skeleton className="mt-2 h-3 w-24" />
                     </div>
                   </div>
+                </td>
+                <td>
+                  <Skeleton className="h-5 w-24 rounded-full" />
                 </td>
                 <td>
                   <Skeleton className="h-4 w-32" />

@@ -49,6 +49,10 @@ class GoogleBody(DeviceMeta):
     id_token: str = Field(min_length=1, max_length=4096)
 
 
+class SessionHeartbeatBody(DeviceMeta):
+    in_app: bool | None = None
+
+
 class ForgotBody(BaseModel):
     email: str = Field(max_length=254)
 

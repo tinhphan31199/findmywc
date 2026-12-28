@@ -44,12 +44,14 @@ from app.models.user_session import UserSession
 from app.models.password_reset import PasswordReset
 from app.schemas.auth import (
     DeviceBody,
+    DeviceMeta,
     ForgotBody,
     GoogleBody,
     LoginBody,
     RefreshBody,
     RegisterBody,
     ResetBody,
+    SessionHeartbeatBody,
 )
 
 RESET_CODE_TTL_MINUTES = 10
@@ -102,12 +104,44 @@ def _auth_payload(user: User, request: Request, body, db: Session) -> dict:
 @limiter.limit("30/minute")
 def session_heartbeat(
     request: Request,
+    body: SessionHeartbeatBody | None = Body(default=None),
     auth: AuthInfo = Depends(get_current_auth),
     db: Session = Depends(get_db),
 ):
     if auth.session is not None:
-        touch_session(db, auth.session)
+        in_app = True if body is None or body.in_app is None else body.in_app
+        touch_session(db, auth.session, in_app=in_app)
     return {"ok": True}
+
+
+@router.post("/session/ensure")
+@limiter.limit("30/minute")
+def ensure_session(
+    request: Request,
+    body: DeviceMeta | None = Body(default=None),
+    auth: AuthInfo = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+):
+    if auth.session is not None:
+        touch_session(db, auth.session, in_app=True)
+        return {"ok": True, "created": False}
+    try:
+        user_uuid = uuid.UUID(str(auth.user_id))
+    except (ValueError, AttributeError, TypeError):
+        return {"ok": True, "created": False}
+    user = db.get(User, user_uuid)
+    if user is None:
+        return {"ok": True, "created": False}
+    session = create_user_session(db, user, request, body)
+    sid = str(session.id)
+    uid = str(user.id)
+    return {
+        "ok": True,
+        "created": True,
+        "access_token": create_access_token(uid, sid=sid),
+        "refresh_token": create_refresh_token(uid, sid=sid),
+        "token_type": "bearer",
+    }
 
 
 @router.post("/logout")
@@ -118,6 +152,7 @@ def logout(
     db: Session = Depends(get_db),
 ):
     if auth.session is not None:
+        auth.session.in_app = False
         auth.session.revoked_at = utcnow()
         auth.session.revoked_reason = "logout"
         db.commit()

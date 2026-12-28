@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "../services/api";
 import { startConnectivityMonitor } from "../services/connectivityMonitor";
 import { syncFavorites } from "../services/favoriteSync";
+import { ensureUserSession } from "../services/session";
 import { useConnectivity } from "../stores/connectivity";
 import { useFavorites } from "../stores/favorites";
 import { useMapStore } from "../stores/mapStore";
@@ -28,9 +29,13 @@ export function OfflineRuntime() {
   const pendingKey = useFavorites((s) =>
     Object.keys(s.pending).sort().join("|"),
   );
+  const [appActive, setAppActive] = useState(
+    AppState.currentState === "active",
+  );
   const [foregroundSeq, setForegroundSeq] = useState(0);
   const hydratedRef = useRef(false);
   const heartbeatInFlightRef = useRef(false);
+  const sessionEnsuredForRef = useRef<string | null>(null);
 
   useEffect(() => {
     if (!hydratedRef.current) {
@@ -47,21 +52,58 @@ export function OfflineRuntime() {
   }, [reconnectSeq, queryClient]);
 
   useEffect(() => {
+    if (!signedIn || !userId) sessionEnsuredForRef.current = null;
+  }, [signedIn, userId]);
+
+  useEffect(() => {
+    const reportBackground = () => {
+      const session = useSession.getState();
+      if (!session.loaded || !session.signedIn || !session.userId) return;
+      if (!useConnectivity.getState().online) return;
+      void api
+        .post("/auth/session/heartbeat", { in_app: false }, true)
+        .catch(() => {
+          // Lỗi mạng/5xx tạm thời: bỏ qua, admin có ngưỡng last_seen dự phòng.
+        });
+    };
     const sub = AppState.addEventListener("change", (state) => {
-      if (state === "active") setForegroundSeq((n) => n + 1);
+      const active = state === "active";
+      setAppActive(active);
+      if (active) {
+        setForegroundSeq((n) => n + 1);
+      } else if (state === "background") {
+        reportBackground();
+      }
     });
     return () => sub.remove();
   }, []);
 
   useEffect(() => {
     if (!sessionLoaded || !signedIn || !userId || !online) return;
+    if (sessionEnsuredForRef.current === userId) return;
+    let cancelled = false;
+    void ensureUserSession()
+      .then(() => {
+        if (!cancelled) sessionEnsuredForRef.current = userId;
+      })
+      .catch(() => {
+        // 401 do phiên bị thu hồi đã được api.ts xử lý; lỗi mạng/5xx sẽ
+        // thử lại khi có mạng trở lại hoặc app quay lại foreground.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionLoaded, signedIn, userId, online, reconnectSeq, foregroundSeq]);
+
+  useEffect(() => {
+    if (!sessionLoaded || !signedIn || !userId || !online || !appActive) return;
     let cancelled = false;
     const beat = async () => {
       if (cancelled || heartbeatInFlightRef.current) return;
       if (AppState.currentState !== "active") return;
       heartbeatInFlightRef.current = true;
       try {
-        await api.post("/auth/session/heartbeat", {}, true);
+        await api.post("/auth/session/heartbeat", { in_app: true }, true);
       } catch {
         // Lỗi mạng/5xx tạm thời: bỏ qua. 401 do bị đá/hết phiên đã được
         // api.ts refresh + sessionExpiredListener xử lý.
@@ -77,7 +119,15 @@ export function OfflineRuntime() {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [sessionLoaded, signedIn, userId, online, reconnectSeq, foregroundSeq]);
+  }, [
+    sessionLoaded,
+    signedIn,
+    userId,
+    online,
+    reconnectSeq,
+    foregroundSeq,
+    appActive,
+  ]);
 
   useEffect(() => {
     if (!sessionLoaded || !signedIn || !userId) return;

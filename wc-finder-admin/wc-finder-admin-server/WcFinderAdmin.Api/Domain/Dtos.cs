@@ -238,6 +238,7 @@ public sealed class UserSessionDto
     public DateTime CreatedAt { get; set; }
     public DateTime LastSeenAt { get; set; }
     public DateTime ExpiresAt { get; set; }
+    public bool InApp { get; set; }
 }
 
 public sealed record RevokeAllSessionsResultDto(int RevokedSessions, int AffectedUsers);

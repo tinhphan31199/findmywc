@@ -4,6 +4,7 @@ import {
   buildSessionSearchParams,
   sessionDeviceLabel,
   sessionPlatformLabel,
+  sessionPresenceLabel,
   sessionUserDisplayName,
 } from "../src/lib/sessions";
 
@@ -48,5 +49,10 @@ describe("session helpers", () => {
       sessionDeviceLabel({ ...baseSession, deviceId: "abcdef1234567890" }),
     ).toBe("Thiết bị #abcdef12");
     expect(sessionDeviceLabel({ ...baseSession, platform: "ios" })).toBe("iOS");
+  });
+
+  it("labels in-app presence vs exited app", () => {
+    expect(sessionPresenceLabel(true)).toBe("Trong app");
+    expect(sessionPresenceLabel(false)).toBe("Đã thoát app");
   });
 });

@@ -24,4 +24,14 @@ public class MigrationRunnerTests
         Assert.Contains("CREATE TABLE IF NOT EXISTS user_sessions", migration.Sql);
         Assert.Contains("revoked_at", migration.Sql);
     }
+
+    [Fact]
+    public void LoadMigrations_finds_session_presence_migration()
+    {
+        var migrations = MigrationRunner.LoadMigrations();
+
+        var migration = Assert.Single(migrations, m => m.Version == "0003_user_session_presence");
+        Assert.Contains("ALTER TABLE user_sessions", migration.Sql);
+        Assert.Contains("ADD COLUMN IF NOT EXISTS in_app", migration.Sql);
+    }
 }

@@ -9,6 +9,8 @@ namespace WcFinderAdmin.Api.Endpoints;
 
 public static class SessionsEndpoints
 {
+    private const int PresenceFreshSeconds = 120;
+
     private const string SelectSql = """
         SELECT s.id AS Id,
                s.user_id AS UserId,
@@ -22,7 +24,8 @@ public static class SessionsEndpoints
                s.user_agent AS UserAgent,
                s.created_at AS CreatedAt,
                s.last_seen_at AS LastSeenAt,
-               s.expires_at AS ExpiresAt
+               s.expires_at AS ExpiresAt,
+               (s.in_app AND s.last_seen_at >= @ActiveCutoff) AS InApp
         FROM user_sessions s
         JOIN users u ON u.id = s.user_id
         """;
@@ -74,6 +77,7 @@ public static class SessionsEndpoints
 
         parameters.Add("Limit", normalizedPageSize);
         parameters.Add("Offset", offset);
+        parameters.Add("ActiveCutoff", now.AddSeconds(-PresenceFreshSeconds));
         var items = (await connection.QueryAsync<UserSessionDto>(new CommandDefinition(
             SelectSql + whereSql
             + " ORDER BY s.last_seen_at DESC, s.created_at DESC, s.id ASC LIMIT @Limit OFFSET @Offset",

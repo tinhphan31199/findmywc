@@ -90,6 +90,25 @@ export async function getDeviceMetadata(): Promise<{
 
 let tokenInFlight: Promise<string> | null = null;
 let mintInFlight: Promise<string | null> | null = null;
+let ensureInFlight: Promise<void> | null = null;
+
+// User đã đăng nhập từ bản cũ (token không có sid) mà chưa có phiên:
+// nhờ server tạo user_sessions và đổi sang cặp token gắn sid để admin thấy/đá.
+export function ensureUserSession(): Promise<void> {
+  if (ensureInFlight) return ensureInFlight;
+  ensureInFlight = (async () => {
+    const device = await getDeviceMetadata();
+    const res = await api.post<{
+      access_token?: string;
+      refresh_token?: string;
+    }>("/auth/session/ensure", device, true);
+    if (res?.access_token) await setToken(res.access_token);
+    if (res?.refresh_token) await setRefreshToken(res.refresh_token);
+  })().finally(() => {
+    ensureInFlight = null;
+  });
+  return ensureInFlight;
+}
 
 // Cấp token ẩn danh mới (không kèm Authorization nên không đệ quy 401).
 // api.ts gọi lại hàm này khi request của khách bị 401 vì token cũ hết hạn.

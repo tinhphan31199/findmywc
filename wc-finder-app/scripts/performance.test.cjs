@@ -1090,6 +1090,124 @@ test('pending session expiry kick is flushed once navigation is ready', () => {
   assert.equal(resets.length, 2);
 });
 
+test('ensureUserSession creates a sid login session for legacy tokens and saves returned tokens', async () => {
+  const calls = [];
+  const saved = {};
+  const s = sandbox({
+    'expo-application': { nativeApplicationVersion: '2.0.0', applicationName: 'Flushy' },
+    'expo-constants': { expoConfig: { version: '1.0.0' } },
+    'expo-crypto': { randomUUID: () => 'generated-uuid' },
+    'expo-secure-store': {
+      getItemAsync: async () => 'device-id-legacy',
+      setItemAsync: async () => {},
+      deleteItemAsync: async () => {},
+    },
+    'react-native': { Platform: { OS: 'ios', constants: { Model: 'iPhone 15' } } },
+    './api': {
+      api: {
+        post: async (requestPath, body, auth) => {
+          calls.push({ path: requestPath, body, auth });
+          return { created: true, access_token: 'access-sid', refresh_token: 'refresh-sid' };
+        },
+      },
+      getToken: async () => 'legacy-access',
+      refreshAccessToken: async () => null,
+      setRefreshToken: async (value) => { saved.refresh = value; },
+      setToken: async (value) => { saved.access = value; },
+    },
+  });
+  const { ensureUserSession } = s.load('src/services/session.ts');
+  await Promise.all([ensureUserSession(), ensureUserSession()]);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].path, '/auth/session/ensure');
+  assert.equal(calls[0].auth, true);
+  assert.equal(calls[0].body.device_id, 'device-id-legacy');
+  assert.equal(calls[0].body.device_name, 'iPhone 15');
+  assert.equal(calls[0].body.platform, 'ios');
+  assert.equal(calls[0].body.app_version, '2.0.0');
+  assert.deepEqual(saved, { access: 'access-sid', refresh: 'refresh-sid' });
+});
+
+test('offline runtime ensures a login session and reports in-app/out-of-app presence', async () => {
+  let appStateListener = null;
+  const appState = {
+    currentState: 'active',
+    addEventListener: (_event, listener) => {
+      appStateListener = listener;
+      return { remove() {} };
+    },
+  };
+  const apiCalls = [];
+  let ensureCalls = 0;
+  const sessionState = { loaded: true, signedIn: true, userId: 'user-1' };
+  const useSession = Object.assign((selector) => selector(sessionState), {
+    getState: () => sessionState,
+  });
+  const connectivityState = { online: true, reconnectSeq: 1 };
+  const useConnectivity = Object.assign((selector) => selector(connectivityState), {
+    getState: () => connectivityState,
+  });
+  const renderer = renderHook(
+    (s) => {
+      const { OfflineRuntime } = s.load('src/components/OfflineRuntime.tsx');
+      return () => {
+        OfflineRuntime();
+        return null;
+      };
+    },
+    {
+      'react-native': { AppState: appState },
+      '@tanstack/react-query': { useQueryClient: () => ({ invalidateQueries: async () => {} }) },
+      '../services/api': {
+        api: {
+          post: async (requestPath, body, auth) => {
+            apiCalls.push({ path: requestPath, body, auth });
+            return { ok: true };
+          },
+        },
+      },
+      '../services/connectivityMonitor': { startConnectivityMonitor: () => () => {} },
+      '../services/favoriteSync': { syncFavorites: async () => {} },
+      '../services/session': {
+        ensureUserSession: async () => { ensureCalls += 1; },
+      },
+      '../stores/connectivity': { useConnectivity },
+      '../stores/favorites': {
+        useFavorites: (selector) => selector({ loaded: false, accountId: null, pending: {} }),
+      },
+      '../stores/mapStore': { useMapStore: { getState: () => ({ userLocation: null, center: null }) } },
+      '../stores/offline': { useOffline: { getState: () => ({ ensureHydrated: async () => {} }) } },
+      '../stores/session': { useSession },
+    },
+  );
+  const flush = () => new Promise((resolve) => setImmediate(resolve));
+  try {
+    renderer.render();
+    await flush();
+    assert.equal(ensureCalls, 1);
+    assert.ok(apiCalls.some((call) => call.path === '/auth/session/heartbeat' && call.body.in_app === true));
+
+    appState.currentState = 'background';
+    appStateListener('background');
+    renderer.render();
+    await flush();
+    assert.ok(
+      apiCalls.some((call) => call.path === '/auth/session/heartbeat' && call.body.in_app === false),
+      'backgrounding the app should report out-of-app presence',
+    );
+
+    const beforeForeground = apiCalls.filter((call) => call.body.in_app === true).length;
+    appState.currentState = 'active';
+    appStateListener('active');
+    renderer.render();
+    await flush();
+    assert.ok(apiCalls.filter((call) => call.body.in_app === true).length > beforeForeground);
+    assert.equal(ensureCalls, 1, 'ensure should not repeat for the same signed-in user');
+  } finally {
+    renderer.cleanup();
+  }
+});
+
 test('manual logout clears local tokens and revokes the captured session on the server', async () => {
   const previousFetch = globalThis.fetch;
   const previousDev = globalThis.__DEV__;

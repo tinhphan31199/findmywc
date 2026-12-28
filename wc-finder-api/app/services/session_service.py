@@ -67,6 +67,7 @@ def create_user_session(
         created_at=now,
         last_seen_at=now,
         expires_at=expires,
+        in_app=True,
         **extract_session_metadata(request, body),
     )
     db.add(session)
@@ -100,9 +101,15 @@ def get_active_session(
     return session
 
 
-def touch_session(db: Session, session: UserSession) -> datetime:
+def touch_session(
+    db: Session,
+    session: UserSession,
+    in_app: bool | None = None,
+) -> datetime:
     now = utcnow()
     session.last_seen_at = now
+    if in_app is not None:
+        session.in_app = in_app
     db.commit()
     return now
 
