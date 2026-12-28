@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { useAuth } from "@/components/AuthProvider";
 import AffiliateCategoryFormDialog from "@/components/AffiliateCategoryFormDialog";
+import AffiliateExcelImportDialog from "@/components/AffiliateExcelImportDialog";
 import AffiliateProductFormDialog from "@/components/AffiliateProductFormDialog";
 import AffiliateProviderFormDialog from "@/components/AffiliateProviderFormDialog";
 import AffiliateStatsPanel from "@/components/AffiliateStatsPanel";
@@ -25,6 +26,7 @@ import {
   IconBag,
   IconChevronLeft,
   IconChevronRight,
+  IconDownload,
   IconEdit,
   IconExternal,
   IconLock,
@@ -32,6 +34,7 @@ import {
   IconRefresh,
   IconSearch,
   IconTrash,
+  IconUpload,
 } from "@/components/icons";
 import {
   AFFILIATE_PAGE_SIZE,
@@ -59,13 +62,18 @@ import type {
   AffiliateProviderFormValues,
   AffiliateVisibility,
 } from "@/lib/affiliate";
-import { adminFetch, errorMessage } from "@/lib/client";
+import {
+  AFFILIATE_IMPORT_TEMPLATE_FILENAME,
+  AFFILIATE_IMPORT_TEMPLATE_PATH,
+} from "@/lib/affiliate-import";
+import { adminDownload, adminFetch, errorMessage } from "@/lib/client";
 import { formatDateTime, formatNumber, shortId } from "@/lib/format";
 import type {
   AffiliateCategory,
   AffiliateProductAdmin,
   AffiliateProvider,
   AffiliateStats,
+  ImportResult,
   PagedResult,
 } from "@/lib/types";
 
@@ -174,6 +182,8 @@ export default function AffiliatePage() {
   const [dialog, setDialog] = useState<DialogState>(null);
   const [dialogPending, setDialogPending] = useState(false);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [excelImportOpen, setExcelImportOpen] = useState(false);
+  const [templatePending, setTemplatePending] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget | null>(null);
   const [deletePending, setDeletePending] = useState(false);
@@ -339,6 +349,39 @@ export default function AffiliatePage() {
       queryClient.invalidateQueries({ queryKey: ["affiliate"] }),
       queryClient.invalidateQueries({ queryKey: ["audit"] }),
     ]);
+  }
+
+  async function handleDownloadTemplate() {
+    if (templatePending) {
+      return;
+    }
+    setTemplatePending(true);
+    try {
+      const filename = await adminDownload(
+        AFFILIATE_IMPORT_TEMPLATE_PATH,
+        AFFILIATE_IMPORT_TEMPLATE_FILENAME,
+      );
+      toast(`Đã xuất mẫu Excel ${filename}.`, "success");
+    } catch (cause) {
+      toast(
+        errorMessage(cause, "Không thể xuất mẫu Excel. Vui lòng thử lại."),
+        "error",
+      );
+    } finally {
+      setTemplatePending(false);
+    }
+  }
+
+  function handleExcelImported(result: ImportResult) {
+    setExcelImportOpen(false);
+    void invalidateAffiliateQueries();
+    if (result.creates > 0 && page !== 1) {
+      setPage(1);
+    }
+    toast(
+      `Đã nhập Excel: tạo ${formatNumber(result.creates)}, cập nhật ${formatNumber(result.updates)} sản phẩm.`,
+      "success",
+    );
   }
 
   async function handleProductSubmit(
@@ -802,19 +845,46 @@ export default function AffiliatePage() {
 
           <section className="panel mt-3 overflow-hidden">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="panel-title text-base">Sản phẩm tiếp thị</h2>
-                {data ? (
-                  <span className="mono-code rounded-md bg-surface-muted px-2 py-0.5 text-[0.68rem] text-ink-soft">
-                    {formatNumber(data.total)} sản phẩm
-                  </span>
-                ) : null}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="panel-title text-base">Sản phẩm tiếp thị</h2>
+                  {data ? (
+                    <span className="mono-code rounded-md bg-surface-muted px-2 py-0.5 text-[0.68rem] text-ink-soft">
+                      {formatNumber(data.total)} sản phẩm
+                    </span>
+                  ) : null}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  {canWrite ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => void handleDownloadTemplate()}
+                        disabled={templatePending}
+                      >
+                        <IconDownload />
+                        {templatePending
+                          ? "Đang xuất mẫu…"
+                          : "Xuất mẫu Excel"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setExcelImportOpen(true)}
+                      >
+                        <IconUpload />
+                        Nhập Excel
+                      </button>
+                    </>
+                  ) : null}
+                  {activeFilters ? (
+                    <span className="text-xs text-muted">
+                      Đang áp dụng bộ lọc
+                    </span>
+                  ) : null}
+                </div>
               </div>
-              {activeFilters ? (
-                <span className="text-xs text-muted">
-                  Đang áp dụng bộ lọc
-                </span>
-              ) : null}
             </div>
 
             {productsQuery.isLoading ? <ListSkeleton /> : null}
@@ -1557,6 +1627,15 @@ export default function AffiliatePage() {
           onClearError={() => setDialogError(null)}
           onSubmit={(values) => handleProviderSubmit(dialog, values)}
           onClose={closeDialog}
+        />
+      ) : null}
+
+      {excelImportOpen && canWrite ? (
+        <AffiliateExcelImportDialog
+          templatePending={templatePending}
+          onDownloadTemplate={handleDownloadTemplate}
+          onImported={handleExcelImported}
+          onClose={() => setExcelImportOpen(false)}
         />
       ) : null}
 

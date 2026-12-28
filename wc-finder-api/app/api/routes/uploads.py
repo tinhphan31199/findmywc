@@ -17,6 +17,7 @@ from app.models.review import Review
 from app.models.toilet import Toilet
 from app.models.user import User
 from app.schemas.upload import PresignRequest, PhotoCreate
+from app.services.affiliate_art import is_affiliate_art_object_key
 
 log = logging.getLogger("uploads")
 
@@ -432,24 +433,29 @@ def view_photo(request: Request, key: str = Query(..., min_length=1, max_length=
     DB chỉ lưu key (VD toilets/<uuid>.jpg); endpoint này đọc object
     từ S3 và stream về với đúng Content-Type + cache dài. Chỉ phục vụ ảnh
     ACTIVE có trong DB (ảnh bị ẩn/xoá hoặc key lạ -> 404); giữ public vì
-    app gọi ảnh trực tiếp không kèm token.
+    app gọi ảnh trực tiếp không kèm token. Ngoài ảnh WC, endpoint cũng phục
+    vụ đúng 5 ảnh minh hoạ Góc tiện ích trong S3 (`affiliate/art/*.webp`).
 
     Specbuild §7: `size=thumb` trả bản 400px JPEG nhẹ cho thumbnail
     160x100/120x80 (vài chục KB thay vì ảnh gốc vài trăm KB).
     """
     k = (key or "").strip().lstrip("/")
     parts = k.split("/")
-    if not k or ".." in parts or "://" in k or not k.startswith("toilets/"):
+    art_key = is_affiliate_art_object_key(k)
+    if not k or ".." in parts or "://" in k or (not art_key and not k.startswith("toilets/")):
         raise HTTPException(400, "invalid key")
     if size not in ("full", "thumb"):
         raise HTTPException(400, "invalid size")
-    photo = db.execute(
-        select(ToiletPhoto.id).where(
-            ToiletPhoto.url == k, ToiletPhoto.status == "ACTIVE"
-        ).limit(1)
-    ).first()
-    if not photo:
-        raise HTTPException(404, "not found")
+    if art_key:
+        size = "full"
+    else:
+        photo = db.execute(
+            select(ToiletPhoto.id).where(
+                ToiletPhoto.url == k, ToiletPhoto.status == "ACTIVE"
+            ).limit(1)
+        ).first()
+        if not photo:
+            raise HTTPException(404, "not found")
     s = get_settings()
     if not s.S3_ENDPOINT:
         raise HTTPException(501, "storage not configured")

@@ -87,6 +87,9 @@ class Settings(BaseSettings):
     # Bucket S3 public-read? Mặc định false (private): ảnh chỉ xem qua API
     # /api/v1/photos/view. Bật true chỉ khi thật sự cần CDN trực tiếp.
     S3_PUBLIC_READ: bool = False
+    # Tự đồng bộ 5 ảnh minh hoạ Góc tiện ích (app/assets/affiliate_art) lên
+    # S3 ở thread nền mỗi lần API khởi động; fail-soft nếu S3 lỗi.
+    AFFILIATE_ART_SYNC_ON_STARTUP: bool = True
     # Origin (scheme://host[:port]) được phép truyền ?asset_base=... khi
     # production. Rỗng = chỉ chấp nhận asset_base cùng origin với request.
     ASSET_BASE_ALLOWLIST: str = ""

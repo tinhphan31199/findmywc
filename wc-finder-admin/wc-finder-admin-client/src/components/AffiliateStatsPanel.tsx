@@ -5,6 +5,7 @@ import Skeleton from "./Skeleton";
 import { errorMessage } from "@/lib/client";
 import {
   AFFILIATE_STATS_DAY_OPTIONS,
+  affiliateArtworkMediaUrl,
   formatRatePercent,
 } from "@/lib/affiliate";
 import { formatNumber } from "@/lib/format";
@@ -44,7 +45,7 @@ export default function AffiliateStatsPanel({
         <div className="relative min-h-[13.5rem] overflow-hidden bg-brand-900">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src="/affiliate/AFFILIATE_HERO.webp"
+            src={affiliateArtworkMediaUrl("AFFILIATE_HERO")}
             alt="Bé giấy Flushy mang túi đồ tiện ích trước nhà vệ sinh"
             className="absolute inset-0 h-full w-full object-cover"
           />

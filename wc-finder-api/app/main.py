@@ -60,6 +60,14 @@ async def lifespan(app: FastAPI):
         pass
     # Không tự chạy seed/fuel_retail_import lúc startup (tránh đồng bộ lại
     # toàn bộ ~6481 địa điểm mỗi lần restart). Chạy tay bằng CLI khi cần.
+    # Đồng bộ nền 5 ảnh minh hoạ Góc tiện ích lên S3 khi start (fail-soft).
+    if getattr(settings, "AFFILIATE_ART_SYNC_ON_STARTUP", True):
+        try:
+            from app.services.affiliate_art import start_sync_background as start_art_sync
+            start_art_sync()
+        except Exception:
+            logging.getLogger("wc-finder.api").exception(
+                "affiliate art startup sync failed (fail-soft)")
     # Đồng bộ Elasticsearch chạy nền khi start (fail-soft) nếu bật rõ ràng.
     if settings.ELASTICSEARCH_SYNC_ON_STARTUP and settings.ELASTICSEARCH_URL:
         try:

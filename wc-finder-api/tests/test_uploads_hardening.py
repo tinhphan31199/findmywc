@@ -36,7 +36,8 @@ class FakeS3:
     def get_object(self, Bucket, Key):
         if Key not in self.objects:
             raise Exception("NoSuchKey")
-        return {"Body": io.BytesIO(self.objects[Key]), "ContentType": "image/jpeg"}
+        content_type = "image/webp" if Key.endswith(".webp") else "image/jpeg"
+        return {"Body": io.BytesIO(self.objects[Key]), "ContentType": content_type}
 
     def put_object(self, **kwargs):
         self.puts.append(kwargs)
@@ -75,6 +76,7 @@ def _setup_view_env(sqlite_session_factory, db_override, monkeypatch):
         hidden_key: b"HIDDEN-IMAGE-BYTES",
         deleted_key: b"DELETED-IMAGE-BYTES",
         unknown_key: b"UNKNOWN-IMAGE-BYTES",
+        "affiliate/art/AFFILIATE_HERO.webp": b"RIFF-AFFILIATE-HERO-WEBP",
     })
     monkeypatch.setattr(uploads, "_s3", lambda: fake_s3)
     st = config.Settings(_env_file=None)
@@ -84,6 +86,7 @@ def _setup_view_env(sqlite_session_factory, db_override, monkeypatch):
     return {
         "active": active_key, "hidden": hidden_key,
         "deleted": deleted_key, "unknown": unknown_key,
+        "art": "affiliate/art/AFFILIATE_HERO.webp",
     }
 
 
@@ -112,3 +115,34 @@ def test_photos_view_invalid_key_400(
     _setup_view_env(sqlite_session_factory, db_override, monkeypatch)
     r = client.get("/api/v1/photos/view", params={"key": "evil/x.jpg"})
     assert r.status_code == 400
+
+
+def test_photos_view_serves_allowlisted_affiliate_art_without_db_row(
+    sqlite_session_factory, db_override, monkeypatch
+):
+    keys = _setup_view_env(sqlite_session_factory, db_override, monkeypatch)
+    r = client.get("/api/v1/photos/view", params={"key": keys["art"]})
+    assert r.status_code == 200, r.text
+    assert r.content == b"RIFF-AFFILIATE-HERO-WEBP"
+    assert r.headers["content-type"].startswith("image/webp")
+    # Ảnh minh hoạ luôn trả bản gốc, không tạo thumb riêng.
+    r_thumb = client.get(
+        "/api/v1/photos/view", params={"key": keys["art"], "size": "thumb"}
+    )
+    assert r_thumb.status_code == 200, r_thumb.text
+    assert r_thumb.content == b"RIFF-AFFILIATE-HERO-WEBP"
+    assert r_thumb.headers["content-type"].startswith("image/webp")
+
+
+def test_photos_view_rejects_unlisted_affiliate_art_key(
+    sqlite_session_factory, db_override, monkeypatch
+):
+    _setup_view_env(sqlite_session_factory, db_override, monkeypatch)
+    for key in (
+        "affiliate/art/AFFILIATE_UNKNOWN.webp",
+        "affiliate/art/AFFILIATE_HERO.png",
+        "affiliate/other/AFFILIATE_HERO.webp",
+        "affiliate/art/../toilets/evil.jpg",
+    ):
+        r = client.get("/api/v1/photos/view", params={"key": key})
+        assert r.status_code == 400, f"{key}: {r.status_code} {r.text}"

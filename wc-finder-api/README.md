@@ -33,9 +33,12 @@ Khi API start, `lifespan` trong `app/main.py` tự động:
 1. Validate cấu hình production (`validate_production_settings`).
 2. Chạy `alembic upgrade head` (tự apply migration mới).
 3. Tạo bucket S3 nếu có cấu hình.
-4. Không tự chạy seed/import dữ liệu khi startup (kể cả `fuel_retail_import`);
+4. Tự đồng bộ nền 5 ảnh minh hoạ Góc tiện ích (`app/assets/affiliate_art/*.webp`)
+   lên S3 với key `affiliate/art/<KEY>.webp` khi `AFFILIATE_ART_SYNC_ON_STARTUP=true`
+   (mặc định bật, fail-soft nếu S3 lỗi).
+5. Không tự chạy seed/import dữ liệu khi startup (kể cả `fuel_retail_import`);
    chỉ chạy tay qua CLI khi cần.
-5. Nếu `ELASTICSEARCH_SYNC_ON_STARTUP=true` (mặc định tắt) và có
+6. Nếu `ELASTICSEARCH_SYNC_ON_STARTUP=true` (mặc định tắt) và có
    `ELASTICSEARCH_URL`: đồng bộ index Elasticsearch chạy nền.
 
 Kiểm tra:
@@ -89,7 +92,9 @@ Chạy trong container (`docker compose exec api python -m ...`) hoặc venv loc
 | `python -m app.workers.osm_import [--bbox S,W,N,E \| --city "Tên" \| --wcway-json FILE \| --provinces ["a,b"]] [--only all\|fuel\|toilets]` | Import WC/trạm xăng từ OpenStreetMap Overpass |
 
 Ghi chú: startup không tự đồng bộ dữ liệu (kể cả `fuel_retail_import`); tất cả
-worker chỉ chạy tay qua CLI. `osm_import --provinces` (không truyền tên) chạy lần lượt
+worker chỉ chạy tay qua CLI. Ngoại lệ duy nhất là đồng bộ nền 5 ảnh minh hoạ Góc tiện ích
+lên S3 khi start (fail-soft, tắt bằng `AFFILIATE_ART_SYNC_ON_STARTUP=false`).
+`osm_import --provinces` (không truyền tên) chạy lần lượt
 34 tỉnh/thành; `province_sync --geocode-wards` chậm (~1 req/s), có thể chạy lại để resume.
 
 ## Biến môi trường
@@ -102,7 +107,7 @@ Xem đầy đủ trong `.env.example`. Các nhóm chính:
 | Seed | `SEED_OSM_BBOX`, `SEED_OSM_PROVINCES` | Chỉ dùng cho CLI `osm_import`; startup không tự đồng bộ |
 | DB / Cache | `DATABASE_URL`, `REDIS_URL` | `postgresql+psycopg2://wc:wc@localhost:5433/wcfinder`, `redis://localhost:6380/0` |
 | Auth | `JWT_SECRET`, `CORS_ORIGINS`, `GOOGLE_CLIENT_IDS`, `GOOGLE_CLIENT_SECRET_FILE` | Secret dev chỉ dùng local; production fail-fast nếu secret chưa đổi; `CORS_ORIGINS` không chấp nhận `*` |
-| Storage | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_PUBLIC_URL` | Nhận alias `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_S3_PUBLIC_URL` |
+| Storage | `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION`, `S3_PUBLIC_URL`, `AFFILIATE_ART_SYNC_ON_STARTUP` | Nhận alias `AWS_ENDPOINT_URL_S3`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION`, `AWS_S3_BUCKET`, `AWS_S3_PUBLIC_URL`; `AFFILIATE_ART_SYNC_ON_STARTUP=true` tự đồng bộ 5 ảnh minh hoạ Góc tiện ích trong `app/assets/affiliate_art` lên S3 khi startup (thread nền, fail-soft) |
 | Search | `ELASTICSEARCH_URL`, `ELASTICSEARCH_SYNC_ON_STARTUP`, `ELASTICSEARCH_USERNAME`, `ELASTICSEARCH_PASSWORD`, `ELASTICSEARCH_VERIFY`, `ELASTICSEARCH_CA_CERT` | Không set URL → no-op, tự fallback PostGIS/ILIKE; `ELASTICSEARCH_SYNC_ON_STARTUP=false` mặc định tắt sync lúc start |
 | Mail | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Dùng cho mã reset mật khẩu; thiếu → 503 |
 | Places/Route | `GOONG_API_KEY` | Goong REST v2 là nhà cung cấp duy nhất cho autocomplete, place detail, distance matrix. Goong không có dữ liệu giao thông thời gian thực nên `/route/eta` trả ETA lái xe ước tính (`eta_seconds`, `distance_meters`). Thiếu key → 503. `/route/directions` dùng OSRM FOSSGIS (không cần key) và cache Redis 24h theo cặp điểm + phương tiện. `/route/parking` dùng Overpass API (OpenStreetMap, không cần key) và cache Redis 1h theo WC + phương tiện + bán kính |
@@ -133,7 +138,8 @@ wc-finder-api/
 │   ├── models/               # Toilet, Parking, Review, Report, ToiletPhoto, User, PasswordReset, Province, Ward
 │   ├── repositories/         # toilet_repository (PostGIS queries)
 │   ├── schemas/              # Pydantic: toilet, parking, review, report, upload, auth, user
-│   ├── services/             # elastic_service, search_service, text_utils, goong_service, osrm_service
+│   ├── services/             # elastic_service, search_service, text_utils, goong_service, osrm_service, affiliate_art
+│   ├── assets/               # affiliate_art/*.webp (5 ảnh Góc tiện ích, tự đồng bộ lên S3 khi start)
 │   ├── seeds/                # JSON seed WC (wcway/Google Maps) + runner.py
 │   └── workers/              # wcway_import, google_maps_import, fuel_retail_import, province_sync, osm_import, province_bboxes
 ├── migrations/               # Alembic 0001–0022

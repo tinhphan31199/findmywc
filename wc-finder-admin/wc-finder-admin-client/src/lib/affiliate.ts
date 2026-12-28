@@ -41,13 +41,17 @@ export interface AffiliateArtworkOption {
   wide: boolean;
 }
 
+export function affiliateArtworkMediaUrl(key: AffiliateArtworkKey): string {
+  return `/api/media/affiliate-art/${key}.webp`;
+}
+
 export const AFFILIATE_ARTWORKS: readonly AffiliateArtworkOption[] = [
   {
     key: "AFFILIATE_HERO",
     label: "Ảnh bìa Góc tiện ích",
     shortLabel: "Ảnh bìa",
     description: "Ảnh ngang 16:9 cho banner đầu màn hình Góc tiện ích.",
-    url: "/affiliate/AFFILIATE_HERO.webp",
+    url: affiliateArtworkMediaUrl("AFFILIATE_HERO"),
     wide: true,
   },
   {
@@ -55,7 +59,7 @@ export const AFFILIATE_ARTWORKS: readonly AffiliateArtworkOption[] = [
     label: "Bộ WC công cộng",
     shortLabel: "WC công cộng",
     description: "Bìa bộ cứu hộ khi đi WC công cộng.",
-    url: "/affiliate/AFFILIATE_COLLECTION_WC.webp",
+    url: affiliateArtworkMediaUrl("AFFILIATE_COLLECTION_WC"),
     wide: false,
   },
   {
@@ -63,7 +67,7 @@ export const AFFILIATE_ARTWORKS: readonly AffiliateArtworkOption[] = [
     label: "Bộ du lịch 2 ngày",
     shortLabel: "Du lịch",
     description: "Bìa bộ đồ dùng cho chuyến đi 2 ngày.",
-    url: "/affiliate/AFFILIATE_COLLECTION_TRAVEL.webp",
+    url: affiliateArtworkMediaUrl("AFFILIATE_COLLECTION_TRAVEL"),
     wide: false,
   },
   {
@@ -71,7 +75,7 @@ export const AFFILIATE_ARTWORKS: readonly AffiliateArtworkOption[] = [
     label: "Bộ phụ kiện xe máy",
     shortLabel: "Xe máy",
     description: "Bìa bộ phụ kiện cho chuyến đi xe máy.",
-    url: "/affiliate/AFFILIATE_COLLECTION_MOTO.webp",
+    url: affiliateArtworkMediaUrl("AFFILIATE_COLLECTION_MOTO"),
     wide: false,
   },
   {
@@ -79,7 +83,7 @@ export const AFFILIATE_ARTWORKS: readonly AffiliateArtworkOption[] = [
     label: "Trạng thái trống",
     shortLabel: "Trạng thái trống",
     description: "Ảnh vuông hiển thị khi bộ sưu tập chưa có sản phẩm.",
-    url: "/affiliate/AFFILIATE_EMPTY.webp",
+    url: affiliateArtworkMediaUrl("AFFILIATE_EMPTY"),
     wide: false,
   },
 ];

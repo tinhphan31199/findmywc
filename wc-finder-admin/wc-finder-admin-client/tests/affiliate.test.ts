@@ -96,7 +96,7 @@ const PRODUCT: AffiliateProductAdmin = {
 };
 
 describe("affiliate artworks", () => {
-  it("exposes exactly the five app artwork keys and local WebP URLs", () => {
+  it("exposes exactly the five app artwork keys and S3-proxied WebP URLs", () => {
     expect(AFFILIATE_ARTWORKS).toHaveLength(5);
     expect(AFFILIATE_ARTWORK_KEYS).toEqual([
       "AFFILIATE_HERO",
@@ -106,12 +106,12 @@ describe("affiliate artworks", () => {
       "AFFILIATE_EMPTY",
     ]);
     for (const artwork of AFFILIATE_ARTWORKS) {
-      expect(artwork.url).toBe(`/affiliate/${artwork.key}.webp`);
+      expect(artwork.url).toBe(`/api/media/affiliate-art/${artwork.key}.webp`);
     }
     expect(isAffiliateArtworkKey("AFFILIATE_HERO")).toBe(true);
     expect(isAffiliateArtworkKey("PRODUCT_WET_WIPES")).toBe(false);
     expect(affiliateArtworkUrl("AFFILIATE_EMPTY")).toBe(
-      "/affiliate/AFFILIATE_EMPTY.webp",
+      "/api/media/affiliate-art/AFFILIATE_EMPTY.webp",
     );
     expect(affiliateArtworkUrl("PRODUCT_WET_WIPES")).toBeNull();
   });
@@ -136,7 +136,7 @@ describe("affiliate artworks", () => {
       affiliateCategoryArtworkKey({ slug: "khac", imageKey: null }),
     ).toBe("AFFILIATE_COLLECTION_WC");
     expect(affiliateCategoryArtworkUrl(CATEGORY)).toBe(
-      "/affiliate/AFFILIATE_COLLECTION_WC.webp",
+      "/api/media/affiliate-art/AFFILIATE_COLLECTION_WC.webp",
     );
 
     expect(affiliateProductArtworkKey(PRODUCT, CATEGORY)).toBe(
@@ -153,7 +153,7 @@ describe("affiliate artworks", () => {
         { ...PRODUCT, categorySlug: "du-lich-2-ngay" },
         null,
       ),
-    ).toBe("/affiliate/AFFILIATE_COLLECTION_TRAVEL.webp");
+    ).toBe("/api/media/affiliate-art/AFFILIATE_COLLECTION_TRAVEL.webp");
   });
 });
 

@@ -13,6 +13,7 @@ FastAPI và cung cấp API cho `wc-finder-admin` (Next.js).
   - Redis: `INCR nearby:ver`, `SCAN+DEL` các key `provinces:*`, `wards:*`.
   - OpenSearch (tùy chọn): tạo index `toilets`, cập nhật mapping `ward`/`landmarks` (analyzer tiếng Việt `vi_fold`), index/delete document theo schema tương đương FastAPI.
   - S3/MinIO (tùy chọn): lưu ảnh upload key `toilets/<uuid>.<ext>` sau khi loại bỏ metadata, xoá object khi xoá WC.
+  - Ảnh minh hoạ Góc tiện ích: 5 ảnh WebP nằm trong BE (`wc-finder-api/app/assets/affiliate_art`), BE tự đồng bộ nền lên S3 (key `affiliate/art/<KEY>.webp`) mỗi lần khởi động (`AFFILIATE_ART_SYNC_ON_STARTUP`, fail-soft); admin hiển thị qua BFF `/api/media/affiliate-art/<KEY>.webp` (proxy tới FastAPI `/api/v1/photos/view`).
 - Đồng bộ OpenSearch toàn bộ (thủ công): `POST /api/admin/toilets/reindex` (quyền `import.run`) đọc toàn bộ WC theo keyset từ DB, cập nhật mapping hiện có, bulk index 500 tài liệu/lô gồm cả `ward`/`landmarks`, refresh index và trả `{indexed, batches, syncedAt}`. Khác với side effect fail-soft, lỗi được báo rõ: `503` khi chưa cấu hình `ELASTICSEARCH_URL`, `502` khi OpenSearch lỗi; mỗi lần chạy ghi audit `toilet.reindex`.
 
 ## Yêu cầu
@@ -103,6 +104,8 @@ Tiền tố chung `/api/admin` (trừ `/health`):
 - `GET /dashboard`.
 - `/toilets` (list, detail, create, update, delete, status), `/toilets/export`, `POST /toilets/import?dryRun=`, `POST /toilets/reindex` (đồng bộ toàn bộ OpenSearch, quyền `import.run`).
 - `/parkings` (list, detail, create, update, delete).
+- `/affiliate/categories`, `/affiliate/providers`, `/affiliate/products` (quản trị Góc tiện ích, quyền `affiliate.read`/`affiliate.write`/`affiliate.delete`).
+- `GET /affiliate/products/import-template` (xuất mẫu `.xlsx` 4 sheet: Sản phẩm, Hướng dẫn, Danh mục và NCC, Sản phẩm hiện có), `POST /affiliate/products/import?dryRun=true|false` (kiểm tra trước hoặc nhập thật, tối đa 5MB/5.000 dòng, ghi transaction và audit `affiliate.product.import`). Mẫu tĩnh tham khảo: `templates/wc-finder-affiliate-products-template.xlsx`.
 - `/toilets/{id}/photos`, `PATCH /photos/{id}`.
 - `/reports`, `PATCH /reports/{id}`.
 - `/reviews`, `DELETE /reviews/{id}`.
