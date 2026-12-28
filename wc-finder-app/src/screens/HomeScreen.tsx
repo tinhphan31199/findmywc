@@ -64,7 +64,10 @@ import { useRoute } from "../hooks/useRoute";
 import { useEtaEstimates } from "../hooks/useEtaEstimates";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
+import { downloadOfflineArea } from "../services/offlineSync";
+import { useConnectivity } from "../stores/connectivity";
 import { useHistory } from "../stores/history";
+import { useOffline } from "../stores/offline";
 import { useSettings } from "../stores/settings";
 import { useSession } from "../stores/session";
 import { useMapStore } from "../stores/mapStore";
@@ -87,6 +90,7 @@ import {
   formatDistance,
   formatWalking,
   openLabel,
+  timeAgo,
 } from "../utils/format";
 import type { NearbyToilet } from "../types";
 
@@ -216,7 +220,14 @@ export function HomeScreen() {
     hasNextPage,
     isFetchingNextPage,
     dataCenter,
+    offline,
+    offlineCachedAt,
+    offlineTotalSaved,
   } = useNearbyToilets();
+  const online = useConnectivity((s) => s.online);
+  const downloading = useOffline((s) => s.downloading);
+  const downloadProgress = useOffline((s) => s.downloadProgress);
+  const savedCount = useOffline((s) => Object.keys(s.toilets).length);
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
   const gpsOrigin = useMapStore((s) => s.gpsOrigin);
@@ -398,6 +409,34 @@ export function HomeScreen() {
   const widenSearch = useCallback(() => {
     setFilters({ radius: 5000 });
   }, [setFilters]);
+
+  const downloadCurrentArea = useCallback(async () => {
+    if (useOffline.getState().downloading) return;
+    if (!useConnectivity.getState().online) {
+      useToast.getState().show("Cần kết nối mạng để lưu khu vực");
+      return;
+    }
+    const target = useMapStore.getState().center;
+    if (!target) {
+      useToast.getState().show("Chưa xác định được khu vực để lưu");
+      return;
+    }
+    const radius = filters.radius || defaultRadius || 2000;
+    try {
+      const res = await downloadOfflineArea(target, radius);
+      useToast
+        .getState()
+        .show(`Đã lưu ${res.count} WC quanh khu vực để xem khi mất mạng`);
+    } catch (error) {
+      useToast
+        .getState()
+        .show(
+          error instanceof Error
+            ? `Chưa lưu được khu vực: ${error.message}`
+            : "Chưa lưu được khu vực. Thử lại sau.",
+        );
+    }
+  }, [filters.radius, defaultRadius]);
 
   const selectedId = selected?.id;
   // Pop nhẹ cho panel tóm tắt khi user chọn marker mới: phản hồi trực quan
@@ -847,6 +886,10 @@ export function HomeScreen() {
   // Nút Bắt đầu: mở màn Chỉ đường trong app cho WC đang chọn.
   const startDirections = () => {
     if (!selected) return;
+    if (!useConnectivity.getState().online) {
+      useToast.getState().show("Cần kết nối mạng để mở chỉ đường");
+      return;
+    }
     navigation.navigate("Directions", { id: selected.id });
   };
 
@@ -1154,6 +1197,7 @@ export function HomeScreen() {
       )}
       {mapFailed && GOONG_MAP_STYLE_URL ? (
         <MapLoadOverlay
+          offline={!online}
           onRetry={() => {
             setMarkersReady(false);
             setMapFailed(false);
@@ -1249,6 +1293,20 @@ export function HomeScreen() {
                 onPress={() => filterRef.current?.snapToIndex(0)}
               />
             )}
+            <Chip
+              label={
+                downloading
+                  ? `Đang lưu ${downloadProgress?.loaded ?? 0}${
+                      downloadProgress?.total
+                        ? `/${downloadProgress.total}`
+                        : ""
+                    }`
+                  : "Lưu khu vực"
+              }
+              on={false}
+              nav
+              onPress={downloadCurrentArea}
+            />
             {/* Quick-filter: chỉ 2 cái dùng nhiều nhất + History cho user
                 cũ; sort chuyển vào FilterSheet để hàng chips đỡ phẳng. */}
             <Chip
@@ -1312,6 +1370,42 @@ export function HomeScreen() {
       </View>
       )}
 
+      {!online && !addrOpen && (
+        <View
+          style={[
+            styles.offlineBanner,
+            {
+              top:
+                (topbarH > 0 ? topbarH : insets.top + 120 + (selected ? 52 : 0)) +
+                spacing.sm,
+              left: spacing.lg + insets.left,
+              right: spacing.lg + insets.right,
+            },
+          ]}
+        >
+          <ArtIcon name="clock" size={18} />
+          <Text style={styles.offlineBannerText} numberOfLines={2}>
+            {offline && offlineTotalSaved > 0
+              ? `Ngoại tuyến · ${offlineTotalSaved} WC đã lưu trong khu vực${
+                  offlineCachedAt
+                    ? ` · ${timeAgo(new Date(offlineCachedAt).toISOString())}`
+                    : ""
+                }`
+              : savedCount > 0
+                ? `Ngoại tuyến · đã lưu ${savedCount} WC trên máy`
+                : "Ngoại tuyến · chưa có WC nào được lưu trên máy"}
+          </Text>
+          <TouchableOpacity
+            onPress={() => navigation.navigate("Settings")}
+            style={styles.offlineBannerAction}
+            accessibilityRole="button"
+            accessibilityLabel="Quản lý dữ liệu ngoại tuyến"
+          >
+            <Text style={styles.offlineBannerActionText}>Quản lý</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone && (
         <View
           style={[
@@ -1320,7 +1414,8 @@ export function HomeScreen() {
               // Đo từ topbar (onLayout) để không lệch khi topbar đổi chiều cao.
               top:
                 (topbarH > 0 ? topbarH : insets.top + 120 + (selected ? 52 : 0)) +
-                spacing.lg,
+                spacing.lg +
+                (!online && !addrOpen ? 56 : 0),
               left: spacing.lg + insets.left,
               right: spacing.lg + insets.right,
             },
@@ -1471,7 +1566,12 @@ export function HomeScreen() {
             ]}
           >
             <View style={styles.routeRow}>
-              {route.isLoading ? (
+              {!online ? (
+                <Text style={styles.routeText} numberOfLines={2}>
+                  Cần kết nối mạng để mở chỉ đường tới{" "}
+                  {displayPlaceName(selected.name)}
+                </Text>
+              ) : route.isLoading ? (
                 <ActivityIndicator size="small" color={colors.primary} />
               ) : route.data && !route.data.fallback ? (
                 <Text style={styles.routeText} numberOfLines={1}>
@@ -1525,7 +1625,12 @@ export function HomeScreen() {
             <ArtButton
               art="homeStartXl"
               onPress={startDirections}
-              accessibilityLabel="Bắt đầu chỉ đường"
+              disabled={!online}
+              accessibilityLabel={
+                online
+                  ? "Bắt đầu chỉ đường"
+                  : "Bắt đầu chỉ đường, cần kết nối mạng"
+              }
               fluid
             />
           </Animated.View>
@@ -1533,17 +1638,33 @@ export function HomeScreen() {
         {listOpen ? isError ? (
           <View style={styles.stateBox}>
             <View style={styles.stateTile}>
-              <ArtIcon name="refresh" size={44} />
+              <ArtIcon name={online ? "refresh" : "clock"} size={44} />
             </View>
-            <Text style={styles.stateTitle}>Không tải được danh sách</Text>
-            <Text style={styles.stateDesc}>
-              Kiểm tra kết nối mạng rồi thử lại.{"\n"}Bạn vẫn xem được các WC đã lưu.
+            <Text style={styles.stateTitle}>
+              {online ? "Không tải được danh sách" : "Chưa có WC đã lưu quanh đây"}
             </Text>
-            <ArtButton
-              art="homeRetry"
-              onPress={() => refetch()}
-              accessibilityLabel="Thử lại"
-            />
+            <Text style={styles.stateDesc}>
+              {online
+                ? `Kiểm tra kết nối mạng rồi thử lại.${
+                    savedCount > 0 ? "\nCác WC đã lưu trên máy vẫn xem được." : ""
+                  }`
+                : "Bạn đang ngoại tuyến và khu vực này chưa được lưu trên máy. Kết nối mạng để tải thêm hoặc lưu khu vực khi có mạng."}
+            </Text>
+            {online ? (
+              <ArtButton
+                art="homeRetry"
+                onPress={() => refetch()}
+                accessibilityLabel="Thử lại"
+              />
+            ) : (
+              <TouchableOpacity
+                onPress={() => navigation.navigate("Settings")}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={styles.stateGhost}>Quản lý dữ liệu ngoại tuyến</Text>
+              </TouchableOpacity>
+            )}
           </View>
         ) : (
           <BottomSheetFlatList
@@ -1558,6 +1679,20 @@ export function HomeScreen() {
               if (hasNextPage && !isFetchingNextPage) fetchNextPage();
             }}
             onEndReachedThreshold={0.4}
+            ListHeaderComponent={
+              offline ? (
+                <View style={styles.offlineListNote}>
+                  <ArtIcon name="clock" size={16} />
+                  <Text style={styles.offlineListNoteText}>
+                    {online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} ·
+                    hiển thị dữ liệu đã lưu
+                    {offlineCachedAt
+                      ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
+                      : ""}
+                  </Text>
+                </View>
+              ) : null
+            }
             ListFooterComponent={
               isFetchingNextPage ? (
                 <ActivityIndicator color={colors.primary} style={styles.nextPage} />
@@ -1579,7 +1714,9 @@ export function HomeScreen() {
                   <ArtTile source={SEARCH_EMPTY_ART.source} size={90} radius={30} />
                   <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
                   <Text style={styles.stateDesc}>
-                    Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm.
+                    {offline
+                      ? "Không có WC đã lưu phù hợp trong khu vực này. Nới rộng phạm vi hoặc kết nối mạng để tải thêm."
+                      : "Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm."}
                   </Text>
                   <ArtButton
                     art="homeWiden"
@@ -1967,6 +2104,69 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+  },
+  offlineBanner: {
+    position: "absolute",
+    backgroundColor: colors.skySoft,
+    borderRadius: 16,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.sm,
+    minHeight: 44,
+    borderWidth: 1,
+    borderColor: colors.line,
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.08,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  offlineBannerText: {
+    includeFontPadding: false,
+    flex: 1,
+    minWidth: 0,
+    color: colors.ink,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+  },
+  offlineBannerAction: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  offlineBannerActionText: {
+    includeFontPadding: false,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
+  offlineListNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.amberBg,
+    borderWidth: 1,
+    borderColor: colors.amberLine,
+    borderRadius: 14,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  offlineListNoteText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+    color: colors.amber,
   },
   // Rail điều khiển bản đồ: 1 cụm duy nhất (zoom + GPS), bo từng
   // nút con để không cắt bóng elevation trên Android.

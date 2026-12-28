@@ -19,6 +19,7 @@ from app.api.routes.client_errors import router as client_errors_router
 from app.api.routes.gamification import router as gamification_router
 from app.api.routes.auth import router as auth_router
 from app.api.routes.users import router as users_router
+from app.api.routes.favorites import router as favorites_router
 from app.api.routes.provinces import router as provinces_router
 from app.api.routes.provinces import ward_router as wards_router
 from app.api.routes.places import router as places_router
@@ -222,6 +223,7 @@ async def log_requests(request: Request, call_next):
     path = request.url.path
     if (path.startswith("/api/v1/auth")
             or path.startswith("/api/v1/gamification")
+            or path.startswith("/api/v1/users/me/favorites")
             or path in ("/api/v1/users/me", "/api/v1/users/me/stats")):
         response.headers.setdefault("Cache-Control", "no-store")
     if _IS_PROD and (
@@ -244,6 +246,7 @@ app.include_router(uploads_router, prefix="/api/v1")
 app.include_router(auth_router, prefix="/api/v1")
 app.include_router(gamification_router, prefix="/api/v1")
 app.include_router(users_router, prefix="/api/v1")
+app.include_router(favorites_router, prefix="/api/v1")
 app.include_router(provinces_router, prefix="/api/v1")
 app.include_router(wards_router, prefix="/api/v1")
 app.include_router(places_router, prefix="/api/v1")

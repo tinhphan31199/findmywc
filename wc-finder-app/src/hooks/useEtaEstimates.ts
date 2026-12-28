@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchEtas } from "../services/eta";
 import type { LatLng } from "../services/directions";
+import { useConnectivity } from "../stores/connectivity";
 import type { NearbyToilet } from "../types";
 
 const MAX_CANDIDATES = 12;
@@ -19,6 +20,7 @@ export function useEtaEstimates(
   toilets: NearbyToilet[],
   selectedId?: string,
 ): Record<string, EtaEstimateEntry> {
+  const online = useConnectivity((s) => s.online);
   const candidates = useMemo(() => {
     const top = toilets.slice(0, MAX_CANDIDATES);
     const picked =
@@ -47,7 +49,7 @@ export function useEtaEstimates(
           longitude: t.longitude,
         })),
       ),
-    enabled: origin != null && candidates.length > 0,
+    enabled: online && origin != null && candidates.length > 0,
     staleTime: 60_000,
     retry: false,
   });

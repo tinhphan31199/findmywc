@@ -8,6 +8,7 @@ from app.core.cache import revoke_user_tokens
 from app.core.database import get_db
 from app.core.security import get_current_user
 from app.core.rate_limit import limiter
+from app.models.favorite import Favorite
 from app.models.gamification import ContributionEvent, ToiletVerification
 from app.models.photo import ToiletPhoto
 from app.models.report import Report
@@ -113,6 +114,7 @@ def delete_me(request: Request,
     db.execute(sa_delete(Report).where(Report.user_id == uid))
     db.execute(sa_delete(ContributionEvent).where(ContributionEvent.user_id == uid))
     db.execute(sa_delete(ToiletVerification).where(ToiletVerification.user_id == uid))
+    db.execute(sa_delete(Favorite).where(Favorite.user_id == uid))
     recalc_toilets_ratings(db, toilet_ids)
     db.delete(user)
     db.commit()

@@ -164,7 +164,7 @@ def test_migration_0017_head_and_0016_constraint():
     cfg.set_main_option("script_location", str(root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["0017"]
+    assert heads == ["0018"]
     rev = script.get_revision("0016")
     assert rev.down_revision == "0015"
     src = pathlib.Path(rev.path).read_text()
@@ -176,3 +176,8 @@ def test_migration_0017_head_and_0016_constraint():
     head_src = pathlib.Path(head.path).read_text()
     assert "contribution_events" in head_src
     assert "toilet_verifications" in head_src
+    favorites = script.get_revision("0018")
+    assert favorites.down_revision == "0017"
+    favorites_src = pathlib.Path(favorites.path).read_text()
+    assert "favorites" in favorites_src
+    assert "idx_favorites_user_created" in favorites_src

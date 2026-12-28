@@ -1,5 +1,6 @@
 import { useState } from "react";
 import {
+  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -20,6 +21,8 @@ import {
   resetPassword,
 } from "../services/auth";
 import { ApiError } from "../services/api";
+import { syncFavorites } from "../services/favoriteSync";
+import { downloadOfflineArea } from "../services/offlineSync";
 import { userApi } from "../services/user";
 import {
   DISPLAY_NAME_MAX,
@@ -30,8 +33,13 @@ import {
   validateOtp,
   validatePassword,
 } from "../utils/validation";
+import { useConnectivity } from "../stores/connectivity";
+import { useFavorites } from "../stores/favorites";
+import { useMapStore } from "../stores/mapStore";
+import { useOffline } from "../stores/offline";
 import { useSession } from "../stores/session";
 import { useSettings, type DistanceUnit } from "../stores/settings";
+import { timeAgo } from "../utils/format";
 import { clearLocalData } from "../utils/localData";
 import { colors, fonts, spacing } from "../theme";
 import { ArtButton } from "../components/ArtButton";
@@ -53,6 +61,12 @@ const UNITS: { value: DistanceUnit; label: string }[] = [
   { value: "km", label: "Kilômét" },
 ];
 
+function radiusLabel(radius: number): string {
+  const r = Math.max(100, Math.min(10000, Math.round(radius)));
+  if (r < 1000) return `${r} m`;
+  return r % 1000 === 0 ? `${r / 1000} km` : `${(r / 1000).toFixed(1)} km`;
+}
+
 // Màn Cài đặt: mọi mục đều có hiệu lực thật (lưu local hoặc gọi API).
 export function SettingsScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
@@ -62,12 +76,31 @@ export function SettingsScreen({ navigation }: Props) {
   const name = useSession((s) => s.name);
   const email = useSession((s) => s.email);
   const signedIn = useSession((s) => s.signedIn);
+  const userId = useSession((s) => s.userId);
   const setName = useSession((s) => s.setName);
 
   const distanceUnit = useSettings((s) => s.distanceUnit);
   const setDistanceUnit = useSettings((s) => s.setDistanceUnit);
   const defaultRadius = useSettings((s) => s.defaultRadius);
   const setDefaultRadius = useSettings((s) => s.setDefaultRadius);
+
+  const online = useConnectivity((s) => s.online);
+  const center = useMapStore((s) => s.center);
+  const userLocation = useMapStore((s) => s.userLocation);
+  const filterRadius = useMapStore((s) => s.filters.radius);
+  const savedCount = useOffline((s) => Object.keys(s.toilets).length);
+  const lastSavedAt = useOffline((s) => s.lastSavedAt);
+  const lastDownload = useOffline((s) => s.lastDownload);
+  const downloading = useOffline((s) => s.downloading);
+  const downloadProgress = useOffline((s) => s.downloadProgress);
+  const syncState = useFavorites((s) => s.syncState);
+  const pendingCount = useFavorites((s) => Object.keys(s.pending).length);
+  const lastSyncedAt = useFavorites((s) => s.lastSyncedAt);
+  const syncError = useFavorites((s) => s.syncError);
+  const [favBusy, setFavBusy] = useState(false);
+  const favSyncing = syncState === "syncing" || favBusy;
+  const downloadRadius = filterRadius || defaultRadius || 2000;
+  const hasCenter = Boolean(center ?? userLocation);
 
   const [draftName, setDraftName] = useState(name);
   const [codeSent, setCodeSent] = useState(false);
@@ -139,6 +172,139 @@ export function SettingsScreen({ navigation }: Props) {
       setPassBusy(false);
     }
   };
+
+  const downloadCurrentArea = async () => {
+    if (useOffline.getState().downloading) return;
+    if (!useConnectivity.getState().online) {
+      noti(
+        "Đang ngoại tuyến",
+        "Cần kết nối mạng để tải WC quanh khu vực này.",
+      );
+      return;
+    }
+    const map = useMapStore.getState();
+    const target = map.center ?? map.userLocation;
+    if (!target) {
+      noti("Chưa có vị trí", "Mở bản đồ để xác định khu vực cần lưu trước.");
+      return;
+    }
+    const radius =
+      map.filters.radius || useSettings.getState().defaultRadius || 2000;
+    try {
+      const res = await downloadOfflineArea(target, radius);
+      if (res.count === 0) {
+        noti(
+          "Không có WC nào",
+          `Không tìm thấy WC nào trong bán kính ${radiusLabel(res.radius)} để lưu.`,
+        );
+      } else {
+        noti(
+          "Đã lưu khu vực",
+          `Đã lưu ${res.count} WC trong bán kính ${radiusLabel(res.radius)} để xem khi mất mạng.`,
+        );
+      }
+    } catch (e) {
+      noti(
+        "Chưa lưu được",
+        e instanceof Error && e.message
+          ? e.message
+          : "Kiểm tra kết nối mạng rồi thử lại.",
+      );
+    }
+  };
+
+  const syncFavoritesNow = async () => {
+    if (favBusy || useFavorites.getState().syncState === "syncing") return;
+    if (!signedIn || !userId) {
+      noti("Cần đăng nhập", "Đăng nhập để đồng bộ yêu thích giữa các thiết bị.");
+      navigation.navigate("Login");
+      return;
+    }
+    if (!useConnectivity.getState().online) {
+      noti(
+        "Đang ngoại tuyến",
+        "Thay đổi yêu thích sẽ tự đồng bộ khi có mạng.",
+      );
+      return;
+    }
+    setFavBusy(true);
+    try {
+      const map = useMapStore.getState();
+      const res = await syncFavorites(userId, map.userLocation ?? map.center);
+      if (res.skipped && res.ok) return;
+      if (res.ok) {
+        noti(
+          "Đã đồng bộ",
+          res.synced > 0
+            ? `${res.synced} thay đổi yêu thích đã được đồng bộ.`
+            : "Danh sách yêu thích đã được cập nhật.",
+        );
+      } else {
+        noti(
+          "Chưa đồng bộ được",
+          res.error ?? "Kiểm tra kết nối mạng rồi thử lại.",
+        );
+      }
+    } finally {
+      setFavBusy(false);
+    }
+  };
+
+  const confirmClearOffline = () => {
+    useNotiDialog.getState().show({
+      title: "Xóa WC đã lưu ngoại tuyến",
+      body: "Xoá toàn bộ WC và chi tiết đã tải trên máy để dùng ngoại tuyến? Yêu thích và tài khoản vẫn giữ nguyên.",
+      actions: [
+        { label: "Hủy", style: "cancel" },
+        {
+          label: "Xóa",
+          style: "danger",
+          onPress: async () => {
+            try {
+              await useOffline.getState().clearOffline();
+              qc.removeQueries({ queryKey: ["nearby"] });
+              qc.removeQueries({ queryKey: ["toilet"] });
+              noti(
+                "Đã xóa",
+                "Dữ liệu WC dùng ngoại tuyến đã được xoá khỏi máy.",
+              );
+            } catch {
+              noti(
+                "Lỗi",
+                "Không xoá được dữ liệu ngoại tuyến, thử lại sau.",
+              );
+            }
+          },
+        },
+      ],
+    });
+  };
+
+  const favSyncHint = !signedIn
+    ? "Đăng nhập để đồng bộ yêu thích giữa các thiết bị."
+    : !online
+      ? pendingCount > 0
+        ? `Ngoại tuyến · ${pendingCount} thay đổi chờ đồng bộ khi có mạng.`
+        : "Ngoại tuyến · yêu thích đã lưu trên máy vẫn dùng được."
+      : favSyncing
+        ? "Đang đồng bộ yêu thích..."
+        : syncState === "error"
+          ? `Lỗi đồng bộ: ${syncError ?? "thử lại sau."}`
+          : pendingCount > 0
+            ? `${pendingCount} thay đổi chờ đồng bộ · chạm để đồng bộ ngay.`
+            : lastSyncedAt
+              ? `Đã đồng bộ ${timeAgo(new Date(lastSyncedAt).toISOString())} · chạm để làm mới.`
+              : "Chạm để đồng bộ danh sách yêu thích với tài khoản.";
+
+  const downloadHint = downloading
+    ? downloadProgress && downloadProgress.total > 0
+      ? `Đang lưu ${downloadProgress.loaded}/${downloadProgress.total} WC trong bán kính ${radiusLabel(downloadRadius)}...`
+      : `Đang lưu WC trong bán kính ${radiusLabel(downloadRadius)}...`
+    : !online
+      ? `Cần kết nối mạng · bán kính ${radiusLabel(downloadRadius)}`
+      : !hasCenter
+        ? "Chưa xác định được tâm bản đồ"
+        : `Bán kính ${radiusLabel(downloadRadius)} · tối đa 1.000 WC, dùng được khi mất mạng`;
 
   const clearCache = () => {
     useNotiDialog.getState().show({
@@ -437,6 +603,109 @@ export function SettingsScreen({ navigation }: Props) {
         </View>
 
         <View style={styles.groupBox}>
+          <Text style={styles.group}>Ngoại tuyến</Text>
+          <View style={styles.offlineStatusRow}>
+            <View
+              style={[
+                styles.statusDot,
+                { backgroundColor: online ? colors.ok : colors.amber },
+              ]}
+            />
+            <Text style={styles.offlineStatusText}>
+              {online
+                ? "Đang có mạng · WC xem trên bản đồ được tự động lưu vào máy."
+                : "Đang ngoại tuyến · đang dùng dữ liệu WC đã lưu trên máy."}
+            </Text>
+          </View>
+          <View style={styles.offlineStats}>
+            <View style={styles.offlineStat}>
+              <Text style={styles.offlineStatValue}>{savedCount}</Text>
+              <Text style={styles.offlineStatLabel}>WC đã lưu trên máy</Text>
+            </View>
+            <View style={styles.offlineStat}>
+              <Text style={styles.offlineStatValue} numberOfLines={1}>
+                {lastSavedAt
+                  ? timeAgo(new Date(lastSavedAt).toISOString())
+                  : "Chưa có"}
+              </Text>
+              <Text style={styles.offlineStatLabel}>Cập nhật gần nhất</Text>
+            </View>
+          </View>
+          <Text style={styles.hint}>
+            {lastDownload
+              ? `Khu vực đã tải: ${lastDownload.count} WC, bán kính ${radiusLabel(lastDownload.radius)} · ${timeAgo(new Date(lastDownload.savedAt).toISOString())}.`
+              : "Chưa lưu khu vực nào theo bán kính. Bấm bên dưới hoặc “Lưu khu vực” ở Trang chủ."}
+          </Text>
+          <TouchableOpacity
+            onPress={downloadCurrentArea}
+            activeOpacity={0.7}
+            disabled={downloading}
+            style={styles.row}
+            accessibilityRole="button"
+            accessibilityLabel="Lưu WC quanh khu vực bản đồ hiện tại"
+            accessibilityState={{ disabled: downloading, busy: downloading }}
+          >
+            <View style={styles.rowIcon}>
+              <ArtIcon name="pin" size={24} />
+            </View>
+            <View style={styles.rowBody}>
+              <Text style={styles.rowTitle}>
+                Lưu WC quanh khu vực hiện tại
+              </Text>
+              <Text style={styles.rowHint} numberOfLines={2}>
+                {downloadHint}
+              </Text>
+            </View>
+            {downloading ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Chevron direction="right" size={13} color={colors.primary} />
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={syncFavoritesNow}
+            activeOpacity={0.7}
+            disabled={favSyncing}
+            style={styles.row}
+            accessibilityRole="button"
+            accessibilityLabel="Đồng bộ yêu thích ngay"
+            accessibilityState={{ disabled: favSyncing, busy: favSyncing }}
+          >
+            <View style={styles.rowIcon}>
+              <ArtIcon name="heart" size={24} />
+            </View>
+            <View style={styles.rowBody}>
+              <Text style={styles.rowTitle}>Đồng bộ yêu thích ngay</Text>
+              <Text style={styles.rowHint} numberOfLines={2}>
+                {favSyncHint}
+              </Text>
+            </View>
+            {favSyncing ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : (
+              <Chevron direction="right" size={13} color={colors.primary} />
+            )}
+          </TouchableOpacity>
+          {savedCount > 0 ? (
+            <TouchableOpacity
+              onPress={confirmClearOffline}
+              activeOpacity={0.7}
+              style={styles.row}
+              accessibilityRole="button"
+              accessibilityLabel="Xóa WC đã lưu ngoại tuyến"
+            >
+              <View style={[styles.rowIcon, styles.rowIconDanger]}>
+                <ArtIcon name="trash" size={24} />
+              </View>
+              <Text style={[styles.rowLabel, styles.danger]}>
+                Xóa WC đã lưu ngoại tuyến
+              </Text>
+              <Chevron direction="right" size={13} color={colors.primary} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <View style={styles.groupBox}>
           <Text style={styles.group}>Khác</Text>
           <TouchableOpacity onPress={() => navigation.navigate("Legal", { doc: "terms" })} activeOpacity={0.7} style={styles.row} accessibilityRole="button">
             <View style={styles.rowIcon}>
@@ -501,7 +770,43 @@ const styles = StyleSheet.create({
   },
   rowIconDanger: { backgroundColor: colors.roseBg },
   rowLabel: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
+  rowBody: { flex: 1, minWidth: 0, gap: 2 },
+  rowTitle: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
+  rowHint: { fontSize: 11, lineHeight: 15, fontFamily: fonts.regular, color: colors.muted },
   rowValue: { fontSize: 12, color: colors.body, maxWidth: 140, fontFamily: fonts.regular },
+  offlineStatusRow: { flexDirection: "row", alignItems: "center", gap: 8 },
+  statusDot: { width: 8, height: 8, borderRadius: 4, flexShrink: 0 },
+  offlineStatusText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: fonts.medium,
+    color: colors.body,
+  },
+  offlineStats: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceTint,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: spacing.md,
+  },
+  offlineStat: { flex: 1, minWidth: 0, gap: 2 },
+  offlineStatValue: {
+    fontSize: 16,
+    lineHeight: 22,
+    fontFamily: fonts.extraBold,
+    fontWeight: "800",
+    color: colors.ink,
+  },
+  offlineStatLabel: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
   danger: { color: colors.closed, fontFamily: fonts.semiBold },
   toggle: { transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] },
   panel: {

@@ -1,5 +1,9 @@
 import * as SecureStore from "expo-secure-store";
 import { Platform } from "react-native";
+import {
+  reportNetworkFailure,
+  reportNetworkSuccess,
+} from "../stores/connectivity";
 
 // 10.0.2.2 chỉ tồn tại trên Android emulator; localhost chỉ tới được
 // từ iOS simulator / máy host. Normalize chéo để cùng 1 .env chạy được
@@ -163,6 +167,7 @@ export function refreshAccessToken(): Promise<string | null> {
         body: JSON.stringify({ refresh_token: refresh }),
         signal: controller.signal,
       });
+      reportNetworkSuccess();
       if (r.ok) {
         const data = (await r.json().catch(() => null)) as {
           access_token?: string;
@@ -187,6 +192,7 @@ export function refreshAccessToken(): Promise<string | null> {
       }
       return null;
     } catch {
+      reportNetworkFailure();
       return null;
     } finally {
       clearTimeout(timeout);
@@ -223,7 +229,9 @@ async function request<T>(
   let res: Response;
   try {
     res = await fetch(url, { ...init, headers, signal: controller.signal });
+    reportNetworkSuccess();
   } catch (e) {
+    reportNetworkFailure();
     if (__DEV__) console.log(`[api] network failed: ${url}`, e);
     throw new Error(
       "Không kết nối được máy chủ. Vui lòng kiểm tra mạng và thử lại.",
@@ -263,10 +271,14 @@ export const api = {
     request<T>(path, { method: "POST", body: JSON.stringify(payload) }, auth),
   patch: <T>(path: string, payload: unknown, auth = false) =>
     request<T>(path, { method: "PATCH", body: JSON.stringify(payload) }, auth),
+  put: <T>(path: string, payload: unknown, auth = false) =>
+    request<T>(path, { method: "PUT", body: JSON.stringify(payload ?? {}) }, auth),
   delete: <T>(path: string, auth = false) =>
     request<T>(path, { method: "DELETE" }, auth),
 };
 
-export function healthCheck(): Promise<{ status: string }> {
-  return api.get<{ status: string }>("/health");
+export function healthCheck(
+  timeoutMs: number = 15000,
+): Promise<{ status: string }> {
+  return api.get<{ status: string }>("/health", false, timeoutMs);
 }

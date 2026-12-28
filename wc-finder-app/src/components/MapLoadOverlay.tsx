@@ -14,16 +14,22 @@ import { ArtIcon } from "./ArtIcon";
 export function MapLoadOverlay({
   onRetry,
   style,
+  offline = false,
 }: {
   onRetry: () => void;
   style?: StyleProp<ViewStyle>;
+  offline?: boolean;
 }) {
   return (
     <View pointerEvents="box-none" style={[styles.root, style]}>
       <View style={styles.card}>
         <ArtIcon name="pin" size={34} />
         <Text style={styles.title}>Không tải được bản đồ</Text>
-        <Text style={styles.desc}>Kiểm tra kết nối mạng rồi thử lại.</Text>
+        <Text style={styles.desc}>
+          {offline
+            ? "Bạn đang ngoại tuyến. Danh sách WC đã lưu vẫn dùng được; bản đồ sẽ tự tải lại khi có mạng."
+            : "Kiểm tra kết nối mạng rồi thử lại."}
+        </Text>
         <TouchableOpacity
           onPress={onRetry}
           activeOpacity={0.85}

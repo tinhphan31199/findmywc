@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { toiletApi } from "../services/toilets";
+import { useConnectivity } from "../stores/connectivity";
 import { useMapStore } from "../stores/mapStore";
+import { useOffline } from "../stores/offline";
 import { distanceMeters } from "../utils/distance";
-import type { NearbyToilet } from "../types";
+import type { NearbyResponse, NearbyToilet } from "../types";
 
 function useDebounced<T>(value: T, delayMs: number): T {
   const [v, setV] = useState(value);
@@ -16,6 +18,33 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 const FIRST_PAGE = 20;
 const NEXT_PAGE = 10;
+
+interface NearbyPage extends NearbyResponse {
+  offline?: {
+    cachedAt: number | null;
+    totalSaved: number;
+  };
+}
+
+async function localFallback(
+  center: { latitude: number; longitude: number },
+  filters: Parameters<typeof toiletApi.nearby>[2],
+  q?: string,
+): Promise<NearbyPage | null> {
+  await useOffline.getState().ensureHydrated();
+  const fallback = useOffline
+    .getState()
+    .getNearbyFallback(center, filters, q);
+  if (!fallback) return null;
+  return {
+    items: fallback.items,
+    total: fallback.items.length,
+    offline: {
+      cachedAt: fallback.cachedAt,
+      totalSaved: fallback.totalSaved,
+    },
+  };
+}
 
 // Spec section 22: debounce 300-500ms on map move, query by map center.
 // Phân trang: trang đầu 20, kéo xuống nối thêm mỗi lần 10.
@@ -39,19 +68,35 @@ export function useNearbyToilets(q?: string) {
       filters.sort,
       q ?? null,
     ],
-    queryFn: ({ pageParam }) => {
+    queryFn: async ({ pageParam }): Promise<NearbyPage> => {
       if (!debounced) throw new Error("missing map center");
-      return toiletApi.nearby(
-        debounced.latitude,
-        debounced.longitude,
-        filters,
-        pageParam === 0 ? FIRST_PAGE : NEXT_PAGE,
-        pageParam,
-        q,
-      );
+      if (!useConnectivity.getState().online) {
+        const cached = await localFallback(debounced, filters, q);
+        if (cached) return cached;
+        throw new Error(
+          "Không có kết nối mạng và chưa lưu WC quanh khu vực này.",
+        );
+      }
+      try {
+        const res = await toiletApi.nearby(
+          debounced.latitude,
+          debounced.longitude,
+          filters,
+          pageParam === 0 ? FIRST_PAGE : NEXT_PAGE,
+          pageParam,
+          q,
+        );
+        useOffline.getState().cacheNearbyItems(res.items);
+        return res;
+      } catch (error) {
+        const cached = await localFallback(debounced, filters, q);
+        if (cached) return cached;
+        throw error;
+      }
     },
     initialPageParam: 0,
     getNextPageParam: (lastPage, allPages, lastPageParam) => {
+      if (lastPage.offline) return undefined;
       const want = lastPageParam === 0 ? FIRST_PAGE : NEXT_PAGE;
       if (lastPage.items.length < want) return undefined;
       const loaded = allPages.reduce((n, p) => n + p.items.length, 0);
@@ -103,6 +148,18 @@ export function useNearbyToilets(q?: string) {
   // placeholder của query trước (vừa đổi tâm map, fetch mới chưa xong).
   // Dùng để phân biệt "data mới quanh GPS" với "data cũ quanh chỗ khác".
   const dataCenter = query.isPlaceholderData ? null : (debounced ?? null);
+  const offlinePage = query.data?.pages.find((p) => p.offline);
+  const offline = Boolean(offlinePage);
+  const offlineCachedAt = offlinePage?.offline?.cachedAt ?? null;
+  const offlineTotalSaved = offlinePage?.offline?.totalSaved ?? 0;
 
-  return { ...query, items, total, dataCenter };
+  return {
+    ...query,
+    items,
+    total,
+    dataCenter,
+    offline,
+    offlineCachedAt,
+    offlineTotalSaved,
+  };
 }

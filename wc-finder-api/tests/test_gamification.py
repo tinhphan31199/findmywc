@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import pytest
 from sqlalchemy import func, select, text
 
+from app.models.favorite import Favorite
 from app.models.gamification import ContributionEvent, ToiletVerification
 from app.models.photo import ToiletPhoto
 from app.models.province import Province
@@ -661,7 +662,7 @@ def test_delete_account_removes_gamification_rows(
     TestingSession = sqlite_session_factory([
         User.__table__, Review.__table__, ToiletPhoto.__table__,
         Report.__table__, ContributionEvent.__table__,
-        ToiletVerification.__table__,
+        ToiletVerification.__table__, Favorite.__table__,
     ])
     uid = uuid.uuid4()
     s = TestingSession()
@@ -671,6 +672,7 @@ def test_delete_account_removes_gamification_rows(
             user_id=str(uid), action=ACTION_TOILET_ADDED, points=20,
             toilet_id=uuid.uuid4()))
         s.add(ToiletVerification(toilet_id=uuid.uuid4(), user_id=str(uid)))
+        s.add(Favorite(user_id=str(uid), toilet_id=uuid.uuid4()))
         s.commit()
     finally:
         s.close()
@@ -697,5 +699,7 @@ def test_delete_account_removes_gamification_rows(
             select(func.count()).select_from(ContributionEvent)).scalar_one() == 0
         assert s.execute(
             select(func.count()).select_from(ToiletVerification)).scalar_one() == 0
+        assert s.execute(
+            select(func.count()).select_from(Favorite)).scalar_one() == 0
     finally:
         s.close()

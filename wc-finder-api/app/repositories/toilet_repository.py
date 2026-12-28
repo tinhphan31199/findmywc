@@ -170,3 +170,27 @@ def items_by_ids(db: Session, ids: list[str], lat: float, lng: float,
     }).mappings().all()
     by_id = {str(r["id"]): _row_to_item(dict(r)) for r in rows}
     return [by_id[i] for i in safe if i in by_id]
+
+FAVORITES_SQL = text("""
+SELECT t.id, t.name, t.toilet_type, t.address,
+  ST_Y(t.location::geometry) AS latitude, ST_X(t.location::geometry) AS longitude,
+  CASE WHEN CAST(:lat AS DOUBLE PRECISION) IS NOT NULL
+            AND CAST(:lng AS DOUBLE PRECISION) IS NOT NULL
+       THEN ST_Distance(t.location, ST_GeogFromText(:pt))
+       ELSE 0 END AS distance_meters,
+  t.is_free, t.rating, t.review_count, t.verification_status,
+  t.is_open_24h, t.opening_hours, t.last_verified_at
+FROM favorites f
+JOIN toilets t ON t.id = f.toilet_id
+WHERE f.user_id = :uid AND t.status = 'ACTIVE'
+ORDER BY f.created_at DESC
+""")
+
+
+def favorited_items(db: Session, user_id: str, lat=None, lng=None) -> list:
+    pt = f"POINT({lng if lng is not None else 0} {lat if lat is not None else 0})"
+    rows = db.execute(FAVORITES_SQL, {
+        "uid": user_id, "lat": lat, "lng": lng, "pt": pt,
+    }).mappings().all()
+    return [_row_to_item(dict(r)) for r in rows]
+

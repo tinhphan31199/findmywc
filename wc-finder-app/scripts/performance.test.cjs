@@ -95,6 +95,9 @@ test('clearing local data resets favorite membership without touching session st
     '../stores/mapStore': { useMapStore: { getState: () => ({ resetFilters() {} }) } },
   });
   s.storage.set('wc_favorites_alice', JSON.stringify([toilet('one')]));
+  s.storage.set('wc_favorites_pending_alice', JSON.stringify({ one: 'add' }));
+  s.storage.set('wc_favorites_meta_alice', JSON.stringify({ initialized: true }));
+  s.storage.set('wc_offline_cache', JSON.stringify({ toilets: { one: toilet('one') } }));
   s.storage.set('session_fixture', 'synthetic');
   const { useFavorites } = s.load('src/stores/favorites.ts');
   await useFavorites.getState().switchAccount('alice');
@@ -104,8 +107,157 @@ test('clearing local data resets favorite membership without touching session st
   assert.equal(useFavorites.getState().has('one'), false);
   assert.equal(useFavorites.getState().ids.size, 0);
   assert.equal(s.storage.has('wc_favorites_alice'), false);
+  assert.equal(s.storage.has('wc_favorites_pending_alice'), false);
+  assert.equal(s.storage.has('wc_favorites_meta_alice'), false);
+  assert.equal(s.storage.has('wc_offline_cache'), false);
+  const { useOffline } = s.load('src/stores/offline.ts');
+  assert.equal(Object.keys(useOffline.getState().toilets).length, 0);
   assert.equal(s.storage.get('session_fixture'), 'synthetic');
 });
+
+test('offline cache stores nearby toilets, filters locally and synthesizes missing details', async () => {
+  const s = sandbox();
+  const { useOffline } = s.load('src/stores/offline.ts');
+  await useOffline.getState().hydrate();
+  const near = toilet('near', {
+    name: 'WC Bến Thành', latitude: 10.7715, longitude: 106.7005,
+    distance_meters: 10, walking_minutes: 1, is_free: true, open_now: true,
+    toilet_type: 'PUBLIC', address: '12 Lê Lợi, Quận 1',
+  });
+  const far = toilet('far', {
+    name: 'Trạm xăng Lê Lợi', latitude: 10.82, longitude: 106.74,
+    distance_meters: 10, walking_minutes: 1, is_free: false, open_now: false,
+    toilet_type: 'GAS_STATION', address: 'Quận 1',
+  });
+  useOffline.getState().cacheNearbyItems([near, far]);
+  useOffline.getState().cacheDetail({
+    id: 'near', name: 'WC Bến Thành', toilet_type: 'PUBLIC', address: '12 Lê Lợi',
+    content: 'Sạch sẽ', gender: 'UNISEX', location: { latitude: 10.7715, longitude: 106.7005 },
+    rating: 4.5, review_count: 12, is_free: true, open_now: true, opening_hours: '06:00-22:00',
+    features: { wheelchair: true, baby_changing: false, bidet: true, shower: null },
+    verification: { status: 'COMMUNITY_VERIFIED', last_verified_at: null },
+    photos: ['https://cdn.example/1.jpg'],
+  });
+  await useOffline.getState().persistNow();
+  const center = { latitude: 10.77, longitude: 106.70 };
+  const free = useOffline.getState().getNearbyFallback(center, { radius: 2000, sort: 'distance', free_only: true });
+  assert.ok(free);
+  assert.deepEqual(free.items.map((t) => t.id), ['near']);
+  assert.ok(free.items[0].distance_meters > 100 && free.items[0].distance_meters < 200);
+  const unaccented = useOffline.getState().getNearbyFallback(center, { radius: 2000, sort: 'distance' }, 'ben thanh');
+  assert.deepEqual(unaccented.items.map((t) => t.id), ['near']);
+  const typeFiltered = useOffline.getState().getNearbyFallback(center, { radius: 10000, sort: 'distance', toilet_type: 'GAS_STATION' });
+  assert.deepEqual(typeFiltered.items.map((t) => t.id), ['far']);
+  const openFiltered = useOffline.getState().getNearbyFallback(center, { radius: 10000, sort: 'distance', open_now: true });
+  assert.deepEqual(openFiltered.items.map((t) => t.id), ['near']);
+  const emptyFiltered = useOffline.getState().getNearbyFallback(center, { radius: 10000, sort: 'distance', toilet_type: 'MALL' });
+  assert.ok(emptyFiltered, 'saved area still resolves to an empty offline result');
+  assert.equal(emptyFiltered.items.length, 0);
+  assert.equal(useOffline.getState().getNearbyFallback({ latitude: 21.03, longitude: 105.85 }, { radius: 2000, sort: 'distance' }), null);
+  const detail = useOffline.getState().getDetail('near');
+  assert.equal(detail.content, 'Sạch sẽ');
+  assert.deepEqual(detail.photos, ['https://cdn.example/1.jpg']);
+  assert.equal(detail.features.wheelchair, true);
+  const synthesized = useOffline.getState().getDetail('far');
+  assert.equal(synthesized.name, 'Trạm xăng Lê Lợi');
+  assert.equal(synthesized.features.wheelchair, null);
+  assert.equal(useOffline.getState().getDetail('missing'), null);
+  const stored = JSON.parse(s.storage.get('wc_offline_cache'));
+  assert.ok(stored.toilets.near && stored.details.near);
+  useOffline.getState().saveDownloadedArea(center, 3000, [near, far]);
+  assert.equal(useOffline.getState().lastDownload.count, 2);
+  assert.ok(useOffline.getState().lastDownload.savedAt > 0);
+  await useOffline.getState().clearOffline();
+  assert.equal(s.storage.has('wc_offline_cache'), false);
+  assert.equal(Object.keys(useOffline.getState().toilets).length, 0);
+});
+
+test('favorites sync queue pushes local changes, merges server data and retries failures', async () => {
+  const server = new Map([['remote', toilet('remote', { name: 'WC Server' })]]);
+  const localSnapshots = new Map();
+  const calls = [];
+  const userApi = {
+    favorites: async () => ({ items: [...server.values()], total: server.size }),
+    setFavorite: async (id) => {
+      calls.push(['put', id]);
+      const local = localSnapshots.get(id) || useFavorites.getState().items.find((t) => t.id === id);
+      server.set(id, local || toilet(id));
+      return { ok: true, favorited: true };
+    },
+    removeFavorite: async (id) => {
+      calls.push(['delete', id]);
+      if (userApi.failDelete) throw new Error('offline');
+      server.delete(id);
+      return { ok: true, favorited: false };
+    },
+    failDelete: false,
+  };
+  const session = { signedIn: true, userId: 'alice' };
+  const s = sandbox({
+    '../stores/session': { useSession: { getState: () => session } },
+    './user': { userApi },
+  });
+  const { useFavorites } = s.load('src/stores/favorites.ts');
+  const { useToast } = s.load('src/stores/toast.ts');
+  const { syncFavorites } = s.load('src/services/favoriteSync.ts');
+  try {
+    await useFavorites.getState().switchAccount('alice');
+    const local = toilet('local', { name: 'WC Máy' });
+    localSnapshots.set('local', local);
+    useFavorites.getState().toggle(local);
+    assert.equal(JSON.parse(s.storage.get('wc_favorites_pending_alice')).local, 'add');
+    const first = await syncFavorites('alice');
+    assert.equal(first.ok, true);
+    assert.deepEqual(calls[0], ['put', 'local']);
+    assert.equal(server.has('local'), true);
+    assert.deepEqual(new Set(useFavorites.getState().items.map((t) => t.id)), new Set(['local', 'remote']));
+    assert.deepEqual(useFavorites.getState().pending, {});
+    assert.equal(useFavorites.getState().initialized, true);
+    assert.equal(useFavorites.getState().syncState, 'synced');
+    assert.ok(useFavorites.getState().lastSyncedAt > 0);
+    const meta = JSON.parse(s.storage.get('wc_favorites_meta_alice'));
+    assert.equal(meta.initialized, true);
+    assert.ok(meta.lastSyncedAt > 0);
+
+    useFavorites.getState().toggle(toilet('remote', { name: 'WC Server' }));
+    assert.equal(JSON.parse(s.storage.get('wc_favorites_pending_alice')).remote, 'remove');
+    assert.equal(useFavorites.getState().has('remote'), false);
+    userApi.failDelete = true;
+    const failed = await syncFavorites('alice');
+    assert.equal(failed.ok, false);
+    assert.equal(useFavorites.getState().pending.remote, 'remove');
+    assert.equal(useFavorites.getState().has('remote'), false);
+    assert.equal(server.has('remote'), true);
+    userApi.failDelete = false;
+    const retried = await syncFavorites('alice');
+    assert.equal(retried.ok, true);
+    assert.equal(server.has('remote'), false);
+    assert.deepEqual(useFavorites.getState().pending, {});
+    assert.equal(useFavorites.getState().has('remote'), false);
+    assert.equal(useFavorites.getState().syncState, 'synced');
+  } finally {
+    useToast.getState().hide();
+  }
+});
+
+test('connectivity tracks offline transitions and reconnect sequence', () => {
+  const s = sandbox();
+  const { useConnectivity } = s.load('src/stores/connectivity.ts');
+  const store = useConnectivity;
+  assert.equal(store.getState().online, true);
+  store.getState().setOffline();
+  assert.equal(store.getState().online, false);
+  assert.equal(store.getState().checked, true);
+  assert.equal(store.getState().reconnectSeq, 0);
+  store.getState().setOffline();
+  assert.equal(store.getState().reconnectSeq, 0);
+  store.getState().setOnline();
+  assert.equal(store.getState().online, true);
+  assert.equal(store.getState().reconnectSeq, 1);
+  store.getState().setOnline();
+  assert.equal(store.getState().reconnectSeq, 1);
+});
+
 test('reduced motion shares one native subscription and ignores stale initial reads', async () => {
   let nativeCallback;
   let resolveRead;

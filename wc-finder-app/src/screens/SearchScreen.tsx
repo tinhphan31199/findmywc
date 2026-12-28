@@ -21,10 +21,12 @@ import { ArtTile } from "../components/ArtTile";
 import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
+import { useConnectivity } from "../stores/connectivity";
 import { useHistory } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
 import { useSettings } from "../stores/settings";
 import type { NearbyToilet } from "../types";
+import { timeAgo } from "../utils/format";
 import { SEARCH_MAX, sanitizeText } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 
@@ -53,7 +55,11 @@ export function SearchScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    offline,
+    offlineCachedAt,
+    offlineTotalSaved,
   } = useNearbyToilets(debouncedQ.trim() || undefined);
+  const online = useConnectivity((s) => s.online);
   // Chỉ quay spinner khi người dùng thực sự kéo làm mới; refetch nền
   // (focus lại, đổi filter...) không được làm spinner hiện giữa màn.
   const [pullRefreshing, setPullRefreshing] = useState(false);
@@ -265,6 +271,21 @@ export function SearchScreen() {
         ) : null}
       </View>
 
+      {(offline || !online) && !isLoading ? (
+        <View style={styles.offlineNote}>
+          <ArtIcon name="clock" size={16} />
+          <Text style={styles.offlineNoteText}>
+            {offline
+              ? `${online ? "Dữ liệu đã lưu" : "Ngoại tuyến"} · tìm trong ${offlineTotalSaved} WC trên máy${
+                  offlineCachedAt
+                    ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
+                    : ""
+                }`
+              : "Ngoại tuyến · chưa có dữ liệu đã lưu cho khu vực này"}
+          </Text>
+        </View>
+      ) : null}
+
       {isLoading ? (
         <View style={styles.center}>
           <ActivityIndicator color={colors.primary} />
@@ -274,15 +295,23 @@ export function SearchScreen() {
           <View style={styles.noResultEmoji}>
             <ArtIcon name="refresh" size={44} />
           </View>
-          <Text style={styles.noResultTitle}>Tải danh sách thất bại</Text>
-          <Text style={styles.noResultDesc}>
-            Kiểm tra mạng rồi thử lại nhé.
+          <Text style={styles.noResultTitle}>
+            {!online || offline
+              ? "Chưa có WC đã lưu phù hợp"
+              : "Tải danh sách thất bại"}
           </Text>
-          <ArtButton
-            art="searchRetry"
-            onPress={() => refetch()}
-            accessibilityLabel="Thử tải lại"
-          />
+          <Text style={styles.noResultDesc}>
+            {!online || offline
+              ? "Kết nối mạng để tìm kiếm, hoặc lưu khu vực khi có mạng để xem khi mất Internet."
+              : "Kiểm tra mạng rồi thử lại nhé."}
+          </Text>
+          {!online || offline ? null : (
+            <ArtButton
+              art="searchRetry"
+              onPress={() => refetch()}
+              accessibilityLabel="Thử tải lại"
+            />
+          )}
         </View>
       ) : (
         <FlatList
@@ -379,11 +408,15 @@ export function SearchScreen() {
                     : "Chưa có WC quanh đây"}
               </Text>
               <Text style={styles.noResultDesc}>
-                {debouncedQ.trim()
-                  ? "Thử từ khóa ngắn hơn, hoặc xóa bộ lọc đang bật."
-                  : hasActiveFilters
-                    ? "Thử tắt bớt bộ lọc để xem thêm WC gần bạn."
-                    : "Kéo bản đồ sang khu vực khác hoặc thử tải lại nhé."}
+                {offline
+                  ? debouncedQ.trim()
+                    ? "Không có WC đã lưu khớp từ khóa. Kết nối mạng để tìm trong toàn bộ dữ liệu."
+                    : "Không có WC đã lưu khớp bộ lọc. Kết nối mạng để tìm thêm."
+                  : debouncedQ.trim()
+                    ? "Thử từ khóa ngắn hơn, hoặc xóa bộ lọc đang bật."
+                    : hasActiveFilters
+                      ? "Thử tắt bớt bộ lọc để xem thêm WC gần bạn."
+                      : "Kéo bản đồ sang khu vực khác hoặc thử tải lại nhé."}
               </Text>
               {debouncedQ.trim() ? (
                 <ArtButton
@@ -509,6 +542,27 @@ const styles = StyleSheet.create({
     color: colors.body,
     marginHorizontal: 16,
     marginVertical: spacing.sm,
+  },
+  offlineNote: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.amberBg,
+    borderWidth: 1,
+    borderColor: colors.amberLine,
+    borderRadius: 14,
+  },
+  offlineNoteText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+    color: colors.amber,
   },
   suggest: { gap: 16, paddingBottom: spacing.sm },
   suggestGroup: { gap: 8 },

@@ -1,5 +1,6 @@
 import { api } from "./api";
 import { ensureToken } from "./session";
+import type { NearbyToilet } from "../types";
 
 export interface GamificationLevel {
   code: string;
@@ -115,5 +116,35 @@ export const userApi = {
   async deleteAccount(): Promise<void> {
     await ensureToken();
     await api.delete<{ ok: boolean }>("/users/me", true);
+  },
+  favorites(
+    lat?: number,
+    lng?: number,
+  ): Promise<{ items: NearbyToilet[]; total: number }> {
+    const qs = new URLSearchParams();
+    if (lat != null && lng != null) {
+      qs.set("lat", String(lat));
+      qs.set("lng", String(lng));
+    }
+    const suffix = qs.toString() ? `?${qs.toString()}` : "";
+    return api.get<{ items: NearbyToilet[]; total: number }>(
+      `/users/me/favorites${suffix}`,
+      true,
+    );
+  },
+  setFavorite(toiletId: string): Promise<{ ok: boolean; favorited: boolean }> {
+    return api.put<{ ok: boolean; favorited: boolean }>(
+      `/users/me/favorites/${encodeURIComponent(toiletId)}`,
+      {},
+      true,
+    );
+  },
+  removeFavorite(
+    toiletId: string,
+  ): Promise<{ ok: boolean; favorited: boolean }> {
+    return api.delete<{ ok: boolean; favorited: boolean }>(
+      `/users/me/favorites/${encodeURIComponent(toiletId)}`,
+      true,
+    );
   },
 };

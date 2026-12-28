@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -46,8 +46,10 @@ import { ensureCameraPermission } from "../utils/permissions";
 import { sanitizeText } from "../utils/validation";
 import { thumbUrl } from "../utils/image";
 import { avatarTile } from "../utils/avatar";
+import { useConnectivity } from "../stores/connectivity";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
+import { detailFromNearby, useOffline } from "../stores/offline";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
@@ -145,16 +147,30 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const qc = useQueryClient();
   const hasFav = useFavorites((s) => s.has(id));
   const toggleFav = useFavorites((s) => s.toggle);
+  const online = useConnectivity((s) => s.online);
+  const cachedDetail = useOffline((s) => s.details[id]?.data ?? null);
+  const cachedNearby = useOffline((s) => s.toilets[id] ?? null);
+  const fallbackDetail = useMemo(
+    () =>
+      cachedDetail ?? (cachedNearby ? detailFromNearby(cachedNearby) : null),
+    [cachedDetail, cachedNearby],
+  );
   const detail = useQuery({
     queryKey: ["toilet", id],
     queryFn: () => toiletApi.detail(id),
     staleTime: 60_000,
     gcTime: 5 * 60_000,
+    enabled: online || !fallbackDetail,
   });
+  useEffect(() => {
+    if (detail.data) useOffline.getState().cacheDetail(detail.data);
+  }, [detail.data]);
   // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; giữ tham chiếu ổn
   // định để memo của Camera không vỡ khi màn re-render (xem HomeScreen).
-  const camLat = detail.data?.location.latitude;
-  const camLng = detail.data?.location.longitude;
+  const camLat =
+    detail.data?.location.latitude ?? fallbackDetail?.location.latitude;
+  const camLng =
+    detail.data?.location.longitude ?? fallbackDetail?.location.longitude;
   const cameraDefaultSettings = useMemo(
     () =>
       camLat != null && camLng != null
@@ -177,6 +193,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     queryFn: () => toiletApi.photos(id),
     staleTime: 60_000,
     gcTime: 5 * 60_000,
+    enabled: online,
   });
   // Phân trang đánh giá: BE mới trả total thật + nhận offset. BE cũ trả
   // total = độ dài trang nên loaded < total luôn sai → không hiện nút,
@@ -191,6 +208,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       return loaded < last.total ? loaded : undefined;
     },
     staleTime: 30_000,
+    enabled: online,
   });
   // Ảnh chỉ đến từ đóng góp của người dùng.
   // Mở camera / thư viện của thiết bị, nén về JPEG rồi trả về
@@ -291,6 +309,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   const pickPhotoSource = () => {
     if (upload.isPending) return;
+    if (!useConnectivity.getState().online) {
+      noti("Đang ngoại tuyến", "Cần kết nối mạng để thêm ảnh.");
+      return;
+    }
     if (!requireLogin(() => navigation.navigate("Login"), "thêm ảnh")) return;
     useNotiDialog.getState().show({
       title: "Thêm ảnh",
@@ -306,6 +328,10 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const attachReviewPhoto = async (source: "camera" | "library") => {
     if (reviewPhotos.length >= 3) {
       noti("Tối đa 3 ảnh", "Mỗi đánh giá đính kèm tối đa 3 ảnh.");
+      return;
+    }
+    if (!useConnectivity.getState().online) {
+      noti("Đang ngoại tuyến", "Cần kết nối mạng để thêm ảnh.");
       return;
     }
     const asset = await pickImageAsset(source);
@@ -461,13 +487,29 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
   const openVerify = () => {
     if (submitVerify.isPending) return;
+    if (!useConnectivity.getState().online) {
+      noti("Đang ngoại tuyến", "Cần kết nối mạng để xác minh địa điểm.");
+      return;
+    }
     if (!requireLogin(() => navigation.navigate("Login"), "xác minh địa điểm")) {
       return;
     }
     submitVerify.mutate();
   };
 
-  if (detail.isLoading) {
+  const openDirections = () => {
+    if (!useConnectivity.getState().online) {
+      noti("Đang ngoại tuyến", "Cần kết nối mạng để mở chỉ đường.");
+      return;
+    }
+    navigation.navigate("Directions", { id });
+  };
+
+  const t = detail.data ?? fallbackDetail;
+  const usingCached = detail.data == null && fallbackDetail != null;
+  const offlineView = !online || usingCached;
+
+  if (detail.isLoading && !t) {
     return (
       <View
         style={[
@@ -491,7 +533,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       </View>
     );
   }
-  if (detail.isError || !detail.data) {
+  if (!t) {
     return (
       <View
         style={[
@@ -511,21 +553,34 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         </View>
         <View style={styles.errorState}>
           <ArtTile source={ONBOARD_ART_1.source} size={84} radius={28} />
-          <Text style={styles.errorTitle}>Không tải được chi tiết</Text>
-          <Text style={styles.errorDesc}>
-            Kiểm tra kết nối mạng rồi thử lại.
+          <Text style={styles.errorTitle}>
+            {online ? "Không tải được chi tiết" : "Chưa lưu WC này để xem ngoại tuyến"}
           </Text>
-          <ArtButton
-            art="homeRetry"
-            onPress={() => detail.refetch()}
-            accessibilityLabel="Thử lại"
-          />
+          <Text style={styles.errorDesc}>
+            {online
+              ? "Kiểm tra kết nối mạng rồi thử lại."
+              : "Kết nối mạng để tải chi tiết, hoặc quay lại danh sách WC đã lưu trên máy."}
+          </Text>
+          {online ? (
+            <ArtButton
+              art="homeRetry"
+              onPress={() => detail.refetch()}
+              accessibilityLabel="Thử lại"
+            />
+          ) : (
+            <TouchableOpacity
+              onPress={() => navigation.goBack()}
+              hitSlop={12}
+              style={styles.retryBox}
+            >
+              <Text style={styles.retry}>Quay lại danh sách WC đã lưu</Text>
+            </TouchableOpacity>
+          )}
         </View>
       </View>
     );
   }
 
-  const t = detail.data;
   const placeIcon = getPlaceIcon(t.toilet_type, t.name);
   const displayName = displayPlaceName(t.name);
   // Brand label trùng tên điểm (vd "Circle K") thì bỏ để khỏi lặp tiêu đề.
@@ -554,6 +609,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const dLng = t.location.longitude;
   const hasCoords = dLat != null && dLng != null;
 
+  const photoItems: { id: string; url: string }[] = photos.data
+    ? photos.data.items
+    : (t.photos ?? []).map((url, i) => ({
+        id: `detail-photo-${i}`,
+        url,
+      }));
   const reviewItems = (reviews.data?.pages ?? []).flatMap((p) => p.items);
   const reviewTotal = reviews.data?.pages[0]?.total ?? 0;
   // BE tính lại rating từ review trong app mỗi khi có đánh giá mới; chưa có
@@ -642,6 +703,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         )}
         {mapFailed && hasCoords && GOONG_MAP_STYLE_URL ? (
           <MapLoadOverlay
+            offline={!online}
             onRetry={() => {
               setMapReady(false);
               setMapFailed(false);
@@ -732,6 +794,18 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ]}
         showsVerticalScrollIndicator={false}
       >
+        {offlineView ? (
+          <View style={styles.offlineBanner}>
+            <ArtIcon name="clock" size={18} />
+            <Text style={styles.offlineBannerText}>
+              {!online
+                ? "Đang ngoại tuyến — đang xem dữ liệu đã lưu trên máy. Yêu thích vẫn lưu trên máy và tự đồng bộ khi có mạng."
+                : detail.isFetching
+                  ? "Đang hiển thị dữ liệu đã lưu trên máy trong khi tải bản mới..."
+                  : "Không kết nối được máy chủ — đang hiển thị dữ liệu đã lưu trên máy."}
+            </Text>
+          </View>
+        ) : null}
         <View style={styles.nameRow}>
           <MarkerGlyph kind={t.toilet_type} size={32} />
           <Text style={styles.name}>{displayName}</Text>
@@ -821,20 +895,20 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
 
         {/* Photos: strip khi đã có ảnh; chưa có thì hàng gọn + CTA thay hộp
             trống cao để nội dung khác lên sớm hơn. */}
-        {(photos.data?.items ?? []).length > 0 ? (
+        {photoItems.length > 0 ? (
           <>
             <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.photoStrip}
             >
-              {(photos.data?.items ?? []).map((p, i) => (
+              {photoItems.map((p, i) => (
                 <TouchableOpacity
                   key={p.id}
                   activeOpacity={0.85}
                   onPress={() =>
                     setLightbox({
-                      urls: (photos.data?.items ?? []).map((x) => x.url),
+                      urls: photoItems.map((x) => x.url),
                       index: i,
                     })
                   }
@@ -869,7 +943,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 {upload.isPending ? "Đang tải ảnh..." : "Chưa có ảnh"}
               </Text>
               <Text style={styles.photoEmptySub} numberOfLines={1}>
-                Chia sẻ ảnh đầu tiên nhé
+                {!online ? "Kết nối mạng để thêm ảnh" : "Chia sẻ ảnh đầu tiên nhé"}
               </Text>
             </View>
             <Image
@@ -1079,6 +1153,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 );
                 return;
               }
+              if (!useConnectivity.getState().online) {
+                noti(
+                  "Đang ngoại tuyến",
+                  "Cần kết nối mạng để gửi đánh giá.",
+                );
+                return;
+              }
               if (!requireLogin(() => navigation.navigate("Login"), "gửi đánh giá"))
                 return;
               submitReview.mutate();
@@ -1093,7 +1174,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             }
           />
         </View>
-        {reviews.isLoading ? (
+        {!online && !reviews.data ? (
+          <View style={styles.stateMini}>
+            <Text style={styles.stateMiniText}>
+              Đang ngoại tuyến — chưa tải được đánh giá cộng đồng.
+            </Text>
+          </View>
+        ) : reviews.isLoading ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : reviews.isError ? (
           <TouchableOpacity
@@ -1248,6 +1335,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 );
                 return;
               }
+              if (!useConnectivity.getState().online) {
+                noti(
+                  "Đang ngoại tuyến",
+                  "Cần kết nối mạng để gửi báo cáo.",
+                );
+                return;
+              }
               if (
                 !requireLogin(
                   () => navigation.navigate("Login"),
@@ -1304,10 +1398,18 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         ]}
       >
         <View style={styles.footerMain}>
+          {!online ? (
+            <Text style={styles.footerOfflineHint}>
+              Cần kết nối mạng để mở chỉ đường
+            </Text>
+          ) : null}
           <ArtButton
             art="detailDirectionsXl"
-            onPress={() => navigation.navigate("Directions", { id })}
-            accessibilityLabel="Chỉ đường"
+            onPress={openDirections}
+            disabled={!online}
+            accessibilityLabel={
+              online ? "Chỉ đường" : "Chỉ đường, cần kết nối mạng"
+            }
             fluid
           />
         </View>
@@ -1446,6 +1548,14 @@ const styles = StyleSheet.create({
     elevation: 8,
   },
   footerMain: { flex: 1, minWidth: 0 },
+  footerOfflineHint: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+    color: colors.body,
+    textAlign: "center",
+    marginBottom: 6,
+  },
   sheet: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -1455,6 +1565,25 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   sheetPad: { padding: spacing.lg, gap: spacing.lg, flexGrow: 1, minWidth: 0 },
+  offlineBanner: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: 14,
+    backgroundColor: colors.skySoft,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  offlineBannerText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: fonts.medium,
+    color: colors.ink,
+  },
   stateRoot: { flex: 1, backgroundColor: colors.canvas },
   stateHeader: {
     flexDirection: "row",
