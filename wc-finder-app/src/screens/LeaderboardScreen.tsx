@@ -2,10 +2,13 @@ import { useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
+  Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -14,6 +17,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import { BackButton } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
+import { leaderboardBgArt } from "../assets/leaderboardBgSource";
 import {
   userApi,
   type LeaderboardItem,
@@ -36,6 +40,21 @@ function shortProvince(name: string): string {
   return name.replace(/^(Thành phố|Tỉnh|TP\.?)\s+/i, "").trim() || name;
 }
 
+function foldText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d");
+}
+
+function initials(value: string): string {
+  return foldText(shortProvince(value))
+    .split(/\s+/)
+    .map((part) => part.charAt(0))
+    .join("");
+}
+
 function RankRow({ item }: { item: LeaderboardItem }) {
   const medal =
     item.rank === 1
@@ -45,10 +64,30 @@ function RankRow({ item }: { item: LeaderboardItem }) {
         : item.rank === 3
           ? styles.rankBronze
           : null;
+  const bg = leaderboardBgArt(item.rank);
+  const topTone =
+    item.rank === 1
+      ? styles.rowGold
+      : item.rank === 2
+        ? styles.rowSilver
+        : item.rank === 3
+          ? styles.rowBronze
+          : null;
   const initial =
     (item.display_name || "?").trim().charAt(0).toUpperCase() || "?";
   return (
-    <View style={[styles.row, item.is_me && styles.rowMe]}>
+    <View style={[styles.row, bg && styles.rowTop, topTone, item.is_me && styles.rowMe]}>
+      {bg ? (
+        <View pointerEvents="none" style={styles.rowBgClip}>
+          <Image
+            source={bg.source}
+            style={styles.rowBgImg}
+            resizeMode="cover"
+            accessible={false}
+          />
+          <View style={styles.rowBgVeil} />
+        </View>
+      ) : null}
       <View style={[styles.rankBubble, medal]}>
         <Text style={[styles.rankText, item.rank <= 3 && styles.rankTextTop]}>
           {item.rank}
@@ -76,7 +115,7 @@ function RankRow({ item }: { item: LeaderboardItem }) {
           </Text>
         </View>
       </View>
-      <View style={styles.pointsWrap}>
+      <View style={[styles.pointsWrap, bg && styles.pointsWrapTop]}>
         <Text style={styles.points}>{item.points}</Text>
         <Text style={styles.pointsLabel}>điểm</Text>
       </View>
@@ -87,24 +126,53 @@ function RankRow({ item }: { item: LeaderboardItem }) {
 export function LeaderboardScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
   const signedIn = useSession((s) => s.signedIn);
-  const [provinceCode, setProvinceCode] = useState<number | undefined>(
-    undefined,
-  );
+  const [provinceCode, setProvinceCode] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
 
   const lb = useQuery({
-    queryKey: ["leaderboard", provinceCode ?? "default"],
-    queryFn: () => userApi.leaderboard(provinceCode),
+    queryKey: ["leaderboard", provinceCode ?? "national"],
+    queryFn: () => userApi.leaderboard(provinceCode ?? undefined),
     staleTime: 30_000,
     placeholderData: (prev) => prev,
   });
 
   const data = lb.data;
-  const selectedCode = provinceCode ?? data?.province?.code;
-  const selectedProvince =
-    data?.provinces.find((p) => p.code === selectedCode) ?? null;
-  const selectedName =
-    selectedProvince?.name ?? data?.province?.name ?? "Toàn quốc";
+  const switching = lb.isFetching && lb.isPlaceholderData;
+  const isNational = provinceCode === null;
+  const provinces = data?.provinces ?? [];
+  const selectedProvince = isNational
+    ? null
+    : provinces.find((p) => p.code === provinceCode) ?? null;
+  const selectedName = isNational
+    ? "Toàn quốc"
+    : selectedProvince?.name ?? data?.province?.name ?? "Tỉnh/thành";
+  const selectedPoints = isNational
+    ? data?.total_points ??
+      provinces.reduce((sum, p) => sum + p.points, 0)
+    : selectedProvince?.points ?? 0;
   const rules = data?.points_rules?.length ? data.points_rules : DEFAULT_RULES;
+
+  const trimmedQuery = query.trim();
+  const rawFoldedQuery = foldText(trimmedQuery);
+  const foldedQuery =
+    rawFoldedQuery.replace(/^(?:tp\.?\s*|thanh pho\s+|tinh\s+)/, "") ||
+    rawFoldedQuery;
+  const searching = trimmedQuery.length > 0;
+  const matches = foldedQuery
+    ? provinces.filter(
+        (p) =>
+          foldText(p.name).includes(foldedQuery) ||
+          foldText(shortProvince(p.name)).includes(foldedQuery) ||
+          initials(p.name).includes(foldedQuery),
+      )
+    : [];
+  const visibleMatches = matches.slice(0, 8);
+
+  function selectProvince(code: number | null) {
+    Keyboard.dismiss();
+    setQuery("");
+    setProvinceCode(code);
+  }
 
   const header = (
     <View style={styles.headerBlock}>
@@ -116,9 +184,11 @@ export function LeaderboardScreen({ navigation }: Props) {
           <View style={styles.heroBody}>
             <Text style={styles.heroTitle}>{selectedName}</Text>
             <Text style={styles.heroSub} numberOfLines={1}>
-              {data
-                ? `${data.total} người đóng góp · ${selectedProvince?.points ?? 0} điểm`
-                : "Bảng xếp hạng theo tỉnh/thành phố"}
+              {switching
+                ? "Đang tải bảng xếp hạng..."
+                : data
+                  ? `${data.total} người đóng góp · ${selectedPoints} điểm`
+                  : "Bảng xếp hạng theo tỉnh/thành phố"}
             </Text>
           </View>
         </View>
@@ -133,44 +203,165 @@ export function LeaderboardScreen({ navigation }: Props) {
         </View>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.provinceRow}
-      >
-        {(data?.provinces ?? []).map((p: LeaderboardProvince) => {
-          const active = p.code === selectedCode;
-          return (
-            <TouchableOpacity
-              key={p.code}
-              onPress={() => setProvinceCode(p.code)}
-              activeOpacity={0.8}
-              style={[styles.provinceChip, active && styles.provinceChipActive]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: active }}
-              accessibilityLabel={`Xem bảng xếp hạng ${p.name}`}
-            >
-              <Text
-                style={[
-                  styles.provinceChipText,
-                  active && styles.provinceChipTextActive,
-                ]}
-                numberOfLines={1}
-              >
-                {shortProvince(p.name)}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <View style={styles.searchBox}>
+        <ArtIcon name="pin" size={18} />
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Tìm tỉnh/thành phố..."
+          placeholderTextColor={colors.muted}
+          style={styles.searchInput}
+          autoCorrect={false}
+          autoCapitalize="none"
+          returnKeyType="search"
+          selectionColor={colors.primary}
+          accessibilityLabel="Tìm tỉnh hoặc thành phố"
+        />
+        {query.length > 0 ? (
+          <TouchableOpacity
+            onPress={() => setQuery("")}
+            activeOpacity={0.8}
+            style={styles.searchClear}
+            accessibilityRole="button"
+            accessibilityLabel="Xóa tìm kiếm"
+            hitSlop={8}
+          >
+            <Text style={styles.searchClearText}>×</Text>
+          </TouchableOpacity>
+        ) : null}
+      </View>
 
-      {data?.my_ranking ? (
+      {searching ? (
+        <View style={styles.searchResults}>
+          {visibleMatches.length > 0 ? (
+            <>
+              <Text style={styles.resultLabel}>Tỉnh/thành phù hợp</Text>
+              {visibleMatches.map((p) => {
+                const active = p.code === provinceCode;
+                return (
+                  <TouchableOpacity
+                    key={p.code}
+                    onPress={() => selectProvince(p.code)}
+                    activeOpacity={0.8}
+                    style={[styles.resultRow, active && styles.resultRowActive]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active }}
+                    accessibilityLabel={`Xem bảng xếp hạng ${p.name}`}
+                  >
+                    <View style={styles.resultIcon}>
+                      <ArtIcon name="pin" size={18} />
+                    </View>
+                    <View style={styles.resultBody}>
+                      <Text style={styles.resultName} numberOfLines={1}>
+                        {shortProvince(p.name)}
+                      </Text>
+                      <Text style={styles.resultMeta} numberOfLines={1}>
+                        {p.points} điểm · {p.contributions} đóng góp
+                      </Text>
+                    </View>
+                    {active ? (
+                      <View style={styles.resultActiveBadge}>
+                        <Text style={styles.resultActiveText}>Đang xem</Text>
+                      </View>
+                    ) : null}
+                  </TouchableOpacity>
+                );
+              })}
+              {matches.length > visibleMatches.length ? (
+                <Text style={styles.resultMore}>
+                  Còn {matches.length - visibleMatches.length} tỉnh/thành khác
+                  — gõ thêm để lọc
+                </Text>
+              ) : null}
+            </>
+          ) : (
+            <View style={styles.resultEmpty}>
+              <Text style={styles.resultEmptyTitle}>
+                Không tìm thấy tỉnh/thành phù hợp
+              </Text>
+              <Text style={styles.resultEmptyDesc}>
+                Thử tên khác hoặc xóa tìm kiếm để chọn lại.
+              </Text>
+            </View>
+          )}
+        </View>
+      ) : (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.provinceRow}
+        >
+          <TouchableOpacity
+            onPress={() => selectProvince(null)}
+            activeOpacity={0.8}
+            style={[
+              styles.provinceChip,
+              isNational && styles.provinceChipActive,
+            ]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isNational }}
+            accessibilityLabel="Xem bảng xếp hạng tổng toàn quốc"
+          >
+            <Text
+              style={[
+                styles.provinceChipText,
+                isNational && styles.provinceChipTextActive,
+              ]}
+              numberOfLines={1}
+            >
+              Toàn quốc
+            </Text>
+          </TouchableOpacity>
+          {provinces.map((p: LeaderboardProvince) => {
+            const active = !isNational && p.code === provinceCode;
+            return (
+              <TouchableOpacity
+                key={p.code}
+                onPress={() => selectProvince(p.code)}
+                activeOpacity={0.8}
+                style={[
+                  styles.provinceChip,
+                  active && styles.provinceChipActive,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Xem bảng xếp hạng ${p.name}`}
+              >
+                <Text
+                  style={[
+                    styles.provinceChipText,
+                    active && styles.provinceChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {shortProvince(p.name)}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+
+      {switching ? (
+        <View style={styles.loadingStrip}>
+          <ActivityIndicator size="small" color={colors.primary} />
+          <Text style={styles.loadingStripText}>
+            Đang tải bảng xếp hạng...
+          </Text>
+        </View>
+      ) : null}
+
+      {!switching && data?.my_ranking ? (
         <View style={styles.myCard}>
           <View style={styles.myRankBubble}>
             <Text style={styles.myRankText}>#{data.my_ranking.rank}</Text>
           </View>
           <View style={styles.myBody}>
-            <Text style={styles.myTitle}>Hạng của bạn tại {shortProvince(selectedName)}</Text>
+            <Text style={styles.myTitle}>
+              {isNational
+                ? "Hạng của bạn toàn quốc"
+                : `Hạng của bạn tại ${shortProvince(selectedName)}`}
+            </Text>
             <Text style={styles.mySub}>
               {data.my_ranking.points} điểm · {data.my_ranking.level.name}
             </Text>
@@ -180,11 +371,13 @@ export function LeaderboardScreen({ navigation }: Props) {
             size={32}
           />
         </View>
-      ) : data ? (
+      ) : !switching && data ? (
         <View style={styles.callout}>
           <Text style={styles.calloutTitle}>
             {signedIn
-              ? `Bạn chưa có điểm tại ${shortProvince(selectedName)}`
+              ? isNational
+                ? "Bạn chưa có điểm trên bảng xếp hạng tổng"
+                : `Bạn chưa có điểm tại ${shortProvince(selectedName)}`
               : "Đăng nhập để theo dõi thứ hạng của bạn"}
           </Text>
           <Text style={styles.calloutDesc}>
@@ -205,9 +398,13 @@ export function LeaderboardScreen({ navigation }: Props) {
         </View>
       ) : null}
 
-      {data && data.items.length > 0 ? (
+      {!switching && data && data.items.length > 0 ? (
         <View style={styles.listTitleRow}>
-          <Text style={styles.listTitle}>Người đóng góp tích cực</Text>
+          <Text style={styles.listTitle} numberOfLines={1}>
+            {isNational
+              ? "Người đóng góp tích cực toàn quốc"
+              : "Người đóng góp tích cực"}
+          </Text>
           <Text style={styles.listCount}>
             {data.total > data.items.length
               ? `${data.items.length}/${data.total}`
@@ -256,41 +453,47 @@ export function LeaderboardScreen({ navigation }: Props) {
         </View>
       ) : (
         <FlatList
-          data={data?.items ?? []}
+          data={switching ? [] : data?.items ?? []}
           keyExtractor={(item, index) =>
             `${item.rank}-${item.display_name}-${index}`
           }
           renderItem={({ item }) => <RankRow item={item} />}
           ListHeaderComponent={header}
           ListEmptyComponent={
-            <View style={styles.empty}>
-              <ArtIcon name="trophy" size={56} />
-              <Text style={styles.emptyTitle}>
-                Chưa có đóng góp tại {shortProvince(selectedName)}
-              </Text>
-              <Text style={styles.emptyDesc}>
-                Hãy là người đầu tiên thêm WC hoặc xác minh địa điểm tại đây
-                để mở bảng xếp hạng.
-              </Text>
-              <TouchableOpacity
-                onPress={() =>
-                  navigation.navigate(signedIn ? "Checkin" : "Login")
-                }
-                activeOpacity={0.85}
-                style={styles.emptyBtn}
-                accessibilityRole="button"
-              >
-                <Text style={styles.emptyBtnText}>
-                  {signedIn ? "Thêm WC mới" : "Đăng nhập để đóng góp"}
+            switching ? null : (
+              <View style={styles.empty}>
+                <ArtIcon name="trophy" size={56} />
+                <Text style={styles.emptyTitle}>
+                  {isNational
+                    ? "Chưa có đóng góp nào trên toàn quốc"
+                    : `Chưa có đóng góp tại ${shortProvince(selectedName)}`}
                 </Text>
-              </TouchableOpacity>
-            </View>
+                <Text style={styles.emptyDesc}>
+                  {isNational
+                    ? "Hãy là người đầu tiên thêm WC hoặc xác minh địa điểm để mở bảng xếp hạng tổng."
+                    : "Hãy là người đầu tiên thêm WC hoặc xác minh địa điểm tại đây để mở bảng xếp hạng."}
+                </Text>
+                <TouchableOpacity
+                  onPress={() =>
+                    navigation.navigate(signedIn ? "Checkin" : "Login")
+                  }
+                  activeOpacity={0.85}
+                  style={styles.emptyBtn}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.emptyBtnText}>
+                    {signedIn ? "Thêm WC mới" : "Đăng nhập để đóng góp"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )
           }
           ListFooterComponent={
-            data ? (
+            data && !switching ? (
               <Text style={styles.footNote}>
-                Xếp hạng tính theo điểm đóng góp tại từng tỉnh/thành. Hòa điểm
-                xếp cùng hạng.
+                {isNational
+                  ? "Xếp hạng tổng tính theo toàn bộ điểm đóng góp trên cả nước. Hòa điểm xếp cùng hạng."
+                  : "Xếp hạng tính theo điểm đóng góp tại từng tỉnh/thành. Hòa điểm xếp cùng hạng."}
               </Text>
             ) : null
           }
@@ -299,9 +502,11 @@ export function LeaderboardScreen({ navigation }: Props) {
             { paddingBottom: spacing.xl + Math.max(insets.bottom, 8) },
           ]}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           refreshControl={
             <RefreshControl
-              refreshing={lb.isRefetching}
+              refreshing={lb.isRefetching && !switching}
               onRefresh={() => void lb.refetch()}
               tintColor={colors.primary}
               colors={[colors.primary]}
@@ -426,6 +631,153 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primaryDeep,
   },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+    paddingHorizontal: spacing.md,
+    borderRadius: 16,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  searchInput: {
+    flex: 1,
+    minHeight: 46,
+    paddingVertical: 0,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.medium,
+    color: colors.ink,
+  },
+  searchClear: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: colors.chip,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  searchClearText: {
+    fontSize: 18,
+    lineHeight: 20,
+    fontFamily: fonts.bold,
+    color: colors.body,
+  },
+  searchResults: {
+    backgroundColor: colors.surface,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: colors.line,
+    padding: spacing.sm,
+    gap: 4,
+  },
+  resultLabel: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: 4,
+    paddingBottom: 2,
+    fontSize: 11,
+    lineHeight: 16,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.muted,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  resultRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 52,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 6,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: "transparent",
+  },
+  resultRowActive: {
+    backgroundColor: colors.accentSoft,
+    borderColor: outline.aqua35,
+  },
+  resultIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
+    backgroundColor: colors.canvas,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  resultBody: { flex: 1, minWidth: 0, gap: 1 },
+  resultName: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  resultMeta: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: fonts.medium,
+    color: colors.body,
+  },
+  resultActiveBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 999,
+    backgroundColor: colors.primaryDark,
+  },
+  resultActiveText: {
+    fontSize: 10,
+    lineHeight: 14,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  resultMore: {
+    paddingHorizontal: spacing.sm,
+    paddingTop: 2,
+    paddingBottom: 4,
+    fontSize: 11,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+  },
+  resultEmpty: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.lg,
+    alignItems: "center",
+    gap: 4,
+  },
+  resultEmptyTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  resultEmptyDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
+  loadingStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+    paddingVertical: spacing.xs,
+  },
+  loadingStripText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+    color: colors.body,
+  },
   provinceRow: { gap: spacing.sm, paddingVertical: 2 },
   provinceChip: {
     minHeight: 40,
@@ -535,6 +887,8 @@ const styles = StyleSheet.create({
     marginTop: spacing.xs,
   },
   listTitle: {
+    flex: 1,
+    paddingRight: spacing.sm,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "700",
@@ -542,6 +896,7 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   listCount: {
+    flexShrink: 0,
     fontSize: 12,
     lineHeight: 16,
     fontFamily: fonts.semiBold,
@@ -563,6 +918,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceTint,
     borderWidth: 2,
     borderColor: colors.primary,
+  },
+  rowTop: { backgroundColor: colors.surface },
+  rowGold: { borderColor: "#EBC97B" },
+  rowSilver: { borderColor: "#CBD9E6" },
+  rowBronze: { borderColor: "#E7B794" },
+  rowBgClip: {
+    ...StyleSheet.absoluteFillObject,
+    borderRadius: 19,
+    overflow: "hidden",
+  },
+  rowBgImg: {
+    ...StyleSheet.absoluteFillObject,
+    width: "100%",
+    height: "100%",
+  },
+  rowBgVeil: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: "rgba(255,255,255,0.12)",
   },
   rankBubble: {
     width: 32,
@@ -631,6 +1004,14 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   pointsWrap: { alignItems: "flex-end", flexShrink: 0 },
+  pointsWrapTop: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.86)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.95)",
+  },
   points: {
     fontSize: 18,
     lineHeight: 22,

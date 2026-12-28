@@ -1,5 +1,6 @@
 import uuid
 from datetime import datetime, timezone
+from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -152,12 +153,17 @@ def verify_toilet(
 def leaderboard(
     request: Request,
     province_code: int | None = Query(None, ge=1),
+    scope: Literal["province", "national"] = Query("province"),
     limit: int = Query(50, ge=1, le=100),
     user_id: str | None = Depends(get_optional_user),
     db: Session = Depends(get_db),
 ):
+    national = scope == "national"
+    if national and province_code is not None:
+        raise HTTPException(422, "province_code is not allowed with national scope")
     try:
         return get_leaderboard(
-            db, user_id=user_id, province_code=province_code, limit=limit)
+            db, user_id=user_id, province_code=province_code,
+            national=national, limit=limit)
     except LookupError:
         raise HTTPException(404, "province not found")

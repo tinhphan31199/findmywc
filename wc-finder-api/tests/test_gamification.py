@@ -496,6 +496,67 @@ def test_leaderboard_filter_auth_highlight_limit_and_my_ranking(gam_env, client)
     assert top1["my_ranking"]["display_name"] == "Trần Bình"
 
 
+def test_leaderboard_national_scope_aggregates_all_provinces(gam_env, client):
+    ids = _seed_leaderboard(gam_env)
+    # Sự kiện không xác định được tỉnh vẫn tính vào bảng tổng toàn quốc.
+    add_event(gam_env, ids.anon, ACTION_TOILET_VERIFIED,
+              province_code=None, province_name=None)
+
+    r = client.get("/api/v1/gamification/leaderboard?scope=national",
+                   headers=auth_header(ids.u2))
+    assert r.status_code == 200, r.text
+    assert r.headers.get("cache-control") == "no-store"
+    body = r.json()
+    assert body["scope"] == "national"
+    assert body["province"] is None
+    assert body["total"] == 3
+    assert body["total_points"] == 250
+    assert [x["rank"] for x in body["items"]] == [1, 2, 3]
+    assert [x["points"] for x in body["items"]] == [120, 100, 30]
+    assert [x["display_name"] for x in body["items"]] == [
+        "Nguyễn An", "Trần Bình", ANONYMOUS_NAME]
+    assert [x["toilets_added"] for x in body["items"]] == [6, 5, 1]
+    assert [x["verifications"] for x in body["items"]] == [0, 0, 1]
+    assert body["items"][0]["level"]["code"] == "CONTRIBUTOR"
+    assert body["items"][1]["is_me"] is True
+    assert body["my_ranking"]["rank"] == 2
+    assert body["my_ranking"]["points"] == 100
+    assert body["my_ranking"]["toilets_added"] == 5
+    assert body["my_ranking"]["display_name"] == "Trần Bình"
+    # Tổng tỉnh chỉ cộng sự kiện có tỉnh, không làm sai thống kê tỉnh/thành.
+    options = body["provinces"]
+    assert [p["code"] for p in options[:2]] == [79, 1]
+    assert options[0]["points"] == 160 and options[1]["points"] == 80
+    assert any(p["code"] == 92 and p["points"] == 0 for p in options)
+
+    # Limit chỉ cắt items, vẫn trả my_ranking toàn quốc cho người đang xem.
+    r = client.get(
+        "/api/v1/gamification/leaderboard?scope=national&limit=1",
+        headers=auth_header(ids.u2),
+    )
+    assert r.status_code == 200, r.text
+    top1 = r.json()
+    assert len(top1["items"]) == 1
+    assert top1["items"][0]["display_name"] == "Nguyễn An"
+    assert top1["total"] == 3
+    assert top1["my_ranking"]["rank"] == 2
+    assert top1["my_ranking"]["points"] == 100
+
+    # Mặc định vẫn giữ hành vi cũ: chọn tỉnh dẫn đầu.
+    r = client.get("/api/v1/gamification/leaderboard")
+    assert r.status_code == 200, r.text
+    default_body = r.json()
+    assert default_body["scope"] == "province"
+    assert default_body["province"]["code"] == 79
+    assert default_body["total_points"] == 160
+
+    r = client.get(
+        "/api/v1/gamification/leaderboard?scope=national&province_code=79")
+    assert r.status_code == 422
+    r = client.get("/api/v1/gamification/leaderboard?scope=all")
+    assert r.status_code == 422
+
+
 def test_leaderboard_empty_province_and_unknown_province(gam_env, client):
     _seed_leaderboard(gam_env)
     r = client.get("/api/v1/gamification/leaderboard?province_code=92")

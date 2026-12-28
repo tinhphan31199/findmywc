@@ -677,7 +677,7 @@ test('directions offers walking, motorbike and car with a dashed walking route',
   assert.deepEqual(dashArrayForWidth(6, DASHED_ROUTE_PATTERN_PX).map((value) => value * 6), DASHED_ROUTE_PATTERN_PX);
   assert.equal(dashArrayForWidth(7, null), undefined);
 });
-test('all 142 packaged artworks preserve approved bytes and layout metadata', () => {
+test('all 143 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');
   const s = sandbox();
   const entries = [];
@@ -698,10 +698,10 @@ test('all 142 packaged artworks preserve approved bytes and layout metadata', ()
     assert.ok(!text.includes('data:image/'), `${file} still embeds image data in JavaScript`);
     for (const [name, value] of Object.entries(s.load('src/assets/' + file))) visit(value, file + '.' + name);
   }
-  assert.equal(entries.length, 142);
+  assert.equal(entries.length, 143);
   entries.sort((a, b) => a.key.localeCompare(b.key));
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex'),
-    '4b79fa5f659da1921d6e1910a26ab673b8006242bf7db5b637466466643147ac');
+    '750775e326fee08e5b92adac8ee1e57a44a580c4f32dab00cf0fe7aba5010dea');
   const { BUBBLE_MASCOT_ANIM } = s.load('src/assets/bubbleMascotSource.ts');
   const animation = fs.readFileSync(BUBBLE_MASCOT_ANIM.source);
   let frames = 0;
@@ -711,6 +711,24 @@ test('all 142 packaged artworks preserve approved bytes and layout metadata', ()
     offset += 8 + length + (length % 2);
   }
   assert.equal(frames, 62);
+});
+
+test('leaderboard top three rows use dedicated rank backgrounds', () => {
+  const s = sandbox();
+  const { LEADERBOARD_BG_ART, leaderboardBgArt } = s.load('src/assets/leaderboardBgSource.ts');
+  assert.equal(leaderboardBgArt(0), null);
+  assert.equal(leaderboardBgArt(4), null);
+  for (const rank of [1, 2, 3]) {
+    const art = leaderboardBgArt(rank);
+    assert.equal(art, LEADERBOARD_BG_ART[`RANK_${rank}`]);
+    assert.match(art.source, new RegExp(`RANK_${rank}\\.webp$`));
+    assert.equal(art.width, 1280);
+    assert.equal(art.height, 300);
+  }
+  const screen = fs.readFileSync(path.join(root, 'src/screens/LeaderboardScreen.tsx'), 'utf8');
+  assert.match(screen, /const bg = leaderboardBgArt\(item\.rank\)/);
+  assert.match(screen, /source=\{bg\.source\}/);
+  assert.match(screen, /styles\.pointsWrapTop/);
 });
 
 test('artwork components pass packaged sources without overriding explicit layout sizes', () => {

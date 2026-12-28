@@ -58,10 +58,12 @@ export interface LeaderboardItem {
 }
 
 export interface LeaderboardResponse {
+  scope?: "province" | "national";
   province: { code: number; name: string } | null;
   provinces: LeaderboardProvince[];
   items: LeaderboardItem[];
   total: number;
+  total_points?: number;
   limit: number;
   my_ranking: LeaderboardItem | null;
   points_rules: PointsRule[];
@@ -96,7 +98,12 @@ export const userApi = {
   },
   leaderboard(provinceCode?: number, limit = 50): Promise<LeaderboardResponse> {
     const qs = new URLSearchParams();
-    if (provinceCode != null) qs.set("province_code", String(provinceCode));
+    if (provinceCode != null) {
+      qs.set("scope", "province");
+      qs.set("province_code", String(provinceCode));
+    } else {
+      qs.set("scope", "national");
+    }
     qs.set("limit", String(limit));
     return api.get<LeaderboardResponse>(
       `/gamification/leaderboard?${qs.toString()}`,

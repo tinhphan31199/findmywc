@@ -424,6 +424,7 @@ def get_leaderboard(
     *,
     user_id: str | None = None,
     province_code: int | None = None,
+    national: bool = False,
     limit: int = 50,
 ) -> dict:
     province_rows = db.execute(
@@ -455,21 +456,23 @@ def get_leaderboard(
         }
 
     all_codes = sorted(set(province_names) | set(event_totals))
-    if province_code is not None:
-        if int(province_code) not in all_codes:
-            raise LookupError("province not found")
-        selected_code: int | None = int(province_code)
-    else:
-        ranked_codes = sorted(
-            all_codes,
-            key=lambda code: (
-                -int(event_totals.get(code, {}).get("points", 0)),
-                province_codenames.get(code, ""),
-                province_names.get(code) or event_totals.get(code, {}).get("name") or "",
-                code,
-            ),
-        )
-        selected_code = ranked_codes[0] if ranked_codes else None
+    selected_code: int | None = None
+    if not national:
+        if province_code is not None:
+            if int(province_code) not in all_codes:
+                raise LookupError("province not found")
+            selected_code = int(province_code)
+        else:
+            ranked_codes = sorted(
+                all_codes,
+                key=lambda code: (
+                    -int(event_totals.get(code, {}).get("points", 0)),
+                    province_codenames.get(code, ""),
+                    province_names.get(code) or event_totals.get(code, {}).get("name") or "",
+                    code,
+                ),
+            )
+            selected_code = ranked_codes[0] if ranked_codes else None
 
     province_options = []
     for code in sorted(
@@ -515,20 +518,19 @@ def get_leaderboard(
 
     rows = []
     total = 0
-    if selected_code is not None:
-        base_filter = ContributionEvent.province_code == selected_code
-        per_user = (
-            select(
-                ContributionEvent.user_id.label("user_id"),
-                points_sum,
-                added_sum,
-                verified_sum,
-                contribution_count,
-            )
-            .where(base_filter)
-            .group_by(ContributionEvent.user_id)
-            .subquery()
+    per_user = None
+    if national or selected_code is not None:
+        per_user_query = select(
+            ContributionEvent.user_id.label("user_id"),
+            points_sum,
+            added_sum,
+            verified_sum,
+            contribution_count,
         )
+        if not national:
+            per_user_query = per_user_query.where(
+                ContributionEvent.province_code == selected_code)
+        per_user = per_user_query.group_by(ContributionEvent.user_id).subquery()
         total = int(db.execute(
             select(func.count()).select_from(per_user)
         ).scalar_one() or 0)
@@ -585,15 +587,15 @@ def get_leaderboard(
         })
 
     my_ranking = None
-    if user_id is not None and selected_code is not None:
+    if user_id is not None and per_user is not None:
         uid = str(user_id)
-        mine = db.execute(
-            select(points_sum, added_sum, verified_sum, contribution_count)
-            .where(
-                ContributionEvent.province_code == selected_code,
-                ContributionEvent.user_id == uid,
-            )
-        ).one()
+        mine_query = select(
+            points_sum, added_sum, verified_sum, contribution_count
+        ).where(ContributionEvent.user_id == uid)
+        if not national:
+            mine_query = mine_query.where(
+                ContributionEvent.province_code == selected_code)
+        mine = db.execute(mine_query).one()
         my_points = int(mine.points or 0)
         if my_points > 0:
             higher = int(db.execute(
@@ -611,7 +613,17 @@ def get_leaderboard(
                 "contributions": int(mine.contributions or 0),
             }
 
+    if national:
+        total_points = int(db.execute(
+            select(func.coalesce(func.sum(ContributionEvent.points), 0))
+        ).scalar_one() or 0)
+    elif selected_code is not None:
+        total_points = int(event_totals.get(selected_code, {}).get("points", 0))
+    else:
+        total_points = 0
+
     return {
+        "scope": "national" if national else "province",
         "province": (
             {"code": selected_code, "name": selected_name}
             if selected_code is not None else None
@@ -619,6 +631,7 @@ def get_leaderboard(
         "provinces": province_options,
         "items": items,
         "total": total,
+        "total_points": total_points,
         "limit": limit,
         "my_ranking": my_ranking,
         "points_rules": points_rules(),
