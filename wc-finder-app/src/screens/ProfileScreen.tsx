@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -16,10 +16,14 @@ import { userApi } from "../services/user";
 import { useFavorites } from "../stores/favorites";
 import { useHistory, type HistoryEntry } from "../stores/history";
 import { useSession } from "../stores/session";
+import { useAvatar } from "../stores/avatar";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
+import { avatarById, frameById } from "../utils/avatar";
 import { Chevron } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
+import { AvatarPickerModal } from "../components/AvatarPickerModal";
+import { FlushyAvatar } from "../components/FlushyAvatar";
 import { HeroBanner } from "../components/HeroBanner";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
 import type { ArtIconName } from "../assets/iconArtSource";
@@ -70,6 +74,12 @@ export function ProfileScreen() {
   const signOut = useSession((s) => s.signOut);
   const favCount = useFavorites((s) => s.items.length);
   const userId = useSession((s) => s.userId);
+  const avatarId = useAvatar((s) => s.avatarId);
+  const frameId = useAvatar((s) => s.frameId);
+  const avatarBestPoints = useAvatar((s) => s.bestPoints);
+  const avatarLoaded = useAvatar((s) => s.loaded);
+  const avatarAccountId = useAvatar((s) => s.accountId);
+  const [pickerOpen, setPickerOpen] = useState(false);
   // Số liệu thật từ API theo đúng tài khoản đang login.
   const stats = useQuery({
     queryKey: ["me-stats", userId],
@@ -90,6 +100,16 @@ export function ProfileScreen() {
   const progress = Math.min(1, Math.max(0, gam?.progress ?? 0));
   const badges = gam?.badges ?? [];
   const earnedBadges = badges.filter((b) => b.earned).length;
+  const availablePoints = Math.max(points, avatarBestPoints);
+  const currentAvatarName = avatarById(avatarId).name;
+  const currentFrameName = frameById(frameId).name;
+
+  useEffect(() => {
+    if (!avatarLoaded || avatarAccountId !== userId) return;
+    if (typeof gam?.points === "number") {
+      useAvatar.getState().syncPoints(gam.points);
+    }
+  }, [avatarLoaded, avatarAccountId, userId, gam?.points]);
 
   const goLogin = () => navigation.navigate("Login");
 
@@ -161,10 +181,19 @@ export function ProfileScreen() {
           height={128}
           style={styles.cover}
         />
-        <View style={styles.avatar}>
-          <Text style={styles.avatarText}>
-            {(name || email || "Khách").charAt(0).toUpperCase()}
-          </Text>
+        <View style={styles.avatarWrap}>
+          <FlushyAvatar avatarId={avatarId} frameId={frameId} size={88} />
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setPickerOpen(true)}
+            hitSlop={8}
+            style={styles.avatarEditBtn}
+            accessibilityRole="button"
+            accessibilityLabel={`Đổi avatar. Đang dùng ${currentAvatarName}, khung ${currentFrameName}`}
+            accessibilityHint="Mở bộ sưu tập avatar và khung"
+          >
+            <ArtIcon name="gallery" size={16} />
+          </TouchableOpacity>
         </View>
         <View style={styles.who}>
           <Text style={styles.name}>{name || "Khách"}</Text>
@@ -322,6 +351,11 @@ export function ProfileScreen() {
           )}
         </View>
       </ScrollView>
+      <AvatarPickerModal
+        visible={pickerOpen}
+        points={availablePoints}
+        onClose={() => setPickerOpen(false)}
+      />
     </View>
   );
 }
@@ -390,28 +424,30 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   cover: { alignSelf: "stretch" },
-  avatar: {
-    width: 88,
-    height: 88,
-    // Kéo avatar chồng lên mép dưới banner (gap 16 + 40 chồng).
-    marginTop: -56,
-    borderRadius: 32,
-    backgroundColor: colors.accentSoft,
-    borderWidth: 3,
-    borderColor: colors.surface,
+  avatarWrap: {
+    marginTop: -78,
+    width: 132,
+    height: 132,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  avatarEditBtn: {
+    position: "absolute",
+    right: 2,
+    bottom: 2,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: colors.surface,
+    borderWidth: 2,
+    borderColor: colors.primary,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: colors.primaryDark,
-    shadowOpacity: 0.18,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.22,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
     elevation: 4,
-  },
-  avatarText: {
-    fontSize: 32,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.primaryDark,
   },
   who: { gap: 4, alignItems: "center", minWidth: 0, alignSelf: "stretch" },
   name: {

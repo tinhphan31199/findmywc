@@ -14,6 +14,7 @@ import { kickToLoginExpired } from "../navigation/ref";
 import { userApi } from "../services/user";
 import type { TabKey } from "../components/BottomNav";
 import { useNotiDialog } from "./dialog";
+import { useAvatar } from "./avatar";
 import { useFavorites } from "./favorites";
 import { useHistory } from "./history";
 import { useSettings } from "./settings";
@@ -78,6 +79,7 @@ export const useSession = create<SessionState>((set) => ({
       // đồng thời nạp cài đặt đã lưu (đơn vị, bán kính...).
       useFavorites.getState().switchAccount(userId);
       useHistory.getState().switchAccount(userId);
+      useAvatar.getState().switchAccount(userId);
       useSettings.getState().load();
       // Tên + email chuẩn lấy từ API theo token (fail-soft khi offline).
       // Mất access token nhưng còn refresh token thì đổi access mới trước.
@@ -98,12 +100,14 @@ export const useSession = create<SessionState>((set) => ({
             );
             useFavorites.getState().switchAccount(me.id);
             useHistory.getState().switchAccount(me.id);
+            useAvatar.getState().switchAccount(me.id);
           } else if (account) {
             // Token ẩn danh (không email) nhưng còn wc_session cũ -> về khách.
             set({ signedIn: false, name: "", email: "", userId: null });
             AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
             useFavorites.getState().switchAccount(null);
             useHistory.getState().switchAccount(null);
+            useAvatar.getState().switchAccount(null);
           }
         } catch (e) {
           if (e instanceof ApiError && e.status === 401) {
@@ -137,6 +141,7 @@ export const useSession = create<SessionState>((set) => ({
     // Đổi tài khoản -> đổi sang kho yêu thích / lịch sử của tài khoản đó.
     useFavorites.getState().switchAccount(userId);
     useHistory.getState().switchAccount(userId);
+    useAvatar.getState().switchAccount(userId);
   },
   setName: (name) => {
     const { email, userId } = useSession.getState();
@@ -161,6 +166,7 @@ export const useSession = create<SessionState>((set) => ({
     // Về chế độ khách: kho local của guest, API sau đó dùng device token mới.
     useFavorites.getState().switchAccount(null);
     useHistory.getState().switchAccount(null);
+    useAvatar.getState().switchAccount(null);
   },
   setTab: (activeTab) => set({ activeTab }),
 }));

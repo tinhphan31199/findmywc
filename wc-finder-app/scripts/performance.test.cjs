@@ -102,10 +102,14 @@ test('clearing local data resets favorite membership without touching session st
   s.storage.set('wc_favorites_alice', JSON.stringify([toilet('one')]));
   s.storage.set('wc_favorites_pending_alice', JSON.stringify({ one: 'add' }));
   s.storage.set('wc_favorites_meta_alice', JSON.stringify({ initialized: true }));
+  s.storage.set('wc_avatar_bob', JSON.stringify({ avatarId: 'cozy', frameId: 'starter', bestPoints: 0 }));
   s.storage.set('wc_offline_cache', JSON.stringify({ toilets: { one: toilet('one') } }));
   s.storage.set('session_fixture', 'synthetic');
   const { useFavorites } = s.load('src/stores/favorites.ts');
   await useFavorites.getState().switchAccount('alice');
+  const { useAvatar } = s.load('src/stores/avatar.ts');
+  await useAvatar.getState().switchAccount('alice');
+  useAvatar.getState().setAvatar('foodie');
   const { clearLocalData } = s.load('src/utils/localData.ts');
   await clearLocalData();
   assert.equal(useFavorites.getState().items.length, 0);
@@ -114,10 +118,187 @@ test('clearing local data resets favorite membership without touching session st
   assert.equal(s.storage.has('wc_favorites_alice'), false);
   assert.equal(s.storage.has('wc_favorites_pending_alice'), false);
   assert.equal(s.storage.has('wc_favorites_meta_alice'), false);
+  assert.equal(s.storage.has('wc_avatar_alice'), false);
+  assert.equal(s.storage.has('wc_avatar_bob'), false);
+  assert.equal(useAvatar.getState().avatarId, 'explorer');
+  assert.equal(useAvatar.getState().frameId, 'starter');
+  assert.equal(useAvatar.getState().accountId, null);
+  assert.equal(useAvatar.getState().loaded, true);
   assert.equal(s.storage.has('wc_offline_cache'), false);
   const { useOffline } = s.load('src/stores/offline.ts');
   assert.equal(Object.keys(useOffline.getState().toilets).length, 0);
   assert.equal(s.storage.get('session_fixture'), 'synthetic');
+});
+
+test('Flushy catalog provides ten avatars and three frames gated by points', () => {
+  const s = sandbox();
+  const {
+    AVATARS, FRAMES, DEFAULT_AVATAR_ID, DEFAULT_FRAME_ID,
+    isAvatarId, isFrameId, avatarById, frameById,
+    isFrameUnlocked, unlockedFrameIds, nextFrameForPoints, normalizePoints,
+  } = s.load('src/utils/avatar.ts');
+  assert.equal(AVATARS.length, 10);
+  assert.equal(new Set(AVATARS.map((item) => item.id)).size, 10);
+  for (const item of AVATARS) {
+    assert.ok(item.name && item.personality && item.tint && item.art.source);
+    assert.equal(isAvatarId(item.id), true);
+  }
+  assert.equal(isAvatarId('unknown'), false);
+  assert.equal(avatarById(DEFAULT_AVATAR_ID).id, DEFAULT_AVATAR_ID);
+  assert.equal(FRAMES.length, 3);
+  assert.deepEqual(FRAMES.map((item) => [item.id, item.minPoints]), [
+    ['starter', 0], ['contributor', 100], ['guardian', 300],
+  ]);
+  for (const item of FRAMES) {
+    assert.ok(item.name && item.description && item.levelLabel && item.art.source);
+    assert.equal(isFrameId(item.id), true);
+  }
+  assert.equal(isFrameId('legendary'), false);
+  assert.equal(frameById(DEFAULT_FRAME_ID).id, DEFAULT_FRAME_ID);
+  assert.equal(isFrameUnlocked('starter', 0), true);
+  assert.equal(isFrameUnlocked('contributor', 99), false);
+  assert.equal(isFrameUnlocked('contributor', 100), true);
+  assert.equal(isFrameUnlocked('guardian', 299), false);
+  assert.equal(isFrameUnlocked('guardian', 300), true);
+  assert.equal(isFrameUnlocked('guardian', 500), true);
+  assert.equal(isFrameUnlocked('unknown', 999), false);
+  assert.equal(isFrameUnlocked('starter', -5), true);
+  assert.equal(isFrameUnlocked('contributor', Number.NaN), false);
+  assert.deepEqual(unlockedFrameIds(0), ['starter']);
+  assert.deepEqual(unlockedFrameIds(99), ['starter']);
+  assert.deepEqual(unlockedFrameIds(100), ['starter', 'contributor']);
+  assert.deepEqual(unlockedFrameIds(300), ['starter', 'contributor', 'guardian']);
+  assert.equal(nextFrameForPoints(0).id, 'contributor');
+  assert.equal(nextFrameForPoints(99).id, 'contributor');
+  assert.equal(nextFrameForPoints(100).id, 'guardian');
+  assert.equal(nextFrameForPoints(299).id, 'guardian');
+  assert.equal(nextFrameForPoints(300), null);
+  assert.equal(nextFrameForPoints(999), null);
+  assert.equal(normalizePoints(12.9), 12);
+  assert.equal(normalizePoints(-3), 0);
+  assert.equal(normalizePoints(Infinity), 0);
+  assert.equal(normalizePoints('120'), 0);
+});
+
+test('avatar store persists selection per account and unlocks frames by earned points', async () => {
+  const s = sandbox();
+  const { useAvatar } = s.load('src/stores/avatar.ts');
+  await useAvatar.getState().switchAccount('alice');
+  assert.equal(useAvatar.getState().loaded, true);
+  assert.equal(useAvatar.getState().avatarId, 'explorer');
+  assert.equal(useAvatar.getState().frameId, 'starter');
+  useAvatar.getState().setAvatar('foodie');
+  assert.deepEqual(JSON.parse(s.storage.get('wc_avatar_alice')), {
+    avatarId: 'foodie', frameId: 'starter', bestPoints: 0,
+  });
+  assert.equal(useAvatar.getState().setFrame('guardian', 99), false);
+  assert.equal(useAvatar.getState().frameId, 'starter');
+  assert.equal(useAvatar.getState().setFrame('contributor', 100), true);
+  assert.equal(useAvatar.getState().frameId, 'contributor');
+  assert.equal(useAvatar.getState().bestPoints, 100);
+  useAvatar.getState().syncPoints(40);
+  assert.equal(useAvatar.getState().bestPoints, 100);
+  useAvatar.getState().syncPoints(300);
+  assert.equal(useAvatar.getState().bestPoints, 300);
+  assert.equal(useAvatar.getState().setFrame('guardian', 0), true);
+  assert.equal(useAvatar.getState().frameId, 'guardian');
+  assert.equal(useAvatar.getState().bestPoints, 300);
+  assert.deepEqual(JSON.parse(s.storage.get('wc_avatar_alice')), {
+    avatarId: 'foodie', frameId: 'guardian', bestPoints: 300,
+  });
+  useAvatar.getState().setFrame('contributor', 0);
+  assert.equal(useAvatar.getState().frameId, 'contributor');
+  assert.equal(useAvatar.getState().bestPoints, 300);
+  useAvatar.getState().setAvatar('ghost');
+  useAvatar.getState().setFrame('legendary', 999);
+  assert.equal(useAvatar.getState().avatarId, 'foodie');
+  assert.equal(useAvatar.getState().frameId, 'contributor');
+});
+
+test('avatar store isolates accounts and sanitizes corrupted or locked saved selections', async () => {
+  const s = sandbox();
+  s.storage.set('wc_avatar_bob', JSON.stringify({
+    avatarId: 'athlete', frameId: 'contributor', bestPoints: 120,
+  }));
+  s.storage.set('wc_avatar_carol', JSON.stringify({
+    avatarId: 'ghost', frameId: 'guardian', bestPoints: 20,
+  }));
+  s.storage.set('wc_avatar_dave', '{broken');
+  s.storage.set('wc_avatar_guest', JSON.stringify({
+    avatarId: 'cozy', frameId: 'starter', bestPoints: 0,
+  }));
+  const { useAvatar } = s.load('src/stores/avatar.ts');
+  await useAvatar.getState().load();
+  assert.equal(useAvatar.getState().accountId, null);
+  assert.equal(useAvatar.getState().avatarId, 'cozy');
+  await useAvatar.getState().switchAccount('bob');
+  assert.equal(useAvatar.getState().avatarId, 'athlete');
+  assert.equal(useAvatar.getState().frameId, 'contributor');
+  assert.equal(useAvatar.getState().bestPoints, 120);
+  useAvatar.getState().setAvatar('bookworm');
+  await useAvatar.getState().switchAccount('alice');
+  assert.equal(useAvatar.getState().avatarId, 'explorer');
+  await useAvatar.getState().switchAccount('bob');
+  assert.equal(useAvatar.getState().avatarId, 'bookworm');
+  await useAvatar.getState().switchAccount('carol');
+  assert.equal(useAvatar.getState().avatarId, 'explorer');
+  assert.equal(useAvatar.getState().frameId, 'starter');
+  assert.equal(useAvatar.getState().bestPoints, 20);
+  await useAvatar.getState().switchAccount('dave');
+  assert.equal(useAvatar.getState().avatarId, 'explorer');
+  assert.equal(useAvatar.getState().frameId, 'starter');
+  assert.equal(useAvatar.getState().bestPoints, 0);
+  useAvatar.getState().setAvatar('artist');
+  await useAvatar.getState().switchAccount('dave');
+  assert.equal(useAvatar.getState().avatarId, 'artist');
+});
+
+test('FlushyAvatar overlays the frame at 1.5x avatar diameter', () => {
+  const s = sandbox({
+    react: { memo: (component) => component },
+    'react-native': {
+      Image: 'Image',
+      View: 'View',
+      StyleSheet: { create: (styles) => styles },
+    },
+  });
+  const { FlushyAvatar } = s.load('src/components/FlushyAvatar.tsx');
+  const { avatarById, frameById } = s.load('src/utils/avatar.ts');
+  const node = FlushyAvatar({ avatarId: 'foodie', frameId: 'guardian', size: 88 });
+  assert.equal(node.props.style[1].width, 132);
+  assert.equal(node.props.style[1].height, 132);
+  const [rim, frame] = node.props.children;
+  assert.equal(frame.props.source, frameById('guardian').art.source);
+  assert.equal(frame.props.style[1].width, 132);
+  const disc = rim.props.children;
+  assert.equal(disc.props.style[1].width, 88);
+  assert.equal(disc.props.style[1].backgroundColor, avatarById('foodie').tint);
+  const avatarImage = disc.props.children;
+  assert.equal(avatarImage.props.source, avatarById('foodie').art.source);
+  assert.equal(avatarImage.props.style.width, 88);
+  const noFrame = FlushyAvatar({ avatarId: 'cozy', size: 48 });
+  assert.equal(noFrame.props.style[1].width, 72);
+  assert.equal(noFrame.props.children[1], null);
+});
+
+test('profile opens the avatar picker from the avatar corner icon and syncs points for frame unlocks', () => {
+  const profile = fs.readFileSync(path.join(root, 'src/screens/ProfileScreen.tsx'), 'utf8');
+  const picker = fs.readFileSync(path.join(root, 'src/components/AvatarPickerModal.tsx'), 'utf8');
+  assert.match(profile, /<FlushyAvatar avatarId=\{avatarId\} frameId=\{frameId\} size=\{88\} \/>/);
+  assert.match(profile, /<AvatarPickerModal[\s\S]*?visible=\{pickerOpen\}[\s\S]*?points=\{availablePoints\}[\s\S]*?onClose=\{\(\) => setPickerOpen\(false\)\}/);
+  assert.match(profile, /style=\{styles\.avatarEditBtn\}[\s\S]*?accessibilityLabel=\{`Đổi avatar\./);
+  assert.match(profile, /<ArtIcon name="gallery" size=\{16\} \/>/);
+  assert.match(profile, /avatarEditBtn: \{[\s\S]*?position: "absolute",[\s\S]*?right: 2,[\s\S]*?bottom: 2,/);
+  assert.equal(/>Đổi avatar<\/Text>/.test(profile), false, 'avatar change control should be icon-only');
+  assert.match(profile, /syncPoints\(gam\.points\)/);
+  assert.match(profile, /avatarAccountId !== userId/);
+  assert.match(picker, /AVATARS\.map\(/);
+  assert.match(picker, /FRAMES\.map\(/);
+  assert.match(picker, /setAvatar\(item\.id\)/);
+  assert.match(picker, /setFrame\(item\.id, score\)/);
+  assert.match(picker, /isFrameUnlocked\(item\.id, score\)/);
+  assert.match(picker, /disabled=\{!unlocked\}/);
+  assert.match(picker, /accessibilityState=\{\{\s*selected,\s*disabled: !unlocked,?\s*\}\}/);
 });
 
 test('offline cache stores nearby toilets, filters locally and synthesizes missing details', async () => {
@@ -887,7 +1068,7 @@ test('directions offers walking, motorbike and car with a dashed walking route',
   assert.deepEqual(dashArrayForWidth(6, DASHED_ROUTE_PATTERN_PX).map((value) => value * 6), DASHED_ROUTE_PATTERN_PX);
   assert.equal(dashArrayForWidth(7, null), undefined);
 });
-test('all 143 packaged artworks preserve approved bytes and layout metadata', () => {
+test('all 156 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');
   const s = sandbox();
   const entries = [];
@@ -908,10 +1089,10 @@ test('all 143 packaged artworks preserve approved bytes and layout metadata', ()
     assert.ok(!text.includes('data:image/'), `${file} still embeds image data in JavaScript`);
     for (const [name, value] of Object.entries(s.load('src/assets/' + file))) visit(value, file + '.' + name);
   }
-  assert.equal(entries.length, 143);
+  assert.equal(entries.length, 156);
   entries.sort((a, b) => a.key.localeCompare(b.key));
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex'),
-    '750775e326fee08e5b92adac8ee1e57a44a580c4f32dab00cf0fe7aba5010dea');
+    '07db17c26bc39018011b7ecfdcef68812bc3d9029c4f4f302af28375afb87d80');
   const { BUBBLE_MASCOT_ANIM } = s.load('src/assets/bubbleMascotSource.ts');
   const animation = fs.readFileSync(BUBBLE_MASCOT_ANIM.source);
   let frames = 0;
@@ -1018,6 +1199,7 @@ test('manual logout asks server to revoke session, while forced expiry shows the
   let expiredListener = null;
   const calls = [];
   const kicked = [];
+  const avatarAccounts = [];
   const s = sandbox({
     '../services/api': {
       ApiError: class ApiError extends Error {
@@ -1035,24 +1217,29 @@ test('manual logout asks server to revoke session, while forced expiry shows the
     '../services/user': { userApi: { me: async () => ({}) } },
     './favorites': { useFavorites: { getState: () => ({ switchAccount: () => {} }) } },
     './history': { useHistory: { getState: () => ({ switchAccount: () => {} }) } },
+    './avatar': { useAvatar: { getState: () => ({ switchAccount: (id) => avatarAccounts.push(id) }) } },
     './settings': { useSettings: { getState: () => ({ load: () => {} }) } },
   });
   const { useSession } = s.load('src/stores/session.ts');
   const { useNotiDialog } = s.load('src/stores/dialog.ts');
 
   useSession.getState().signIn('An', 'an@example.com', 'uid-1', true);
+  assert.equal(avatarAccounts.at(-1), 'uid-1');
   useSession.getState().signOut();
   assert.equal(useSession.getState().signedIn, false);
+  assert.equal(avatarAccounts.at(-1), null);
   assert.equal(calls.includes('revokeLogout'), true);
   assert.equal(useNotiDialog.getState().visible, false);
 
   calls.length = 0;
   kicked.length = 0;
   useSession.getState().signIn('An', 'an@example.com', 'uid-1', true);
+  assert.equal(avatarAccounts.at(-1), 'uid-1');
   assert.equal(typeof expiredListener, 'function');
   expiredListener();
   assert.equal(useSession.getState().signedIn, false);
   assert.equal(useSession.getState().email, '');
+  assert.equal(avatarAccounts.at(-1), null);
   assert.deepEqual(kicked, ['an@example.com']);
   assert.equal(useNotiDialog.getState().visible, true);
   assert.equal(useNotiDialog.getState().title, 'Hết phiên đăng nhập');
