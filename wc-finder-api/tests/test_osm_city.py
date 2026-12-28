@@ -1,4 +1,15 @@
 # RED: failing tests for OSM city worker (area filter)
+def test_overpass_mirrors_include_independent_fallback():
+    from app.workers.osm_import import OVERPASS_MIRRORS
+
+    france = "https://overpass.openstreetmap.fr/api/interpreter"
+    assert OVERPASS_MIRRORS[0] == "https://overpass-api.de/api/interpreter"
+    assert france in OVERPASS_MIRRORS
+    assert OVERPASS_MIRRORS.index(france) < OVERPASS_MIRRORS.index(
+        "https://overpass.private.coffee/api/interpreter"
+    )
+
+
 def test_build_area_query_contains_area_id():
     from app.workers.osm_import import build_area_query
     q = build_area_query(3602091321)

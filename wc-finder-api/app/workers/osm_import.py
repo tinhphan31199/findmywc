@@ -9,12 +9,14 @@ OVERPASS = "https://overpass-api.de/api/interpreter"
 # Thứ tự ưu tiên; retry lần lượt khi mirror trước lỗi/quá tải.
 # - overpass-api.de thường trả 502 "at capacity" giờ cao điểm; lz4/z cùng
 #   cluster nhưng queue khác, đã test chạy được khi endpoint chính bận.
+# - openstreetmap.fr là mirror độc lập, phản hồi nhanh (test 2026-12).
 # - maps.mail.ru: 504 với cả query nhỏ (bỏ 2026-12).
 # - overpass.nchc.org.tw: DNS chết từ Render (bỏ 2026-12).
-# - kumi.systems: trả 200 non-JSON liên tục (bỏ 2026-12).
+# - kumi.systems: 504/non-JSON liên tục (bỏ 2026-12).
 # - private.coffee: community fallback cuối.
 OVERPASS_MIRRORS = [
     "https://overpass-api.de/api/interpreter",
+    "https://overpass.openstreetmap.fr/api/interpreter",
     "https://lz4.overpass-api.de/api/interpreter",
     "https://z.overpass-api.de/api/interpreter",
     "https://overpass.private.coffee/api/interpreter",

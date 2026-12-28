@@ -879,7 +879,7 @@ test('directions suggests nearby parking only for motorbike and car without brea
   assert.ok(source.includes('<BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />'));
   assert.ok(component.includes('activityIndicator') || component.includes('ActivityIndicator'));
   assert.ok(component.includes('Chỗ đỗ gần WC'));
-  assert.ok(component.includes('OpenStreetMap'));
+  assert.ok(component.includes('Flushy'));
   assert.ok(component.includes('Cách WC'));
   assert.ok(component.includes('accessibilityState={{ selected }}'));
   assert.ok(component.includes('onPress={() => onSelect(spot)}'));

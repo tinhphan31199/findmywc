@@ -74,7 +74,7 @@ export async function fetchNearbyParking(
     radius_m: String(radiusMeters),
   });
   await ensureToken().catch(() => null);
-  // Backend proxy Overpass (OpenStreetMap) và cache Redis theo WC + phương tiện.
+  // Backend tra bảng parkings (chỉ bản ghi ACTIVE), lọc theo vị trí WC + phương tiện.
   const res = await api.get<ParkingResponse>(
     `/route/parking?${params.toString()}`,
     true,

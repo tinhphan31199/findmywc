@@ -7,7 +7,8 @@ Tài liệu API thêm bãi đỗ xe (parking) vào bảng `parkings` của Flush
 - Base URL: `http://<host>:8000/api/v1` (local mặc định `http://localhost:8000/api/v1`)
 - Định dạng: JSON (`Content-Type: application/json`), response JSON
 - Mã nguồn: `app/api/routes/parkings.py`, `app/schemas/parking.py`,
-  `app/models/parking.py`, migration `migrations/versions/0022_parkings.py`
+  `app/models/parking.py`, `app/repositories/parking_repository.py`,
+  migration `migrations/versions/0022_parkings.py`
 
 > **Cảnh báo bảo mật:** API này mở công khai — bất kỳ ai gọi được đều có thể thêm
 > parking vào DB. Nếu không muốn mở hoàn toàn, hãy chặn/bảo vệ ở tầng
@@ -27,9 +28,9 @@ Ghi chú:
   gateway/reverse proxy.
 - API này **chỉ thêm mới** parking; không kiểm tra trùng — mỗi request hợp lệ tạo một
   bản ghi mới với `id` UUID riêng.
-- Phân biệt với `GET /api/v1/route/parking`: endpoint đó là gợi ý bãi đỗ tạm thời từ
-  OpenStreetMap/Overpass (cache Redis), không lưu vào bảng `parkings`. API này ghi dữ
-  liệu parking vào DB để dùng lâu dài.
+- Liên quan: `GET /api/v1/route/parking` đọc trực tiếp các bản ghi `ACTIVE` trong bảng
+  `parkings` (lọc theo loại xe + bán kính, trả gần nhất tối đa 5, không dùng
+  Overpass/cache Redis). API này ghi dữ liệu parking vào DB để endpoint gợi ý sử dụng.
 
 ## Request — `POST /api/v1/parkings`
 
@@ -244,7 +245,8 @@ trong body).
 - Migration: `migrations/versions/0022_parkings.py` (`down_revision = "0021"`), tự
   apply khi API khởi động qua `alembic upgrade head`.
 - Toạ độ lưu dạng `latitude`/`longitude` kiểu `double precision` (không dùng PostGIS)
-  kèm index `(latitude, longitude)` để query gần đây sau này.
+  kèm index `(latitude, longitude)` để query gợi ý bãi đỗ gần đây.
 - API không đồng bộ OpenSearch, không xoá cache Redis và không cộng điểm gamification.
 - Endpoint không gắn rate limit của `slowapi`/`limiter`.
-- Không có endpoint đọc/sửa/xoá parking trong phạm vi tài liệu này.
+- Tài liệu này chỉ mô tả `POST /api/v1/parkings`; `GET /api/v1/route/parking` chỉ đọc
+  bản ghi `ACTIVE` để gợi ý quanh WC, còn đọc/sửa/xoá parking do admin quản lý ở service khác.

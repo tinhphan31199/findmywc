@@ -71,7 +71,7 @@ export function ParkingSuggestions({
     <View style={styles.header}>
       <ParkingBadge size={18} />
       <Text style={styles.title}>Chỗ đỗ gần WC</Text>
-      <Text style={styles.source}>OpenStreetMap</Text>
+      <Text style={styles.source}>Flushy</Text>
     </View>
     <ScrollView
       horizontal

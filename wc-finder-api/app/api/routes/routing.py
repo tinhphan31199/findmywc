@@ -3,19 +3,20 @@ from typing import Literal
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.orm import Session
 
 from app.core.cache import (
     DIRECTIONS_CACHE_TTL,
-    PARKING_CACHE_TTL,
     cache_get,
     cache_set,
     directions_cache_key,
-    parking_nearby_key,
 )
 from app.core.config import get_settings
+from app.core.database import get_db
 from app.core.rate_limit import limiter, user_or_ip_key
 from app.core.security import get_current_user
-from app.services import goong_service, osrm_service, overpass_service
+from app.repositories.parking_repository import nearby_parkings
+from app.services import goong_service, osrm_service
 
 router = APIRouter(prefix="/route", tags=["route"])
 
@@ -157,28 +158,13 @@ def parking_nearby(
     mode: Literal["motorbike", "car"] = Query("motorbike"),
     radius_m: int = Query(500, ge=200, le=1500),
     user_id: str = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ):
-    """Gợi ý bãi đỗ xe máy/ô tô quanh WC từ OpenStreetMap (Overpass), cache Redis."""
-    c_lat = round(lat, 4) + 0.0
-    c_lng = round(lng, 4) + 0.0
-    ck = parking_nearby_key(c_lat, c_lng, mode, radius_m)
-    hit = cache_get(ck)
-    if hit is not None:
-        return hit
-
-    try:
-        items = overpass_service.nearby_parking(c_lat, c_lng, mode, radius_m=radius_m)
-    except httpx.HTTPStatusError as e:
-        log.warning("parking Overpass HTTP %s", e.response.status_code)
-        raise HTTPException(502, "Chưa tải được gợi ý bãi đỗ, thử lại sau") from e
-    except (httpx.HTTPError, ValueError) as e:
-        log.warning("parking Overpass lỗi: %s", type(e).__name__)
-        raise HTTPException(502, "Chưa tải được gợi ý bãi đỗ, thử lại sau") from e
-    out = {
+    """Gợi ý bãi đỗ xe máy/ô tô quanh WC từ bảng parkings, gần nhất tối đa 5."""
+    items = nearby_parkings(db, lat, lng, mode, radius_m=radius_m)
+    return {
         "items": items,
         "mode": mode,
         "radiusMeters": radius_m,
-        "source": "OpenStreetMap",
+        "source": "Flushy",
     }
-    cache_set(ck, out, PARKING_CACHE_TTL)
-    return out

@@ -121,24 +121,7 @@ def directions_cache_key(
     digest = hashlib.sha256(f"{mode}:{coords}".encode()).hexdigest()[:16]
     return f"route:directions:{mode}:{digest}"
 
-# Gợi ý bãi đỗ quanh WC: dữ liệu OSM thay đổi chậm, cache theo tọa độ đã làm
-# tròn + phương tiện + bán kính để hạn chế gọi Overpass công cộng.
-PARKING_CACHE_TTL = 3600
-
-
-def parking_nearby_key(
-    lat: float,
-    lng: float,
-    mode: str,
-    radius_m: int,
-) -> str:
-    digest = hashlib.sha256(
-        f"{mode}:{lat:.4f},{lng:.4f}:{radius_m}".encode()
-    ).hexdigest()[:16]
-    return f"route:parking:{mode}:{digest}"
-
-
-# Cache gợi ý địa chỉ (Places Autocomplete) — TTL ngắn để giảm quota
+# Gợi ý địa chỉ (Places Autocomplete) — TTL ngắn để giảm quota
 # khi người dùng xoá rồi gõ lại cùng từ khoá.
 PLACES_CACHE_TTL = 600
 
