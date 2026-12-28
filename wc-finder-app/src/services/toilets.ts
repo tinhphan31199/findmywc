@@ -6,11 +6,7 @@ import {
   API_BASE,
   ASSET_BASE,
 } from "./api";
-import { ensureToken } from "./session";
 import type {
-  AiScanAccepted,
-  AiScanJob,
-  AiScanResponse,
   NearbyFilters,
   NearbyResponse,
   NearbyToilet,
@@ -76,62 +72,6 @@ export const toiletApi = {
     return api.get<NearbyResponse>(
       `/toilets/duplicates?${query({ lat, lng })}`,
     );
-  },
-
-  /** Tạo mô tả Tổng quan bằng Gemini cho toilet chưa có content (có rồi BE trả cached). */
-  describe(id: string) {
-    return api.post<{ id: string; content: string; cached: boolean }>(
-      `/toilets/${id}/describe`,
-      {},
-      true,
-    );
-  },
-
-  /** Quét AI bất đồng bộ: POST nhận job ngay (202), rồi poll job mỗi 2s. */
-  async aiScan(location: string, latitude?: number, longitude?: number, limit = 10) {
-    await ensureToken().catch(() => null);
-    return api.post<AiScanAccepted>(
-      "/toilets/ai-scan",
-      { location, latitude, longitude, limit },
-      true,
-    );
-  },
-
-  async aiScanJob(jobId: string) {
-    await ensureToken().catch(() => null);
-    return api.get<AiScanJob>(
-      `/toilets/ai-scan/jobs/${encodeURIComponent(jobId)}`,
-      true,
-    );
-  },
-
-  /** Start job + poll mỗi 2s tới khi done/failed. onTick gọi mỗi lần poll
-   * để FE hiển thị "đang tìm kiếm trong khu vực này…". */
-  async aiScanAndWait(
-    location: string,
-    latitude?: number,
-    longitude?: number,
-    limit = 10,
-    opts?: {
-      intervalMs?: number;
-      timeoutMs?: number;
-      onTick?: (elapsedMs: number) => void;
-      cancelled?: () => boolean;
-    },
-  ): Promise<AiScanJob> {
-    const intervalMs = opts?.intervalMs ?? 2000;
-    const timeoutMs = opts?.timeoutMs ?? 180000;
-    const started = await this.aiScan(location, latitude, longitude, limit);
-    const t0 = Date.now();
-    for (;;) {
-      if (opts?.cancelled?.()) throw new Error("cancelled");
-      await new Promise((r) => setTimeout(r, intervalMs));
-      if (opts?.cancelled?.()) throw new Error("cancelled");
-      const job = await this.aiScanJob(started.job_id);
-      opts?.onTick?.(Date.now() - t0);
-      if (job.status === "done" || job.status === "failed") return job;
-      if (Date.now() - t0 > timeoutMs) throw new Error("timeout");
-    }
   },
 
   create(payload: {

@@ -133,7 +133,7 @@ def detail(request: Request, toilet_id: str,
     try:
         urls = db.execute(select(ToiletPhoto.url).where(
             ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE",
-            # Ẩn ảnh do Gemini tự gắn (user_id="AI"): ảnh web thường lệch
+            # Ẩn ảnh do công cụ AI cũ tự gắn (user_id="AI"): ảnh web thường lệch
             # địa điểm (vd ảnh phòng khách sạn) -> chỉ trả ảnh cộng đồng.
             ToiletPhoto.user_id != "AI")
             .order_by(ToiletPhoto.created_at.desc())).scalars().all()

@@ -66,8 +66,6 @@ class Settings(BaseSettings):
         default="http://localhost:9000",
         validation_alias=AliasChoices("AWS_S3_PUBLIC_URL", "S3_PUBLIC_URL"),
     )
-    GEMINI_API_KEY: str | None = None
-    GEMINI_MODEL: str = "gemini-3.5-flash-lite"
     # Elasticsearch (Aiven...) cho tìm kiếm text toilet. Không set URL ->
     # toàn bộ tích hợp ES no-op, search tự fallback PostGIS/ILIKE.
     ELASTICSEARCH_URL: str | None = None
@@ -79,16 +77,6 @@ class Settings(BaseSettings):
     # (ELASTICSEARCH_CA_CERT) nếu server có mount.
     ELASTICSEARCH_VERIFY: bool = True
     ELASTICSEARCH_CA_CERT: str | None = None
-    # Danh sách model dự phòng, cách nhau bằng dấu phẩy. Chỉ dùng model có thật trên API v1beta.
-    GEMINI_FALLBACK_MODELS: str = "gemini-3.5-flash-lite,gemini-3.5-flash,gemini-3.1-flash-lite,gemini-3.6-flash,gemini-3.8-flash"
-    # Timeout mỗi lần gọi 1 model / tổng thời gian xoay vòng fallback (giây).
-    # Trước đây SDK không có timeout + thử lần lượt cả chục model -> request
-    # có thể treo hàng phút và giữ threadpool.
-    GEMINI_TIMEOUT_SECONDS: float = 20.0
-    GEMINI_TOTAL_TIMEOUT_SECONDS: float = 45.0
-    # Auto-describe chạy nền khi mở chi tiết WC: ngân sách ngắn để mobile
-    # (timeout 15s) luôn nhận phản hồi thay vì chờ fallback nhiều model.
-    GEMINI_DESCRIBE_TOTAL_TIMEOUT_SECONDS: float = 12.0
     # Rate limit chỉ tin header CF-Connecting-IP / X-Forwarded-For khi peer
     # kết nối trực tiếp nằm trong các dải proxy này (loopback + private cho
     # cloudflared/nginx/docker gateway). Rỗng = không tin header nào.
@@ -103,7 +91,7 @@ class Settings(BaseSettings):
     # production. Rỗng = chỉ chấp nhận asset_base cùng origin với request.
     ASSET_BASE_ALLOWLIST: str = ""
 
-    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GEMINI_API_KEY", "GOONG_API_KEY",
+    @field_validator("JWT_SECRET", "S3_SECRET_KEY", "GOONG_API_KEY",
                      "ELASTICSEARCH_URL", "ELASTICSEARCH_USERNAME",
                      "ELASTICSEARCH_PASSWORD", "ELASTICSEARCH_CA_CERT", mode="before")
     @classmethod

@@ -13,7 +13,7 @@ import type { NearbyToilet } from "../types";
 // loại điểm + mái hiên màu trạng thái thật (mở/xác minh/báo lỗi/đóng).
 // Glyph Kawaii vẽ bằng View (PlaceGlyph: toilet/store/cart/mall/dept),
 // thay emoji để iOS/Android render giống hệt nhau.
-// focused: WC đang được focus (từ kết quả AI) — to hơn + viền deep teal.
+// focused: WC đang được focus — to hơn + viền deep teal.
 // selected/focused: bubble đảo màu teal đậm = trạng thái "đang chọn".
 export const ToiletMarker = memo(function ToiletMarker({
   toilet,

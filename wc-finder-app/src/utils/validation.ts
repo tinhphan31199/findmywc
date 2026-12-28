@@ -76,7 +76,7 @@ export function validateDisplayName(v: string): string | null {
   return null;
 }
 
-/** Ô tìm WC theo địa chỉ (BE AiScanRequest: 2–300 ký tự). */
+/** Ô tìm WC theo địa chỉ (2–300 ký tự). */
 export function validateAddressQuery(v: string): string | null {
   const q = v.trim();
   if (!q) return "Vui lòng nhập địa chỉ.";

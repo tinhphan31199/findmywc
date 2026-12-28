@@ -16,7 +16,6 @@ import BottomSheet, {
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
-import { toiletApi } from "../services/toilets";
 import { colors, fonts, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { ArtButton } from "./ArtButton";
@@ -25,8 +24,7 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useSheetBack } from "../hooks/useSheetBack";
-import { requireLogin } from "../utils/requireAuth";
-import type { AiScannedToilet, NearbyFilters, Province, Ward } from "../types";
+import type { NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
 
@@ -56,8 +54,8 @@ type SheetTab = "filters" | "area";
 // Spec section 19 filter sheet + area picker (provinces/wards lookup).
 export const FilterSheet = forwardRef<
   BottomSheet,
-  { onClose: () => void; onRequireLogin?: () => void }
->(function FilterSheet({ onClose, onRequireLogin }, ref) {
+  { onClose: () => void }
+>(function FilterSheet({ onClose }, ref) {
     const snapPoints = useMemo(() => ["85%"], []);
     const filters = useMapStore((s) => s.filters);
     const setFilters = useMapStore((s) => s.setFilters);
@@ -78,11 +76,6 @@ export const FilterSheet = forwardRef<
     const [loading, setLoading] = useState(false);
     const [applying, setApplying] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const [scanning, setScanning] = useState(false);
-    const [scanStatus, setScanStatus] = useState<string | null>(null);
-    const [scanError, setScanError] = useState<string | null>(null);
-    const [scanItems, setScanItems] = useState<AiScannedToilet[]>([]);
-    const [scannedFor, setScannedFor] = useState<string | null>(null);
     const insets = useSafeAreaInsets();
 
     // Ref nội bộ để nút X / phím BACK đóng được sheet dù ref từ ngoài
@@ -97,13 +90,6 @@ export const FilterSheet = forwardRef<
       [ref],
     );
     const [sheetOpen, setSheetOpen] = useState(false);
-    // Đóng sheet/unmount -> dừng poll AI nền thay vì gọi tiếp tới 180s.
-    const scanAliveRef = useRef(true);
-    useEffect(() => {
-      return () => {
-        scanAliveRef.current = false;
-      };
-    }, []);
 
     // Phím BACK Android khi sheet đang mở: đóng sheet thay vì thoát app.
     useSheetBack(sheetOpen, () => innerRef.current?.close());
@@ -266,10 +252,6 @@ export const FilterSheet = forwardRef<
       setProvince(null);
       setWard(null);
       setError(null);
-      setScanItems([]);
-      setScannedFor(null);
-      setScanStatus(null);
-      setScanError(null);
     };
 
     // Xóa toàn bộ bộ lọc: store về mặc định + dọn state chọn trong sheet.
@@ -280,11 +262,6 @@ export const FilterSheet = forwardRef<
       setDebounced("");
       setResults([]);
       setPicking(null);
-    };
-
-    const locationLabel = () => {
-      if (!province) return "";
-      return ward ? `${ward.name}, ${province.name}` : province.name;
     };
 
     const filterCount = useMemo(() => {
@@ -301,87 +278,6 @@ export const FilterSheet = forwardRef<
 
     const activeCount = filterCount + (area ? 1 : 0);
 
-    // Tọa độ BE trả về dạng [lat, lng] (đã chuẩn hoá). Trả null nếu thiếu.
-    const scanCoords = (
-      it: AiScannedToilet,
-    ): { latitude: number; longitude: number } | null => {
-      const c = it.coordinates;
-      if (!Array.isArray(c) || c.length < 2) return null;
-      const lat = Number(c[0]);
-      const lng = Number(c[1]);
-      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-      if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-      return { latitude: lat, longitude: lng };
-    };
-
-    // Bấm vào 1 kết quả AI: đóng sheet, focus bản đồ đúng vị trí WC đó.
-    const focusScanItem = (it: AiScannedToilet) => {
-      const target = scanCoords(it);
-      if (!target) return;
-      focusOn({ ...target, id: it.id ?? undefined, name: it.name });
-      onClose();
-    };
-
-    // Nút "Quét WC": POST nhận job ngay (202) rồi poll job mỗi 2s.
-    // Trong lúc chờ hiện "đang tìm kiếm trong khu vực này…", xong mới view.
-    // Chỉ tài khoản đã đăng nhập mới quét (BE chặn token ẩn danh, chống
-    // lạm dụng chi phí Gemini) -> khách được mời đăng nhập.
-    const scan = async () => {
-      if (!province || scanning) return;
-      if (onRequireLogin && !requireLogin(onRequireLogin, "tìm WC bằng AI")) {
-        innerRef.current?.close();
-        return;
-      }
-      setScanError(null);
-      setScanning(true);
-      scanAliveRef.current = true;
-      try {
-        let lat = ward?.latitude ?? province?.latitude ?? null;
-        let lng = ward?.longitude ?? province?.longitude ?? null;
-        if (ward && (lat == null || lng == null)) {
-          const d = await addressApi.wardDetail(ward.code);
-          lat = d.latitude;
-          lng = d.longitude;
-        }
-        const label = locationLabel();
-        setScanStatus(`Đang tìm kiếm WC trong khu vực ${label}…`);
-        const job = await toiletApi.aiScanAndWait(
-          label,
-          lat ?? undefined,
-          lng ?? undefined,
-          10,
-          {
-            intervalMs: 2000,
-            onTick: (ms) => {
-              if (scanAliveRef.current)
-                setScanStatus(
-                  `Đang tìm kiếm WC trong khu vực ${label}… (${Math.round(ms / 1000)}s)`,
-                );
-            },
-            cancelled: () => !scanAliveRef.current,
-          },
-        );
-        if (!scanAliveRef.current) return;
-        if (job.status === "failed") {
-          setScanError(job.error || "Quét WC thất bại. Thử lại.");
-          return;
-        }
-        setScanItems(job.items);
-        setScannedFor(job.location);
-      } catch (e) {
-        if (!scanAliveRef.current) return;
-        if ((e as Error)?.message === "timeout") {
-          setScanError("Quét WC quá lâu, thử lại sau.");
-        } else {
-          setScanError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
-        }
-      } finally {
-        scanAliveRef.current = false;
-        setScanning(false);
-        setScanStatus(null);
-      }
-    };
-
     return (
       <BottomSheet
         ref={setSheetRef}
@@ -389,7 +285,6 @@ export const FilterSheet = forwardRef<
         snapPoints={snapPoints}
         enablePanDownToClose
         onChange={(idx) => {
-          if (idx < 0) scanAliveRef.current = false;
           setSheetOpen(idx >= 0);
         }}
         backdropComponent={renderBackdrop}
@@ -523,7 +418,7 @@ export const FilterSheet = forwardRef<
                   style={[styles.tabText, tab === "area" && styles.tabTextOn]}
                   numberOfLines={1}
                 >
-                  Khu vực & AI{area ? " •" : ""}
+                  Khu vực{area ? " •" : ""}
                 </Text>
               </TouchableOpacity>
             </View>
@@ -717,68 +612,6 @@ export const FilterSheet = forwardRef<
                     fluid
                   />
                 )}
-
-                <View style={styles.sectionDivider} />
-
-                <Text style={styles.group}>Quét WC quanh khu vực</Text>
-                <ArtButton
-                  art={scanning ? "filterScanBusy" : "filterScan"}
-                  onPress={scan}
-                  disabled={!province || scanning}
-                  accessibilityLabel="Quét WC bằng AI"
-                  style={styles.scanWrap}
-                  fluid
-                />
-                {!province && (
-                  <Text style={styles.hint}>Chọn tỉnh/thành để quét WC quanh khu vực.</Text>
-                )}
-                {scanning && !!scanStatus && (
-                  <Text style={styles.hint}>{scanStatus}</Text>
-                )}
-                {scanError && <Text style={styles.error}>{scanError}</Text>}
-                {scannedFor && !scanError && (
-                  <View style={styles.scanBox}>
-                    <Text style={styles.scanTitle}>
-                      Kết quả tìm kiếm — {scannedFor} ({scanItems.length})
-                    </Text>
-                    {scanItems.length === 0 && (
-                      <Text style={styles.scanEmpty}>
-                        Chưa tìm thấy WC nào quanh khu vực này.
-                      </Text>
-                    )}
-                    {scanItems.map((it, i) => {
-                      const target = scanCoords(it);
-                      return (
-                        <TouchableOpacity
-                          key={`${it.name}-${i}`}
-                          style={[styles.scanItem, !target && styles.scanItemNoCoords]}
-                          onPress={() => focusScanItem(it)}
-                          disabled={!target}
-                          activeOpacity={0.7}
-                        >
-                          <Text style={styles.scanName}>🚻 {it.name ?? "WC"}</Text>
-                          {!!it.address && (
-                            <Text style={styles.scanLine}>📍 {it.address}</Text>
-                          )}
-                          {!!it.opening_hours && (
-                            <Text style={styles.scanLine}>🕐 {it.opening_hours}</Text>
-                          )}
-                          {!!it.description && (
-                            <Text style={styles.scanLine}>📝 {it.description}</Text>
-                          )}
-                          {target ? (
-                            <View style={styles.scanGoRow}>
-                              <Text style={styles.scanGo}>Chạm để xem trên bản đồ</Text>
-                              <Chevron direction="right" size={11} color={colors.primary} />
-                            </View>
-                          ) : (
-                            <Text style={styles.scanNoCoords}>Chưa có tọa độ</Text>
-                          )}
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                )}
               </>
             )}
           </BottomSheetScrollView>
@@ -855,11 +688,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
   },
   applyAreaWrap: { marginTop: spacing.sm },
-  sectionDivider: {
-    height: 1,
-    backgroundColor: colors.line,
-    marginTop: spacing.md,
-  },
   group: {
     marginTop: spacing.md,
     fontSize: 14,
@@ -921,60 +749,6 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingRight: spacing.md,
   },
-  scanWrap: { marginTop: spacing.md },
-  hint: { color: colors.muted, fontSize: 12, marginTop: spacing.xs },
-  scanBox: { marginTop: spacing.sm, gap: spacing.sm },
-  scanTitle: {
-    fontSize: 14,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
-  },
-  scanEmpty: { color: colors.body, fontSize: 14, lineHeight: 20 },
-  scanItem: {
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surfaceTint,
-    borderRadius: 20,
-    padding: spacing.lg,
-    gap: 4,
-    minWidth: 0,
-  },
-  scanName: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.ink,
-    fontSize: 14,
-    lineHeight: 20,
-    flexShrink: 1,
-  },
-  scanLine: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: colors.body,
-    fontSize: 14,
-    lineHeight: 20,
-    flexShrink: 1,
-  },
-  scanItemNoCoords: { opacity: 0.7 },
-  scanGoRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    marginTop: 4,
-  },
-  scanGo: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: colors.primary,
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-  },
-  scanNoCoords: { color: colors.muted, fontSize: 12, marginTop: 4 },
   pickerHead: {
     flexDirection: "row",
     alignItems: "center",

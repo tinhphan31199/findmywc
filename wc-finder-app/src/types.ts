@@ -43,7 +43,7 @@ export interface ToiletDetail {
   id: string;
   name: string | null;
   toilet_type?: string | null;
-  // Nguồn dữ liệu gốc (GOOGLE_MAPS / OSM / WCWAY / COMMUNITY / AI).
+  // Nguồn dữ liệu gốc (GOOGLE_MAPS / OSM / WCWAY / COMMUNITY).
   source?: string | null;
   address: string | null;
   content: string | null;
@@ -103,50 +103,6 @@ export interface AreaSelection {
   wardName: string | null;
   latitude: number;
   longitude: number;
-}
-
-// AI scan via Gemini (BE POST /toilets/ai-scan).
-export interface AiScannedToilet {
-  id?: string | null;
-  name: string | null;
-  address: string | null;
-  opening_hours: string | null;
-  description: string | null;
-  coordinates?: [number, number] | number[] | null;
-}
-
-export interface AiScanResponse {
-  location: string;
-  model?: string | null;
-  items: AiScannedToilet[];
-  total: number;
-  saved?: number;
-  skipped?: number;
-  geocoded?: number;
-  dropped_far?: number;
-  raw_text?: string | null;
-}
-
-// Quét AI bất đồng bộ: POST trả job ngay, FE poll GET job mỗi 2s.
-export type AiScanJobStatus = "queued" | "running" | "done" | "failed";
-
-export interface AiScanAccepted {
-  job_id: string;
-  status: AiScanJobStatus;
-}
-
-export interface AiScanJob {
-  job_id: string;
-  status: AiScanJobStatus;
-  location: string;
-  model?: string | null;
-  items: AiScannedToilet[];
-  total: number;
-  saved?: number;
-  skipped?: number;
-  geocoded?: number;
-  dropped_far?: number;
-  error?: string | null;
 }
 
 export interface ReviewInput {

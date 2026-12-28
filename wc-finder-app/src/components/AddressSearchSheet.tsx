@@ -10,39 +10,19 @@ import BottomSheet, {
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { toiletApi } from "../services/toilets";
 import { searchAddress, type GeocodeHit } from "../services/geocode";
-import { useSession } from "../stores/session";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
-import { Chevron, ClockGlyph, GpsGlyph } from "./icons";
-import type { AiScannedToilet } from "../types";
+import { GpsGlyph } from "./icons";
 
 export interface AddressPick {
   latitude: number;
   longitude: number;
   id?: string | null;
   name?: string | null;
-}
-
-// Tọa độ BE trả về dạng [lat, lng] (đã chuẩn hoá). Trả null nếu thiếu.
-// Giữ lại id (nếu có) để HomeScreen highlight đúng pin nearby khi focus.
-export function parseAddressCoords(item: AiScannedToilet): AddressPick | null {
-  const c = item.coordinates;
-  if (!Array.isArray(c) || c.length < 2) return null;
-  const lat = Number(c[0]);
-  const lng = Number(c[1]);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
-  if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-  return {
-    latitude: lat,
-    longitude: lng,
-    id: item.id ?? null,
-    name: item.name ?? item.address ?? null,
-  };
 }
 
 // Sheet tìm WC theo địa chỉ: Gorhom BottomSheet như FilterSheet —
@@ -52,7 +32,7 @@ export const AddressSearchSheet = forwardRef<
   {
     onClose: () => void;
     onPick: (pick: AddressPick) => void;
-    // Bias quanh vùng đang xem cho fallback tìm địa chỉ thường.
+    // Ưu tiên kết quả gần vùng đang xem.
     bias?: { latitude: number; longitude: number } | null;
     // Báo Home ẩn thanh tìm kiếm phía trên khi sheet mở (tránh 2 ô search).
     onOpenChange?: (open: boolean) => void;
@@ -65,32 +45,18 @@ export const AddressSearchSheet = forwardRef<
   const insets = useSafeAreaInsets();
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
-  const [searchStatus, setSearchStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [items, setItems] = useState<AiScannedToilet[]>([]);
-  // Fallback khi AI lỗi: kết quả tìm địa chỉ thường (Nominatim) để user
-  // vẫn di chuyển được tới khu vực thay vì màn hình dead-end.
-  const [fallbacks, setFallbacks] = useState<GeocodeHit[]>([]);
+  const [results, setResults] = useState<GeocodeHit[]>([]);
   const [searched, setSearched] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
-  // Cờ sống ngoài closure: đóng sheet/unmount -> dừng poll AI ngay thay vì
-  // tiếp tục gọi /ai-scan/jobs nền tới 180s.
-  const aliveRef = useRef(true);
+  const requestSeq = useRef(0);
+
   useEffect(() => {
-    aliveRef.current = true;
     return () => {
-      aliveRef.current = false;
+      requestSeq.current += 1;
     };
   }, []);
 
-  // AI lỗi -> thử tìm địa chỉ thường; có kết quả thì gợi ý chọn để bay tới.
-  const tryFallback = async (q: string) => {
-    const hits = await searchAddress(q, bias ?? null);
-    if (aliveRef.current) setFallbacks(hits.slice(0, 4));
-  };
-
-  // Gợi ý chọn nhanh (Selection over manual input): chạm là quét luôn.
-  // POST nhận job ngay rồi poll mỗi 2s, hiện "đang tìm kiếm…" tới khi có KQ.
   const search = async (preset?: string) => {
     const raw = preset ?? address;
     if (preset != null) setAddress(preset);
@@ -101,72 +67,26 @@ export const AddressSearchSheet = forwardRef<
       );
       return;
     }
-    if (loading) return;
+    const seq = ++requestSeq.current;
     setError(null);
-    setFallbacks([]);
-    aliveRef.current = true;
-    // Tìm WC bằng AI (Gemini) chỉ dành cho tài khoản đã đăng nhập — BE
-    // chặn token ẩn danh để tránh lạm dụng chi phí. Khách vẫn tìm địa chỉ
-    // thường (geocode) để bay tới khu vực đó và xem WC quanh đó.
-    if (!useSession.getState().signedIn) {
-      setLoading(true);
-      setSearchStatus(`Đang tìm địa chỉ ${q}…`);
-      try {
-        await tryFallback(q);
-        if (!aliveRef.current) return;
-        setItems([]);
-        setSearched(true);
-        setError(
-          "Đăng nhập để tìm WC quanh địa chỉ bằng AI. Bạn vẫn có thể chọn địa chỉ bên dưới để xem WC quanh đó.",
-        );
-      } finally {
-        aliveRef.current = false;
-        setLoading(false);
-        setSearchStatus(null);
-      }
-      return;
-    }
+    setResults([]);
+    setSearched(false);
     setLoading(true);
-    setSearchStatus(`Đang tìm kiếm WC trong khu vực ${q}…`);
     try {
-      // Gọi API Gemini qua BE: tìm WC quanh địa chỉ, mỗi item kèm tọa độ.
-      const job = await toiletApi.aiScanAndWait(q, undefined, undefined, 10, {
-        intervalMs: 2000,
-        onTick: (ms) => {
-          if (aliveRef.current)
-            setSearchStatus(
-              `Đang tìm kiếm WC trong khu vực ${q}… (${Math.round(ms / 1000)}s)`,
-            );
-        },
-        cancelled: () => !aliveRef.current,
-      });
-      if (!aliveRef.current) return;
-      if (job.status === "failed") {
-        setSearched(true);
-        setItems([]);
-        setError(job.error || "Tìm WC thất bại. Thử lại.");
-        await tryFallback(q);
-        return;
-      }
-      setItems(job.items ?? []);
+      const hits = await searchAddress(q, bias ?? null);
+      if (seq !== requestSeq.current) return;
+      setResults(hits);
       setSearched(true);
-      if ((job.items ?? []).length === 0) {
-        setError("Chưa tìm thấy WC nào quanh địa chỉ này.");
+      if (hits.length === 0) {
+        setError("Không tìm thấy địa chỉ phù hợp. Thử địa chỉ chi tiết hơn.");
       }
-    } catch (e) {
-      if (!aliveRef.current) return;
+    } catch {
+      if (seq !== requestSeq.current) return;
+      setResults([]);
       setSearched(true);
-      setItems([]);
-      setError(
-        (e as Error)?.message === "timeout"
-          ? "Tìm WC quá lâu, thử lại sau."
-          : "Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.",
-      );
-      await tryFallback(q);
+      setError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
     } finally {
-      aliveRef.current = false;
-      setLoading(false);
-      setSearchStatus(null);
+      if (seq === requestSeq.current) setLoading(false);
     }
   };
 
@@ -182,20 +102,20 @@ export const AddressSearchSheet = forwardRef<
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
       onClose={() => {
-        aliveRef.current = false;
+        requestSeq.current += 1;
         onOpenChange?.(false);
         onClose();
       }}
       onChange={(idx) => {
-        if (idx < 0) aliveRef.current = false;
+        if (idx < 0) requestSeq.current += 1;
         onOpenChange?.(idx >= 0);
       }}
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.sheetHandle}
     >
       <BottomSheetFlatList
-        data={items}
-        keyExtractor={(it, i) => `${it.id ?? it.name ?? "wc"}-${i}`}
+        data={results}
+        keyExtractor={(h, i) => `${h.full}-${i}`}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -254,7 +174,7 @@ export const AddressSearchSheet = forwardRef<
               art={loading ? "addressFindBusy" : "addressFind"}
               onPress={() => search()}
               disabled={loading}
-              accessibilityLabel="Tìm WC bằng AI"
+              accessibilityLabel="Tìm địa chỉ"
               fluid
             />
 
@@ -269,107 +189,48 @@ export const AddressSearchSheet = forwardRef<
               </View>
             ) : null}
 
-            {/* AI lỗi: vẫn gợi ý địa chỉ tìm thường để không dead-end. */}
-            {fallbacks.length > 0 && (
-              <View style={styles.fallbackBox}>
-                <Text style={styles.fallbackTitle}>
-                  Tạm thời tìm bằng địa chỉ thường
-                </Text>
-                {fallbacks.map((h, i) => (
-                  <TouchableOpacity
-                    key={`${h.full}-${i}`}
-                    style={styles.fallbackRow}
-                    activeOpacity={0.75}
-                    onPress={() =>
-                      onPick({
-                        latitude: h.latitude,
-                        longitude: h.longitude,
-                        name: h.full,
-                      })
-                    }
-                  >
-                    <GpsGlyph size={16} color={colors.primary} />
-                    <View style={styles.fallbackTextWrap}>
-                      <Text style={styles.fallbackLabel} numberOfLines={1}>
-                        {h.label}
-                      </Text>
-                      <Text style={styles.fallbackFull} numberOfLines={2}>
-                        {h.full}
-                      </Text>
-                    </View>
-                    <Chevron direction="right" size={11} color={colors.muted} />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {searched && !loading && !error && items.length > 0 && (
+            {searched && !loading && !error && results.length > 0 && (
               <Text style={styles.count}>
-                Tìm thấy {items.length} WC — chạm để xem trên bản đồ
+                Tìm thấy {results.length} địa chỉ — chạm để xem trên bản đồ
               </Text>
             )}
 
             {loading && (
-              <Text style={styles.scanning}>
-                {searchStatus ?? "AI đang quét quanh địa chỉ này..."}
-              </Text>
-            )}
-
-            {searched && !loading && !error && items.length === 0 && (
-              <Text style={styles.empty}>
-                Chưa có kết quả. Thử địa chỉ chi tiết hơn.
-              </Text>
+              <Text style={styles.searching}>Đang tìm địa chỉ...</Text>
             )}
           </View>
         }
-        renderItem={({ item, index }) => {
-          const target = parseAddressCoords(item);
-          return (
-            <TouchableOpacity
-              style={[styles.item, !target && styles.itemNoCoords]}
-              activeOpacity={0.7}
-              disabled={!target}
-              onPress={() => target && onPick(target)}
-            >
-              <View style={styles.itemHead}>
-                <View style={styles.rank}>
-                  <Text style={styles.rankText}>{index + 1}</Text>
-                </View>
-                <Text style={styles.name} numberOfLines={2}>
-                  {item.name ?? "WC"}
-                </Text>
+        renderItem={({ item, index }) => (
+          <TouchableOpacity
+            style={styles.item}
+            activeOpacity={0.7}
+            onPress={() =>
+              onPick({
+                latitude: item.latitude,
+                longitude: item.longitude,
+                name: item.full,
+              })
+            }
+          >
+            <View style={styles.itemHead}>
+              <View style={styles.rank}>
+                <Text style={styles.rankText}>{index + 1}</Text>
               </View>
-              {!!item.address && (
-                <View style={styles.lineRow}>
-                  <GpsGlyph size={14} color={colors.body} />
-                  <Text style={styles.line} numberOfLines={3}>
-                    {item.address}
-                  </Text>
-                </View>
-              )}
-              {!!item.opening_hours && (
-                <View style={styles.lineRow}>
-                  <ClockGlyph size={14} color={colors.body} />
-                  <Text style={styles.line} numberOfLines={2}>
-                    {item.opening_hours}
-                  </Text>
-                </View>
-              )}
-              {!!item.description && (
-                <Text style={[styles.line, styles.linePlain]} numberOfLines={4}>
-                  {item.description}
-                </Text>
-              )}
-              {target ? (
-                <View style={styles.goPill}>
-                  <Text style={styles.go}>Xem trên bản đồ</Text>
-                </View>
-              ) : (
-                <Text style={styles.noCoords}>Chưa có tọa độ</Text>
-              )}
-            </TouchableOpacity>
-          );
-        }}
+              <Text style={styles.name} numberOfLines={2}>
+                {item.label || item.full}
+              </Text>
+            </View>
+            <View style={styles.lineRow}>
+              <GpsGlyph size={14} color={colors.body} />
+              <Text style={styles.line} numberOfLines={3}>
+                {item.full}
+              </Text>
+            </View>
+            <View style={styles.goPill}>
+              <Text style={styles.go}>Xem trên bản đồ</Text>
+            </View>
+          </TouchableOpacity>
+        )}
       />
     </BottomSheet>
   );
@@ -454,45 +315,7 @@ const styles = StyleSheet.create({
   },
   error: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
   count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
-  scanning: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
-  empty: { color: colors.body, fontSize: 14, lineHeight: 20, textAlign: "center" },
-  // Gợi ý địa chỉ thường khi AI lỗi: nền kem nhạt + hàng chạm được.
-  fallbackBox: {
-    backgroundColor: colors.amberBg,
-    borderWidth: 1,
-    borderColor: colors.amberLine,
-    borderRadius: 16,
-    padding: 12,
-    gap: 4,
-  },
-  fallbackTitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.amber,
-  },
-  fallbackRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    minHeight: 44,
-    paddingVertical: 4,
-  },
-  fallbackTextWrap: { flex: 1, minWidth: 0 },
-  fallbackLabel: {
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.ink,
-  },
-  fallbackFull: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: fonts.regular,
-    color: colors.body,
-  },
+  searching: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
   item: {
     borderWidth: 1,
     borderColor: colors.line,
@@ -507,7 +330,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 2,
   },
-  itemNoCoords: { opacity: 0.7 },
   itemHead: { flexDirection: "row", alignItems: "center", gap: 12, minWidth: 0 },
   // Huy hiệu thứ hạng: kem vàng để tách khỏi chip aqua + pill teal.
   rank: {
@@ -525,7 +347,6 @@ const styles = StyleSheet.create({
   name: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, lineHeight: 22, flexShrink: 1, flex: 1, minWidth: 0 },
   line: {includeFontPadding: false, color: colors.body, fontSize: 14, flexShrink: 1, lineHeight: 20 },
   lineRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  linePlain: { includeFontPadding: false, color: colors.body, fontSize: 14, lineHeight: 20 },
   goPill: {
     marginTop: 4,
     backgroundColor: colors.accentSoft,
@@ -537,5 +358,4 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   go: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
-  noCoords: {includeFontPadding: false, textAlignVertical: "center", color: colors.body, fontSize: 12, lineHeight: 16, marginTop: 8 },
 });

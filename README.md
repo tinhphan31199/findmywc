@@ -8,7 +8,7 @@ xem chi tiết, chỉ đường, đánh giá, báo lỗi và đóng góp địa 
 | Thư mục | Mô tả | Tài liệu |
 | --- | --- | --- |
 | [`wc-finder-app/`](wc-finder-app/) | App React Native + Expo + TypeScript (Android/iOS) | [wc-finder-app/README.md](wc-finder-app/README.md) |
-| [`wc-finder-api/`](wc-finder-api/) | Backend FastAPI + PostgreSQL/PostGIS + Redis + MinIO + Gemini | [wc-finder-api/README.md](wc-finder-api/README.md) |
+| [`wc-finder-api/`](wc-finder-api/) | Backend FastAPI + PostgreSQL/PostGIS + Redis + MinIO | [wc-finder-api/README.md](wc-finder-api/README.md) |
 
 ## Cấu trúc repo
 
@@ -27,7 +27,6 @@ findmywc/
 │   └── superpowers/        # plans/ + specs/ theo từng giai đoạn
 ├── spec.md                 # Spec sản phẩm (MVP)
 ├── specbuild.md            # Spec build/CI
-├── specgemini.md           # Spec tích hợp Gemini
 └── .github/workflows/ci.yml  # CI: ruff + pytest (api), tsc (app)
 ```
 

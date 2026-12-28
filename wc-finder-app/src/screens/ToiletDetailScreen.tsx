@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -49,7 +49,6 @@ import { avatarTile } from "../utils/avatar";
 import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
-import { useSession } from "../stores/session";
 import { requireLogin } from "../utils/requireAuth";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, spacing } from "../theme";
@@ -192,34 +191,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     },
     staleTime: 30_000,
   });
-  // Tự tạo Tổng quan bằng Gemini khi toilet chưa có content: gọi 1 lần
-  // khi detail về. Chỉ tài khoản đã đăng nhập mới gọi (BE chặn token ẩn
-  // danh để tránh lạm dụng chi phí AI); khách vẫn xem đủ thông tin khác.
-  // BE đã lưu content vào DB (t.content + commit) nên chỉ vá vào cache để
-  // render ngay — không cần GET lại detail.
-  const describeStarted = useRef(false);
-  const describe = useMutation({
-    mutationFn: () => toiletApi.describe(id),
-    onSuccess: (res) => {
-      qc.setQueryData(["toilet", id], (old: typeof detail.data) =>
-        old ? { ...old, content: res.content } : old,
-      );
-    },
-  });
-  useEffect(() => {
-    if (
-      detail.data &&
-      !detail.data.content &&
-      !describeStarted.current &&
-      useSession.getState().signedIn
-    ) {
-      describeStarted.current = true;
-      describe.mutate();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [detail.data]);
-  // Không tự tìm ảnh qua Gemini: ảnh web trả về thường lệch địa điểm
-  // (vd ảnh phòng khách sạn). Ảnh chỉ đến từ đóng góp của người dùng.
+  // Ảnh chỉ đến từ đóng góp của người dùng.
   // Mở camera / thư viện của thiết bị, nén về JPEG rồi trả về
   // {uri, mimeType} (null nếu hủy). Nén giúp ảnh 3-8MB còn vài trăm KB
   // và convert HEIC iPhone sang JPEG mà BE nhận được.
@@ -529,8 +501,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   // review cộng đồng thì rating nhập sẵn đến từ nguồn dữ liệu gốc.
   const ratingFromCommunity =
     (reviews.data != null && reviewTotal > 0) ||
-    t.source === "COMMUNITY" ||
-    t.source === "AI";
+    t.source === "COMMUNITY";
   const ratingSource = ratingFromCommunity
     ? "cộng đồng Flushy"
     : (t.source ? SOURCE_LABELS[t.source] : undefined) ?? null;
@@ -816,26 +787,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <Text style={styles.overviewTitle}>Tổng quan</Text>
           {t.content ? (
             <Text style={styles.overviewText}>{t.content}</Text>
-          ) : describe.isPending ? (
-            <View style={styles.overviewLoading}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={styles.overviewText}>Đang kiểm tra thông tin...</Text>
-            </View>
-          ) : describe.isError ? (
-            describe.error instanceof ApiError && describe.error.status === 404 ? (
-              <Text style={styles.overviewText}>
-                Chưa có thông tin tổng quan cho địa điểm này.
-              </Text>
-            ) : (
-              <View style={styles.overviewError}>
-                <Text style={styles.overviewText}>
-                  Không tải được thông tin tổng quan
-                </Text>
-                <TouchableOpacity onPress={() => describe.mutate()} hitSlop={12}>
-                  <Text style={styles.overviewRetry}>Thử lại</Text>
-                </TouchableOpacity>
-              </View>
-            )
           ) : (
             <Text style={styles.overviewText}>{placeIcon.label}</Text>
           )}
@@ -1806,14 +1757,6 @@ const styles = StyleSheet.create({
     color: colors.body,
     fontFamily: fonts.regular,
     lineHeight: 20,
-  },
-  overviewLoading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
-  overviewError: { gap: 4 },
-  overviewRetry: {
-    fontSize: 12,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    color: colors.primary,
   },
   // Kawaii amenities: pastel pills thay cho text trơn.
   featsBlock: { gap: 6 },

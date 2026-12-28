@@ -156,7 +156,7 @@ const TIP_LIFT = 36;
 // Tooltip chỉ chạy khi zoom đủ gần (latitudeDelta nhỏ, ~zoom >= 14).
 // Zoom ra xa quá (nhìn cả vùng/thành phố) thì tắt để khỏi rối bản đồ.
 const TIP_MAX_LATITUDE_DELTA = 0.03;
-// Pin focus (kết quả AI không có trong list nearby). PointAnnotation trên
+// Pin focus (điểm được chọn từ địa chỉ/kết quả không có trong list nearby). PointAnnotation trên
 // Android raster child view thành bitmap lúc mount; HomeScreen đổi key + id
 // `focus-${focusSeq}-${focusTapEpoch}` để remount khi đổi điểm focus hoặc
 // sau khi chạm (Android không bắn onSelected lần 2 nếu marker vẫn active).
@@ -821,7 +821,7 @@ export function HomeScreen() {
         (t) => (focus.id != null && t.id === focus.id) || isNearFocus(t, focus),
       )
     : undefined;
-  // Focus a single WC (e.g. tapped in AI scan results): center camera on it.
+  // Focus một WC/điểm cụ thể: center camera lên điểm đó.
   useEffect(() => {
     if (!focus || focusSeq === 0) return;
     easeMapCamera(cameraRef.current, {
@@ -945,7 +945,7 @@ export function HomeScreen() {
     });
   }, [userLocation]);
 
-  // WC tìm bằng AI theo địa chỉ -> focus đúng điểm đó trên bản đồ.
+  // Chọn địa chỉ -> focus đúng điểm đó trên bản đồ.
   // setCenter lái nearby query, focusOn lái camera (effect focusSeq).
   // Truyền id (nếu có) để highlight đúng pin nearby khi trùng (~30m).
   const pickAddress = (pick: AddressPick) => {
@@ -1114,7 +1114,7 @@ export function HomeScreen() {
               latitude={focus.latitude}
               longitude={focus.longitude}
               name={focus.name}
-              // Có id (kết quả AI trùng DB) -> vào thẳng chi tiết;
+              // Có id (điểm trùng DB) -> vào thẳng chi tiết;
               // không thì chạm để tắt focus (fallback MapView onPress).
               onPress={() => {
                 setFocusTapEpoch((n) => n + 1);
@@ -1605,7 +1605,6 @@ export function HomeScreen() {
       <FilterSheet
         ref={filterRef}
         onClose={() => filterRef.current?.close()}
-        onRequireLogin={() => navigation.navigate("Login")}
       />
 
       {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên,

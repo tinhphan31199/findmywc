@@ -264,16 +264,6 @@ export const BUTTON_ART = {
     width: 350,
     height: 64,
   },
-  filterScan: {
-    source: require("./art/buttonArtSource/filterScan.webp"),
-    width: 350,
-    height: 64,
-  },
-  filterScanBusy: {
-    source: require("./art/buttonArtSource/filterScanBusy.webp"),
-    width: 350,
-    height: 64,
-  },
   filterClear: {
     source: require("./art/buttonArtSource/filterClear.webp"),
     width: 350,

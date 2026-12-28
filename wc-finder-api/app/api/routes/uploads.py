@@ -166,7 +166,7 @@ def _extract_internal_key(url_or_key: str, bucket: str) -> str | None:
 
 def _resolve_url(stored: str, base: str, bucket: str) -> str:
     """Ghép key trong DB thành URL xem ảnh qua BE để app render.
-    External URL (ảnh AI) trả nguyên. Không có base thì fallback
+    External URL giữ nguyên. Không có base thì fallback
     link S3 trực tiếp từ settings (tương thích cũ)."""
     v = (stored or "").strip()
     if v.startswith("http://") or v.startswith("https://"):
@@ -555,7 +555,7 @@ def list_photos(request: Request, toilet_id: str,
         raise HTTPException(404, "not found")
     rows = db.execute(select(ToiletPhoto).where(
         ToiletPhoto.toilet_id == tid, ToiletPhoto.status == "ACTIVE",
-        # Ẩn ảnh do Gemini tự gắn (user_id="AI") -> chỉ trả ảnh cộng đồng.
+        # Ẩn ảnh do công cụ AI cũ tự gắn (user_id="AI") -> chỉ trả ảnh cộng đồng.
         ToiletPhoto.user_id != "AI")
         .order_by(ToiletPhoto.created_at.desc())).scalars().all()
     s = get_settings()
