@@ -222,6 +222,63 @@ def test_overpass_nearby_parking_builds_query_and_parses_response(monkeypatch):
     assert calls[0]["timeout"] == overpass_service.OVERPASS_TIMEOUT_SECONDS
 
 
+def test_overpass_nearby_parking_falls_back_to_next_mirror_on_connect_error(monkeypatch):
+    calls = []
+
+    def fake_post(url, data=None, headers=None, timeout=None):
+        calls.append(url)
+        if len(calls) == 1:
+            raise httpx.ConnectError(
+                "connection refused", request=httpx.Request("POST", url)
+            )
+        return _overpass_response(url)
+
+    monkeypatch.setattr(overpass_service.httpx, "post", fake_post)
+    items = overpass_service.nearby_parking(10.7769, 106.7009, "motorbike")
+    assert len(items) == 1
+    assert items[0]["name"] == "Bãi đỗ Bến Thành"
+    assert calls == overpass_service.OVERPASS_MIRRORS[:2]
+
+
+def test_overpass_nearby_parking_tries_all_mirrors_before_raising(monkeypatch):
+    calls = []
+
+    def fake_post(url, data=None, headers=None, timeout=None):
+        calls.append(url)
+        raise httpx.ConnectError("down", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(overpass_service.httpx, "post", fake_post)
+    with pytest.raises(httpx.ConnectError):
+        overpass_service.nearby_parking(10.7769, 106.7009, "motorbike")
+    assert calls == overpass_service.OVERPASS_MIRRORS
+
+
+def test_overpass_nearby_parking_stops_after_total_budget(monkeypatch):
+    from types import SimpleNamespace
+
+    clock = [0.0]
+    calls = []
+
+    def fake_monotonic():
+        return clock[0]
+
+    def fake_post(url, data=None, headers=None, timeout=None):
+        calls.append((url, timeout))
+        clock[0] += timeout
+        raise httpx.ReadTimeout("slow", request=httpx.Request("POST", url))
+
+    monkeypatch.setattr(
+        overpass_service, "time", SimpleNamespace(monotonic=fake_monotonic)
+    )
+    monkeypatch.setattr(overpass_service.httpx, "post", fake_post)
+    with pytest.raises(httpx.ReadTimeout):
+        overpass_service.nearby_parking(10.7769, 106.7009, "motorbike")
+    assert calls == [
+        (overpass_service.OVERPASS_MIRRORS[0], overpass_service.OVERPASS_TIMEOUT_SECONDS),
+        (overpass_service.OVERPASS_MIRRORS[1], 2.5),
+    ]
+
+
 def test_parking_endpoint_cache_hit_skips_overpass(monkeypatch, auth_override):
     from app.api.routes import routing
 
@@ -297,7 +354,7 @@ def test_parking_endpoint_cache_miss_queries_overpass_and_caches(monkeypatch, au
     assert cached["ttl"] == routing.PARKING_CACHE_TTL
 
 
-@pytest.mark.parametrize("failure", ["http_500", "timeout", "bad_json"])
+@pytest.mark.parametrize("failure", ["http_500", "timeout", "connect_error", "bad_json"])
 def test_parking_endpoint_upstream_failures_return_502_without_caching(
     monkeypatch, auth_override, failure
 ):
@@ -314,6 +371,8 @@ def test_parking_endpoint_upstream_failures_return_502_without_caching(
             return httpx.Response(500, text="boom", request=httpx.Request("POST", url))
         if failure == "timeout":
             raise httpx.ReadTimeout("slow", request=httpx.Request("POST", url))
+        if failure == "connect_error":
+            raise httpx.ConnectError("refused", request=httpx.Request("POST", url))
         return httpx.Response(
             200, json={"elements": "bad"}, request=httpx.Request("POST", url)
         )

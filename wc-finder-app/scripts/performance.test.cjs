@@ -1567,3 +1567,93 @@ test('manual logout clears local tokens and revokes the captured session on the 
     else process.env.EXPO_PUBLIC_API_URL = previousApiUrl;
   }
 });
+
+test('Goong map style strips default POI marker layers without touching base map layers', () => {
+  const { stripGoongPoiLayers } = sandbox().load('src/utils/goongMap.ts');
+  const style = {
+    version: 8,
+    name: 'goong_map_web',
+    layers: [
+      { id: 'building_flat', type: 'fill' },
+      { id: 'building', type: 'fill-extrusion' },
+      { id: 'landuser-grass', type: 'fill' },
+      { id: 'poi-park-scalerank-2', type: 'symbol' },
+      { id: 'poi-scalerank-1', type: 'symbol' },
+      { id: 'poi-railway', type: 'symbol' },
+      { id: 'poi-tree', type: 'symbol' },
+      { id: 'place-city1', type: 'symbol' },
+      { id: 'road-oneway-spaced-small', type: 'symbol' },
+    ],
+  };
+  const filtered = stripGoongPoiLayers(style);
+  assert.deepEqual(filtered.layers.map((layer) => layer.id), [
+    'building_flat',
+    'building',
+    'landuser-grass',
+    'place-city1',
+    'road-oneway-spaced-small',
+  ]);
+  assert.equal(filtered.name, 'goong_map_web');
+  assert.equal(style.layers.length, 9);
+});
+
+test('Goong map style loader filters, caches in flight and retries after failure', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousKey = process.env.EXPO_PUBLIC_GOONG_MAPTILES_KEY;
+  process.env.EXPO_PUBLIC_GOONG_MAPTILES_KEY = 'test-maptiles-key';
+  try {
+    let calls = 0;
+    globalThis.fetch = async (url) => {
+      calls += 1;
+      assert.match(String(url), /goong_map_web\.json/);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          version: 8,
+          layers: [
+            { id: 'road-major', type: 'line' },
+            { id: 'poi-airport', type: 'symbol' },
+            { id: 'place-city1', type: 'symbol' },
+          ],
+        }),
+      };
+    };
+    const firstModule = sandbox().load('src/utils/goongMap.ts');
+    const [first, second] = await Promise.all([
+      firstModule.loadGoongMapStyle(),
+      firstModule.loadGoongMapStyle(),
+    ]);
+    assert.equal(calls, 1);
+    assert.equal(first, second);
+    assert.deepEqual(first.layers.map((layer) => layer.id), ['road-major', 'place-city1']);
+    assert.equal(firstModule.getCachedGoongMapStyle(), first);
+    assert.equal(await firstModule.loadGoongMapStyle(), first);
+    assert.equal(calls, 1);
+
+    calls = 0;
+    let shouldFail = true;
+    globalThis.fetch = async () => {
+      calls += 1;
+      if (shouldFail) {
+        shouldFail = false;
+        throw new Error('offline');
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ version: 8, layers: [{ id: 'poi-mountain', type: 'symbol' }] }),
+      };
+    };
+    const retryModule = sandbox().load('src/utils/goongMap.ts');
+    await assert.rejects(retryModule.loadGoongMapStyle());
+    assert.equal(retryModule.getCachedGoongMapStyle(), null);
+    const recovered = await retryModule.loadGoongMapStyle();
+    assert.deepEqual(recovered.layers, []);
+    assert.equal(calls, 2);
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousKey === undefined) delete process.env.EXPO_PUBLIC_GOONG_MAPTILES_KEY;
+    else process.env.EXPO_PUBLIC_GOONG_MAPTILES_KEY = previousKey;
+  }
+});

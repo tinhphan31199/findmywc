@@ -48,7 +48,6 @@ import {
   DEFAULT_LATITUDE_DELTA,
   easeMapCamera,
   fitMapCamera,
-  GOONG_MAP_STYLE_URL,
   HOME_ZOOM,
   lineFeature,
   MAP_AREA_ZOOM,
@@ -58,6 +57,7 @@ import {
   MIN_MAP_ZOOM,
   regionFromFeature,
 } from "../utils/goongMap";
+import { useGoongMapStyle } from "../hooks/useGoongMapStyle";
 import { useLocation } from "../hooks/useLocation";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import { useRoute } from "../hooks/useRoute";
@@ -289,6 +289,7 @@ export function HomeScreen() {
   // lại (remount MapView qua mapEpoch) thay vì màn trắng không ai biết.
   const [mapFailed, setMapFailed] = useState(false);
   const [mapEpoch, setMapEpoch] = useState(0);
+  const { enabled: mapConfigured, style: goongMapStyle, failed: goongStyleFailed, retry: retryGoongStyle } = useGoongMapStyle();
   const [focusTapEpoch, setFocusTapEpoch] = useState(0);
   // Tooltip tiêu đề WC gần tâm map nhất sau khi kéo map dừng (x/y là toạ độ
   // dp của marker trong MapView, lấy từ getPointInView; dist là khoảng
@@ -1082,12 +1083,13 @@ export function HomeScreen() {
       style={styles.root}
       onLayout={(e) => setRootH(e.nativeEvent.layout.height)}
     >
-      {GOONG_MAP_STYLE_URL ? (
-        <MapView
-          key={`home-map-${mapEpoch}`}
-          ref={mapRef}
-          style={styles.map}
-          mapStyle={GOONG_MAP_STYLE_URL}
+      {mapConfigured ? (
+        goongMapStyle ? (
+          <MapView
+            key={`home-map-${mapEpoch}`}
+            ref={mapRef}
+            style={styles.map}
+            mapStyle={goongMapStyle}
           regionDidChangeDebounceTime={0}
           onDidFinishLoadingMap={() => {
             setMarkersReady(true);
@@ -1192,16 +1194,20 @@ export function HomeScreen() {
               </ShapeSource>
           )}
         </MapView>
+        ) : (
+          <View style={[styles.map, styles.mapPlaceholder]} />
+        )
       ) : (
         <GoongMapFallback style={styles.map} />
       )}
-      {mapFailed && GOONG_MAP_STYLE_URL ? (
+      {(mapFailed || goongStyleFailed) && mapConfigured ? (
         <MapLoadOverlay
           offline={!online}
           onRetry={() => {
             setMarkersReady(false);
             setMapFailed(false);
             setMapEpoch((e) => e + 1);
+            retryGoongStyle();
           }}
         />
       ) : null}
@@ -1832,6 +1838,7 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   map: { flex: 1 },
+  mapPlaceholder: { backgroundColor: colors.mapBg },
   // Bubble tên pin gần tâm map: card trắng viền aqua, shadow teal mềm,
   // 2 dòng (tên + khoảng cách) nên bo góc thường thay vì pill.
   tipBubble: {

@@ -57,11 +57,11 @@ import { colors, fonts, outline, spacing } from "../theme";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import {
-  GOONG_MAP_STYLE_URL,
   MAP_DETAIL_ZOOM,
   MAX_MAP_ZOOM,
   MIN_MAP_ZOOM,
 } from "../utils/goongMap";
+import { useGoongMapStyle } from "../hooks/useGoongMapStyle";
 import {
   displayPlaceName,
   openLabel,
@@ -187,6 +187,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
   const [mapReady, setMapReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [mapEpoch, setMapEpoch] = useState(0);
+  const { enabled: mapConfigured, style: goongMapStyle, failed: goongStyleFailed, retry: retryGoongStyle } = useGoongMapStyle();
   //Ảnh + đánh giá chạy song song với detail thay vì nối tiếp theo detail.isSuccess.
   const photos = useQuery({
     queryKey: ["photos", id],
@@ -633,11 +634,12 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       {/* Pen Map area h255 */}
       <View style={styles.mapArea}>
         {hasCoords ? (
-          GOONG_MAP_STYLE_URL ? (
-            <MapView
-              key={`detail-map-${mapEpoch}`}
-              style={styles.map}
-              mapStyle={GOONG_MAP_STYLE_URL}
+          mapConfigured ? (
+            goongMapStyle ? (
+              <MapView
+                key={`detail-map-${mapEpoch}`}
+                style={styles.map}
+                mapStyle={goongMapStyle}
               regionDidChangeDebounceTime={0}
               onDidFinishLoadingMap={() => {
                 setMapReady(true);
@@ -691,6 +693,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 </PointAnnotation>
               )}
             </MapView>
+            ) : (
+              <View style={[styles.map, styles.mapPlaceholder]} />
+            )
           ) : (
             <GoongMapFallback style={styles.map} compact />
           )
@@ -703,13 +708,14 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             </Text>
           </View>
         )}
-        {mapFailed && hasCoords && GOONG_MAP_STYLE_URL ? (
+        {(mapFailed || goongStyleFailed) && hasCoords && mapConfigured ? (
           <MapLoadOverlay
             offline={!online}
             onRetry={() => {
               setMapReady(false);
               setMapFailed(false);
               setMapEpoch((e) => e + 1);
+              retryGoongStyle();
             }}
           />
         ) : null}
@@ -1440,6 +1446,7 @@ const styles = StyleSheet.create({
   // Kawaii Map area: h280 full-bleed với sheet bo 28 tràn lên trên.
   mapArea: { height: 280, backgroundColor: colors.mapBg },
   map: { flex: 1 },
+  mapPlaceholder: { backgroundColor: colors.mapBg },
   mapFallback: {
     flex: 1,
     backgroundColor: colors.mapBg,

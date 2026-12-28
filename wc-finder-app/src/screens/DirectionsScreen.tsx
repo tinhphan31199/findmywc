@@ -27,7 +27,8 @@ import { GoongMapFallback } from "../components/GoongMapFallback";
 import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import { ParkingSuggestions } from "../components/ParkingSuggestions";
 import { StartPointSheet } from "../components/StartPointSheet";
-import { clearNativeCameraStop, clearNativeCameraStopOnRegionChange, easeMapCamera, fitMapCamera, GOONG_MAP_STYLE_URL, HOME_ZOOM, lineFeature, MAX_MAP_ZOOM, MIN_MAP_ZOOM } from "../utils/goongMap";
+import { clearNativeCameraStop, clearNativeCameraStopOnRegionChange, easeMapCamera, fitMapCamera, HOME_ZOOM, lineFeature, MAX_MAP_ZOOM, MIN_MAP_ZOOM } from "../utils/goongMap";
+import { useGoongMapStyle } from "../hooks/useGoongMapStyle";
 import { thumbUrl } from "../utils/image";
 import { getNavigationPlaceInfo, type NavigationPlaceInfo } from "../utils/navigationPlaceInfo";
 import { DASHED_ROUTE_PATTERN_PX, dashArrayForWidth } from "../utils/navigationStyle";
@@ -133,6 +134,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
   const [mapReady, setMapReady] = useState(false);
   const [mapFailed, setMapFailed] = useState(false);
   const [mapEpoch, setMapEpoch] = useState(0);
+  const { enabled: mapConfigured, style: goongMapStyle, failed: goongStyleFailed, retry: retryGoongStyle } = useGoongMapStyle();
   const [cameraBearing, setCameraBearing] = useState(0);
   const [topHeight, setTopHeight] = useState(150);
   const [bottomHeight, setBottomHeight] = useState(220);
@@ -262,8 +264,8 @@ export function DirectionsScreen({ navigation, route }: Props) {
         {detail.isError && <TouchableOpacity style={styles.primaryButton} onPress={() => detail.refetch()}><Text style={styles.primaryText}>Thử lại</Text></TouchableOpacity>}
         <TouchableOpacity style={styles.textButton} onPress={() => navigation.goBack()}><Text style={styles.linkText}>Quay lại</Text></TouchableOpacity>
       </>}
-    </View> : GOONG_MAP_STYLE_URL ? <MapView
-      key={`directions-map-${mapEpoch}`} style={styles.map} mapStyle={GOONG_MAP_STYLE_URL}
+    </View> : mapConfigured ? (goongMapStyle ? <MapView
+      key={`directions-map-${mapEpoch}`} style={styles.map} mapStyle={goongMapStyle}
       regionDidChangeDebounceTime={0} zoomEnabled scrollEnabled pitchEnabled rotateEnabled
       attributionEnabled logoEnabled={false} compassEnabled={false}
       onDidFinishLoadingMap={() => { setMapReady(true); setMapFailed(false); }}
@@ -307,8 +309,8 @@ export function DirectionsScreen({ navigation, route }: Props) {
           <View style={styles.pinTail} />
         </View>
       </PointAnnotation>}
-    </MapView> : <GoongMapFallback style={styles.map} />}
-    {mapFailed && GOONG_MAP_STYLE_URL && <MapLoadOverlay onRetry={() => { setMapReady(false); setMapFailed(false); setMapEpoch((value) => value + 1); }} />}
+    </MapView> : <View style={[styles.map, styles.mapPlaceholder]} />) : <GoongMapFallback style={styles.map} />}
+    {(mapFailed || goongStyleFailed) && mapConfigured && <MapLoadOverlay onRetry={() => { setMapReady(false); setMapFailed(false); setMapEpoch((value) => value + 1); retryGoongStyle(); }} />}
 
     <View style={[styles.topOverlay, { top: insets.top + 12, left: insets.left + 16, right: insets.right + 16 }]} onLayout={(event) => setTopHeight(event.nativeEvent.layout.height)}>
       {nav.started ? <View style={[styles.guidance, (!nav.gpsReady || offline) && styles.guidanceWarning]} accessibilityLiveRegion="polite">
@@ -377,6 +379,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.mapBg },
   map: { flex: 1 },
+  mapPlaceholder: { backgroundColor: colors.mapBg },
   topOverlay: { position: "absolute", gap: 10 },
   previewHeader: { flexDirection: "row", alignItems: "center", gap: 10, padding: 10, backgroundColor: colors.surface, borderRadius: 24, elevation: 5, shadowColor: colors.ink, shadowOpacity: 0.12, shadowRadius: 12, shadowOffset: { width: 0, height: 4 } },
   iconButton: { width: 48, height: 48, alignItems: "center", justifyContent: "center" },

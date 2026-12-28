@@ -45,6 +45,68 @@ export const GOONG_MAP_STYLE_URL: string | null = maptilesKey
   ? `https://tiles.goong.io/assets/goong_map_web.json?api_key=${encodeURIComponent(maptilesKey)}`
   : null;
 
+export type GoongMapStyle = {
+  layers: unknown[];
+  [key: string]: unknown;
+};
+
+function isGoongPoiLayer(layer: unknown): boolean {
+  if (!layer || typeof layer !== "object") return false;
+  const id = (layer as { id?: unknown }).id;
+  return typeof id === "string" && id.startsWith("poi-");
+}
+
+export function stripGoongPoiLayers(style: GoongMapStyle): GoongMapStyle {
+  return {
+    ...style,
+    layers: style.layers.filter((layer) => !isGoongPoiLayer(layer)),
+  };
+}
+
+function isGoongMapStyle(value: unknown): value is GoongMapStyle {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Array.isArray((value as { layers?: unknown }).layers)
+  );
+}
+
+let cachedGoongMapStyle: GoongMapStyle | null = null;
+let goongMapStyleRequest: Promise<GoongMapStyle> | null = null;
+
+export function getCachedGoongMapStyle(): GoongMapStyle | null {
+  return cachedGoongMapStyle;
+}
+
+export function loadGoongMapStyle(): Promise<GoongMapStyle> {
+  if (cachedGoongMapStyle) return Promise.resolve(cachedGoongMapStyle);
+  if (!GOONG_MAP_STYLE_URL) {
+    return Promise.reject(new Error("Goong map style is not configured"));
+  }
+  if (!goongMapStyleRequest) {
+    goongMapStyleRequest = fetch(GOONG_MAP_STYLE_URL)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Goong map style HTTP ${response.status}`);
+        }
+        return response.json() as Promise<unknown>;
+      })
+      .then((data) => {
+        if (!isGoongMapStyle(data)) {
+          throw new Error("Goong map style is invalid");
+        }
+        cachedGoongMapStyle = stripGoongPoiLayers(data);
+        return cachedGoongMapStyle;
+      })
+      .catch((error) => {
+        goongMapStyleRequest = null;
+        throw error;
+      });
+  }
+  return goongMapStyleRequest;
+}
+
 export function regionFromFeature(
   feature: Feature<Point, RegionPayload>,
 ): MapRegion {

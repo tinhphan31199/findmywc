@@ -1,11 +1,27 @@
+import logging
 import math
 import re
+import time
 
 import httpx
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
-OVERPASS_TIMEOUT_SECONDS = 10
-OVERPASS_QUERY_TIMEOUT_SECONDS = 8
+# Cùng danh sách mirror với app/workers/osm_import.py: overpass-api.de có thể
+# từ chối kết nối hoặc quá tải; lz4/z cùng cluster nhưng queue khác,
+# private.coffee là mirror cộng đồng cuối.
+OVERPASS_MIRRORS = [
+    OVERPASS_URL,
+    "https://lz4.overpass-api.de/api/interpreter",
+    "https://z.overpass-api.de/api/interpreter",
+    "https://overpass.private.coffee/api/interpreter",
+]
+# Giới hạn tổng thời gian dưới timeout 8s phía app mobile để vẫn nhận được
+# kết quả sau khi thử mirror thay vì bị client cắt kết nối.
+OVERPASS_TIMEOUT_SECONDS = 4.0
+OVERPASS_TOTAL_TIMEOUT_SECONDS = 6.5
+OVERPASS_QUERY_TIMEOUT_SECONDS = 4
+
+log = logging.getLogger(__name__)
 
 _RESTRICTED_ACCESS = {"no", "private", "employees", "residents", "customers", "permit"}
 _COVERED_PARKING = {"underground", "multi-storey", "roof", "building", "garage_boxes"}
@@ -233,6 +249,42 @@ def parse_parking_elements(
     return results
 
 
+def _fetch_overpass_parking(query: str, timeout: float) -> dict:
+    total_budget = max(float(timeout), OVERPASS_TOTAL_TIMEOUT_SECONDS)
+    deadline = time.monotonic() + total_budget
+    last_error: Exception | None = None
+    headers = {
+        "User-Agent": "Flushy-wc-finder/1.0 (Android app)",
+        "Accept": "application/json",
+    }
+    for url in OVERPASS_MIRRORS:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        try:
+            response = httpx.post(
+                url,
+                data={"data": query},
+                headers=headers,
+                timeout=min(float(timeout), remaining),
+            )
+            response.raise_for_status()
+            data = response.json()
+            if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
+                raise ValueError("invalid overpass payload")
+            return data
+        except (httpx.HTTPError, ValueError) as e:
+            last_error = e
+            log.warning(
+                "parking Overpass mirror lỗi (%s): %s",
+                url,
+                type(e).__name__,
+            )
+    if last_error is not None:
+        raise last_error
+    raise httpx.TimeoutException("Overpass timeout")
+
+
 def nearby_parking(
     lat: float,
     lng: float,
@@ -244,19 +296,7 @@ def nearby_parking(
     if mode not in {"motorbike", "car"}:
         raise ValueError("unsupported parking mode")
     query = build_parking_query(lat, lng, radius_m)
-    response = httpx.post(
-        OVERPASS_URL,
-        data={"data": query},
-        headers={
-            "User-Agent": "Flushy-wc-finder/1.0 (Android app)",
-            "Accept": "application/json",
-        },
-        timeout=timeout,
-    )
-    response.raise_for_status()
-    data = response.json()
-    if not isinstance(data, dict) or not isinstance(data.get("elements"), list):
-        raise ValueError("invalid overpass payload")
+    data = _fetch_overpass_parking(query, timeout)
     return parse_parking_elements(
         data["elements"], lat, lng, mode, radius_m=radius_m, limit=limit
     )
