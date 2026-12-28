@@ -11,6 +11,8 @@ class Toilet(Base):
     name: Mapped[str] = mapped_column(String(255), nullable=True)
     location = mapped_column(Geography("POINT", 4326), nullable=False)
     address: Mapped[str] = mapped_column(Text, nullable=True)
+    ward: Mapped[str] = mapped_column(String(255), nullable=True)
+    landmarks: Mapped[str] = mapped_column(Text, nullable=True)
     content: Mapped[str] = mapped_column(Text, nullable=True)
     source: Mapped[str] = mapped_column(String(50), nullable=False, default="COMMUNITY")
     source_id: Mapped[str] = mapped_column(String(255), nullable=True)

@@ -25,6 +25,8 @@ public sealed class WcCsvRow
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public string? Address { get; init; }
+    public string? Ward { get; init; }
+    public string? Landmarks { get; init; }
     public string? Content { get; init; }
     public string? ToiletType { get; init; }
     public string? Gender { get; init; }
@@ -79,7 +81,7 @@ public static class WcCsv
 {
     public static readonly string[] Columns =
     [
-        "id", "name", "latitude", "longitude", "address", "content",
+        "id", "name", "latitude", "longitude", "address", "ward", "landmarks", "content",
         "toilet_type", "gender", "is_free", "is_open_24h", "opening_hours",
         "opening_time", "closing_time", "wheelchair", "baby_changing",
         "bidet", "shower", "source", "source_id", "status",
@@ -330,6 +332,18 @@ public static class WcCsv
                 AddRowError("address", "address tối đa 2000 ký tự.");
             }
 
+            var ward = NullIfEmpty(GetClean("ward"));
+            if (ward is not null && ward.Length > DomainRules.MaxWardLength)
+            {
+                AddRowError("ward", "ward tối đa 255 ký tự.");
+            }
+
+            var landmarks = NullIfEmpty(GetClean("landmarks"));
+            if (landmarks is not null && landmarks.Length > DomainRules.MaxLandmarksLength)
+            {
+                AddRowError("landmarks", "landmarks tối đa 2000 ký tự.");
+            }
+
             var content = NullIfEmpty(GetClean("content"));
             if (content is not null && content.Length > DomainRules.MaxContentLength)
             {
@@ -516,6 +530,8 @@ public static class WcCsv
                 Latitude = latitude,
                 Longitude = longitude,
                 Address = address,
+                Ward = ward,
+                Landmarks = landmarks,
                 Content = content,
                 ToiletType = toiletType,
                 Gender = gender,
@@ -571,6 +587,8 @@ public static class WcCsv
                 FormatDouble(row.Latitude),
                 FormatDouble(row.Longitude),
                 EscapeFormula(row.Address),
+                EscapeFormula(row.Ward),
+                EscapeFormula(row.Landmarks),
                 EscapeFormula(row.Content),
                 EscapeFormula(row.ToiletType),
                 EscapeFormula(row.Gender),

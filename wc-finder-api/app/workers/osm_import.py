@@ -2,6 +2,7 @@ import argparse
 import logging
 import re
 import time
+import unicodedata
 import httpx
 
 OVERPASS = "https://overpass-api.de/api/interpreter"
@@ -55,6 +56,66 @@ def _yn(v) -> bool | None:
     if v == "no":
         return False
     return None
+
+
+def _fold(value: str) -> str:
+    s = (value or "").strip().lower().replace("đ", "d")
+    s = unicodedata.normalize("NFD", s)
+    s = "".join(ch for ch in s if unicodedata.category(ch) != "Mn")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+_WARD_PREFIXES = ("phuong ", "xa ", "thi tran ", "ward ", "commune ")
+
+
+def _is_ward_name(value: str) -> bool:
+    low = _fold(value)
+    return low == "phuong" or low == "xa" or low.startswith(_WARD_PREFIXES)
+
+
+def extract_ward(*candidates) -> str | None:
+    vals = []
+    for c in candidates:
+        if isinstance(c, str):
+            v = c.strip()
+            if v and v not in vals:
+                vals.append(v)
+    for v in vals:
+        if _is_ward_name(v):
+            return v[:255]
+    return vals[0][:255] if vals else None
+
+
+def _collect_landmarks(*values) -> str | None:
+    seen: set[str] = set()
+    out: list[str] = []
+    for value in values:
+        if not value:
+            continue
+        if isinstance(value, str):
+            raw_items = re.split(r"[\n,;]+", value)
+        elif isinstance(value, (list, tuple, set)):
+            raw_items = []
+            for x in value:
+                if isinstance(x, str):
+                    raw_items.extend(re.split(r"[\n,;]+", x))
+                elif isinstance(x, dict):
+                    raw_items.append(str(x.get("name") or x.get("ten") or ""))
+        elif isinstance(value, dict):
+            raw_items = [str(value.get("name") or value.get("ten") or "")]
+        else:
+            continue
+        for raw in raw_items:
+            item = str(raw).strip()
+            if not item:
+                continue
+            key = item.lower()
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(item)
+    joined = ", ".join(out)
+    return joined[:2000] or None
 
 
 def build_address(tags: dict) -> str | None:
@@ -163,6 +224,11 @@ def map_tags(tags: dict) -> dict:
         "name": (tags.get("name") or "").strip() or None,
         "operator": (tags.get("operator") or "").strip() or None,
         "address": build_address(tags),
+        "ward": extract_ward(
+            tags.get("addr:ward"), tags.get("addr:suburb"), tags.get("addr:district")),
+        "landmarks": _collect_landmarks(
+            tags.get("landmark"), tags.get("nearest_landmark"),
+            tags.get("landmarks"), tags.get("tourism")),
         "gender": gender,
     }
 
@@ -191,6 +257,8 @@ def build_upsert_record(element: dict) -> dict:
     return {
         "name": name,
         "address": mapped.get("address"),
+        "ward": mapped.get("ward"),
+        "landmarks": mapped.get("landmarks"),
         "operator": mapped.get("operator"),
         "latitude": lat,
         "longitude": lon,
@@ -441,6 +509,12 @@ def build_wcway_record(item: dict) -> dict:
         if p and p not in address_parts:
             address_parts.append(p)
     address = ", ".join(address_parts) if address_parts else None
+    ward = extract_ward(
+        item.get("ward"), item.get("phuong"), item.get("phuong_xa"), dist, sub)
+    landmarks = _collect_landmarks(
+        item.get("nearest_landmark"), item.get("landmarks"),
+        item.get("nearby_landmarks"), item.get("dia_diem_xung_quanh"),
+        item.get("nearest_station"))
 
     source_id = item.get("id") or item.get("wcway_url")
     if not source_id and lat is not None and lon is not None:
@@ -448,6 +522,8 @@ def build_wcway_record(item: dict) -> dict:
     return {
         "name": name,
         "address": address,
+        "ward": ward,
+        "landmarks": landmarks,
         "operator": (item.get("operator") or None),
         "latitude": lat,
         "longitude": lon,
@@ -524,10 +600,27 @@ def upsert_record(db, record: dict):
     lat, lng = record["latitude"], record["longitude"]
     existing = search_nearby(db, lat, lng, DEDUP_RADIUS_M, 5)
     if existing:
+        try:
+            import uuid as _uuid
+            t = db.get(Toilet, _uuid.UUID(str(existing[0]["id"])))
+            if t is not None:
+                changed = False
+                if record.get("ward") and not (getattr(t, "ward", None) or "").strip():
+                    t.ward = record["ward"][:255]
+                    changed = True
+                if record.get("landmarks") and not (getattr(t, "landmarks", None) or "").strip():
+                    t.landmarks = record["landmarks"][:2000]
+                    changed = True
+                if changed:
+                    db.commit()
+        except Exception:
+            db.rollback()
         return {"deduped": True}
     t = Toilet(
         name=record.get("name"),
         address=record.get("address"),
+        ward=record.get("ward"),
+        landmarks=record.get("landmarks"),
         is_free=record.get("is_free"),
         wheelchair=record.get("wheelchair"),
         baby_changing=record.get("baby_changing"),

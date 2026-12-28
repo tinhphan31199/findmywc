@@ -18,6 +18,7 @@ from app.models.toilet import Toilet
 from app.repositories.toilet_repository import (
     search_nearby, search_nearby_with_total, count_nearby, items_by_ids)
 from app.services import elastic_service
+from app.services.place_search_service import resolve_place
 from app.services.gamification_service import (
     ACTION_TOILET_ADDED,
     get_gamification_summary,
@@ -65,12 +66,20 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     hit = cache_get(key)
     if hit is not None:
         return hit
+    resolved_place = None
+    search_q = q
     if q:
-        # ES-first: text search bỏ dấu, khớp cụm từ trong name/address
-        # (address đã chứa phường/quận/tỉnh); không giới hạn bán kính —
-        # từ khóa khớp ở đâu cũng trả, rank theo relevance rồi khoảng
-        # cách. Lỗi/chưa cấu hình -> ILIKE.
-        es = elastic_service.search_ids(q, lat, lng, limit, offset)
+        resolved_place = resolve_place(q, lat, lng)
+        if resolved_place:
+            # Query WCs around the resolved landmark instead of filtering by text.
+            lat = float(resolved_place["latitude"])
+            lng = float(resolved_place["longitude"])
+            search_q = None
+    if search_q:
+        # ES-first: text search bỏ dấu, khớp cụm từ trong name/address/ward/landmarks;
+        # không giới hạn bán kính — từ khóa khớp ở đâu cũng trả, rank theo
+        # relevance rồi khoảng cách. Lỗi/chưa cấu hình -> ILIKE.
+        es = elastic_service.search_ids(search_q, lat, lng, limit, offset)
         if es is not None:
             items = items_by_ids(db, es["ids"], lat, lng, free_only, wheelchair,
                                  gender, open_now, toilet_type)
@@ -81,7 +90,7 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
             cache_set(key, resp, ttl=60)
             return resp
         # ILIKE không hiểu % _ -> đổi thành space để khỏi thành wildcard.
-        q = q.replace("%", " ").replace("_", " ")
+        search_q = search_q.replace("%", " ").replace("_", " ")
     # Over-fetch when filtering by open state: the SQL pre-filter is
     # is_open_24h-based, so widen the pool then tighten in Python with the
     # hours-aware resolved open_now. Pool luôn lấy từ đầu rồi cắt theo
@@ -90,17 +99,19 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
         # P2: path phổ biến nhất chỉ cần 1 query (items + total).
         items, total = search_nearby_with_total(db, lat, lng, radius, limit, free_only, wheelchair,
                                                 gender, open_now, toilet_type=toilet_type,
-                                                offset=offset, q=q)
+                                                offset=offset, q=search_q)
         items = apply_open_filter(items, open_now)[:limit]
     else:
         pool = search_nearby(db, lat, lng, radius, min(100, (offset + limit) * 5),
                              free_only, wheelchair, gender, open_now, toilet_type=toilet_type,
-                             q=q)
+                             q=search_q)
         items = apply_open_filter(pool, open_now)[offset:offset + limit]
         total = count_nearby(db, lat, lng, radius, free_only, wheelchair, gender, open_now,
-                             toilet_type=toilet_type, q=q)
+                             toilet_type=toilet_type, q=search_q)
     items = rank_items(items, radius, sort)
     resp = {"items": items, "total": total}
+    if resolved_place is not None:
+        resp["place"] = resolved_place
     cache_set(key, resp, ttl=60)
     return resp
 
@@ -155,6 +166,8 @@ def detail(request: Request, toilet_id: str,
         "toilet_type": t.toilet_type,
         "source": t.source,
         "address": t.address,
+        "ward": getattr(t, "ward", None),
+        "landmarks": getattr(t, "landmarks", None),
         "content": t.content,
         "gender": t.gender,
         "location": {"latitude": lat, "longitude": lng},
@@ -225,6 +238,7 @@ def _apply_score_overrides(t: Toilet, payload: ToiletFields) -> None:
 def _index_doc(t: Toilet, lat: float, lng: float) -> dict:
     return {
         "id": str(t.id), "name": t.name, "address": t.address,
+        "ward": getattr(t, "ward", None), "landmarks": getattr(t, "landmarks", None),
         "toilet_type": t.toilet_type, "gender": t.gender,
         "is_free": t.is_free, "wheelchair": t.wheelchair,
         "baby_changing": t.baby_changing, "bidet": t.bidet, "shower": t.shower,
@@ -267,6 +281,8 @@ def _manage_response(db: Session, t: Toilet) -> dict:
         "id": str(t.id),
         "name": t.name,
         "address": t.address,
+        "ward": getattr(t, "ward", None),
+        "landmarks": getattr(t, "landmarks", None),
         "content": t.content,
         "status": t.status,
         "verification_status": t.verification_status,
@@ -312,6 +328,8 @@ def _do_create(payload: ToiletCreateRequest, user_id: str | None, db: Session,
     t = Toilet(
         name=(payload.name or "").strip()[:255] or None,
         address=payload.address,
+        ward=(payload.ward or "").strip()[:255] or None,
+        landmarks=(payload.landmarks or "").strip()[:2000] or None,
         content=payload.content,
         toilet_type=_enum_value(payload.type),
         gender=_enum_value(payload.gender),
@@ -421,6 +439,10 @@ def update_toilet(request: Request, toilet_id: str, payload: ToiletUpdateRequest
             t.name = (payload.name or "").strip()[:255] or None
         if "address" in fields:
             t.address = payload.address
+        if "ward" in fields:
+            t.ward = (payload.ward or "").strip()[:255] or None
+        if "landmarks" in fields:
+            t.landmarks = (payload.landmarks or "").strip()[:2000] or None
         if "content" in fields:
             t.content = payload.content
         if "type" in fields:

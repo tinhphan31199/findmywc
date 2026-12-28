@@ -1,26 +1,57 @@
 using System.Net;
 using System.Text;
+using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Text.Unicode;
 using Dapper;
+using Npgsql;
 using WcFinderAdmin.Api.Configuration;
 using WcFinderAdmin.Api.Data;
 
 namespace WcFinderAdmin.Api.Services;
+
+public sealed record OpenSearchSyncResult(int Indexed, int Batches, DateTimeOffset SyncedAt);
+
+public enum OpenSearchSyncFailure
+{
+    NotConfigured,
+    Unavailable,
+}
+
+public sealed class OpenSearchSyncException : Exception
+{
+    public OpenSearchSyncFailure Failure { get; }
+
+    public OpenSearchSyncException(
+        OpenSearchSyncFailure failure,
+        string message,
+        Exception? innerException = null)
+        : base(message, innerException)
+    {
+        Failure = failure;
+    }
+}
 
 public interface IOpenSearchClient
 {
     Task ReindexToiletAsync(Guid id, CancellationToken cancellationToken = default);
     Task ReindexToiletsAsync(IEnumerable<Guid> ids, CancellationToken cancellationToken = default);
     Task DeleteDocAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<OpenSearchSyncResult> ReindexAllAsync(CancellationToken cancellationToken = default);
 }
 
 public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        Encoder = JavaScriptEncoder.Create(UnicodeRanges.All),
+    };
+
     private const string IndexName = "toilets";
     private const int CooldownSeconds = 60;
     private const int BulkBatchSize = 500;
 
-    private const string IndexMappingJson = """
+    internal const string IndexMappingJson = """
     {
       "settings": {
         "number_of_shards": 1,
@@ -39,6 +70,8 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         "properties": {
           "name": {"type": "text", "analyzer": "vi_fold"},
           "address": {"type": "text", "analyzer": "vi_fold"},
+          "ward": {"type": "text", "analyzer": "vi_fold"},
+          "landmarks": {"type": "text", "analyzer": "vi_fold"},
           "toilet_type": {"type": "keyword"},
           "gender": {"type": "keyword"},
           "is_free": {"type": "boolean"},
@@ -57,10 +90,21 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
     }
     """;
 
-    private const string ToiletSyncSql = """
+    internal const string ContextMappingJson = """
+    {
+      "properties": {
+        "ward": {"type": "text", "analyzer": "vi_fold"},
+        "landmarks": {"type": "text", "analyzer": "vi_fold"}
+      }
+    }
+    """;
+
+    private const string ToiletSyncSelectSql = """
         SELECT id AS Id,
                name AS Name,
                address AS Address,
+               ward AS Ward,
+               landmarks AS Landmarks,
                toilet_type AS ToiletType,
                gender AS Gender,
                is_free AS IsFree,
@@ -76,13 +120,17 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
                ST_Y(location::geometry) AS Latitude,
                ST_X(location::geometry) AS Longitude
         FROM toilets
-        WHERE id = ANY(@Ids)
         """;
+
+    private const string ToiletSyncSql = ToiletSyncSelectSql + "\nWHERE id = ANY(@Ids)";
+    private const string FirstSyncBatchSql = ToiletSyncSelectSql + "\nORDER BY id\nLIMIT @Limit";
+    private const string NextSyncBatchSql = ToiletSyncSelectSql + "\nWHERE id > @AfterId\nORDER BY id\nLIMIT @Limit";
 
     private readonly Database _database;
     private readonly ILogger<OpenSearchClient> _logger;
     private readonly TimeProvider _timeProvider;
     private readonly SemaphoreSlim _ensureLock = new(1, 1);
+    private readonly SemaphoreSlim _syncLock = new(1, 1);
     private readonly bool _enabled;
     private readonly HttpClient? _http;
     private readonly string? _baseUrl;
@@ -182,33 +230,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
                 }
 
                 await EnsureIndexAsync(cancellationToken);
-                var ndjson = new StringBuilder();
-                foreach (var document in documents)
-                {
-                    ndjson.Append("{\"index\":{\"_index\":\"")
-                        .Append(IndexName)
-                        .Append("\",\"_id\":\"")
-                        .Append(document.Id.ToString("D"))
-                        .Append("\"}}\n");
-                    ndjson.Append(JsonSerializer.Serialize(document.Body)).Append('\n');
-                }
-
-                using var request = CreateRequest(HttpMethod.Post, "/_bulk", ndjson.ToString(), "application/x-ndjson");
-                using var response = await _http!.SendAsync(request, cancellationToken);
-                if (!response.IsSuccessStatusCode)
-                {
-                    var body = await response.Content.ReadAsStringAsync(cancellationToken);
-                    throw new HttpRequestException(
-                        $"OpenSearch bulk returned {(int)response.StatusCode}: {Truncate(body)}");
-                }
-
-                var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-                if (responseBody.Contains("\"errors\":true", StringComparison.Ordinal))
-                {
-                    _logger.LogWarning(
-                        "OpenSearch bulk returned item errors for {Count} documents (fail-soft).",
-                        documents.Count);
-                }
+                await BulkIndexDocumentsAsync(documents, failOnItemErrors: false, cancellationToken);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -219,6 +241,86 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         {
             MarkDown();
             _logger.LogWarning("OpenSearch bulk reindex failed (fail-soft): {Message}", ex.Message);
+        }
+    }
+
+    public async Task<OpenSearchSyncResult> ReindexAllAsync(CancellationToken cancellationToken = default)
+    {
+        if (!_enabled || _http is null)
+        {
+            throw new OpenSearchSyncException(
+                OpenSearchSyncFailure.NotConfigured,
+                "OpenSearch chưa được cấu hình.");
+        }
+
+        // Đồng bộ tường minh luôn thử lại dù side effect trước đó đã đánh dấu down.
+        Interlocked.Exchange(ref _downUntilTicks, 0);
+        await _syncLock.WaitAsync(cancellationToken);
+        try
+        {
+            try
+            {
+                await EnsureIndexAsync(cancellationToken, forceMappingUpdate: true);
+
+                var indexed = 0;
+                var batches = 0;
+                Guid? afterId = null;
+
+                await using var connection = await _database.OpenAsync(cancellationToken);
+                while (true)
+                {
+                    var rows = (afterId is null
+                        ? await connection.QueryAsync<ToiletDocRow>(new CommandDefinition(
+                            FirstSyncBatchSql,
+                            new { Limit = BulkBatchSize },
+                            cancellationToken: cancellationToken))
+                        : await connection.QueryAsync<ToiletDocRow>(new CommandDefinition(
+                            NextSyncBatchSql,
+                            new { AfterId = afterId.Value, Limit = BulkBatchSize },
+                            cancellationToken: cancellationToken))).ToList();
+                    if (rows.Count == 0)
+                    {
+                        break;
+                    }
+
+                    var documents = rows.Select(ToDocument).ToList();
+                    await BulkIndexDocumentsAsync(documents, failOnItemErrors: true, cancellationToken);
+                    indexed += documents.Count;
+                    batches++;
+                    afterId = rows[^1].Id;
+
+                    if (rows.Count < BulkBatchSize)
+                    {
+                        break;
+                    }
+                }
+
+                await RefreshIndexAsync(cancellationToken);
+                return new OpenSearchSyncResult(indexed, batches, _timeProvider.GetUtcNow());
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (OpenSearchSyncException ex)
+            {
+                MarkDown();
+                _logger.LogWarning("OpenSearch full reindex failed: {Message}", ex.Message);
+                throw;
+            }
+            catch (Exception ex) when (ex is not NpgsqlException)
+            {
+                MarkDown();
+                _logger.LogWarning("OpenSearch full reindex failed: {Message}", ex.Message);
+                throw new OpenSearchSyncException(
+                    OpenSearchSyncFailure.Unavailable,
+                    "OpenSearch không phản hồi hoặc trả về lỗi.",
+                    ex);
+            }
+        }
+        finally
+        {
+            _syncLock.Release();
         }
     }
 
@@ -258,6 +360,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
     {
         _http?.Dispose();
         _ensureLock.Dispose();
+        _syncLock.Dispose();
     }
 
     private async Task<List<SearchDocument>> LoadDocumentsAsync(
@@ -273,12 +376,14 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         return rows.Select(ToDocument).ToList();
     }
 
-    private static SearchDocument ToDocument(ToiletDocRow row)
+    internal static SearchDocument ToDocument(ToiletDocRow row)
     {
         var body = new Dictionary<string, object?>
         {
             ["name"] = row.Name,
             ["address"] = row.Address,
+            ["ward"] = row.Ward,
+            ["landmarks"] = row.Landmarks,
             ["toilet_type"] = row.ToiletType,
             ["gender"] = row.Gender,
             ["is_free"] = row.IsFree,
@@ -301,9 +406,126 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         return new SearchDocument(row.Id, body);
     }
 
+    internal static string BuildBulkNdjson(IReadOnlyList<SearchDocument> documents)
+    {
+        var ndjson = new StringBuilder();
+        foreach (var document in documents)
+        {
+            ndjson.Append("{\"index\":{\"_index\":\"")
+                .Append(IndexName)
+                .Append("\",\"_id\":\"")
+                .Append(document.Id.ToString("D"))
+                .Append("\"}}\n");
+            ndjson.Append(JsonSerializer.Serialize(document.Body, JsonOptions)).Append('\n');
+        }
+
+        return ndjson.ToString();
+    }
+
+    internal static int CountBulkErrors(string responseBody)
+    {
+        if (string.IsNullOrWhiteSpace(responseBody))
+        {
+            return 0;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(responseBody);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !root.TryGetProperty("errors", out var errors)
+                || errors.ValueKind != JsonValueKind.True)
+            {
+                return 0;
+            }
+
+            var failed = 0;
+            if (root.TryGetProperty("items", out var items) && items.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in items.EnumerateArray())
+                {
+                    if (item.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    foreach (var operation in item.EnumerateObject())
+                    {
+                        if (operation.Value.ValueKind == JsonValueKind.Object
+                            && operation.Value.TryGetProperty("error", out var error)
+                            && error.ValueKind != JsonValueKind.Null)
+                        {
+                            failed++;
+                        }
+                        break;
+                    }
+                }
+            }
+
+            return failed > 0 ? failed : 1;
+        }
+        catch (JsonException)
+        {
+            return responseBody.Contains("\"errors\":true", StringComparison.Ordinal) ? 1 : 0;
+        }
+    }
+
+    private async Task BulkIndexDocumentsAsync(
+        IReadOnlyList<SearchDocument> documents,
+        bool failOnItemErrors,
+        CancellationToken cancellationToken)
+    {
+        if (documents.Count == 0)
+        {
+            return;
+        }
+
+        var ndjson = BuildBulkNdjson(documents);
+        using var request = CreateRequest(HttpMethod.Post, "/_bulk", ndjson, "application/x-ndjson");
+        using var response = await _http!.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new OpenSearchSyncException(
+                OpenSearchSyncFailure.Unavailable,
+                $"OpenSearch bulk returned {(int)response.StatusCode}: {Truncate(body)}");
+        }
+
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+        var failedItems = CountBulkErrors(responseBody);
+        if (failedItems > 0)
+        {
+            if (failOnItemErrors)
+            {
+                throw new OpenSearchSyncException(
+                    OpenSearchSyncFailure.Unavailable,
+                    $"OpenSearch bulk returned {failedItems} item errors for {documents.Count} documents.");
+            }
+
+            _logger.LogWarning(
+                "OpenSearch bulk returned {Failed}/{Count} item errors (fail-soft).",
+                failedItems,
+                documents.Count);
+        }
+    }
+
+    private async Task RefreshIndexAsync(CancellationToken cancellationToken)
+    {
+        using var request = CreateRequest(HttpMethod.Post, $"/{IndexName}/_refresh");
+        using var response = await _http!.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new OpenSearchSyncException(
+                OpenSearchSyncFailure.Unavailable,
+                $"OpenSearch refresh returned {(int)response.StatusCode}: {Truncate(body)}");
+        }
+    }
+
     private async Task IndexDocumentAsync(SearchDocument document, CancellationToken cancellationToken)
     {
-        var json = JsonSerializer.Serialize(document.Body);
+        var json = JsonSerializer.Serialize(document.Body, JsonOptions);
         using var request = CreateRequest(HttpMethod.Put, $"/{IndexName}/_doc/{document.Id:D}", json, "application/json");
         using var response = await _http!.SendAsync(request, cancellationToken);
         if (!response.IsSuccessStatusCode)
@@ -314,10 +536,16 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
         }
     }
 
-    private async Task EnsureIndexAsync(CancellationToken cancellationToken)
+    private async Task EnsureIndexAsync(
+        CancellationToken cancellationToken,
+        bool forceMappingUpdate = false)
     {
         if (_indexEnsured)
         {
+            if (forceMappingUpdate)
+            {
+                await TryUpdateContextMappingAsync(cancellationToken);
+            }
             return;
         }
 
@@ -335,6 +563,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
                 if (headResponse.IsSuccessStatusCode)
                 {
                     _indexEnsured = true;
+                    await TryUpdateContextMappingAsync(cancellationToken);
                     return;
                 }
 
@@ -348,7 +577,8 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
 
             using var putRequest = CreateRequest(HttpMethod.Put, $"/{IndexName}", IndexMappingJson, "application/json");
             using var putResponse = await _http!.SendAsync(putRequest, cancellationToken);
-            if (!putResponse.IsSuccessStatusCode)
+            var indexCreated = putResponse.IsSuccessStatusCode;
+            if (!indexCreated)
             {
                 var body = await putResponse.Content.ReadAsStringAsync(cancellationToken);
                 if (!body.Contains("resource_already_exists_exception", StringComparison.OrdinalIgnoreCase))
@@ -359,10 +589,45 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
             }
 
             _indexEnsured = true;
+            if (!indexCreated)
+            {
+                await TryUpdateContextMappingAsync(cancellationToken);
+            }
         }
         finally
         {
             _ensureLock.Release();
+        }
+    }
+
+    private async Task TryUpdateContextMappingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var request = CreateRequest(
+                HttpMethod.Put,
+                $"/{IndexName}/_mapping",
+                ContextMappingJson,
+                "application/json");
+            using var response = await _http!.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                _logger.LogWarning(
+                    "OpenSearch context mapping update failed (fail-soft): HTTP {Status} {Body}",
+                    (int)response.StatusCode,
+                    Truncate(body));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(
+                "OpenSearch context mapping update failed (fail-soft): {Message}",
+                ex.Message);
         }
     }
 
@@ -398,15 +663,17 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
     {
         return _timeProvider.GetUtcNow().UtcTicks < Interlocked.Read(ref _downUntilTicks);
     }
-
-    private sealed record SearchDocument(Guid Id, Dictionary<string, object?> Body);
 }
+
+internal sealed record SearchDocument(Guid Id, Dictionary<string, object?> Body);
 
 internal sealed class ToiletDocRow
 {
     public Guid Id { get; set; }
     public string? Name { get; set; }
     public string? Address { get; set; }
+    public string? Ward { get; set; }
+    public string? Landmarks { get; set; }
     public string? ToiletType { get; set; }
     public string? Gender { get; set; }
     public bool? IsFree { get; set; }

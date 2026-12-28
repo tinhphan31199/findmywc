@@ -9,10 +9,11 @@ FastAPI và cung cấp API cho `wc-finder-admin` (Next.js).
 - Phân quyền theo 4 vai trò `SUPER_ADMIN`, `ADMIN`, `MODERATOR`, `VIEWER`.
 - Nghiệp vụ: dashboard, CRUD/kiểm duyệt WC (chặn tạo trùng trong bán kính 30m), upload & kiểm duyệt ảnh (lọc EXIF/metadata trước khi lưu), hàng đợi báo cáo (cập nhật kèm trạng thái/xác minh WC), đánh giá kèm ảnh, người dùng (chỉ đọc), tỉnh/phường, import/export CSV, quản trị viên, audit log.
 - Migration khởi động tự tạo `admin_users`, `admin_refresh_tokens`, `admin_audit_logs`; không tạo/sửa schema nghiệp vụ của FastAPI.
-- Tích hợp ngoài DB đều fail-soft (log cảnh báo, không làm request thất bại):
+- Tích hợp ngoài DB đều fail-soft với side effect tự động (log cảnh báo, không làm request thất bại):
   - Redis: `INCR nearby:ver`, `SCAN+DEL` các key `provinces:*`, `wards:*`.
-  - OpenSearch (tùy chọn): tạo index `toilets` và index/delete document theo schema tương đương FastAPI.
+  - OpenSearch (tùy chọn): tạo index `toilets`, cập nhật mapping `ward`/`landmarks` (analyzer tiếng Việt `vi_fold`), index/delete document theo schema tương đương FastAPI.
   - S3/MinIO (tùy chọn): lưu ảnh upload key `toilets/<uuid>.<ext>` sau khi loại bỏ metadata, xoá object khi xoá WC.
+- Đồng bộ OpenSearch toàn bộ (thủ công): `POST /api/admin/toilets/reindex` (quyền `import.run`) đọc toàn bộ WC theo keyset từ DB, cập nhật mapping hiện có, bulk index 500 tài liệu/lô gồm cả `ward`/`landmarks`, refresh index và trả `{indexed, batches, syncedAt}`. Khác với side effect fail-soft, lỗi được báo rõ: `503` khi chưa cấu hình `ELASTICSEARCH_URL`, `502` khi OpenSearch lỗi; mỗi lần chạy ghi audit `toilet.reindex`.
 
 ## Yêu cầu
 
@@ -100,7 +101,7 @@ Tiền tố chung `/api/admin` (trừ `/health`):
 
 - Auth: `POST /auth/login`, `/auth/refresh`, `/auth/logout`; `GET/PATCH /auth/me`; `POST /auth/change-password`.
 - `GET /dashboard`.
-- `/toilets` (list, detail, create, update, delete, status), `/toilets/export`, `POST /toilets/import?dryRun=`.
+- `/toilets` (list, detail, create, update, delete, status), `/toilets/export`, `POST /toilets/import?dryRun=`, `POST /toilets/reindex` (đồng bộ toàn bộ OpenSearch, quyền `import.run`).
 - `/toilets/{id}/photos`, `PATCH /photos/{id}`.
 - `/reports`, `PATCH /reports/{id}`.
 - `/reviews`, `DELETE /reviews/{id}`.

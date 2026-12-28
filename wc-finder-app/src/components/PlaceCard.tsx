@@ -59,12 +59,33 @@ export const PlaceCard = memo(function PlaceCard({
     iconLabel === displayName.trim().toLowerCase()
       ? category
       : `${category} · ${icon.label}`;
+  const subLineText = showAddress ? `${subLabel} · ${toilet.address}` : subLabel;
+  const contextParts = [toilet.ward, toilet.landmarks]
+    .map((value) => value?.trim() ?? "")
+    .filter(
+      (part, index, arr) =>
+        !!part &&
+        !subLineText.toLowerCase().includes(part.toLowerCase()) &&
+        arr.findIndex((value) => value.toLowerCase() === part.toLowerCase()) ===
+          index,
+    );
+  const contextLine = contextParts.join(" · ");
+  const a11yContext = [toilet.ward, toilet.landmarks]
+    .map((value) => value?.trim() ?? "")
+    .filter(
+      (part, index, arr) =>
+        !!part &&
+        arr.findIndex((value) => value.toLowerCase() === part.toLowerCase()) ===
+          index,
+    )
+    .join(", ");
   const distanceText = isFar
     ? formatDistance(toilet.distance_meters)
     : `${bubbleLabel} · ${formatDistance(toilet.distance_meters)}`;
   const a11yLabel = [
     displayName,
     subLabel,
+    a11yContext || null,
     distanceText,
     toilet.is_free ? "Miễn phí" : null,
     toilet.open_now === true ? "Đang mở" : toilet.open_now === false ? "Đã đóng" : null,
@@ -102,8 +123,13 @@ export const PlaceCard = memo(function PlaceCard({
           )}
         </View>
         <Text style={styles.subLine} numberOfLines={1}>
-          {showAddress ? `${subLabel} · ${toilet.address}` : subLabel}
+          {subLineText}
         </Text>
+        {contextLine ? (
+          <Text style={styles.contextLine} numberOfLines={1}>
+            {contextLine}
+          </Text>
+        ) : null}
         <View style={styles.meta}>
           <View style={[styles.bubble, { backgroundColor: bubble.bg }]}>
             <Text style={[styles.bubbleText, { color: bubble.fg }]} numberOfLines={1}>
@@ -235,6 +261,13 @@ const styles = StyleSheet.create({
     fontSize: type.caption,
     lineHeight: 16,
     color: colors.muted,
+    flexShrink: 1,
+  },
+  contextLine: {
+    fontFamily: fonts.medium,
+    fontSize: type.caption,
+    lineHeight: 16,
+    color: colors.body,
     flexShrink: 1,
   },
   tagFree: {

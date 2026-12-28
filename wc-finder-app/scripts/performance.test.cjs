@@ -132,6 +132,7 @@ test('offline cache stores nearby toilets, filters locally and synthesizes missi
   useOffline.getState().cacheNearbyItems([near, far]);
   useOffline.getState().cacheDetail({
     id: 'near', name: 'WC Bến Thành', toilet_type: 'PUBLIC', address: '12 Lê Lợi',
+    ward: 'Phường Bến Nghé', landmarks: 'Công viên Tao Đàn',
     content: 'Sạch sẽ', gender: 'UNISEX', location: { latitude: 10.7715, longitude: 106.7005 },
     rating: 4.5, review_count: 12, is_free: true, open_now: true, opening_hours: '06:00-22:00',
     features: { wheelchair: true, baby_changing: false, bidet: true, shower: null },
@@ -156,8 +157,12 @@ test('offline cache stores nearby toilets, filters locally and synthesizes missi
   assert.equal(useOffline.getState().getNearbyFallback({ latitude: 21.03, longitude: 105.85 }, { radius: 2000, sort: 'distance' }), null);
   const detail = useOffline.getState().getDetail('near');
   assert.equal(detail.content, 'Sạch sẽ');
+  assert.equal(detail.ward, 'Phường Bến Nghé');
+  assert.equal(detail.landmarks, 'Công viên Tao Đàn');
   assert.deepEqual(detail.photos, ['https://cdn.example/1.jpg']);
   assert.equal(detail.features.wheelchair, true);
+  assert.equal(useOffline.getState().toilets.near.ward, 'Phường Bến Nghé');
+  assert.equal(useOffline.getState().toilets.near.landmarks, 'Công viên Tao Đàn');
   const synthesized = useOffline.getState().getDetail('far');
   assert.equal(synthesized.name, 'Trạm xăng Lê Lợi');
   assert.equal(synthesized.features.wheelchair, null);
@@ -170,6 +175,54 @@ test('offline cache stores nearby toilets, filters locally and synthesizes missi
   await useOffline.getState().clearOffline();
   assert.equal(s.storage.has('wc_offline_cache'), false);
   assert.equal(Object.keys(useOffline.getState().toilets).length, 0);
+});
+
+test('offline search matches ward and landmarks without accents and preserves context fields', async () => {
+  const s = sandbox();
+  const { useOffline } = s.load('src/stores/offline.ts');
+  await useOffline.getState().hydrate();
+  const landmarkWc = toilet('landmark', {
+    name: 'WC Công viên', address: 'Quận 1',
+    ward: 'Phường Bến Nghé',
+    landmarks: 'Công viên Tao Đàn, Chợ Bến Thành',
+  });
+  useOffline.getState().cacheNearbyItems([landmarkWc]);
+  const center = { latitude: 10.77, longitude: 106.70 };
+  const byLandmark = useOffline.getState().getNearbyFallback(
+    center, { radius: 2000, sort: 'distance' }, 'cong vien tao dan');
+  assert.deepEqual(byLandmark.items.map((t) => t.id), ['landmark']);
+  const byWard = useOffline.getState().getNearbyFallback(
+    center, { radius: 2000, sort: 'distance' }, 'phuong ben nghe');
+  assert.deepEqual(byWard.items.map((t) => t.id), ['landmark']);
+  assert.equal(byLandmark.items[0].ward, 'Phường Bến Nghé');
+  assert.equal(byLandmark.items[0].landmarks, 'Công viên Tao Đàn, Chợ Bến Thành');
+  const synthesized = useOffline.getState().getDetail('landmark');
+  assert.equal(synthesized.ward, 'Phường Bến Nghé');
+  assert.equal(synthesized.landmarks, 'Công viên Tao Đàn, Chợ Bến Thành');
+});
+
+test('nearby place results keep server distances and SearchScreen shows the resolved place', () => {
+  const hook = fs.readFileSync(path.join(root, 'src/hooks/useNearbyToilets.ts'), 'utf8');
+  assert.match(hook, /const resolvedPlace = query\.data\?\.pages\[0\]\?\.place \?\? null/);
+  assert.match(hook, /if \(hasResolvedPlace \|\| !distOrigin\) return raw/);
+  const types = fs.readFileSync(path.join(root, 'src/types.ts'), 'utf8');
+  assert.match(types, /export interface ResolvedPlace/);
+  assert.match(types, /place\?: ResolvedPlace \| null/);
+  const screen = fs.readFileSync(path.join(root, 'src/screens/SearchScreen.tsx'), 'utf8');
+  assert.match(screen, /placeholder="Tìm WC sạch, địa danh, phường xã/);
+  assert.match(screen, /place\.name/);
+  assert.match(screen, /WC quanh địa điểm/);
+});
+
+test('detail and place cards surface ward and landmarks context', () => {
+  const card = fs.readFileSync(path.join(root, 'src/components/PlaceCard.tsx'), 'utf8');
+  assert.match(card, /toilet\.ward/);
+  assert.match(card, /toilet\.landmarks/);
+  const detail = fs.readFileSync(path.join(root, 'src/screens/ToiletDetailScreen.tsx'), 'utf8');
+  assert.match(detail, /styles\.infoKey}>Phường \/ xã/);
+  assert.match(detail, /styles\.infoKey}>Địa danh/);
+  assert.match(detail, /ward: t\.ward \?\? null/);
+  assert.match(detail, /landmarks: t\.landmarks \?\? null/);
 });
 
 test('favorites sync queue pushes local changes, merges server data and retries failures', async () => {

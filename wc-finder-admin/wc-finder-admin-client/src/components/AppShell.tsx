@@ -86,7 +86,7 @@ const NAV_GROUPS: readonly NavGroup[] = [
       },
       {
         href: "/import-export",
-        label: "Nhập / xuất CSV",
+        label: "Dữ liệu & tìm kiếm",
         icon: IconSwap,
         permissions: ["import.run", "export.run"],
       },

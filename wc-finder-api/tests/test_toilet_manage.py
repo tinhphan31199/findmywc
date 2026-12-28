@@ -34,7 +34,7 @@ def _disable_rate_limit():
 
 
 _TOILET_ATTRS = (
-    "name", "address", "content", "toilet_type", "gender", "is_free", "is_open_24h",
+    "name", "address", "ward", "landmarks", "content", "toilet_type", "gender", "is_free", "is_open_24h",
     "opening_hours", "opening_time", "closing_time", "wheelchair", "baby_changing",
     "bidet", "shower", "rating", "cleanliness_score", "review_count",
     "verification_status", "status", "source", "source_id", "created_by",
@@ -144,7 +144,7 @@ def store(sqlite_session_factory, db_override, monkeypatch):
 def make_toilet(tid=None, **kw) -> Toilet:
     defaults = dict(
         id=tid or uuid.uuid4(),
-        name="WC Test", address="1 Đường A", content=None,
+        name="WC Test", address="1 Đường A", ward=None, landmarks=None, content=None,
         toilet_type="PUBLIC", gender="UNISEX", is_free=True,
         is_open_24h=False, opening_hours="07:00-22:00",
         opening_time="07:00", closing_time="22:00",
@@ -195,6 +195,8 @@ FULL_CREATE = {
     "latitude": 10.7769,
     "longitude": 106.7009,
     "address": "12 Lê Lợi, Quận 1",
+    "ward": "Phường Bến Nghé",
+    "landmarks": "Công viên Tao Đàn, Chợ Bến Thành",
     "content": "Sạch sẽ, có giấy",
     "type": "MALL",
     "gender": "UNISEX",
@@ -230,6 +232,10 @@ def test_create_no_auth_full_payload(store, client):
     t = store.toilets[tid]
     assert t.name == "WC Sạch"
     assert t.address == "12 Lê Lợi, Quận 1" and t.content == "Sạch sẽ, có giấy"
+    assert t.ward == "Phường Bến Nghé"
+    assert t.landmarks == "Công viên Tao Đàn, Chợ Bến Thành"
+    assert b["ward"] == "Phường Bến Nghé"
+    assert b["landmarks"] == "Công viên Tao Đàn, Chợ Bến Thành"
     assert t.toilet_type == "MALL" and t.gender == "UNISEX"
     assert t.is_free is True and t.is_open_24h is False
     assert t.opening_hours == "06:00-22:00"
@@ -530,6 +536,33 @@ def test_update_only_name_keeps_everything_else(store, client):
     assert float(t.cleanliness_score) == 3.25
     assert t.opening_hours == "07:00-22:00"
     assert (t.opening_time, t.closing_time) == ("07:00", "22:00")
+
+
+def test_update_ward_and_landmarks_partial_and_clear(store, client):
+    t = seed(store, name="Gốc", ward="Phường Cũ", landmarks="Địa danh cũ")
+    r = client.patch(f"/api/v1/toilets/{t.id}", json={
+        "ward": "  Phường Bến Nghé  ",
+        "landmarks": "  Công viên Tao Đàn, Dinh Độc Lập  ",
+    })
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["ward"] == "Phường Bến Nghé"
+    assert b["landmarks"] == "Công viên Tao Đàn, Dinh Độc Lập"
+    assert t.ward == "Phường Bến Nghé"
+    assert t.landmarks == "Công viên Tao Đàn, Dinh Độc Lập"
+    # Không gửi ward/landmarks -> giữ nguyên
+    r = client.patch(f"/api/v1/toilets/{t.id}", json={"name": "Mới"})
+    assert r.status_code == 200, r.text
+    assert t.ward == "Phường Bến Nghé"
+    assert t.landmarks == "Công viên Tao Đàn, Dinh Độc Lập"
+    # null / chuỗi rỗng -> xoá về null
+    r = client.put(f"/api/v1/toilets/{t.id}", json={
+        "ward": None, "landmarks": "   ",
+    })
+    assert r.status_code == 200, r.text
+    b = r.json()
+    assert b["ward"] is None and b["landmarks"] is None
+    assert t.ward is None and t.landmarks is None
 
 
 def test_update_null_name_and_clear_features(store, client):

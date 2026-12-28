@@ -212,7 +212,7 @@ export default function ToiletsPage() {
           <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-[minmax(14rem,1.5fr)_repeat(4,minmax(8.5rem,1fr))_auto]">
             <div className="relative sm:col-span-2 xl:col-span-1">
               <label htmlFor="toilet-search" className="sr-only">
-                Tìm kiếm WC theo tên, địa chỉ hoặc mã nguồn
+                Tìm kiếm WC theo tên, địa chỉ, phường xã, địa danh hoặc mã nguồn
               </label>
               <IconSearch
                 className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
@@ -222,7 +222,7 @@ export default function ToiletsPage() {
                 id="toilet-search"
                 type="search"
                 className="input pl-9"
-                placeholder="Tên, địa chỉ, mã nguồn…"
+                placeholder="Tên, địa chỉ, phường xã, địa danh…"
                 value={queryDraft}
                 onChange={(event) => {
                   const next = event.target.value;
@@ -435,6 +435,13 @@ export default function ToiletsPage() {
                               {toilet.address?.trim() ||
                                 `Tọa độ ${formatCoordinate(toilet.latitude)}, ${formatCoordinate(toilet.longitude)}`}
                             </p>
+                            {toilet.ward?.trim() || toilet.landmarks?.trim() ? (
+                              <p className="mt-0.5 line-clamp-1 text-[0.68rem] text-muted">
+                                {[toilet.ward?.trim(), toilet.landmarks?.trim()]
+                                  .filter(Boolean)
+                                  .join(" · ")}
+                              </p>
+                            ) : null}
                             <p className="mono-code mt-1 line-clamp-1 text-[0.64rem] text-muted">
                               #{shortId(toilet.id, 8)}
                               {toilet.source ? ` · ${toilet.source}` : ""}

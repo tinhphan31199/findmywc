@@ -6,16 +6,16 @@ namespace WcFinderAdmin.Api.Tests;
 public class WcCsvTests
 {
     private const string FullHeader =
-        "id,name,latitude,longitude,address,content,toilet_type,gender,is_free,is_open_24h,opening_hours,opening_time,closing_time,wheelchair,baby_changing,bidet,shower,source,source_id,status,verification_status,rating,cleanliness_score,review_count";
+        "id,name,latitude,longitude,address,ward,landmarks,content,toilet_type,gender,is_free,is_open_24h,opening_hours,opening_time,closing_time,wheelchair,baby_changing,bidet,shower,source,source_id,status,verification_status,rating,cleanliness_score,review_count";
 
     [Fact]
-    public void Header_is_the_exact_twenty_four_column_contract()
+    public void Header_is_the_exact_twenty_six_column_contract()
     {
         Assert.Equal(FullHeader, WcCsv.Header);
-        Assert.Equal(24, WcCsv.Columns.Length);
+        Assert.Equal(26, WcCsv.Columns.Length);
         Assert.Equal(
             [
-                "id", "name", "latitude", "longitude", "address", "content",
+                "id", "name", "latitude", "longitude", "address", "ward", "landmarks", "content",
                 "toilet_type", "gender", "is_free", "is_open_24h", "opening_hours",
                 "opening_time", "closing_time", "wheelchair", "baby_changing",
                 "bidet", "shower", "source", "source_id", "status",
@@ -297,6 +297,8 @@ public class WcCsvTests
             Latitude = 21.0285,
             Longitude = 105.8542,
             Address = "+84, \"Hà Nội\"\nLine2",
+            Ward = "Phường Bến Nghé",
+            Landmarks = "=landmark",
             Content = "-content",
             ToiletType = "MALL",
             Gender = "UNISEX",
@@ -332,6 +334,8 @@ public class WcCsvTests
         Assert.Equal("21.0285", values["latitude"]);
         Assert.Equal("105.8542", values["longitude"]);
         Assert.Equal("'+84, \"Hà Nội\"\nLine2", values["address"]);
+        Assert.Equal("Phường Bến Nghé", values["ward"]);
+        Assert.Equal("'=landmark", values["landmarks"]);
         Assert.Equal("'-content", values["content"]);
         Assert.Equal("MALL", values["toilet_type"]);
         Assert.Equal("UNISEX", values["gender"]);

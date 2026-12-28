@@ -22,13 +22,14 @@ import {
   IconUpload,
 } from "@/components/icons";
 import { adminDownload, adminFetch, errorMessage } from "@/lib/client";
-import { formatNumber } from "@/lib/format";
+import { formatDateTime, formatNumber } from "@/lib/format";
 import {
   IMPORT_COLUMNS,
   IMPORT_MAX_FILE_SIZE_BYTES,
   IMPORT_MAX_ROWS,
   buildExportPath,
   buildImportPath,
+  buildOpenSearchSyncPath,
   canApplyImport,
   formatFileSize,
   validateImportFile,
@@ -39,6 +40,7 @@ import type {
   Gender,
   ImportError,
   ImportResult,
+  OpenSearchSyncResult,
   ToiletStatus,
   ToiletType,
   VerificationStatus,
@@ -85,9 +87,9 @@ const GENDER_OPTIONS: readonly { value: Gender; label: string }[] = [
 ];
 
 const HEADER_KICKER = "WC Finder · Dữ liệu";
-const HEADER_TITLE = "Nhập & xuất CSV";
+const HEADER_TITLE = "Nhập, xuất & đồng bộ";
 const HEADER_DESCRIPTION =
-  "Xuất danh sách WC theo bộ lọc và nhập hàng loạt từ tệp CSV có bước kiểm tra trước khi ghi dữ liệu.";
+  "Xuất danh sách WC theo bộ lọc, nhập hàng loạt từ tệp CSV có bước kiểm tra trước và đồng bộ chỉ mục tìm kiếm OpenSearch.";
 
 function Spinner() {
   return (
@@ -198,6 +200,10 @@ export default function ImportExportPage() {
   const [applyError, setApplyError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [appliedResult, setAppliedResult] = useState<ImportResult | null>(null);
+  const [syncConfirmOpen, setSyncConfirmOpen] = useState(false);
+  const [syncPending, setSyncPending] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [syncResult, setSyncResult] = useState<OpenSearchSyncResult | null>(null);
 
   const hasActiveFilters = hasActiveToiletFilters(filters);
   const canApply = dryRunResult !== null && canApplyImport(dryRunResult);
@@ -374,6 +380,45 @@ export default function ImportExportPage() {
     }
   }
 
+  function handleSyncClick() {
+    if (syncPending) {
+      return;
+    }
+    setSyncError(null);
+    setSyncConfirmOpen(true);
+  }
+
+  async function handleConfirmSync() {
+    if (syncPending) {
+      return;
+    }
+    setSyncPending(true);
+    setSyncError(null);
+    setSyncResult(null);
+    try {
+      const result = await adminFetch<OpenSearchSyncResult>(
+        buildOpenSearchSyncPath(),
+        { method: "POST" },
+      );
+      setSyncConfirmOpen(false);
+      setSyncResult(result);
+      await queryClient.invalidateQueries({ queryKey: ["audit"] });
+      toast(
+        `Đã đồng bộ ${formatNumber(result.indexed)} WC vào OpenSearch.`,
+        "success",
+      );
+    } catch (cause) {
+      setSyncError(
+        errorMessage(
+          cause,
+          "Không thể đồng bộ OpenSearch. Vui lòng thử lại.",
+        ),
+      );
+    } finally {
+      setSyncPending(false);
+    }
+  }
+
   if (!canImport && !canExport) {
     return (
       <div className="pb-8">
@@ -413,7 +458,7 @@ export default function ImportExportPage() {
                 <p className="page-kicker">Xuất dữ liệu</p>
                 <h2 className="panel-title mt-0.5">Xuất CSV WC</h2>
                 <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
-                  Tải danh sách WC theo bộ lọc hiện tại với đầy đủ 24 cột chuẩn
+                  Tải danh sách WC theo bộ lọc hiện tại với đầy đủ 26 cột chuẩn
                   để sao lưu hoặc chỉnh sửa hàng loạt.
                 </p>
               </div>
@@ -435,7 +480,7 @@ export default function ImportExportPage() {
                     id="export-q"
                     type="search"
                     className="input"
-                    placeholder="Tên, địa chỉ, nội dung…"
+                    placeholder="Tên, địa chỉ, phường xã, địa danh…"
                     value={filters.q}
                     onChange={(event) =>
                       updateFilter("q", event.target.value)
@@ -785,7 +830,7 @@ export default function ImportExportPage() {
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2.5 text-xs font-semibold text-ink-soft [&::-webkit-details-marker]:hidden">
                   <span className="inline-flex items-center gap-2">
                     <IconInfo className="h-4 w-4 text-brand-700" />
-                    Cấu trúc tệp CSV (24 cột)
+                    Cấu trúc tệp CSV (26 cột)
                   </span>
                   <IconChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                 </summary>
@@ -809,6 +854,71 @@ export default function ImportExportPage() {
                   </div>
                 </div>
               </details>
+            </div>
+          </section>
+        ) : null}
+
+        {canImport ? (
+          <section className="panel overflow-hidden">
+            <div className="panel-heading">
+              <div>
+                <p className="page-kicker">Tìm kiếm</p>
+                <h2 className="panel-title mt-0.5">Đồng bộ OpenSearch</h2>
+                <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
+                  Ghi lại toàn bộ WC hiện có vào chỉ mục tìm kiếm, bao gồm
+                  phường/xã và địa danh nổi tiếng, để tìm kiếm theo địa điểm
+                  như Công viên Tao Đàn luôn trả về đúng các WC xung quanh.
+                </p>
+              </div>
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-moss/25 bg-moss-soft/50 text-moss">
+                <IconRefresh />
+              </span>
+            </div>
+
+            <div className="space-y-4 p-4 sm:p-5">
+              {syncResult ? (
+                <div
+                  role="status"
+                  className="flex items-start gap-3 rounded-xl border border-moss/25 bg-moss-soft/50 px-4 py-3"
+                >
+                  <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-moss text-white">
+                    <IconCheck className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="font-display text-sm font-semibold text-ink">
+                      Đã đồng bộ OpenSearch
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-soft">
+                      Đã lập chỉ mục {formatNumber(syncResult.indexed)} WC
+                      trong {formatNumber(syncResult.batches)} lô lúc{" "}
+                      {formatDateTime(syncResult.syncedAt)}. Tìm kiếm theo
+                      phường/xã và địa danh đã dùng dữ liệu mới.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+                <p className="text-xs text-muted">
+                  Dữ liệu WC gốc trong cơ sở dữ liệu không thay đổi; chỉ nội
+                  dung chỉ mục OpenSearch được ghi đè.
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={handleSyncClick}
+                  disabled={syncPending}
+                >
+                  {syncPending ? (
+                    <Spinner />
+                  ) : (
+                    <IconRefresh
+                      className={syncPending ? "animate-spin" : undefined}
+                    />
+                  )}
+                  {syncPending ? "Đang đồng bộ…" : "Đồng bộ OpenSearch"}
+                </button>
+              </div>
             </div>
           </section>
         ) : null}
@@ -842,6 +952,32 @@ export default function ImportExportPage() {
           }
           setConfirmOpen(false);
           setApplyError(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={syncConfirmOpen}
+        title="Đồng bộ OpenSearch?"
+        description={
+          <span>
+            Hệ thống sẽ ghi đè toàn bộ WC hiện có vào chỉ mục{" "}
+            <strong>toilets</strong>, bao gồm phường/xã và địa danh nổi tiếng.
+            Dữ liệu WC gốc không thay đổi, nhưng thao tác này có thể mất vài
+            giây với dữ liệu lớn.
+          </span>
+        }
+        confirmLabel="Đồng bộ ngay"
+        cancelLabel="Huỷ"
+        tone="primary"
+        isPending={syncPending}
+        error={syncError}
+        onConfirm={handleConfirmSync}
+        onClose={() => {
+          if (syncPending) {
+            return;
+          }
+          setSyncConfirmOpen(false);
+          setSyncError(null);
         }}
       />
     </div>

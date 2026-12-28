@@ -7,11 +7,21 @@ export type VerificationStatus =
   | "REPORTED"
   | "CLOSED";
 
+export interface ResolvedPlace {
+  name: string;
+  address?: string | null;
+  latitude: number;
+  longitude: number;
+  source?: string | null;
+}
+
 export interface NearbyToilet {
   id: string;
   name: string | null;
   toilet_type?: string | null;
   address?: string | null;
+  ward?: string | null;
+  landmarks?: string | null;
   latitude: number;
   longitude: number;
   distance_meters: number;
@@ -27,6 +37,7 @@ export interface NearbyToilet {
 export interface NearbyResponse {
   items: NearbyToilet[];
   total: number;
+  place?: ResolvedPlace | null;
 }
 
 export interface ToiletFeatures {
@@ -46,6 +57,8 @@ export interface ToiletDetail {
   // Nguồn dữ liệu gốc (GOOGLE_MAPS / OSM / WCWAY / COMMUNITY).
   source?: string | null;
   address: string | null;
+  ward?: string | null;
+  landmarks?: string | null;
   content: string | null;
   gender: string | null;
   location: { latitude: number | null; longitude: number | null };

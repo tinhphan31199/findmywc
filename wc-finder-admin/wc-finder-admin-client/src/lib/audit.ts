@@ -24,6 +24,7 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   ward: "Phường/xã",
   admin: "Quản trị viên",
   import: "Nhập CSV",
+  search_index: "Chỉ mục tìm kiếm",
 };
 
 export const AUDIT_ENTITY_OPTIONS = [
@@ -34,6 +35,7 @@ export const AUDIT_ENTITY_OPTIONS = [
   { value: "ward", label: "Phường/xã" },
   { value: "admin", label: "Quản trị viên" },
   { value: "import", label: "Nhập CSV" },
+  { value: "search_index", label: "Chỉ mục tìm kiếm" },
 ] as const;
 
 export const AUDIT_ACTION_SUGGESTIONS = [
@@ -46,6 +48,7 @@ export const AUDIT_ACTION_SUGGESTIONS = [
   "toilet.status",
   "toilet.delete",
   "toilet.import",
+  "toilet.reindex",
   "photo.upload",
   "photo.status",
   "report.status",
@@ -180,7 +183,11 @@ export function auditActionTone(action: string): AuditActionTone {
   ) {
     return "danger";
   }
-  if (normalized.endsWith(".create") || normalized.endsWith(".import")) {
+  if (
+    normalized.endsWith(".create") ||
+    normalized.endsWith(".import") ||
+    normalized.endsWith(".reindex")
+  ) {
     return "success";
   }
   if (normalized.endsWith(".status")) {

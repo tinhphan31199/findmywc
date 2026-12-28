@@ -40,6 +40,8 @@ class ToiletCreate(BaseModel):
     latitude: float = Field(ge=-90, le=90)
     longitude: float = Field(ge=-180, le=180)
     address: str | None = Field(default=None, max_length=2000)
+    ward: str | None = Field(default=None, max_length=255)
+    landmarks: str | None = Field(default=None, max_length=2000)
     type: ToiletType | None = None
     gender: ToiletGender | str | None = None
     is_free: bool | None = None
@@ -122,6 +124,8 @@ class ToiletFields(BaseModel):
     """Các field toilet dùng chung cho thêm mới và cập nhật."""
     name: str | None = Field(default=None, max_length=255)
     address: str | None = Field(default=None, max_length=2000)
+    ward: str | None = Field(default=None, max_length=255)
+    landmarks: str | None = Field(default=None, max_length=2000)
     content: str | None = Field(default=None, max_length=5000)
     type: ToiletType | None = None
     gender: ToiletGender | str | None = None
@@ -177,6 +181,9 @@ class NearbyItem(BaseModel):
     id: UUID
     name: str | None
     toilet_type: str | None = None
+    address: str | None = None
+    ward: str | None = None
+    landmarks: str | None = None
     latitude: float
     longitude: float
     distance_meters: float
@@ -184,8 +191,19 @@ class NearbyItem(BaseModel):
     is_free: bool | None
     open_now: bool | None
     rating: float | None
+    review_count: int | None = None
     verification_status: str
+
+
+class ResolvedPlace(BaseModel):
+    name: str
+    address: str | None = None
+    latitude: float
+    longitude: float
+    source: str | None = None
+
 
 class NearbyResponse(BaseModel):
     items: list[NearbyItem]
     total: int
+    place: ResolvedPlace | None = None

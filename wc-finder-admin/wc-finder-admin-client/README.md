@@ -11,7 +11,7 @@ Giao diện quản trị WC Finder (Next.js 16 App Router, React 19, Tailwind CS
 - `/reviews`: danh sách đánh giá kèm ảnh đính kèm, xoá kèm xác nhận.
 - `/users`, `/users/[id]`: người dùng (chỉ đọc) và hoạt động gần đây.
 - `/provinces`: quản lý tỉnh/phường hai khung, chặn xoá tỉnh còn phường.
-- `/import-export`: export CSV theo bộ lọc; import CSV qua bước dry-run hiển thị lỗi và chỉ cho áp dụng khi dữ liệu hợp lệ.
+- `/import-export` (menu "Dữ liệu & tìm kiếm"): export CSV theo bộ lọc; import CSV qua bước dry-run hiển thị lỗi và chỉ cho áp dụng khi dữ liệu hợp lệ; nút "Đồng bộ OpenSearch" (quyền `import.run`) đồng bộ toàn bộ WC kèm phường/xã, địa danh nổi tiếng vào chỉ mục tìm kiếm sau bước xác nhận và hiển thị số WC/lô đã đồng bộ.
 - `/admins`: quản lý tài khoản quản trị (chỉ `SUPER_ADMIN`), tạo/sửa/đặt lại mật khẩu, tự bảo vệ tài khoản đang đăng nhập.
 - `/audit`: nhật ký thao tác có bộ lọc, phân trang và metadata mở rộng.
 

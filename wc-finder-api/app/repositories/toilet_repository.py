@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 # Có :q (text search) -> bỏ giới hạn bán kính: từ khóa khớp cột nào là trả,
 # không phụ thuộc vị trí người dùng (fallback khi ES tắt/lỗi).
 NEARBY_SQL = text("""
-SELECT id, name, toilet_type, address,
+SELECT id, name, toilet_type, address, ward, landmarks,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
   ST_Distance(location, ST_GeogFromText(:pt)) AS distance_meters,
   is_free, rating, review_count, verification_status,
@@ -21,14 +21,16 @@ WHERE status = 'ACTIVE'
   AND (CAST(:gender AS TEXT) IS NULL OR UPPER(gender) = UPPER(CAST(:gender AS TEXT)))
   AND (CAST(:toilet_type AS TEXT) IS NULL OR UPPER(toilet_type) = UPPER(CAST(:toilet_type AS TEXT)))
   AND (CAST(:q AS TEXT) IS NULL OR name ILIKE '%' || CAST(:q AS TEXT) || '%'
-       OR address ILIKE '%' || CAST(:q AS TEXT) || '%')
+       OR address ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR ward ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR landmarks ILIKE '%' || CAST(:q AS TEXT) || '%')
   AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
        OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
 """)
 
 NEARBY_SQL_WITH_TOTAL = text("""
-SELECT id, name, toilet_type, address,
+SELECT id, name, toilet_type, address, ward, landmarks,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
   ST_Distance(location, ST_GeogFromText(:pt)) AS distance_meters,
   is_free, rating, review_count, verification_status,
@@ -43,7 +45,9 @@ WHERE status = 'ACTIVE'
   AND (CAST(:gender AS TEXT) IS NULL OR UPPER(gender) = UPPER(CAST(:gender AS TEXT)))
   AND (CAST(:toilet_type AS TEXT) IS NULL OR UPPER(toilet_type) = UPPER(CAST(:toilet_type AS TEXT)))
   AND (CAST(:q AS TEXT) IS NULL OR name ILIKE '%' || CAST(:q AS TEXT) || '%'
-       OR address ILIKE '%' || CAST(:q AS TEXT) || '%')
+       OR address ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR ward ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR landmarks ILIKE '%' || CAST(:q AS TEXT) || '%')
   AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
        OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 ORDER BY distance_meters ASC LIMIT :limit OFFSET :offset
@@ -62,6 +66,8 @@ def _row_to_item(d: dict):
             "name": display_name(d.get("name")),
             "toilet_type": d.get("toilet_type"),
             "address": d.get("address"),
+            "ward": d.get("ward"),
+            "landmarks": d.get("landmarks"),
             "latitude": d.get("latitude"),
             "longitude": d.get("longitude"),
             "distance_meters": d.get("distance_meters"),
@@ -115,7 +121,9 @@ WHERE status = 'ACTIVE'
   AND (CAST(:gender AS TEXT) IS NULL OR UPPER(gender) = UPPER(CAST(:gender AS TEXT)))
   AND (CAST(:toilet_type AS TEXT) IS NULL OR UPPER(toilet_type) = UPPER(CAST(:toilet_type AS TEXT)))
   AND (CAST(:q AS TEXT) IS NULL OR name ILIKE '%' || CAST(:q AS TEXT) || '%'
-       OR address ILIKE '%' || CAST(:q AS TEXT) || '%')
+       OR address ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR ward ILIKE '%' || CAST(:q AS TEXT) || '%'
+       OR landmarks ILIKE '%' || CAST(:q AS TEXT) || '%')
   AND (CAST(:open_now AS BOOLEAN) IS NULL OR is_open_24h = CAST(:open_now AS BOOLEAN)
        OR (CAST(:open_now AS BOOLEAN) = true AND opening_hours IS NOT NULL))
 """)
@@ -133,7 +141,7 @@ def count_nearby(db: Session, lat: float, lng: float, radius_m: int,
 # Hydrate kết quả ES theo danh sách id (giữ đúng thứ tự relevance từ ES).
 # Vẫn áp filter như các query nearby để response không lệch semantics.
 ITEMS_BY_IDS_SQL = text("""
-SELECT id, name, toilet_type, address,
+SELECT id, name, toilet_type, address, ward, landmarks,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude,
   ST_Distance(location, ST_GeogFromText(:pt)) AS distance_meters,
   is_free, rating, review_count, verification_status,
@@ -172,7 +180,7 @@ def items_by_ids(db: Session, ids: list[str], lat: float, lng: float,
     return [by_id[i] for i in safe if i in by_id]
 
 FAVORITES_SQL = text("""
-SELECT t.id, t.name, t.toilet_type, t.address,
+SELECT t.id, t.name, t.toilet_type, t.address, t.ward, t.landmarks,
   ST_Y(t.location::geometry) AS latitude, ST_X(t.location::geometry) AS longitude,
   CASE WHEN CAST(:lat AS DOUBLE PRECISION) IS NOT NULL
             AND CAST(:lng AS DOUBLE PRECISION) IS NOT NULL

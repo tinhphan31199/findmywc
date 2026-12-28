@@ -77,6 +77,7 @@ describe("audit helpers", () => {
     expect(auditEntityLabel("toilet")).toBe("WC");
     expect(auditEntityLabel("ward")).toBe("Phường/xã");
     expect(auditEntityLabel("import")).toBe("Nhập CSV");
+    expect(auditEntityLabel("search_index")).toBe("Chỉ mục tìm kiếm");
     expect(auditEntityLabel("custom")).toBe("custom");
     expect(auditEntityLabel("")).toBe("—");
 
@@ -93,6 +94,7 @@ describe("audit helpers", () => {
     expect(auditActionTone("admin.reset_password")).toBe("danger");
     expect(auditActionTone("toilet.create")).toBe("success");
     expect(auditActionTone("toilet.import")).toBe("success");
+    expect(auditActionTone("toilet.reindex")).toBe("success");
     expect(auditActionTone("photo.status")).toBe("warn");
     expect(auditActionTone("toilet.update")).toBe("info");
     expect(auditActionTone("auth.login")).toBe("neutral");

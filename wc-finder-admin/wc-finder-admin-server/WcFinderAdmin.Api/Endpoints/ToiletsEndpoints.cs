@@ -21,6 +21,8 @@ public static class ToiletsEndpoints
                ST_Y(t.location::geometry) AS Latitude,
                ST_X(t.location::geometry) AS Longitude,
                t.address AS Address,
+               t.ward AS Ward,
+               t.landmarks AS Landmarks,
                t.toilet_type AS ToiletType,
                t.gender AS Gender,
                t.is_free AS IsFree,
@@ -49,6 +51,8 @@ public static class ToiletsEndpoints
                ST_Y(t.location::geometry) AS Latitude,
                ST_X(t.location::geometry) AS Longitude,
                t.address AS Address,
+               t.ward AS Ward,
+               t.landmarks AS Landmarks,
                t.content AS Content,
                t.toilet_type AS ToiletType,
                t.gender AS Gender,
@@ -82,6 +86,8 @@ public static class ToiletsEndpoints
                ST_Y(t.location::geometry) AS Latitude,
                ST_X(t.location::geometry) AS Longitude,
                t.address AS Address,
+               t.ward AS Ward,
+               t.landmarks AS Landmarks,
                t.content AS Content,
                t.toilet_type AS ToiletType,
                t.gender AS Gender,
@@ -106,7 +112,7 @@ public static class ToiletsEndpoints
 
     private const string InsertToiletSql = """
         INSERT INTO toilets (
-            id, name, location, address, content, toilet_type, gender,
+            id, name, location, address, ward, landmarks, content, toilet_type, gender,
             is_free, is_open_24h, opening_hours, opening_time, closing_time,
             wheelchair, baby_changing, bidet, shower, source, source_id,
             status, verification_status, rating, cleanliness_score, review_count,
@@ -114,7 +120,7 @@ public static class ToiletsEndpoints
         )
         VALUES (
             @Id, @Name, ST_SetSRID(ST_MakePoint(@Longitude, @Latitude), 4326)::geography,
-            @Address, @Content, @ToiletType, @Gender,
+            @Address, @Ward, @Landmarks, @Content, @ToiletType, @Gender,
             @IsFree, @IsOpen24h, @OpeningHours, @OpeningTime, @ClosingTime,
             @Wheelchair, @BabyChanging, @Bidet, @Shower, @Source, @SourceId,
             @Status, @VerificationStatus, @Rating, @CleanlinessScore, @ReviewCount,
@@ -127,6 +133,8 @@ public static class ToiletsEndpoints
         SET name = @Name,
             location = ST_SetSRID(ST_MakePoint(@Longitude, @Latitude), 4326)::geography,
             address = @Address,
+            ward = @Ward,
+            landmarks = @Landmarks,
             content = @Content,
             toilet_type = @ToiletType,
             gender = @Gender,
@@ -157,6 +165,7 @@ public static class ToiletsEndpoints
         group.MapGet("", List).RequireAuthorization(Permissions.ToiletsRead);
         group.MapGet("/export", Export).RequireAuthorization(Permissions.ExportRun);
         group.MapPost("/import", Import).RequireAuthorization(Permissions.ImportRun).DisableAntiforgery();
+        group.MapPost("/reindex", Reindex).RequireAuthorization(Permissions.ImportRun);
         group.MapGet("/{id:guid}", GetDetail).RequireAuthorization(Permissions.ToiletsRead);
         group.MapPost("", Create).RequireAuthorization(Permissions.ToiletsWrite);
         group.MapPut("/{id:guid}", Update).RequireAuthorization(Permissions.ToiletsWrite);
@@ -234,6 +243,8 @@ public static class ToiletsEndpoints
             Latitude = row.Latitude,
             Longitude = row.Longitude,
             Address = row.Address,
+            Ward = row.Ward,
+            Landmarks = row.Landmarks,
             Content = row.Content,
             ToiletType = row.ToiletType,
             Gender = row.Gender,
@@ -366,6 +377,59 @@ public static class ToiletsEndpoints
 
         sideEffects.ToiletsChanged(affectedIds);
         return Results.Ok(ToImportResult(plan));
+    }
+
+    private static async Task<IResult> Reindex(
+        HttpContext http,
+        Database database,
+        IOpenSearchClient openSearch,
+        AuditService audit,
+        CancellationToken ct)
+    {
+        var actor = http.RequireAdmin();
+
+        OpenSearchSyncResult result;
+        try
+        {
+            result = await openSearch.ReindexAllAsync(ct);
+        }
+        catch (OpenSearchSyncException ex) when (ex.Failure == OpenSearchSyncFailure.NotConfigured)
+        {
+            throw new ApiException(
+                StatusCodes.Status503ServiceUnavailable,
+                "OpenSearch chưa được cấu hình",
+                "Máy chủ quản trị chưa cấu hình OpenSearch nên không thể đồng bộ chỉ mục tìm kiếm.");
+        }
+        catch (OpenSearchSyncException ex) when (ex.Failure == OpenSearchSyncFailure.Unavailable)
+        {
+            throw new ApiException(
+                StatusCodes.Status502BadGateway,
+                "Không thể đồng bộ OpenSearch",
+                "OpenSearch không phản hồi hoặc trả về lỗi. Kiểm tra kết nối rồi thử lại.");
+        }
+
+        await using var connection = await database.OpenAsync(ct);
+        await using var transaction = await connection.BeginTransactionAsync(ct);
+        await audit.WriteAsync(
+            connection,
+            transaction,
+            AuditActor.From(actor),
+            "toilet.reindex",
+            "search_index",
+            "toilets",
+            $"Đồng bộ OpenSearch: {result.Indexed} WC trong {result.Batches} lô",
+            new
+            {
+                indexed = result.Indexed,
+                batches = result.Batches,
+                syncedAt = result.SyncedAt,
+            },
+            http.ClientIp(),
+            http.UserAgent(),
+            ct);
+        await transaction.CommitAsync(ct);
+
+        return Results.Ok(result);
     }
 
     private static async Task<IResult> GetDetail(Guid id, Database database, CancellationToken ct)
@@ -766,7 +830,7 @@ public static class ToiletsEndpoints
         var clauses = new List<string>();
         if (query is not null)
         {
-            clauses.Add("(t.name ILIKE '%' || @Q || '%' OR t.address ILIKE '%' || @Q || '%' OR t.source_id ILIKE '%' || @Q || '%')");
+            clauses.Add("(t.name ILIKE '%' || @Q || '%' OR t.address ILIKE '%' || @Q || '%' OR t.ward ILIKE '%' || @Q || '%' OR t.landmarks ILIKE '%' || @Q || '%' OR t.source_id ILIKE '%' || @Q || '%')");
         }
         if (statusValue is not null)
         {
@@ -903,6 +967,8 @@ public static class ToiletsEndpoints
     {
         Name = row.Name,
         Address = row.Address,
+        Ward = row.Ward,
+        Landmarks = row.Landmarks,
         Content = row.Content,
         Latitude = row.Latitude ?? 0,
         Longitude = row.Longitude ?? 0,
@@ -931,6 +997,8 @@ public static class ToiletsEndpoints
         var parameters = new DynamicParameters();
         parameters.Add("Name", input.Name);
         parameters.Add("Address", input.Address);
+        parameters.Add("Ward", input.Ward);
+        parameters.Add("Landmarks", input.Landmarks);
         parameters.Add("Content", input.Content);
         parameters.Add("Latitude", input.Latitude);
         parameters.Add("Longitude", input.Longitude);
@@ -1055,6 +1123,8 @@ public static class ToiletsEndpoints
         public double Latitude { get; set; }
         public double Longitude { get; set; }
         public string? Address { get; set; }
+        public string? Ward { get; set; }
+        public string? Landmarks { get; set; }
         public string? Content { get; set; }
         public string? ToiletType { get; set; }
         public string? Gender { get; set; }

@@ -18,6 +18,8 @@ public static class DomainRules
 
     public const int MaxNameLength = 255;
     public const int MaxAddressLength = 2000;
+    public const int MaxWardLength = 255;
+    public const int MaxLandmarksLength = 2000;
     public const int MaxContentLength = 5000;
     public const int MaxOpeningHoursLength = 100;
     public const int MaxSourceLength = 50;

@@ -115,6 +115,8 @@ export interface ToiletListItem {
   latitude: number;
   longitude: number;
   address: string | null;
+  ward: string | null;
+  landmarks: string | null;
   toiletType: ToiletType | null;
   gender: Gender | null;
   isFree: boolean | null;
@@ -150,6 +152,8 @@ export interface ToiletDetail extends ToiletListItem {
 export interface ToiletWritePayload {
   name?: string | null;
   address?: string | null;
+  ward?: string | null;
+  landmarks?: string | null;
   latitude: number;
   longitude: number;
   content?: string | null;
@@ -262,6 +266,12 @@ export interface ImportResult {
   creates: number;
   updates: number;
   errors: ImportError[];
+}
+
+export interface OpenSearchSyncResult {
+  indexed: number;
+  batches: number;
+  syncedAt: string;
 }
 
 export interface UserListItem {

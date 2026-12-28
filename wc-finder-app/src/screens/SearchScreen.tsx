@@ -38,8 +38,9 @@ export function SearchScreen() {
   const route = useRoute<RouteProp<RootStackParamList, "Search">>();
   // Mở từ Lịch sử thì điền sẵn từ khóa (re-run search 1 tap).
   const [q, setQ] = useState(route.params?.q ?? "");
-  // Search text xử lý phía BE (Elasticsearch: bỏ dấu, khớp cụm từ trong
-  // tên/địa chỉ, không giới hạn bán kính; fallback ILIKE). Debounce 300ms.
+  // Search text xử lý phía BE: địa danh được resolve toạ độ để trả WC
+  // quanh vị trí đó; từ khóa còn lại khớp ES/ILIKE trên tên, địa chỉ,
+  // phường xã, địa danh. Debounce 300ms.
   const [debouncedQ, setDebouncedQ] = useState("");
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 300);
@@ -48,6 +49,7 @@ export function SearchScreen() {
   const {
     items,
     total,
+    place,
     isLoading,
     isFetching,
     isError,
@@ -112,6 +114,30 @@ export function SearchScreen() {
     [items, popular, showSuggest],
   );
 
+  const queryText = debouncedQ.trim();
+  const hasQueryFilter = Boolean(q.trim() || hasActiveFilters);
+  let countText: string;
+  if (isLoading && items.length === 0) {
+    countText = queryText
+      ? "Đang tìm WC quanh địa điểm..."
+      : "Đang tìm WC sạch quanh bạn...";
+  } else if (place) {
+    countText =
+      total > items.length
+        ? `${items.length}/${total} WC quanh địa điểm`
+        : `${items.length} WC quanh địa điểm`;
+  } else if (q.trim() || hasActiveFilters) {
+    countText =
+      total > items.length
+        ? `${items.length}/${total} kết quả`
+        : `${items.length} kết quả`;
+  } else {
+    countText =
+      total > items.length
+        ? `${items.length}/${total} địa điểm gần bạn`
+        : `${items.length} địa điểm gần bạn`;
+  }
+
   return (
     <View
       style={[
@@ -126,7 +152,13 @@ export function SearchScreen() {
     >
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
-        <Text style={styles.title}>{q.trim() ? "Kết quả tìm kiếm" : "Tìm kiếm"}</Text>
+        <Text style={styles.title}>
+          {place
+            ? "WC quanh địa điểm"
+            : q.trim()
+              ? "Kết quả tìm kiếm"
+              : "Tìm kiếm"}
+        </Text>
         <View style={{ width: 44 }} />
       </View>
 
@@ -134,7 +166,7 @@ export function SearchScreen() {
         <ArtIcon name="search" size={22} />
         <TextInput
           style={styles.input}
-          placeholder="Tìm kiếm nhà vệ sinh gần bạn"
+          placeholder="Tìm WC sạch, địa danh, phường xã..."
           placeholderTextColor={colors.muted}
           value={q}
           onChangeText={setQ}
@@ -249,27 +281,46 @@ export function SearchScreen() {
       </ScrollView>
 
       <View style={styles.countRow}>
-        <Text style={styles.count}>
-          {isLoading && items.length === 0
-            ? "Đang tìm WC sạch quanh bạn..."
-            : q.trim() || hasActiveFilters
-              ? total > items.length
-                ? `${items.length}/${total} kết quả`
-                : `${items.length} kết quả`
-              : total > items.length
-                ? `${items.length}/${total} địa điểm gần bạn`
-                : `${items.length} địa điểm gần bạn`}
-        </Text>
+        <Text style={styles.count}>{countText}</Text>
         {/* Đang tìm từ khoá mới nhưng vẫn hiện kết quả cũ (placeholder):
             hiện spinner nhỏ thay vì để user tưởng kết quả đã cập nhật. */}
         {isFetching &&
         !isLoading &&
         !isFetchingNextPage &&
         !pullRefreshing &&
-        (q.trim() || hasActiveFilters) ? (
+        hasQueryFilter ? (
           <ActivityIndicator size="small" color={colors.primary} />
         ) : null}
       </View>
+
+      {place ? (
+        <View
+          style={styles.placeBanner}
+          accessible
+          accessibilityRole="summary"
+          accessibilityLabel={`WC quanh ${place.name}${
+            place.address ? `, ${place.address}` : ""
+          }. Khoảng cách tính từ địa điểm này.`}
+        >
+          <View style={styles.placeBannerIcon}>
+            <ArtIcon name="pin" size={22} />
+          </View>
+          <View style={styles.placeBannerBody}>
+            <Text style={styles.placeBannerEyebrow}>WC quanh địa điểm</Text>
+            <Text style={styles.placeBannerName} numberOfLines={1}>
+              {place.name}
+            </Text>
+            {place.address ? (
+              <Text style={styles.placeBannerAddress} numberOfLines={2}>
+                {place.address}
+              </Text>
+            ) : null}
+            <Text style={styles.placeBannerHint}>
+              Khoảng cách tính từ địa điểm này
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
       {(offline || !online) && !isLoading ? (
         <View style={styles.offlineNote}>
@@ -277,6 +328,10 @@ export function SearchScreen() {
           <Text style={styles.offlineNoteText}>
             {offline
               ? `${online ? "Dữ liệu đã lưu" : "Ngoại tuyến"} · tìm trong ${offlineTotalSaved} WC trên máy${
+                  queryText
+                    ? " theo tên, địa chỉ, phường xã, địa danh"
+                    : ""
+                }${
                   offlineCachedAt
                     ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
                     : ""
@@ -371,17 +426,23 @@ export function SearchScreen() {
                 <View style={styles.suggestGroup}>
                   <Text style={styles.suggestTitle}>Gợi ý cho bạn</Text>
                   <View style={styles.suggestChips}>
-                    {["Công viên", "Trung tâm thương mại", "Trạm xăng", "Siêu thị"].map(
-                      (s) => (
-                        <TouchableOpacity
-                          key={s}
-                          style={[styles.suggestChip, styles.suggestChipHot]}
-                          onPress={() => setQ(s)}
-                        >
-                          <Text style={styles.suggestChipText}>{s}</Text>
-                        </TouchableOpacity>
-                      ),
-                    )}
+                    {[
+                      "Công Viên Tao Đàn",
+                      "Công viên",
+                      "Trung tâm thương mại",
+                      "Trạm xăng",
+                      "Siêu thị",
+                    ].map((s) => (
+                      <TouchableOpacity
+                        key={s}
+                        style={[styles.suggestChip, styles.suggestChipHot]}
+                        onPress={() => setQ(s)}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Tìm WC quanh ${s}`}
+                      >
+                        <Text style={styles.suggestChipText}>{s}</Text>
+                      </TouchableOpacity>
+                    ))}
                   </View>
                 </View>
                 {popular.length > 0 && (
@@ -401,22 +462,28 @@ export function SearchScreen() {
             <View style={styles.noResult}>
               <ArtTile source={SEARCH_EMPTY_ART.source} size={120} radius={36} />
               <Text style={styles.noResultTitle}>
-                {debouncedQ.trim()
-                  ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`
-                  : hasActiveFilters
-                    ? "Không có WC khớp bộ lọc"
-                    : "Chưa có WC quanh đây"}
+                {place
+                  ? `Chưa có WC quanh “${place.name.slice(0, 30)}”`
+                  : debouncedQ.trim()
+                    ? `Không tìm thấy “${debouncedQ.trim().slice(0, 30)}”`
+                    : hasActiveFilters
+                      ? "Không có WC khớp bộ lọc"
+                      : "Chưa có WC quanh đây"}
               </Text>
               <Text style={styles.noResultDesc}>
                 {offline
                   ? debouncedQ.trim()
-                    ? "Không có WC đã lưu khớp từ khóa. Kết nối mạng để tìm trong toàn bộ dữ liệu."
+                    ? "Không có WC đã lưu khớp từ khóa. Kết nối mạng để tìm quanh địa danh hoặc trong toàn bộ dữ liệu."
                     : "Không có WC đã lưu khớp bộ lọc. Kết nối mạng để tìm thêm."
-                  : debouncedQ.trim()
-                    ? "Thử từ khóa ngắn hơn, hoặc xóa bộ lọc đang bật."
-                    : hasActiveFilters
-                      ? "Thử tắt bớt bộ lọc để xem thêm WC gần bạn."
-                      : "Kéo bản đồ sang khu vực khác hoặc thử tải lại nhé."}
+                  : place
+                    ? hasActiveFilters
+                      ? "Thử tắt bớt bộ lọc để xem thêm WC quanh địa điểm này."
+                      : "Thử địa danh khác hoặc quay lại bản đồ để đổi bán kính tìm kiếm."
+                    : debouncedQ.trim()
+                      ? "Thử tên địa danh, phường xã hoặc từ khóa ngắn hơn; hoặc xóa bộ lọc đang bật."
+                      : hasActiveFilters
+                        ? "Thử tắt bớt bộ lọc để xem thêm WC gần bạn."
+                        : "Kéo bản đồ sang khu vực khác hoặc thử tải lại nhé."}
               </Text>
               {debouncedQ.trim() ? (
                 <ArtButton
@@ -542,6 +609,55 @@ const styles = StyleSheet.create({
     color: colors.body,
     marginHorizontal: 16,
     marginVertical: spacing.sm,
+  },
+  placeBanner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: 16,
+  },
+  placeBannerIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: colors.accentSoft,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  placeBannerBody: { flex: 1, minWidth: 0, gap: 2 },
+  placeBannerEyebrow: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  placeBannerName: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  placeBannerAddress: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.regular,
+    color: colors.muted,
+  },
+  placeBannerHint: {
+    fontSize: 11,
+    lineHeight: 15,
+    fontFamily: fonts.medium,
+    color: colors.body,
   },
   offlineNote: {
     flexDirection: "row",

@@ -138,6 +138,13 @@ def places_detail_key(place_id: str) -> str:
     return f"places:detail:{h}"
 
 
+def places_resolve_key(q: str, lat: float | None, lng: float | None) -> str:
+    coords = f"{round(lat, 2)}:{round(lng, 2)}" if lat is not None and lng is not None else "-"
+    folded = " ".join((q or "").strip().lower().split())
+    h = hashlib.sha256(f"{folded}:{coords}".encode()).hexdigest()[:16]
+    return f"places:resolve:{h}"
+
+
 # Cache claims Google tokeninfo theo hash id_token (không lưu token gốc).
 GOOGLE_TOKEN_CACHE_TTL = 300
 

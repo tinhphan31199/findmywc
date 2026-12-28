@@ -218,6 +218,12 @@ function ToiletOverview({ toilet }: { toilet: ToiletDetail }) {
           <InfoItem label="Địa chỉ" className="sm:col-span-2">
             {toilet.address?.trim() || "Chưa có địa chỉ"}
           </InfoItem>
+          <InfoItem label="Phường / xã">
+            {toilet.ward?.trim() || "Chưa có phường / xã"}
+          </InfoItem>
+          <InfoItem label="Địa danh nổi tiếng" className="sm:col-span-2">
+            {toilet.landmarks?.trim() || "Chưa có địa danh"}
+          </InfoItem>
           <InfoItem label="Tọa độ">
             <span className="mono-code block text-[0.78rem] break-all">
               {formatCoordinate(toilet.latitude)},{" "}

@@ -20,6 +20,8 @@ describe("toilet form validation", () => {
     const valid: ToiletFormValues = {
       ...base,
       name: "  Bến Thành  ",
+      ward: "  Phường Bến Nghé  ",
+      landmarks: "  Công viên Tao Đàn, Chợ Bến Thành  ",
       latitude: "10.7769",
       longitude: "106.7009",
       isFree: "true",
@@ -31,6 +33,8 @@ describe("toilet form validation", () => {
     expect(validateToiletForm(valid)).toEqual({});
     expect(toiletFormToPayload(valid)).toMatchObject({
       name: "Bến Thành",
+      ward: "Phường Bến Nghé",
+      landmarks: "Công viên Tao Đàn, Chợ Bến Thành",
       latitude: 10.7769,
       longitude: 106.7009,
       isFree: true,

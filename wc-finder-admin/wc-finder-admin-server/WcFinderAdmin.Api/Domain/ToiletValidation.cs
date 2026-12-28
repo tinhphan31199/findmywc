@@ -6,6 +6,8 @@ public sealed record NormalizedToiletInput
 {
     public string? Name { get; init; }
     public string? Address { get; init; }
+    public string? Ward { get; init; }
+    public string? Landmarks { get; init; }
     public string? Content { get; init; }
     public double Latitude { get; init; }
     public double Longitude { get; init; }
@@ -81,6 +83,8 @@ public static class ToiletValidation
 
         var name = OptionalText(request.Name, DomainRules.MaxNameLength, "Tên WC");
         var address = OptionalText(request.Address, DomainRules.MaxAddressLength, "Địa chỉ");
+        var ward = OptionalText(request.Ward, DomainRules.MaxWardLength, "Phường / xã");
+        var landmarks = OptionalText(request.Landmarks, DomainRules.MaxLandmarksLength, "Địa danh nổi tiếng");
         var content = OptionalText(request.Content, DomainRules.MaxContentLength, "Mô tả");
 
         var toiletType = DomainRules.NormalizeEnum(request.ToiletType);
@@ -157,6 +161,8 @@ public static class ToiletValidation
         {
             Name = name,
             Address = address,
+            Ward = ward,
+            Landmarks = landmarks,
             Content = content,
             Latitude = request.Latitude.Value,
             Longitude = request.Longitude.Value,

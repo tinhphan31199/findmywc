@@ -109,6 +109,8 @@ export function detailFromNearby(t: NearbyToilet): ToiletDetail {
     name: t.name,
     toilet_type: t.toilet_type ?? null,
     address: t.address ?? null,
+    ward: t.ward ?? null,
+    landmarks: t.landmarks ?? null,
     content: null,
     gender: null,
     location: { latitude: t.latitude, longitude: t.longitude },
@@ -214,6 +216,8 @@ function summaryFromDetail(
     name: detail.name,
     toilet_type: detail.toilet_type ?? existing?.toilet_type ?? null,
     address: detail.address ?? existing?.address ?? null,
+    ward: detail.ward ?? existing?.ward ?? null,
+    landmarks: detail.landmarks ?? existing?.landmarks ?? null,
     latitude: lat,
     longitude: lng,
     distance_meters: existing?.distance_meters ?? 0,
@@ -414,7 +418,9 @@ export const useOffline = create<OfflineState>((set, get) => ({
       items = items.filter(
         (t) =>
           normalizeSearch(t.name).includes(keyword) ||
-          normalizeSearch(t.address).includes(keyword),
+          normalizeSearch(t.address).includes(keyword) ||
+          normalizeSearch(t.ward).includes(keyword) ||
+          normalizeSearch(t.landmarks).includes(keyword),
       );
     }
     if (filters.free_only) items = items.filter((t) => t.is_free === true);

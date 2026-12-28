@@ -43,6 +43,8 @@ Ghi chú:
 | `longitude` | float | **Có** | -180..180 | Kinh độ |
 | `name` | string \| null | Không | ≤ 255 | Trim khoảng trắng; rỗng → `null` |
 | `address` | string \| null | Không | ≤ 2000 | |
+| `ward` | string \| null | Không | ≤ 255 | Phường/xã; trim, rỗng → `null`. Dùng cho tìm kiếm theo khu vực |
+| `landmarks` | string \| null | Không | ≤ 2000 | Địa danh nổi tiếng xung quanh (vd `"Công viên Tao Đàn, Dinh Độc Lập"`); trim, rỗng → `null` |
 | `content` | string \| null | Không | ≤ 5000 | Mô tả thêm |
 | `type` | enum \| null | Không | | `PUBLIC`, `MALL`, `RESTAURANT`, `CAFE`, `CONVENIENCE_STORE`, `GAS_STATION`, `TRANSPORT`, `PARK`, `HOSPITAL`, `OTHER` → lưu cột `toilet_type` |
 | `gender` | enum/string \| null | Không | ≤ 30 khi lưu | `MALE`, `FEMALE`, `UNISEX` (chấp nhận cả chuỗi khác) |
@@ -120,6 +122,7 @@ nguyên** (kể cả gửi `null` cho field nullable = xoá về `null`).
 | `latitude`, `longitude` | Phải gửi **đủ cả cặp** (khác `null`); gửi thiếu một trong hai hoặc một cái `null` → `422` `"cần gửi cả latitude và longitude khi đổi vị trí"` |
 | `status`, `verification_status`, `source` | Không được `null` → `422` `"{field} không được null"` |
 | `name` | Trim; rỗng/`null` → `null` |
+| `ward`, `landmarks` | Không gửi → giữ nguyên; gửi chuỗi → trim (tối đa 255/2000 ký tự); gửi `null` hoặc chuỗi rỗng → xoá về `null` |
 | `features` | Không gửi → giữ nguyên các cờ. Gửi `null` → xoá cả 4 cờ về `null`. Gửi object → chỉ cập nhật cờ **có mặt** trong object (gửi `null` cho một cờ để xoá cờ đó); cờ vắng mặt giữ nguyên |
 | `opening_hours` | Gửi giá trị mới → tự suy lại `opening_time`/`closing_time` (trừ khi gửi tường minh trong cùng request). `opening_hours` rỗng/không parse được → thời gian về `null` |
 | `opening_time`, `closing_time` | Gửi tường minh → thắng giá trị suy ra; gửi riêng `opening_time` không đổi `closing_time` |
@@ -216,6 +219,8 @@ Xoá cứng toilet cùng toàn bộ dữ liệu con gắn với nó: ảnh đị
   "id": "8f1c2e7a-6b1e-4e0e-9d9c-1a2b3c4d5e6f",
   "name": "WC Sạch",
   "address": "12 Lê Lợi, Quận 1",
+  "ward": "Phường Bến Nghé",
+  "landmarks": "Công viên Tao Đàn, Dinh Độc Lập",
   "content": "Sạch sẽ, có giấy",
   "status": "ACTIVE",
   "verification_status": "COMMUNITY_VERIFIED",
@@ -306,6 +311,8 @@ curl -sS -X POST "$BASE/toilets" \
     "latitude": 10.7769,
     "longitude": 106.7009,
     "address": "12 Lê Lợi, Quận 1",
+    "ward": "Phường Bến Nghé",
+    "landmarks": "Công viên Tao Đàn, Dinh Độc Lập",
     "content": "Sạch sẽ, có giấy",
     "type": "MALL",
     "gender": "UNISEX",
@@ -343,6 +350,8 @@ curl -sS -X PATCH "$BASE/toilets/$TID" \
   -H "Content-Type: application/json" \
   -d '{
     "name": "WC Mới",
+    "ward": "Phường Bến Nghé",
+    "landmarks": "Công viên Tao Đàn, Dinh Độc Lập",
     "features": {"wheelchair": false, "shower": true},
     "opening_hours": "08:30-21:00",
     "photos": [
@@ -369,6 +378,14 @@ Các thao tác cập nhật khác:
 # Chỉ đổi tên (mọi thứ khác giữ nguyên)
 curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
   -d '{"name": "Tên mới"}'
+
+# Cập nhật phường/xã và địa danh nổi tiếng
+curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
+  -d '{"ward": "Phường Bến Nghé", "landmarks": "Công viên Tao Đàn, Dinh Độc Lập"}'
+
+# Xoá phường/xã và địa danh (về null)
+curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
+  -d '{"ward": null, "landmarks": ""}'
 
 # Xoá hết ảnh địa điểm (soft delete)
 curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \

@@ -67,6 +67,8 @@ const VERIFICATION_STATUSES: VerificationStatus[] = [
 const FIELD_IDS: Record<ToiletFormField, string> = {
   name: "toilet-name",
   address: "toilet-address",
+  ward: "toilet-ward",
+  landmarks: "toilet-landmarks",
   latitude: "toilet-latitude",
   longitude: "toilet-longitude",
   content: "toilet-content",
@@ -93,6 +95,8 @@ const FIELD_IDS: Record<ToiletFormField, string> = {
 const FIELD_ORDER: ToiletFormField[] = [
   "name",
   "address",
+  "ward",
+  "landmarks",
   "latitude",
   "longitude",
   "toiletType",
@@ -453,6 +457,61 @@ export default function ToiletForm({
                 autoComplete="off"
               />
               <FieldError id="toilet-address-error" message={errors.address} />
+            </div>
+
+            <div>
+              <label htmlFor="toilet-ward" className="label">
+                Phường / xã
+              </label>
+              <input
+                id="toilet-ward"
+                type="text"
+                className="input"
+                placeholder="VD: Phường Bến Nghé"
+                value={values.ward}
+                onChange={(event) => updateField("ward", event.target.value)}
+                maxLength={255}
+                aria-invalid={errors.ward ? true : undefined}
+                aria-describedby={
+                  errors.ward ? "toilet-ward-error" : undefined
+                }
+                disabled={pending}
+                autoComplete="off"
+              />
+              <FieldError id="toilet-ward-error" message={errors.ward} />
+              <p className="hint">
+                Giúp tìm WC theo khu vực hành chính và gợi ý quanh vị trí.
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="toilet-landmarks" className="label">
+                Địa danh nổi tiếng
+              </label>
+              <input
+                id="toilet-landmarks"
+                type="text"
+                className="input"
+                placeholder="VD: Công viên Tao Đàn, Chợ Bến Thành"
+                value={values.landmarks}
+                onChange={(event) =>
+                  updateField("landmarks", event.target.value)
+                }
+                maxLength={2000}
+                aria-invalid={errors.landmarks ? true : undefined}
+                aria-describedby={
+                  errors.landmarks ? "toilet-landmarks-error" : undefined
+                }
+                disabled={pending}
+                autoComplete="off"
+              />
+              <FieldError
+                id="toilet-landmarks-error"
+                message={errors.landmarks}
+              />
+              <p className="hint">
+                Các địa danh quanh WC, cách nhau bằng dấu phẩy.
+              </p>
             </div>
 
             <div>

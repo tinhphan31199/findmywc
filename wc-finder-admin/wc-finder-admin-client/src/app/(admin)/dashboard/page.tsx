@@ -206,9 +206,9 @@ function DashboardContent({
   if (can("import.run") || can("export.run")) {
     quickActions.push({
       href: "/import-export",
-      title: "Nhập / xuất CSV",
+      title: "Dữ liệu & tìm kiếm",
       description: can("import.run")
-        ? "Nhập hàng loạt hoặc xuất dữ liệu WC."
+        ? "Nhập/xuất CSV hoặc đồng bộ OpenSearch."
         : "Xuất dữ liệu WC theo bộ lọc.",
       icon: IconSwap,
     });

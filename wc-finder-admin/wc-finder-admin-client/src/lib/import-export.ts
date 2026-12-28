@@ -11,6 +11,8 @@ export const IMPORT_COLUMNS = [
   "latitude",
   "longitude",
   "address",
+  "ward",
+  "landmarks",
   "content",
   "toilet_type",
   "gender",
@@ -56,6 +58,10 @@ export function buildExportPath(filters: ToiletFilterValues): string {
 
 export function buildImportPath(dryRun: boolean): string {
   return `/api/admin/toilets/import?dryRun=${dryRun ? "true" : "false"}`;
+}
+
+export function buildOpenSearchSyncPath(): string {
+  return "/api/admin/toilets/reindex";
 }
 
 export function canApplyImport(result: ImportResult): boolean {

@@ -109,10 +109,18 @@ export function useNearbyToilets(q?: string) {
     placeholderData: (prev) => prev,
   });
 
+  const resolvedPlace = query.data?.pages[0]?.place ?? null;
+  // Data placeholder vẫn thuộc query cũ — ẩn địa danh cũ cho tới khi có
+  // kết quả mới, nhưng vẫn giữ nguyên thứ tự/khoảng cách server trả về.
+  const place = query.isPlaceholderData ? null : resolvedPlace;
+  const hasResolvedPlace = resolvedPlace != null;
+
   // Khoảng cách/thời gian đi bộ hiển thị luôn tính từ vị trí GPS của
   // người dùng (không phải tâm bản đồ) — kéo map không làm số này đổi.
   // Backend trả distance theo điểm truy vấn (map center) nên override
   // lại, đồng thời sắp xếp lại để "WC gần bạn" đúng thứ tự gần -> xa.
+  // Riêng kết quả quanh địa danh đã resolve: giữ distance/order từ BE
+  // (tính từ địa danh) thay vì tính lại theo GPS người dùng.
   const userLocation = useMapStore((s) => s.userLocation);
   // Chỉ đổi gốc tính khoảng cách khi GPS dịch >=120m: GPS rung 75m không
   // làm đổi thứ tự/remount marker hàng loạt, số km vẫn đủ chính xác.
@@ -128,7 +136,7 @@ export function useNearbyToilets(q?: string) {
   }, [userLocation]);
   const items: NearbyToilet[] = useMemo(() => {
     const raw = query.data?.pages.flatMap((p) => p.items) ?? [];
-    if (!distOrigin) return raw;
+    if (hasResolvedPlace || !distOrigin) return raw;
     return raw
       .map((t) => {
         const d = distanceMeters(distOrigin, {
@@ -142,7 +150,7 @@ export function useNearbyToilets(q?: string) {
         };
       })
       .sort((a, b) => a.distance_meters - b.distance_meters);
-  }, [query.data, distOrigin]);
+  }, [query.data, distOrigin, hasResolvedPlace]);
   const total = query.data?.pages[0]?.total ?? 0;
   // Điểm truy vấn mà data hiện tại thực sự thuộc về; null khi data chỉ là
   // placeholder của query trước (vừa đổi tâm map, fetch mới chưa xong).
@@ -157,6 +165,7 @@ export function useNearbyToilets(q?: string) {
     ...query,
     items,
     total,
+    place,
     dataCenter,
     offline,
     offlineCachedAt,

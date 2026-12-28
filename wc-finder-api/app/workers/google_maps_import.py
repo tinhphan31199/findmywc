@@ -180,6 +180,44 @@ def _address(item: dict) -> str | None:
     return ", ".join(parts) if parts else None
 
 
+def _ward(item: dict) -> str | None:
+    for key in ("ward", "phuong", "phuong_xa", "khu_vuc"):
+        v = (item.get(key) or "").strip()
+        if v:
+            return v[:255]
+    return None
+
+
+def _landmarks(item: dict) -> str | None:
+    import re as _re
+    seen: set[str] = set()
+    out: list[str] = []
+    for key in ("landmarks", "dia_diem_xung_quanh", "nearby_landmarks",
+                "landmark", "nearest_landmark"):
+        value = item.get(key)
+        if not value:
+            continue
+        if isinstance(value, str):
+            raw_items = _re.split(r"[\n,;]+", value)
+        elif isinstance(value, (list, tuple, set)):
+            raw_items = []
+            for x in value:
+                if isinstance(x, str):
+                    raw_items.extend(_re.split(r"[\n,;]+", x))
+                elif isinstance(x, dict):
+                    raw_items.append(str(x.get("name") or x.get("ten") or ""))
+        elif isinstance(value, dict):
+            raw_items = [str(value.get("name") or value.get("ten") or "")]
+        else:
+            continue
+        for raw in raw_items:
+            s = str(raw).strip()
+            if s and s.lower() not in seen:
+                seen.add(s.lower())
+                out.append(s)
+    return ", ".join(out)[:2000] or None
+
+
 _TOILET_TYPE_BY_STATUS = {"found": "PUBLIC", "found_toilet_listing": "PUBLIC"}
 _LOAI_TOILET_TYPE = {
     "cay_xang": "GAS_STATION",
@@ -236,6 +274,8 @@ def build_google_record(item: dict) -> dict:
     return {
         "name": _name(item),
         "address": _address(item),
+        "ward": _ward(item),
+        "landmarks": _landmarks(item),
         "latitude": lat,
         "longitude": lng,
         "rating": rating,
@@ -442,6 +482,7 @@ def sync_google_maps_json(json_path: str | Path = DEFAULT_JSON) -> dict:
                         continue
                     t = Toilet(
                         name=rec["name"], address=rec["address"],
+                        ward=rec["ward"], landmarks=rec["landmarks"],
                         rating=rec["rating"], review_count=rec["review_count"] or 0,
                         toilet_type=rec["toilet_type"],
                         source=SOURCE, source_id=rec["source_id"],
@@ -469,6 +510,10 @@ def sync_google_maps_json(json_path: str | Path = DEFAULT_JSON) -> dict:
                         t.name = rec["name"]
                     if rec["address"] and not (t.address or "").strip():
                         t.address = rec["address"]
+                    if rec["ward"] and not (getattr(t, "ward", None) or "").strip():
+                        t.ward = rec["ward"]
+                    if rec["landmarks"] and not (getattr(t, "landmarks", None) or "").strip():
+                        t.landmarks = rec["landmarks"]
                 review_ids = _import_reviews(db, t.id, item, now, stats)
                 _import_photos(db, t.id, item, stats, review_ids)
                 db.commit()

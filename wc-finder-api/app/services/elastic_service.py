@@ -43,6 +43,8 @@ MAPPING = {
         "properties": {
             "name": {"type": "text", "analyzer": "vi_fold"},
             "address": {"type": "text", "analyzer": "vi_fold"},
+            "ward": {"type": "text", "analyzer": "vi_fold"},
+            "landmarks": {"type": "text", "analyzer": "vi_fold"},
             "toilet_type": {"type": "keyword"},
             "gender": {"type": "keyword"},
             "is_free": {"type": "boolean"},
@@ -60,8 +62,13 @@ MAPPING = {
     },
 }
 
+CONTEXT_PROPERTIES = {
+    "ward": {"type": "text", "analyzer": "vi_fold"},
+    "landmarks": {"type": "text", "analyzer": "vi_fold"},
+}
+
 SYNC_SQL = """
-SELECT id::text AS id, name, address, toilet_type, gender, is_free, wheelchair,
+SELECT id::text AS id, name, address, ward, landmarks, toilet_type, gender, is_free, wheelchair,
   baby_changing, bidet, shower, rating, review_count, verification_status,
   is_open_24h, opening_hours,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude
@@ -140,6 +147,14 @@ def _ensure(client) -> None:
         return
     if not client.indices.exists(index=INDEX):
         client.indices.create(index=INDEX, body=MAPPING)
+    else:
+        # Existing indices need the newer context fields mapped explicitly.
+        try:
+            put_mapping = getattr(client.indices, "put_mapping", None)
+            if put_mapping is not None:
+                put_mapping(index=INDEX, body={"properties": CONTEXT_PROPERTIES})
+        except Exception as e:
+            log.warning("elastic put_mapping failed (fail-soft): %s", e)
     _ensured = True
 
 
@@ -279,7 +294,11 @@ def search_ids(q: str, lat: float, lng: float,
                     {"match_phrase_prefix": {
                         "name": {"query": q, "boost": 6}}},
                     {"match_phrase_prefix": {
+                        "landmarks": {"query": q, "boost": 4}}},
+                    {"match_phrase_prefix": {
                         "address": {"query": q, "boost": 2}}},
+                    {"match_phrase_prefix": {
+                        "ward": {"query": q, "boost": 2}}},
                 ],
                 "minimum_should_match": 1,
             }

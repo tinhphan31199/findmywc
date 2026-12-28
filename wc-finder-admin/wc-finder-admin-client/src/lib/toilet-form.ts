@@ -12,6 +12,8 @@ export type BooleanFormValue = "" | "true" | "false";
 export interface ToiletFormValues {
   name: string;
   address: string;
+  ward: string;
+  landmarks: string;
   latitude: string;
   longitude: string;
   content: string;
@@ -74,6 +76,8 @@ export function createEmptyToiletFormValues(): ToiletFormValues {
   return {
     name: "",
     address: "",
+    ward: "",
+    landmarks: "",
     latitude: "",
     longitude: "",
     content: "",
@@ -116,6 +120,8 @@ export function toiletFormValuesFromDetail(detail: ToiletDetail): ToiletFormValu
   return {
     name: detail.name ?? "",
     address: detail.address ?? "",
+    ward: detail.ward ?? "",
+    landmarks: detail.landmarks ?? "",
     latitude: String(detail.latitude),
     longitude: String(detail.longitude),
     content: detail.content ?? "",
@@ -215,6 +221,12 @@ export function validateToiletForm(values: ToiletFormValues): ToiletFormErrors {
   if (values.address.trim().length > 2000) {
     errors.address = "Địa chỉ tối đa 2000 ký tự.";
   }
+  if (values.ward.trim().length > 255) {
+    errors.ward = "Phường / xã tối đa 255 ký tự.";
+  }
+  if (values.landmarks.trim().length > 2000) {
+    errors.landmarks = "Địa danh nổi tiếng tối đa 2000 ký tự.";
+  }
   if (values.content.trim().length > 5000) {
     errors.content = "Mô tả tối đa 5000 ký tự.";
   }
@@ -303,6 +315,8 @@ export function toiletFormToPayload(values: ToiletFormValues): ToiletWritePayloa
   return {
     name: optionalText(values.name),
     address: optionalText(values.address),
+    ward: optionalText(values.ward),
+    landmarks: optionalText(values.landmarks),
     latitude: Number(values.latitude.trim()),
     longitude: Number(values.longitude.trim()),
     content: optionalText(values.content),

@@ -604,6 +604,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         : genderValue === "unisex"
           ? "Unisex"
           : "Chưa rõ";
+  const ward = t.ward?.trim() || null;
+  const landmarks = t.landmarks?.trim() || null;
 
   const dLat = t.location.latitude;
   const dLng = t.location.longitude;
@@ -736,6 +738,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 id,
                 name: t.name,
                 toilet_type: t.toilet_type ?? null,
+                address: t.address,
+                ward: t.ward ?? null,
+                landmarks: t.landmarks ?? null,
                 latitude: t.location.latitude ?? 0,
                 longitude: t.location.longitude ?? 0,
                 distance_meters: 0,
@@ -827,6 +832,18 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         {/* Thông tin nhanh ngay dưới tên: giờ mở / giá / giới tính / xác minh —
             đủ để quyết định "đi được không" trước khi đọc mô tả dài. */}
         <Card>
+          {ward ? (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>Phường / xã</Text>
+              <Text style={styles.infoVal}>{ward}</Text>
+            </View>
+          ) : null}
+          {landmarks ? (
+            <View style={styles.infoRow}>
+              <Text style={styles.infoKey}>Địa danh</Text>
+              <Text style={styles.infoVal}>{landmarks}</Text>
+            </View>
+          ) : null}
           <View style={styles.infoRow}>
             <Text style={styles.infoKey}>Giờ mở</Text>
             <Text style={styles.infoVal} numberOfLines={1}>
