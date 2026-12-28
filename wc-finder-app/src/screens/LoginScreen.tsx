@@ -161,7 +161,7 @@ export function LoginScreen({ navigation, route }: Props) {
           {expired ? (
             <View style={styles.expiredBox} accessibilityRole="alert">
               <Text style={styles.expiredText}>
-                Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại để tiếp tục.
+                Hết phiên đăng nhập. Vui lòng đăng nhập lại để tiếp tục.
               </Text>
             </View>
           ) : null}

@@ -14,4 +14,14 @@ public class MigrationRunnerTests
         Assert.Contains("CREATE TABLE IF NOT EXISTS admin_refresh_tokens", migration.Sql);
         Assert.Contains("CREATE TABLE IF NOT EXISTS admin_audit_logs", migration.Sql);
     }
+
+    [Fact]
+    public void LoadMigrations_finds_user_sessions_migration()
+    {
+        var migrations = MigrationRunner.LoadMigrations();
+
+        var migration = Assert.Single(migrations, m => m.Version == "0002_user_sessions");
+        Assert.Contains("CREATE TABLE IF NOT EXISTS user_sessions", migration.Sql);
+        Assert.Contains("revoked_at", migration.Sql);
+    }
 }

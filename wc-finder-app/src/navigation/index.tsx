@@ -19,7 +19,7 @@ import { SearchScreen } from "../screens/SearchScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { SplashScreen } from "../screens/SplashScreen";
 import { ToiletDetailScreen } from "../screens/ToiletDetailScreen";
-import { navigationRef } from "./ref";
+import { flushPendingLoginKick, navigationRef } from "./ref";
 import type { RootStackParamList } from "./types";
 
 enableFreeze(true);
@@ -28,7 +28,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function Navigation() {
   return (
-    <NavigationContainer ref={navigationRef}>
+    <NavigationContainer ref={navigationRef} onReady={flushPendingLoginKick}>
       <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false, freezeOnBlur: true }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />

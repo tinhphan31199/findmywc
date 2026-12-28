@@ -7,6 +7,7 @@ import {
 } from "./api";
 import { isValidEmail } from "../utils/validation";
 import { useSession } from "../stores/session";
+import { getDeviceMetadata } from "./session";
 
 // Giữ export cũ để các màn hình đang import từ services/auth không vỡ.
 export { isValidEmail };
@@ -85,10 +86,12 @@ export async function register(
   password: string,
   remember = true,
 ): Promise<AuthUser> {
+  const device = await getDeviceMetadata();
   const res = await api.post<AuthResponse>("/auth/register", {
     email: email.trim(),
     password,
     name: email.split("@")[0],
+    ...device,
   });
   return persist(res, remember);
 }
@@ -98,9 +101,11 @@ export async function login(
   password: string,
   remember = true,
 ): Promise<AuthUser> {
+  const device = await getDeviceMetadata();
   const res = await api.post<AuthResponse>("/auth/login", {
     email: email.trim(),
     password,
+    ...device,
   });
   return persist(res, remember);
 }
@@ -109,8 +114,10 @@ export async function loginWithGoogle(
   idToken: string,
   remember = true,
 ): Promise<AuthUser> {
+  const device = await getDeviceMetadata();
   const res = await api.post<AuthResponse>("/auth/google", {
     id_token: idToken,
+    ...device,
   });
   return persist(res, remember);
 }

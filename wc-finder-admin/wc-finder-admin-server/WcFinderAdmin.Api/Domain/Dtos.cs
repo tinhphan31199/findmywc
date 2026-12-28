@@ -223,6 +223,25 @@ public sealed class UserActivityDto
     public DateTime CreatedAt { get; set; }
 }
 
+public sealed class UserSessionDto
+{
+    public Guid Id { get; set; }
+    public Guid UserId { get; set; }
+    public string Email { get; set; } = string.Empty;
+    public string? UserName { get; set; }
+    public string? DeviceId { get; set; }
+    public string? DeviceName { get; set; }
+    public string? Platform { get; set; }
+    public string? AppVersion { get; set; }
+    public string? Ip { get; set; }
+    public string? UserAgent { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime LastSeenAt { get; set; }
+    public DateTime ExpiresAt { get; set; }
+}
+
+public sealed record RevokeAllSessionsResultDto(int RevokedSessions, int AffectedUsers);
+
 public sealed class ProvinceCreateRequest
 {
     public int? Code { get; set; }

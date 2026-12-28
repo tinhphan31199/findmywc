@@ -153,8 +153,9 @@ def test_login_lockout_isolated_per_client_ip(
     import app.api.routes.auth as auth_routes
     from app.core.passwords import hash_password
     from app.models.user import User
+    from app.models.user_session import UserSession
 
-    TestingSession = sqlite_session_factory([User.__table__])
+    TestingSession = sqlite_session_factory([User.__table__, UserSession.__table__])
     db = TestingSession()
     db.add(User(email="lock@example.com", name="Lock",
                 password_hash=hash_password("correct-password")))

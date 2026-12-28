@@ -250,6 +250,7 @@ def test_delete_account_removes_favorites(
     client, sqlite_session_factory, db_override, auth_override, monkeypatch
 ):
     from app.api.routes import users as users_routes
+    from app.models.user_session import UserSession
 
     monkeypatch.setattr(users_routes, "revoke_user_tokens", lambda uid: None)
     monkeypatch.setattr(users_routes, "delete_photo_objects", lambda urls: None)
@@ -257,6 +258,7 @@ def test_delete_account_removes_favorites(
         User.__table__, Review.__table__, ToiletPhoto.__table__,
         Report.__table__, ContributionEvent.__table__,
         ToiletVerification.__table__, Favorite.__table__,
+        UserSession.__table__,
     ])
     uid = uuid.uuid4()
     s = TestingSession()

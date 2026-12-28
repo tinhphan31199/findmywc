@@ -9,10 +9,10 @@ import {
 } from "../src/lib/permissions";
 
 describe("admin permission matrix", () => {
-  it("defines all four roles and seventeen permissions", () => {
+  it("defines all four roles and eighteen permissions", () => {
     expect(ROLES).toEqual(["SUPER_ADMIN", "ADMIN", "MODERATOR", "VIEWER"]);
-    expect(PERMISSIONS).toHaveLength(17);
-    expect(new Set(PERMISSIONS).size).toBe(17);
+    expect(PERMISSIONS).toHaveLength(18);
+    expect(new Set(PERMISSIONS).size).toBe(18);
   });
 
   it("grants SUPER_ADMIN every permission", () => {
@@ -22,13 +22,14 @@ describe("admin permission matrix", () => {
   });
 
   it("grants ADMIN everything except admin management", () => {
-    expect(PERMISSIONS_BY_ROLE.ADMIN).toHaveLength(16);
+    expect(PERMISSIONS_BY_ROLE.ADMIN).toHaveLength(17);
     expect(hasPermission("ADMIN", "toilets.write")).toBe(true);
     expect(hasPermission("ADMIN", "toilets.delete")).toBe(true);
     expect(hasPermission("ADMIN", "provinces.write")).toBe(true);
     expect(hasPermission("ADMIN", "import.run")).toBe(true);
     expect(hasPermission("ADMIN", "export.run")).toBe(true);
     expect(hasPermission("ADMIN", "audit.read")).toBe(true);
+    expect(hasPermission("ADMIN", "sessions.manage")).toBe(true);
     expect(hasPermission("ADMIN", "admins.manage")).toBe(false);
   });
 
@@ -49,6 +50,7 @@ describe("admin permission matrix", () => {
     expect(hasPermission("MODERATOR", "reports.write")).toBe(true);
     expect(hasPermission("MODERATOR", "reviews.delete")).toBe(true);
     expect(hasPermission("MODERATOR", "users.read")).toBe(true);
+    expect(hasPermission("MODERATOR", "sessions.manage")).toBe(false);
     expect(hasPermission("MODERATOR", "toilets.write")).toBe(false);
     expect(hasPermission("MODERATOR", "toilets.delete")).toBe(false);
     expect(hasPermission("MODERATOR", "provinces.write")).toBe(false);

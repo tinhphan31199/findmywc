@@ -10,6 +10,7 @@ import BrandMark from "./BrandMark";
 import {
   IconChevronDown,
   IconChevronRight,
+  IconClock,
   IconClose,
   IconDashboard,
   IconFlag,
@@ -72,6 +73,12 @@ const NAV_GROUPS: readonly NavGroup[] = [
         label: "Người dùng",
         icon: IconUsers,
         permissions: ["users.read"],
+      },
+      {
+        href: "/sessions",
+        label: "Phiên đăng nhập",
+        icon: IconClock,
+        permissions: ["sessions.manage"],
       },
     ],
   },

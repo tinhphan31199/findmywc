@@ -16,7 +16,14 @@ class DeviceBody(BaseModel):
     device_id: str = Field(min_length=8, max_length=128)
 
 
-class RegisterBody(BaseModel):
+class DeviceMeta(BaseModel):
+    device_id: str | None = Field(default=None, max_length=128)
+    device_name: str | None = Field(default=None, max_length=120)
+    platform: str | None = Field(default=None, max_length=32)
+    app_version: str | None = Field(default=None, max_length=40)
+
+
+class RegisterBody(DeviceMeta):
     email: str = Field(max_length=254)
     password: str = Field(min_length=8, max_length=128)
     name: str | None = Field(default=None, max_length=120)
@@ -27,7 +34,7 @@ class RegisterBody(BaseModel):
         return _norm_email(v)
 
 
-class LoginBody(BaseModel):
+class LoginBody(DeviceMeta):
     # Không đặt min_length để tài khoản cũ (mật khẩu 6-7 ký tự) vẫn đăng nhập được.
     email: str = Field(max_length=254)
     password: str = Field(max_length=128)
@@ -38,7 +45,7 @@ class LoginBody(BaseModel):
         return _norm_email(v)
 
 
-class GoogleBody(BaseModel):
+class GoogleBody(DeviceMeta):
     id_token: str = Field(min_length=1, max_length=4096)
 
 

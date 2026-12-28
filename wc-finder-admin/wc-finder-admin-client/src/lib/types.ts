@@ -301,6 +301,27 @@ export interface UserDetail extends UserListItem {
   recentActivity: UserActivity[];
 }
 
+export interface UserSession {
+  id: string;
+  userId: string;
+  email: string;
+  userName: string | null;
+  deviceId: string | null;
+  deviceName: string | null;
+  platform: string | null;
+  appVersion: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+}
+
+export interface RevokeAllSessionsResult {
+  revokedSessions: number;
+  affectedUsers: number;
+}
+
 export interface Province {
   code: number;
   name: string;

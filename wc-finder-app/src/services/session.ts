@@ -1,6 +1,9 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Application from "expo-application";
+import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
+import { Platform } from "react-native";
 import {
   api,
   getToken,
@@ -43,6 +46,46 @@ async function stableDeviceId(): Promise<string> {
     }
   }
   return id;
+}
+
+function clipMeta(value: string | null | undefined, max: number): string | undefined {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed.slice(0, max) : undefined;
+}
+
+// Metadata gửi kèm login/register/google để admin nhận diện ca đăng nhập.
+export async function getDeviceMetadata(): Promise<{
+  device_id?: string;
+  device_name?: string;
+  platform?: string;
+  app_version?: string;
+}> {
+  const deviceId = await stableDeviceId().catch(() => undefined);
+  const constants = Platform.constants as
+    | {
+        Model?: string;
+        Brand?: string;
+        Manufacturer?: string;
+        systemName?: string;
+      }
+    | undefined;
+  const brand = (constants?.Brand || constants?.Manufacturer || "").trim();
+  const model = (constants?.Model || "").trim();
+  const combined = [brand, model].filter(Boolean).join(" ");
+  const deviceName =
+    combined ||
+    constants?.systemName ||
+    Application.applicationName ||
+    Platform.OS;
+  return {
+    device_id: clipMeta(deviceId, 128),
+    device_name: clipMeta(deviceName, 120),
+    platform: clipMeta(Platform.OS, 32),
+    app_version: clipMeta(
+      Application.nativeApplicationVersion ?? Constants.expoConfig?.version,
+      40,
+    ),
+  };
 }
 
 let tokenInFlight: Promise<string> | null = null;

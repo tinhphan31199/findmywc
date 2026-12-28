@@ -62,6 +62,7 @@ app.MapPhotosEndpoints();
 app.MapReportsEndpoints();
 app.MapReviewsEndpoints();
 app.MapUsersEndpoints();
+app.MapSessionsEndpoints();
 app.MapProvincesEndpoints();
 app.MapAuditEndpoints();
 

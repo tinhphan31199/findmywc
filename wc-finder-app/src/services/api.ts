@@ -277,6 +277,88 @@ export const api = {
     request<T>(path, { method: "DELETE" }, auth),
 };
 
+async function postWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function postLogout(token: string): Promise<Response> {
+  return postWithTimeout(
+    `${API_BASE}/auth/logout`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    6000,
+  );
+}
+
+async function renewAccessForLogout(
+  refreshToken: string,
+): Promise<string | null> {
+  const r = await postWithTimeout(
+    `${API_BASE}/auth/refresh`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken }),
+    },
+    6000,
+  );
+  if (!r.ok) return null;
+  const data = (await r.json().catch(() => null)) as {
+    access_token?: string;
+  } | null;
+  return data?.access_token ?? null;
+}
+
+// Thu hồi phiên hiện tại trên server khi user chủ động đăng xuất.
+// Dùng fetch riêng với token đã chụp sẵn để không đụng token storage và
+// không kích hoạt luồng "hết phiên" khi đang logout. Best-effort, nuốt lỗi.
+async function revokeSessionTokens(
+  access: string | null,
+  refresh: string | null,
+): Promise<void> {
+  if (!API_BASE) return;
+  try {
+    if (access) {
+      const res = await postLogout(access);
+      if (res.ok) return;
+      if (res.status !== 401) return;
+    }
+    if (!refresh) return;
+    const renewed = await renewAccessForLogout(refresh);
+    if (renewed) await postLogout(renewed);
+  } catch {
+    // Mất mạng / timeout: local đã đăng xuất, không chặn user.
+  }
+}
+
+// Chụp token trước khi xoá local để vẫn gọi được /auth/logout.
+export async function clearTokensAndRevokeSession(): Promise<void> {
+  let access: string | null = null;
+  let refresh: string | null = null;
+  try {
+    [access, refresh] = await Promise.all([getToken(), getRefreshToken()]);
+  } catch {
+    // vẫn xoá token local
+  }
+  await clearTokens();
+  void revokeSessionTokens(access, refresh);
+}
+
 export function healthCheck(
   timeoutMs: number = 15000,
 ): Promise<{ status: string }> {

@@ -22,7 +22,12 @@ function sandbox(overrides = {}) {
     const module = { exports: {} };
     cache.set(file, module);
     const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+        ...(file.endsWith('.tsx') ? { jsx: ts.JsxEmit.ReactJSX } : {}),
+      },
     }).outputText;
     const localRequire = (name) => {
       if (Object.hasOwn(overrides, name)) return overrides[name];
@@ -979,4 +984,157 @@ test('artwork components pass packaged sources without overriding explicit layou
   assert.ok(Object.hasOwn(cardImage.props.style[0], 'width'));
   assert.equal(cardImage.props.style[0].width, undefined);
   assert.equal(cardImage.props.style[0].height, '100%');
+});
+
+test('auth device metadata includes stable device id, name, platform and app version', async () => {
+  const s = sandbox({
+    'expo-application': { nativeApplicationVersion: '1.2.3', applicationName: 'Flushy' },
+    'expo-constants': { expoConfig: { version: '1.0.0' } },
+    'expo-crypto': { randomUUID: () => 'generated-uuid' },
+    'expo-secure-store': {
+      getItemAsync: async () => 'device-id-12345678',
+      setItemAsync: async () => {},
+      deleteItemAsync: async () => {},
+    },
+    'react-native': { Platform: { OS: 'android', constants: { Brand: 'Google', Model: 'Pixel 9' } } },
+    './api': {
+      api: { post: async () => ({}) },
+      getToken: async () => null,
+      refreshAccessToken: async () => null,
+      setRefreshToken: async () => {},
+      setToken: async () => {},
+    },
+  });
+  const { getDeviceMetadata } = s.load('src/services/session.ts');
+  assert.deepEqual(await getDeviceMetadata(), {
+    device_id: 'device-id-12345678',
+    device_name: 'Google Pixel 9',
+    platform: 'android',
+    app_version: '1.2.3',
+  });
+});
+
+test('manual logout asks server to revoke session, while forced expiry shows the relogin modal', () => {
+  let expiredListener = null;
+  const calls = [];
+  const kicked = [];
+  const s = sandbox({
+    '../services/api': {
+      ApiError: class ApiError extends Error {
+        constructor(status, body) { super(`API ${status}`); this.status = status; this.body = body; }
+      },
+      clearTokens: async () => calls.push('clearTokens'),
+      clearTokensAndRevokeSession: async () => calls.push('revokeLogout'),
+      getToken: async () => null,
+      refreshAccessToken: async () => null,
+      setAnonymousReauth: () => {},
+      setSessionExpiredListener: (fn) => { expiredListener = fn; },
+    },
+    '../services/session': { mintAnonymousToken: async () => 'guest-token' },
+    '../navigation/ref': { kickToLoginExpired: (email) => kicked.push(email) },
+    '../services/user': { userApi: { me: async () => ({}) } },
+    './favorites': { useFavorites: { getState: () => ({ switchAccount: () => {} }) } },
+    './history': { useHistory: { getState: () => ({ switchAccount: () => {} }) } },
+    './settings': { useSettings: { getState: () => ({ load: () => {} }) } },
+  });
+  const { useSession } = s.load('src/stores/session.ts');
+  const { useNotiDialog } = s.load('src/stores/dialog.ts');
+
+  useSession.getState().signIn('An', 'an@example.com', 'uid-1', true);
+  useSession.getState().signOut();
+  assert.equal(useSession.getState().signedIn, false);
+  assert.equal(calls.includes('revokeLogout'), true);
+  assert.equal(useNotiDialog.getState().visible, false);
+
+  calls.length = 0;
+  kicked.length = 0;
+  useSession.getState().signIn('An', 'an@example.com', 'uid-1', true);
+  assert.equal(typeof expiredListener, 'function');
+  expiredListener();
+  assert.equal(useSession.getState().signedIn, false);
+  assert.equal(useSession.getState().email, '');
+  assert.deepEqual(kicked, ['an@example.com']);
+  assert.equal(useNotiDialog.getState().visible, true);
+  assert.equal(useNotiDialog.getState().title, 'Hết phiên đăng nhập');
+  assert.match(useNotiDialog.getState().body, /Vui lòng đăng nhập lại/);
+  assert.equal(calls.includes('revokeLogout'), false);
+  assert.equal(calls.includes('clearTokens'), true);
+  useNotiDialog.getState().press(0);
+  assert.equal(useNotiDialog.getState().visible, false);
+  assert.equal(kicked.length, 2);
+});
+
+test('pending session expiry kick is flushed once navigation is ready', () => {
+  let ready = false;
+  const resets = [];
+  const s = sandbox({
+    '@react-navigation/native': {
+      createNavigationContainerRef: () => ({
+        isReady: () => ready,
+        reset: (state) => resets.push(state),
+      }),
+    },
+  });
+  const { kickToLoginExpired, flushPendingLoginKick } = s.load('src/navigation/ref.ts');
+  kickToLoginExpired('an@example.com');
+  assert.equal(resets.length, 0);
+  ready = true;
+  flushPendingLoginKick();
+  assert.deepEqual(resets, [{
+    index: 0,
+    routes: [{ name: 'Login', params: { reason: 'expired', email: 'an@example.com' } }],
+  }]);
+  flushPendingLoginKick();
+  assert.equal(resets.length, 1);
+  kickToLoginExpired('b@example.com');
+  assert.equal(resets.length, 2);
+});
+
+test('manual logout clears local tokens and revokes the captured session on the server', async () => {
+  const previousFetch = globalThis.fetch;
+  const previousDev = globalThis.__DEV__;
+  const previousApiUrl = process.env.EXPO_PUBLIC_API_URL;
+  globalThis.__DEV__ = false;
+  process.env.EXPO_PUBLIC_API_URL = 'http://localhost:8000/api/v1';
+  const store = new Map([['wc_token', 'access-1'], ['wc_refresh_token', 'refresh-1']]);
+  const requests = [];
+  let tokensPresentDuringLogout = null;
+  globalThis.fetch = async (url, init = {}) => {
+    requests.push({ url: String(url), method: init.method, headers: init.headers });
+    if (String(url).endsWith('/auth/logout')) {
+      tokensPresentDuringLogout = store.has('wc_token') || store.has('wc_refresh_token');
+      return { ok: true, status: 200, text: async () => '{"ok":true}' };
+    }
+    throw new Error(`unexpected request: ${url}`);
+  };
+  try {
+    const s = sandbox({
+      'expo-secure-store': {
+        getItemAsync: async (key) => store.get(key) ?? null,
+        setItemAsync: async (key, value) => { store.set(key, value); },
+        deleteItemAsync: async (key) => { store.delete(key); },
+      },
+      'react-native': { Platform: { OS: 'ios' } },
+      '../stores/connectivity': {
+        reportNetworkFailure: () => {},
+        reportNetworkSuccess: () => {},
+      },
+    });
+    const { clearTokensAndRevokeSession } = s.load('src/services/api.ts');
+    await clearTokensAndRevokeSession();
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(store.has('wc_token'), false);
+    assert.equal(store.has('wc_refresh_token'), false);
+    assert.equal(tokensPresentDuringLogout, false);
+    const logout = requests.find((r) => r.url.endsWith('/auth/logout'));
+    assert.ok(logout);
+    assert.equal(logout.method, 'POST');
+    assert.equal(logout.headers.Authorization, 'Bearer access-1');
+  } finally {
+    globalThis.fetch = previousFetch;
+    if (previousDev === undefined) delete globalThis.__DEV__;
+    else globalThis.__DEV__ = previousDev;
+    if (previousApiUrl === undefined) delete process.env.EXPO_PUBLIC_API_URL;
+    else process.env.EXPO_PUBLIC_API_URL = previousApiUrl;
+  }
 });

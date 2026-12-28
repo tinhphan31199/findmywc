@@ -79,9 +79,10 @@ def test_google_login_success_creates_user(monkeypatch, client, sqlite_session_f
     """Token hợp lệ -> tạo user + trả JWT (in-memory SQLite qua monkeypatch DB)."""
     import app.api.routes.auth as auth_mod
     from app.models.user import User
+    from app.models.user_session import UserSession
 
     # Chỉ tạo bảng users (Toilet dùng PostGIS Geography không tạo được trên SQLite).
-    TestingSession = sqlite_session_factory([User.__table__])
+    TestingSession = sqlite_session_factory([User.__table__, UserSession.__table__])
 
     class FakeResp:
         status_code = 200

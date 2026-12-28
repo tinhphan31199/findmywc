@@ -1,4 +1,5 @@
 from fastapi import APIRouter, BackgroundTasks, Query, Body, Depends, HTTPException, Request
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from datetime import datetime, timedelta, timezone
@@ -23,9 +24,23 @@ from app.core.database import get_db
 from app.core.google import GoogleConfigError, google_client_ids
 from app.core.mailer import MailNotConfigured, send_reset_code
 from app.core.passwords import dummy_verify, hash_password, verify_password
-from app.core.security import create_access_token, create_refresh_token, decode_token
+from app.core.security import (
+    AuthInfo,
+    create_access_token,
+    create_refresh_token,
+    decode_token_claims,
+    get_current_auth,
+)
+from app.services.session_service import (
+    create_user_session,
+    get_active_session,
+    refresh_user_session,
+    touch_session,
+    utcnow,
+)
 from app.core.rate_limit import _client_key, limiter
 from app.models.user import User
+from app.models.user_session import UserSession
 from app.models.password_reset import PasswordReset
 from app.schemas.auth import (
     DeviceBody,
@@ -71,21 +86,51 @@ def token(request: Request, body: DeviceBody):
     return _issue(body.device_id)
 
 
-def _auth_payload(user: User) -> dict:
+def _auth_payload(user: User, request: Request, body, db: Session) -> dict:
     uid = str(user.id)
+    session = create_user_session(db, user, request, body)
+    sid = str(session.id)
     return {
-        "access_token": create_access_token(uid),
-        "refresh_token": create_refresh_token(uid),
+        "access_token": create_access_token(uid, sid=sid),
+        "refresh_token": create_refresh_token(uid, sid=sid),
         "token_type": "bearer",
         "user": {"id": uid, "email": user.email, "name": user.name},
     }
+
+
+@router.post("/session/heartbeat")
+@limiter.limit("30/minute")
+def session_heartbeat(
+    request: Request,
+    auth: AuthInfo = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+):
+    if auth.session is not None:
+        touch_session(db, auth.session)
+    return {"ok": True}
+
+
+@router.post("/logout")
+@limiter.limit("30/minute")
+def logout(
+    request: Request,
+    auth: AuthInfo = Depends(get_current_auth),
+    db: Session = Depends(get_db),
+):
+    if auth.session is not None:
+        auth.session.revoked_at = utcnow()
+        auth.session.revoked_reason = "logout"
+        db.commit()
+    return {"ok": True}
 
 
 @router.post("/refresh")
 @limiter.limit("30/minute")
 def refresh(request: Request, body: RefreshBody, db: Session = Depends(get_db)):
     try:
-        uid = decode_token(body.refresh_token, expect_typ="refresh")
+        payload = decode_token_claims(body.refresh_token, expect_typ="refresh")
+        uid = str(payload["sub"])
+        sid = payload.get("sid")
     except Exception:
         raise HTTPException(401, "invalid refresh token")
     # Tài khoản đã bị xoá thì không được cấp token mới.
@@ -95,6 +140,17 @@ def refresh(request: Request, body: RefreshBody, db: Session = Depends(get_db)):
         raise HTTPException(401, "invalid refresh token")
     if db.get(User, user_uuid) is None:
         raise HTTPException(401, "invalid refresh token")
+    if sid:
+        session = get_active_session(db, sid, uid)
+        if session is None:
+            raise HTTPException(401, "session expired or revoked")
+        refresh_user_session(db, session)
+        sid_str = str(session.id)
+        return {
+            "access_token": create_access_token(uid, sid=sid_str),
+            "refresh_token": create_refresh_token(uid, sid=sid_str),
+            "token_type": "bearer",
+        }
     return {"access_token": create_access_token(uid), "token_type": "bearer"}
 
 
@@ -116,7 +172,7 @@ def register(request: Request, body: RegisterBody, db: Session = Depends(get_db)
         db.rollback()
         raise HTTPException(409, "email already registered")
     db.refresh(user)
-    return _auth_payload(user)
+    return _auth_payload(user, request, body, db)
 
 
 def _fail_key(email: str, client_ip: str = "") -> str:
@@ -150,7 +206,7 @@ def login(request: Request, body: LoginBody, db: Session = Depends(get_db)):
         raw_incr(fail_key, LOGIN_FAIL_WINDOW_SECONDS)
         raise HTTPException(401, "invalid email or password")
     raw_delete(fail_key)
-    return _auth_payload(user)
+    return _auth_payload(user, request, body, db)
 
 
 @router.post("/google")
@@ -216,7 +272,7 @@ def google(request: Request, body: GoogleBody, db: Session = Depends(get_db)):
             user.name = str(claims.get("name"))[:120]
     db.commit()
     db.refresh(user)
-    return _auth_payload(user)
+    return _auth_payload(user, request, body, db)
 
 
 def _aware(dt: datetime) -> datetime:
@@ -308,6 +364,11 @@ def reset_password(request: Request, body: ResetBody, db: Session = Depends(get_
         _fail()
     user.password_hash = hash_password(body.new_password)
     reset.used_at = now
+    db.execute(
+        update(UserSession)
+        .where(UserSession.user_id == user.id, UserSession.revoked_at.is_(None))
+        .values(revoked_at=now, revoked_reason="password_reset")
+    )
     db.commit()
     revoke_user_tokens(str(user.id))
     return {"ok": True}

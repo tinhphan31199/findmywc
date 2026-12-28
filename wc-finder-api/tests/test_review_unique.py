@@ -164,7 +164,7 @@ def test_migration_0017_head_and_0016_constraint():
     cfg.set_main_option("script_location", str(root / "migrations"))
     script = ScriptDirectory.from_config(cfg)
     heads = script.get_heads()
-    assert heads == ["0019"]
+    assert heads == ["0020"]
     rev = script.get_revision("0016")
     assert rev.down_revision == "0015"
     src = pathlib.Path(rev.path).read_text()
@@ -186,3 +186,8 @@ def test_migration_0017_head_and_0016_constraint():
     context_src = pathlib.Path(context.path).read_text()
     assert "ward" in context_src
     assert "landmarks" in context_src
+    sessions = script.get_revision("0020")
+    assert sessions.down_revision == "0019"
+    sessions_src = pathlib.Path(sessions.path).read_text()
+    assert "user_sessions" in sessions_src
+    assert "revoked_at" in sessions_src

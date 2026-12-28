@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { useQueryClient } from "@tanstack/react-query";
+import { api } from "../services/api";
 import { startConnectivityMonitor } from "../services/connectivityMonitor";
 import { syncFavorites } from "../services/favoriteSync";
 import { useConnectivity } from "../stores/connectivity";
@@ -8,6 +9,10 @@ import { useFavorites } from "../stores/favorites";
 import { useMapStore } from "../stores/mapStore";
 import { useOffline } from "../stores/offline";
 import { useSession } from "../stores/session";
+
+// Nhịp tim phiên đăng nhập: cập nhật last_seen_at cho admin và phát hiện
+// phiên bị tắt (heartbeat 401 -> refresh thất bại -> listener hết phiên).
+const SESSION_HEARTBEAT_MS = 60_000;
 
 // Chạy nền: nạp cache ngoại tuyến, theo dõi kết nối và tự đồng bộ yêu thích
 // khi có mạng trở lại hoặc khi hàng đợi thay đổi.
@@ -25,6 +30,7 @@ export function OfflineRuntime() {
   );
   const [foregroundSeq, setForegroundSeq] = useState(0);
   const hydratedRef = useRef(false);
+  const heartbeatInFlightRef = useRef(false);
 
   useEffect(() => {
     if (!hydratedRef.current) {
@@ -46,6 +52,32 @@ export function OfflineRuntime() {
     });
     return () => sub.remove();
   }, []);
+
+  useEffect(() => {
+    if (!sessionLoaded || !signedIn || !userId || !online) return;
+    let cancelled = false;
+    const beat = async () => {
+      if (cancelled || heartbeatInFlightRef.current) return;
+      if (AppState.currentState !== "active") return;
+      heartbeatInFlightRef.current = true;
+      try {
+        await api.post("/auth/session/heartbeat", {}, true);
+      } catch {
+        // Lỗi mạng/5xx tạm thời: bỏ qua. 401 do bị đá/hết phiên đã được
+        // api.ts refresh + sessionExpiredListener xử lý.
+      } finally {
+        heartbeatInFlightRef.current = false;
+      }
+    };
+    void beat();
+    const timer = setInterval(() => {
+      void beat();
+    }, SESSION_HEARTBEAT_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [sessionLoaded, signedIn, userId, online, reconnectSeq, foregroundSeq]);
 
   useEffect(() => {
     if (!sessionLoaded || !signedIn || !userId) return;

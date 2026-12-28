@@ -15,6 +15,7 @@ from app.models.report import Report
 from app.models.review import Review
 from app.models.toilet import Toilet
 from app.models.user import User
+from app.models.user_session import UserSession
 from app.schemas.user import NameBody
 from app.services.gamification_service import get_gamification_summary
 
@@ -115,6 +116,7 @@ def delete_me(request: Request,
     db.execute(sa_delete(ContributionEvent).where(ContributionEvent.user_id == uid))
     db.execute(sa_delete(ToiletVerification).where(ToiletVerification.user_id == uid))
     db.execute(sa_delete(Favorite).where(Favorite.user_id == uid))
+    db.execute(sa_delete(UserSession).where(UserSession.user_id == user.id))
     recalc_toilets_ratings(db, toilet_ids)
     db.delete(user)
     db.commit()

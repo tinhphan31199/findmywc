@@ -3,6 +3,7 @@ import { create } from "zustand";
 import {
   ApiError,
   clearTokens,
+  clearTokensAndRevokeSession,
   getToken,
   refreshAccessToken,
   setAnonymousReauth,
@@ -12,6 +13,7 @@ import { mintAnonymousToken } from "../services/session";
 import { kickToLoginExpired } from "../navigation/ref";
 import { userApi } from "../services/user";
 import type { TabKey } from "../components/BottomNav";
+import { useNotiDialog } from "./dialog";
 import { useFavorites } from "./favorites";
 import { useHistory } from "./history";
 import { useSettings } from "./settings";
@@ -37,7 +39,7 @@ interface SessionState {
     remember?: boolean,
   ) => void;
   setName: (name: string) => void;
-  signOut: () => void;
+  signOut: (notifyServer?: boolean) => void;
   setTab: (tab: TabKey) => void;
 }
 
@@ -144,10 +146,17 @@ export const useSession = create<SessionState>((set) => ({
     ).catch(() => {});
     useSession.setState({ name });
   },
-  signOut: () => {
+  signOut: (notifyServer = true) => {
     AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
     // Drop JWT + refresh trong SecureStore, nếu không call auth vẫn dùng token cũ.
-    clearTokens().catch(() => {});
+    // Chủ động đăng xuất thì thu hồi thêm phiên trên server (best-effort).
+    if (notifyServer) {
+      clearTokensAndRevokeSession().catch(() => {
+        clearTokens().catch(() => {});
+      });
+    } else {
+      clearTokens().catch(() => {});
+    }
     set({ signedIn: false, userId: null, name: "", email: "", activeTab: "home" });
     // Về chế độ khách: kho local của guest, API sau đó dùng device token mới.
     useFavorites.getState().switchAccount(null);
@@ -156,14 +165,26 @@ export const useSession = create<SessionState>((set) => ({
   setTab: (activeTab) => set({ activeTab }),
 }));
 
-// Phiên đăng nhập hết hạn dứt khoát (refresh token bị từ chối / mất token):
-// xoá tài khoản local, về kho khách và đá user ra màn Login. Bỏ qua token
-// ẩn danh của khách (signedIn=false) — ensureToken tự cấp token mới.
+// Phiên đăng nhập hết hạn dứt khoát (refresh token bị từ chối / bị admin đá /
+// mất token): xoá tài khoản local, về kho khách, báo modal hết phiên và đưa
+// user ra màn Login. Bỏ qua token ẩn danh của khách (signedIn=false).
 function handleSessionExpired(): void {
   const state = useSession.getState();
   if (!state.signedIn) return;
   const email = state.email || undefined;
-  state.signOut();
+  // Không gọi /auth/logout: phiên đã bị thu hồi/hết hạn phía server.
+  state.signOut(false);
+  useNotiDialog.getState().show({
+    title: "Hết phiên đăng nhập",
+    body: "Vui lòng đăng nhập lại để tiếp tục.",
+    icon: "clock",
+    actions: [
+      {
+        label: "Đăng nhập",
+        onPress: () => kickToLoginExpired(email),
+      },
+    ],
+  });
   kickToLoginExpired(email);
 }
 

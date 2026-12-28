@@ -655,6 +655,7 @@ def test_stats_extends_existing_keys_with_gamification(
 def test_delete_account_removes_gamification_rows(
         sqlite_session_factory, db_override, auth_override, monkeypatch):
     from app.api.routes import users as users_routes
+    from app.models.user_session import UserSession
 
     monkeypatch.setattr(users_routes, "revoke_user_tokens", lambda uid: None)
     monkeypatch.setattr(users_routes, "delete_photo_objects", lambda urls: None)
@@ -663,16 +664,23 @@ def test_delete_account_removes_gamification_rows(
         User.__table__, Review.__table__, ToiletPhoto.__table__,
         Report.__table__, ContributionEvent.__table__,
         ToiletVerification.__table__, Favorite.__table__,
+        UserSession.__table__,
     ])
     uid = uuid.uuid4()
     s = TestingSession()
     try:
+        from datetime import datetime, timezone
+        now = datetime.now(timezone.utc)
         s.add(User(id=uid, email="del@example.com", name="Del"))
         s.add(ContributionEvent(
             user_id=str(uid), action=ACTION_TOILET_ADDED, points=20,
             toilet_id=uuid.uuid4()))
         s.add(ToiletVerification(toilet_id=uuid.uuid4(), user_id=str(uid)))
         s.add(Favorite(user_id=str(uid), toilet_id=uuid.uuid4()))
+        s.add(UserSession(
+            user_id=uid, created_at=now, last_seen_at=now,
+            expires_at=now.replace(year=now.year + 1),
+        ))
         s.commit()
     finally:
         s.close()
@@ -701,5 +709,7 @@ def test_delete_account_removes_gamification_rows(
             select(func.count()).select_from(ToiletVerification)).scalar_one() == 0
         assert s.execute(
             select(func.count()).select_from(Favorite)).scalar_one() == 0
+        assert s.execute(
+            select(func.count()).select_from(UserSession)).scalar_one() == 0
     finally:
         s.close()

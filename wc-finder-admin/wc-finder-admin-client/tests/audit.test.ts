@@ -78,6 +78,7 @@ describe("audit helpers", () => {
     expect(auditEntityLabel("ward")).toBe("Phường/xã");
     expect(auditEntityLabel("import")).toBe("Nhập CSV");
     expect(auditEntityLabel("search_index")).toBe("Chỉ mục tìm kiếm");
+    expect(auditEntityLabel("session")).toBe("Phiên đăng nhập");
     expect(auditEntityLabel("custom")).toBe("custom");
     expect(auditEntityLabel("")).toBe("—");
 
@@ -92,6 +93,8 @@ describe("audit helpers", () => {
   it("assigns badge tones to audit actions", () => {
     expect(auditActionTone("toilet.delete")).toBe("danger");
     expect(auditActionTone("admin.reset_password")).toBe("danger");
+    expect(auditActionTone("session.revoke")).toBe("danger");
+    expect(auditActionTone("session.revoke_all")).toBe("danger");
     expect(auditActionTone("toilet.create")).toBe("success");
     expect(auditActionTone("toilet.import")).toBe("success");
     expect(auditActionTone("toilet.reindex")).toBe("success");

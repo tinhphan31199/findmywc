@@ -7,6 +7,7 @@ from app.models.report import Report
 from app.models.review import Review
 from app.models.toilet import Toilet
 from app.models.user import User
+from app.models.user_session import UserSession
 
 __all__ = [
     "ContributionEvent",
@@ -19,5 +20,6 @@ __all__ = [
     "ToiletPhoto",
     "ToiletVerification",
     "User",
+    "UserSession",
     "Ward",
 ]

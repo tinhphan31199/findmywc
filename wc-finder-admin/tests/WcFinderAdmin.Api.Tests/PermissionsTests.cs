@@ -26,6 +26,7 @@ public class PermissionsTests
     private static readonly string[] AdminPermissions =
     [
         .. ModeratorPermissions,
+        Permissions.SessionsManage,
         Permissions.ToiletsWrite,
         Permissions.ToiletsDelete,
         Permissions.ProvincesWrite,
@@ -76,9 +77,9 @@ public class PermissionsTests
     }
 
     [Fact]
-    public void All_contains_exactly_the_seventeen_defined_permissions()
+    public void All_contains_exactly_the_eighteen_defined_permissions()
     {
-        Assert.Equal(17, Permissions.All.Length);
+        Assert.Equal(18, Permissions.All.Length);
         Assert.Equal(Permissions.All.Length, Permissions.All.Distinct(StringComparer.Ordinal).Count());
     }
 

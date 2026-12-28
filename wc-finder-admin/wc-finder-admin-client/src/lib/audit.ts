@@ -23,6 +23,7 @@ export const AUDIT_ENTITY_LABELS: Record<string, string> = {
   province: "Tỉnh/thành",
   ward: "Phường/xã",
   admin: "Quản trị viên",
+  session: "Phiên đăng nhập",
   import: "Nhập CSV",
   search_index: "Chỉ mục tìm kiếm",
 };
@@ -34,6 +35,7 @@ export const AUDIT_ENTITY_OPTIONS = [
   { value: "province", label: "Tỉnh/thành" },
   { value: "ward", label: "Phường/xã" },
   { value: "admin", label: "Quản trị viên" },
+  { value: "session", label: "Phiên đăng nhập" },
   { value: "import", label: "Nhập CSV" },
   { value: "search_index", label: "Chỉ mục tìm kiếm" },
 ] as const;
@@ -62,6 +64,8 @@ export const AUDIT_ACTION_SUGGESTIONS = [
   "admin.create",
   "admin.update",
   "admin.reset_password",
+  "session.revoke",
+  "session.revoke_all",
 ] as const;
 
 export type AuditActionTone =
@@ -179,7 +183,9 @@ export function auditActionTone(action: string): AuditActionTone {
   }
   if (
     normalized.endsWith(".delete") ||
-    normalized.includes("reset_password")
+    normalized.includes("reset_password") ||
+    normalized.endsWith(".revoke") ||
+    normalized.endsWith(".revoke_all")
   ) {
     return "danger";
   }

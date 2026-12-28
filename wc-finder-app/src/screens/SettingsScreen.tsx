@@ -368,7 +368,8 @@ export function SettingsScreen({ navigation }: Props) {
               await userApi.deleteAccount();
               await clearLocalData();
               qc.clear();
-              useSession.getState().signOut();
+              // Xoá tài khoản đã xoá luôn phiên trên server.
+              useSession.getState().signOut(false);
               useSession.setState({ name: "", email: "" });
               noti("Đã xóa", "Tài khoản của bạn đã được xoá.");
               navigation.goBack();

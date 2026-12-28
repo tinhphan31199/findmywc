@@ -25,6 +25,7 @@ public static class Permissions
     public const string ReviewsRead = "reviews.read";
     public const string ReviewsDelete = "reviews.delete";
     public const string UsersRead = "users.read";
+    public const string SessionsManage = "sessions.manage";
     public const string ProvincesRead = "provinces.read";
     public const string ProvincesWrite = "provinces.write";
     public const string ImportRun = "import.run";
@@ -45,6 +46,7 @@ public static class Permissions
         ReviewsRead,
         ReviewsDelete,
         UsersRead,
+        SessionsManage,
         ProvincesRead,
         ProvincesWrite,
         ImportRun,
@@ -88,6 +90,7 @@ public static class Permissions
             ReportsWrite,
             ReviewsDelete,
             UsersRead,
+            SessionsManage,
             ToiletsWrite,
             ToiletsDelete,
             ProvincesWrite,
@@ -107,6 +110,7 @@ public static class Permissions
             ReportsWrite,
             ReviewsDelete,
             UsersRead,
+            SessionsManage,
             ToiletsWrite,
             ToiletsDelete,
             ProvincesWrite,
