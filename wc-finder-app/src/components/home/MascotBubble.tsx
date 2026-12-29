@@ -9,7 +9,7 @@ import { colors, fonts, spacing } from "../../theme";
 
 const SIZE = 58;
 export const MascotBubble = memo(function MascotBubble({
-  width, height, insetLeft, insetTop, navClear, total, active, onOpen,
+  width, height, insetLeft, insetTop, navClear, total, active, onOpen, bottomOffset = 0,
 }: {
   width: number;
   height: number;
@@ -19,6 +19,7 @@ export const MascotBubble = memo(function MascotBubble({
   total: number;
   active: boolean;
   onOpen: () => void;
+  bottomOffset?: number;
 }) {
   const reduced = useReducedMotion();
   const [foreground, setForeground] = useState(AppState.currentState === "active");
@@ -38,7 +39,8 @@ export const MascotBubble = memo(function MascotBubble({
   const startX = useSharedValue(0);
   const startY = useSharedValue(0);
   const left = spacing.lg + insetLeft;
-  const top = height - (130 + navClear) - SIZE;
+  const bottom = 130 + navClear + bottomOffset;
+  const top = height - bottom - SIZE;
   const minX = 8 - left;
   const maxX = Math.max(minX, width - SIZE - 8 - left);
   const minY = insetTop + 12 - top;
@@ -56,7 +58,7 @@ export const MascotBubble = memo(function MascotBubble({
   const openAccessible = useCallback(() => onOpen(), [onOpen]);
   return (
     <GestureDetector gesture={gesture}>
-      <Animated.View style={[styles.bubble, { left, bottom: 130 + navClear }, position]}
+      <Animated.View style={[styles.bubble, { left, bottom }, position]}
         accessibilityRole="button" accessibilityLabel="Mở danh sách WC gần bạn"
         onAccessibilityTap={openAccessible}>
         <Image ref={imageRef} source={BUBBLE_MASCOT_ANIM.source} style={styles.logo} contentFit="cover"

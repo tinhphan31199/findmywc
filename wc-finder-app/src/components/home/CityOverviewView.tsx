@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   Animated,
   Easing,
@@ -12,6 +19,17 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import ReanimatedAnimated, {
+  Easing as ReanimatedEasing,
+  cancelAnimation,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from "react-native-reanimated";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { HOME_ART } from "../../assets/homeArtSource";
 import { colors, fonts, spacing } from "../../theme";
@@ -425,97 +443,354 @@ function HeroCount({
   );
 }
 
+type FanPlacement = "back" | "mid" | "front";
+
+// Toạ độ + góc xoay của 3 vị trí trong quạt thẻ; tách số để animation nội suy
+// mượt back → mid → front khi vuốt thẻ trên cùng ra phải.
+function fanPose(placement: FanPlacement, narrow: boolean) {
+  "worklet";
+  if (placement === "back") return { x: 0, y: 4, rotate: -11 };
+  if (placement === "mid") return { x: narrow ? 18 : 20, y: -1, rotate: 4 };
+  return { x: narrow ? 22 : 25, y: 6, rotate: -3 };
+}
+
 function fanTransform(
-  placement: "back" | "mid" | "front",
+  placement: FanPlacement,
   narrow: boolean,
 ): NonNullable<ViewStyle["transform"]> {
-  if (placement === "back") {
-    return [{ translateX: 0 }, { translateY: 4 }, { rotate: "-11deg" }];
-  }
-  if (placement === "mid") {
-    return [{ translateX: narrow ? 18 : 20 }, { translateY: -1 }, { rotate: "4deg" }];
-  }
-  return [{ translateX: narrow ? 22 : 25 }, { translateY: 6 }, { rotate: "-3deg" }];
+  const pose = fanPose(placement, narrow);
+  return [
+    { translateX: pose.x },
+    { translateY: pose.y },
+    { rotate: `${pose.rotate}deg` },
+  ];
 }
 
 interface FanCardSpec {
-  placement: "back" | "mid" | "front";
+  key: string;
   variant: PostcardVariant;
   nameIndex: number;
 }
 
-const FAN_CARDS: FanCardSpec[] = [
-  { placement: "back", variant: "ben-thanh", nameIndex: 2 },
-  { placement: "mid", variant: "cafe", nameIndex: 1 },
-  { placement: "front", variant: "park", nameIndex: 0 },
+const FAN_SIZE = 3;
+// Thứ tự gốc của chồng thẻ: park (trên cùng) → cafe → bến Thành (dưới cùng).
+const FAN_DECK: FanCardSpec[] = [
+  { key: "park", variant: "park", nameIndex: 0 },
+  { key: "cafe", variant: "cafe", nameIndex: 1 },
+  { key: "ben-thanh", variant: "ben-thanh", nameIndex: 2 },
 ];
+// Thứ tự vẽ từ dưới lên trên cho quạt skeleton lúc chưa tải xong.
+const FAN_SKELETON_SLOTS: FanPlacement[] = ["back", "mid", "front"];
+
+// Quãng kéo để chốt lật thẻ, quãng bay hẳn ra khỏi quạt và mốc bắt đầu mờ dần.
+const FAN_COMMIT_X = 44;
+const FAN_OUT_X = 150;
+const FAN_FADE_FROM = 38;
+const FAN_DRAG_TILT = 0.12;
+const FAN_GHOST_OPACITY = 0.68;
+
+function FanCard({
+  index,
+  variant,
+  name,
+  count,
+  top,
+  narrow,
+  dragX,
+  topSV,
+  enter,
+}: {
+  index: number;
+  variant: PostcardVariant;
+  name: string | undefined;
+  count: number;
+  top: number;
+  narrow: boolean;
+  dragX: SharedValue<number>;
+  topSV: SharedValue<number>;
+  enter: SharedValue<number>;
+}) {
+  const slot = (index - top + FAN_SIZE) % FAN_SIZE;
+  const isFront = slot === 0;
+  const isEmptyFront = isFront && !name && count === 0;
+  const ghost = !name && !isEmptyFront;
+  const caption = name
+    ? name
+    : isFront
+      ? count > 0
+        ? "Đã lưu"
+        : "Sổ tay trống"
+      : null;
+
+  const cardStyle = useAnimatedStyle(() => {
+    const role = ((index - topSV.value) % FAN_SIZE + FAN_SIZE) % FAN_SIZE;
+    const front = fanPose("front", narrow);
+    const mid = fanPose("mid", narrow);
+    const back = fanPose("back", narrow);
+    const dim = ghost ? FAN_GHOST_OPACITY : 1;
+    const raw = dragX.value;
+    const p = Math.min(1, Math.max(0, raw / FAN_COMMIT_X));
+    if (role === 0) {
+      const fade =
+        raw <= FAN_FADE_FROM
+          ? 1
+          : 1 - Math.min(1, (raw - FAN_FADE_FROM) / (FAN_OUT_X - FAN_FADE_FROM));
+      return {
+        opacity: dim * fade,
+        transform: [
+          { translateX: front.x + raw },
+          { translateY: front.y - p * 1.5 },
+          { rotate: `${front.rotate + raw * FAN_DRAG_TILT}deg` },
+          { scale: 1 + p * 0.035 },
+        ],
+      };
+    }
+    const q = p * p * (3 - 2 * p);
+    if (role === 1) {
+      return {
+        opacity: dim,
+        transform: [
+          { translateX: mid.x + (front.x - mid.x) * q },
+          { translateY: mid.y + (front.y - mid.y) * q },
+          { rotate: `${mid.rotate + (front.rotate - mid.rotate) * q}deg` },
+        ],
+      };
+    }
+    const e = enter.value;
+    return {
+      opacity: dim * e,
+      transform: [
+        { translateX: back.x + (mid.x - back.x) * q + (1 - e) * 14 },
+        { translateY: back.y + (mid.y - back.y) * q },
+        { rotate: `${back.rotate + (mid.rotate - back.rotate) * q}deg` },
+      ],
+    };
+  }, [ghost, index, narrow]);
+
+  const stampStyle = useAnimatedStyle(() => {
+    const role = ((index - topSV.value) % FAN_SIZE + FAN_SIZE) % FAN_SIZE;
+    return { opacity: role === 0 && !ghost ? 1 : 0 };
+  }, [ghost, index]);
+
+  return (
+    <ReanimatedAnimated.View
+      style={[
+        styles.postcard,
+        narrow && styles.postcardNarrow,
+        isFront && styles.postcardFront,
+        ghost && styles.postcardGhost,
+        { zIndex: FAN_SIZE - slot },
+        cardStyle,
+      ]}
+    >
+      <View
+        style={[
+          styles.postcardArt,
+          ghost && styles.postcardArtGhost,
+          isEmptyFront && styles.postcardEmptyArt,
+        ]}
+      >
+        {isEmptyFront ? (
+          <AppIcon name="heart" size={22} color={colors.blushDeep} />
+        ) : !ghost ? (
+          <PostcardArt variant={variant} />
+        ) : null}
+      </View>
+      <ReanimatedAnimated.View
+        pointerEvents="none"
+        style={[styles.stampWrap, stampStyle]}
+      >
+        <View style={styles.stamp}>
+          <AppIcon name="heart" size={10} color={colors.surface} />
+        </View>
+      </ReanimatedAnimated.View>
+      {caption ? (
+        <Text
+          style={styles.postcap}
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.78}
+        >
+          {caption}
+        </Text>
+      ) : null}
+    </ReanimatedAnimated.View>
+  );
+}
 
 function PostcardFan({
   names,
   count,
   narrow,
+  reducedMotion,
 }: {
   names: string[];
   count: number;
   narrow: boolean;
+  reducedMotion: boolean;
 }) {
+  const [top, setTop] = useState(0);
+  const dragX = useSharedValue(0);
+  const topSV = useSharedValue(0);
+  const enter = useSharedValue(1);
+  const startX = useSharedValue(0);
+  const busy = useSharedValue(0);
+  const synced = useSharedValue(1);
+
+  const advanceTop = useCallback(() => {
+    setTop((prev) => (prev + 1) % FAN_SIZE);
+  }, []);
+
+  const pan = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(count > 0)
+        .activeOffsetX([-12, 12])
+        .failOffsetY([-12, 12])
+        .onBegin(() => {
+          if (busy.value === 1) {
+            synced.value = 0;
+            return;
+          }
+          cancelAnimation(dragX);
+          startX.value = dragX.value;
+          synced.value = 1;
+        })
+        .onUpdate((event) => {
+          if (busy.value === 1) {
+            synced.value = 0;
+            return;
+          }
+          // Chạm mới ngay lúc thẻ cũ đang bay ra: neo lại mốc kéo theo ngón
+          // tay để thẻ không nhảy khi animation chuyển thẻ kết thúc.
+          if (synced.value === 0) {
+            startX.value = dragX.value - event.translationX;
+            synced.value = 1;
+          }
+          const raw = startX.value + event.translationX;
+          dragX.value =
+            raw >= 0
+              ? Math.min(FAN_OUT_X + 18, raw)
+              : Math.max(-14, raw * 0.32);
+        })
+        .onEnd((event) => {
+          if (busy.value === 1) return;
+          const shouldSwipe =
+            dragX.value >= FAN_COMMIT_X ||
+            (event.velocityX > 650 && dragX.value > 8);
+          if (!shouldSwipe) {
+            dragX.value = reducedMotion
+              ? 0
+              : withSpring(0, { damping: 16, stiffness: 210, mass: 0.6 });
+            return;
+          }
+          if (reducedMotion) {
+            dragX.value = 0;
+            topSV.value = (topSV.value + 1) % FAN_SIZE;
+            enter.value = 1;
+            runOnJS(advanceTop)();
+            return;
+          }
+          busy.value = 1;
+          dragX.value = withTiming(
+            FAN_OUT_X,
+            {
+              duration: 200,
+              easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+            },
+            (finished) => {
+              "worklet";
+              if (!finished) return;
+              topSV.value = (topSV.value + 1) % FAN_SIZE;
+              dragX.value = 0;
+              enter.value = 0;
+              enter.value = withTiming(1, {
+                duration: 260,
+                easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+              });
+              busy.value = 0;
+              runOnJS(advanceTop)();
+            },
+          );
+        })
+        .onFinalize((_event, success) => {
+          if (success || busy.value === 1) return;
+          dragX.value = reducedMotion
+            ? 0
+            : withSpring(0, { damping: 16, stiffness: 210, mass: 0.6 });
+        }),
+    [advanceTop, busy, count, dragX, enter, reducedMotion, startX, synced, topSV],
+  );
+
+  // Trình đọc màn hình không vuốt ngang được nên chạm đúp sẽ lật thẻ thay thế.
+  const advanceFromA11y = useCallback(() => {
+    if (count <= 0 || busy.value === 1) return;
+    if (reducedMotion) {
+      dragX.value = 0;
+      topSV.value = (topSV.value + 1) % FAN_SIZE;
+      enter.value = 1;
+      setTop((prev) => (prev + 1) % FAN_SIZE);
+      return;
+    }
+    busy.value = 1;
+    dragX.value = withTiming(
+      FAN_OUT_X,
+      { duration: 200, easing: ReanimatedEasing.out(ReanimatedEasing.cubic) },
+      (finished) => {
+        "worklet";
+        if (!finished) return;
+        topSV.value = (topSV.value + 1) % FAN_SIZE;
+        dragX.value = 0;
+        enter.value = 0;
+        enter.value = withTiming(1, {
+          duration: 260,
+          easing: ReanimatedEasing.out(ReanimatedEasing.cubic),
+        });
+        busy.value = 0;
+        runOnJS(advanceTop)();
+      },
+    );
+  }, [advanceTop, busy, count, dragX, enter, reducedMotion, topSV]);
+
+  const frontName = names[top];
+  const fanLabel =
+    count > 0
+      ? frontName
+        ? `Thẻ địa điểm ${frontName}. Vuốt sang phải để xem thẻ tiếp theo`
+        : "Thẻ địa điểm đã lưu. Vuốt sang phải để xem thẻ tiếp theo"
+      : "Sổ tay trống";
+
   return (
-    <View style={[styles.fan, narrow && styles.fanNarrow]} pointerEvents="none">
-      {FAN_CARDS.map((spec, order) => {
-        const name = names[spec.nameIndex];
-        const isFront = spec.placement === "front";
-        const isEmptyFront = isFront && !name && count === 0;
-        const ghost = !name && !isEmptyFront;
-        const caption = name
-          ? name
-          : isFront
-            ? count > 0
-              ? "Đã lưu"
-              : "Sổ tay trống"
-            : null;
-        return (
-          <View
-            key={spec.placement}
-            style={[
-              styles.postcard,
-              narrow && styles.postcardNarrow,
-              isFront && styles.postcardFront,
-              ghost && styles.postcardGhost,
-              { transform: fanTransform(spec.placement, narrow) },
-            ]}
-          >
-            <View
-              style={[
-                styles.postcardArt,
-                ghost && styles.postcardArtGhost,
-                isEmptyFront && styles.postcardEmptyArt,
-              ]}
-            >
-              {isEmptyFront ? (
-                <AppIcon name="heart" size={22} color={colors.blushDeep} />
-              ) : !ghost ? (
-                <PostcardArt variant={spec.variant} />
-              ) : null}
-            </View>
-            {isFront && !ghost ? (
-              <View style={styles.stamp}>
-                <AppIcon name="heart" size={10} color={colors.surface} />
-              </View>
-            ) : null}
-            {caption ? (
-              <Text
-                style={styles.postcap}
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                minimumFontScale={0.78}
-              >
-                {caption}
-              </Text>
-            ) : null}
-          </View>
-        );
-      })}
-    </View>
+    <GestureDetector gesture={pan}>
+      <ReanimatedAnimated.View
+        style={[styles.fan, narrow && styles.fanNarrow]}
+        accessible
+        accessibilityRole={count > 0 ? "button" : undefined}
+        accessibilityLabel={fanLabel}
+        accessibilityActions={
+          count > 0 ? [{ name: "activate", label: "Xem thẻ tiếp theo" }] : undefined
+        }
+        onAccessibilityAction={(event) => {
+          if (event.nativeEvent.actionName === "activate") advanceFromA11y();
+        }}
+        onAccessibilityTap={advanceFromA11y}
+      >
+        {FAN_DECK.map((card, index) => (
+          <FanCard
+            key={card.key}
+            index={index}
+            variant={card.variant}
+            name={names[card.nameIndex]}
+            count={count}
+            top={top}
+            narrow={narrow}
+            dragX={dragX}
+            topSV={topSV}
+            enter={enter}
+          />
+        ))}
+      </ReanimatedAnimated.View>
+    </GestureDetector>
   );
 }
 
@@ -897,6 +1172,7 @@ export function CityOverviewView({
                   names={favorites.names}
                   count={favorites.count}
                   narrow={narrow}
+                  reducedMotion={reducedMotion}
                 />
               </View>
             ) : (
@@ -934,16 +1210,16 @@ export function CityOverviewView({
                   style={[styles.fan, narrow && styles.fanNarrow]}
                   pointerEvents="none"
                 >
-                  {FAN_CARDS.map((spec) => {
-                    const isFront = spec.placement === "front";
+                  {FAN_SKELETON_SLOTS.map((placement) => {
+                    const isFront = placement === "front";
                     return (
                       <View
-                        key={spec.placement}
+                        key={placement}
                         style={[
                           styles.postcard,
                           narrow && styles.postcardNarrow,
                           styles.postcardSkeleton,
-                          { transform: fanTransform(spec.placement, narrow) },
+                          { transform: fanTransform(placement, narrow) },
                         ]}
                       >
                         <View style={styles.postcardArtSkeleton} />
@@ -1918,10 +2194,14 @@ const styles = StyleSheet.create({
     marginTop: 5,
     backgroundColor: "rgba(166,52,99,0.10)",
   },
-  stamp: {
+  stampWrap: {
     position: "absolute",
     top: 1,
     right: 1,
+    width: 21,
+    height: 21,
+  },
+  stamp: {
     width: 21,
     height: 21,
     borderRadius: 10.5,

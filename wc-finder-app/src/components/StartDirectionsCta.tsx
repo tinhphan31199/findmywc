@@ -21,17 +21,21 @@ export const StartDirectionsCta = memo(function StartDirectionsCta({
   onPress,
   disabled = false,
   label = "Bắt đầu chỉ đường",
+  active = true,
 }: {
   onPress: () => void;
   disabled?: boolean;
   label?: string;
+  // Màn hình đang hiển thị không: map vẫn mount khi user sang tab khác nên
+  // loop vệt sáng phải dừng, nếu không nó chạy vô hạn trong nền.
+  active?: boolean;
 }) {
   const reducedMotion = useReducedMotion();
   const scale = useRef(new Animated.Value(1)).current;
   const sweep = useRef(new Animated.Value(0)).current;
   const [faceW, setFaceW] = useState(0);
 
-  const sweepOn = !disabled && !reducedMotion && faceW > 0;
+  const sweepOn = active && !disabled && !reducedMotion && faceW > 0;
 
   useEffect(() => {
     if (!sweepOn) {

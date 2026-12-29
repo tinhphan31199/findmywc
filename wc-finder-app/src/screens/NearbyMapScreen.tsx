@@ -151,8 +151,8 @@ const TIP_LIFT = 36;
 // Tooltip chỉ chạy khi zoom đủ gần (latitudeDelta nhỏ, ~zoom >= 14).
 // Zoom ra xa quá (nhìn cả vùng/thành phố) thì tắt để khỏi rối bản đồ.
 const TIP_MAX_LATITUDE_DELTA = 0.03;
-// 5 nút tròn 46 + 4 khe 10: dùng kẹp railTop để rail không tràn màn hình.
-const RAIL_HEIGHT = 5 * 46 + 4 * 10;
+// 6 nút tròn 46 + 5 khe 10 (gear + 5 nút sổ ra): kẹp railTop để không tràn.
+const RAIL_HEIGHT = 6 * 46 + 5 * 10;
 // Chiếm chỗ dọc của từng banner (gồm cả khe với phần tử dưới). Chrome trên đầu,
 // banner và rail đều đọc hai số này nên không thể lệch nhau nữa.
 const OFFLINE_BANNER_SPACE = 64; // 4 + 44 + 4 + 12
@@ -245,6 +245,9 @@ export function NearbyMapScreen() {
   const [addrOpen, setAddrOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  // Cao dock nổi chứa CTA "Bắt đầu chỉ đường": đo để đẩy bong bóng Flushy
+  // lên trên, không đè nhau khi đã chọn WC mà danh sách chưa mở.
+  const [routeDockH, setRouteDockH] = useState(0);
   // Hardware Back đóng sheet trên cùng trước, sau đó mới rời màn bản đồ.
   useSheetBack(listOpen, () => listRef.current?.close());
   useSheetBack(addrOpen, () => addrRef.current?.close());
@@ -284,8 +287,7 @@ export function NearbyMapScreen() {
   const camHeading = useRef(0);
   const headingTick = useRef(0);
   // Đáy cụm search + filter (2 hàng đo riêng rồi cộng): banner và rail neo vào
-  // đây để 5 nút không nhảy xuống khi bấm "tự động tìm". Chip "Huỷ đường đi"
-  // được đặt nổi ngoài dòng chảy nên không làm chiều cao cụm đổi.
+  // đây để cụm nút không nhảy xuống khi bấm "tự động tìm".
   const rowH = useRef({ search: 0, filter: 0 });
   const [chromeH, setChromeH] = useState(0);
   const measureChrome = (key: "search" | "filter", h: number) => {
@@ -630,6 +632,11 @@ export function NearbyMapScreen() {
   // về rồi chọn (tránh vẽ đường tới điểm cũ ở chỗ user vừa kéo map tới).
   // Là state chứ không phải ref vì nút cần hiện vòng quay khi đang chờ.
   const [quickFindPending, setQuickFindPending] = useState(false);
+  // Cài đặt bản đồ: gom 5 nút điều khiển vào một nút gear sổ ra cho gọn map.
+  const [railOpen, setRailOpen] = useState(false);
+  const railItems = useRef(
+    Array.from({ length: 5 }, () => new Animated.Value(0)),
+  ).current;
   useEffect(() => {
     // User tắt "Tự động tìm WC" trong Cài đặt: không tự chọn/chỉ đường.
     if (!autoFind) return;
@@ -825,6 +832,64 @@ export function NearbyMapScreen() {
     }
     useToast.getState().show("Đang tìm WC quanh vị trí của bạn…");
   };
+  // Nút "Cài đặt bản đồ": sổ ra 5 nút điều khiển, bấm lần nữa để thu lại.
+  const toggleRail = () => {
+    const next = !railOpen;
+    setRailOpen(next);
+    // Dừng stagger/parallel đang chạy trước: bấm nhanh 2 lần mà không stop thì
+    // hai chuỗi cùng ghi một Animated.Value, rail có thể tự thu/mở lưng chừng.
+    railItems.forEach((v) => v.stopAnimation());
+    if (reducedMotion) {
+      railItems.forEach((v) => v.setValue(next ? 1 : 0));
+      return;
+    }
+    if (next) {
+      Animated.stagger(
+        30,
+        railItems.map((v) =>
+          Animated.timing(v, {
+            toValue: 1,
+            duration: 170,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ),
+      ).start();
+    } else {
+      Animated.parallel(
+        [...railItems].reverse().map((v) =>
+          Animated.timing(v, {
+            toValue: 0,
+            duration: 110,
+            easing: Easing.in(Easing.quad),
+            useNativeDriver: true,
+          }),
+        ),
+      ).start();
+    }
+  };
+  const railItemStyle = (v: Animated.Value) => ({
+    opacity: v,
+    transform: [
+      {
+        translateY: v.interpolate({
+          inputRange: [0, 1],
+          outputRange: [-10, 0],
+        }),
+      },
+      {
+        scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.82, 1] }),
+      },
+    ],
+  });
+  // Khi rail thu lại, "đang bật" chỉ hiện bằng chấm teal (màu) nên màn đọc
+  // không thấy được: đưa cả trạng thái vào nhãn của nút gear.
+  const railActiveLabel = [
+    autoFind ? "tự động tìm đang bật" : null,
+    compassOn ? "la bàn đang bật" : null,
+  ]
+    .filter(Boolean)
+    .join(", ");
   // Chờ data nearby quanh GPS tải xong sau khi bấm nút tìm nhanh.
   useEffect(() => {
     if (!quickFindPending) return;
@@ -1116,6 +1181,13 @@ export function NearbyMapScreen() {
     bannerBottom + spacing.md,
     Math.max(spacing.lg, rootH - safeBottom - RAIL_HEIGHT - spacing.lg),
   );
+  // Chọn WC (auto-focus / tự động tìm) mà sheet danh sách còn đóng thì dock
+  // nổi cuối màn hình luôn lộ CTA "Bắt đầu chỉ đường". Ẩn khi sheet khác mở
+  // để không chồng lên bottom sheet; khi list mở thì routeBar trong sheet lo.
+  const showRouteDock = !!selected && !listOpen && !addrOpen && !startOpen;
+  const mascotLift = showRouteDock
+    ? Math.max(0, routeDockH + spacing.md + spacing.sm - 130)
+    : 0;
 
   return (
     <View style={styles.root} onLayout={(e) => setRootH(e.nativeEvent.layout.height)}>
@@ -1502,88 +1574,144 @@ export function NearbyMapScreen() {
         </View>
       )}
 
-      {/* Rail điều khiển bản đồ: các nút tròn tách rời (zoom + GPS), neo
-          ngay dưới hàng bộ lọc để tay trái tìm – tay phải chỉnh cùng vùng. */}
+      {/* Rail điều khiển bản đồ: nút "Cài đặt" gear neo dưới hàng bộ lọc,
+          bấm để sổ ra 5 nút điều khiển (tự động tìm, zoom, định vị, la bàn)
+          cho gọn map. Chấm teal báo đang có điều khiển bật khi đã thu lại. */}
       {!addrOpen && (
         <View style={[styles.rail, { right: spacing.lg + insets.right, top: railTop }]}>
-          {/* Nút tìm nhanh = công tắc "tự động tìm WC": teal khi bật;
-            bấm khi đang bật -> tắt (dừng auto-focus, bỏ route auto);
-            bấm khi đang tắt -> bật lại + tìm WC công cộng gần nhất. */}
-          <TouchableOpacity
-            style={[styles.railBtn, autoFind && styles.railFindOn]}
-            onPress={quickFind}
-            activeOpacity={0.8}
-            accessibilityRole="switch"
-            accessibilityState={{ checked: autoFind, busy: quickFindPending }}
-            accessibilityLabel={autoFind ? "Tắt tự động tìm WC" : "Bật tự động tìm WC"}
-          >
-            {/* Nền teal khi bật làm art toilet (nền sáng) chìm xuống ~1.6:1 —
-              kẹp chip trắng giống la bàn để icon vẫn đọc được. */}
-            <View style={[styles.railIconChip, autoFind && styles.railIconChipOn]}>
-              <ArtIcon
-                name="toilet"
-                size={26}
-                style={quickFindPending ? styles.railIconBusy : undefined}
-              />
-            </View>
-            {quickFindPending && (
-              <View style={styles.railBusyWrap} pointerEvents="none">
-                <ActivityIndicator size="small" color={colors.primaryDark} />
-              </View>
-            )}
-          </TouchableOpacity>
           <TouchableOpacity
             style={styles.railBtn}
-            onPress={() => zoomBy(1)}
+            onPress={toggleRail}
             activeOpacity={0.8}
-            accessibilityLabel="Phóng to bản đồ"
-          >
-            <ArtIcon name="plus" size={24} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.railBtn}
-            onPress={() => zoomBy(-1)}
-            activeOpacity={0.8}
-            accessibilityLabel="Thu nhỏ bản đồ"
-          >
-            <ArtIcon name="minus" size={26} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.railBtn}
-            onPress={recenter}
-            activeOpacity={0.8}
-            accessibilityLabel="Về vị trí hiện tại"
-          >
-            <ArtIcon name="locate" size={26} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.railBtn, compassOn && styles.railCompassOn]}
-            onPress={toggleCompass}
-            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: railOpen }}
             accessibilityLabel={
-              compassOn ? "Tắt la bàn" : "Xoay bản đồ theo hướng điện thoại"
+              railOpen
+                ? "Đóng cài đặt bản đồ"
+                : railActiveLabel
+                  ? `Mở cài đặt bản đồ · ${railActiveLabel}`
+                  : "Mở cài đặt bản đồ"
             }
           >
-            {/* Nền teal khi bật -> kẹp chip trắng để la bàn 3D không chìm màu. */}
-            <Animated.View
-              style={[
-                styles.compassSpin,
-                compassOn && styles.compassChip,
-                {
-                  transform: [
-                    {
-                      rotate: headingAnim.interpolate({
-                        inputRange: [-10800, 10800],
-                        outputRange: ["-10800deg", "10800deg"],
-                      }),
-                    },
-                  ],
-                },
-              ]}
-            >
-              <ArtIcon name="compass" size={compassOn ? 26 : 30} />
-            </Animated.View>
+            <ArtIcon name={railOpen ? "close" : "gear"} size={26} />
+            {!railOpen && (autoFind || compassOn) ? (
+              <View style={styles.railDot} pointerEvents="none" />
+            ) : null}
           </TouchableOpacity>
+          <Animated.View
+            pointerEvents={railOpen ? "auto" : "none"}
+            accessibilityElementsHidden={!railOpen}
+            importantForAccessibility={railOpen ? "auto" : "no-hide-descendants"}
+            style={railItemStyle(railItems[0])}
+          >
+            {/* Nút tìm nhanh = công tắc "tự động tìm WC": teal khi bật;
+              bấm khi đang bật -> tắt (dừng auto-focus, bỏ route auto);
+              bấm khi đang tắt -> bật lại + tìm WC công cộng gần nhất. */}
+            <TouchableOpacity
+              style={[styles.railBtn, autoFind && styles.railFindOn]}
+              onPress={quickFind}
+              activeOpacity={0.8}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: autoFind, busy: quickFindPending }}
+              accessibilityLabel={autoFind ? "Tắt tự động tìm WC" : "Bật tự động tìm WC"}
+            >
+              {/* Nền teal khi bật làm art toilet (nền sáng) chìm xuống ~1.6:1 —
+                chip trắng giữ nền cố định (không đổi backgroundColor động vì
+                Android làm mất bo góc thành hình vuông khi bật lại). */}
+              <View style={styles.railIconChip}>
+                <ArtIcon
+                  name="toilet"
+                  size={26}
+                  style={quickFindPending ? styles.railIconBusy : undefined}
+                />
+              </View>
+              {quickFindPending && (
+                <View style={styles.railBusyWrap} pointerEvents="none">
+                  <ActivityIndicator size="small" color={colors.primaryDark} />
+                </View>
+              )}
+            </TouchableOpacity>
+          </Animated.View>
+          <Animated.View
+            pointerEvents={railOpen ? "auto" : "none"}
+            accessibilityElementsHidden={!railOpen}
+            importantForAccessibility={railOpen ? "auto" : "no-hide-descendants"}
+            style={railItemStyle(railItems[1])}
+          >
+            <TouchableOpacity
+              style={styles.railBtn}
+              onPress={() => zoomBy(1)}
+              activeOpacity={0.8}
+              accessibilityLabel="Phóng to bản đồ"
+            >
+              <ArtIcon name="plus" size={24} />
+            </TouchableOpacity>
+          </Animated.View>
+          <Animated.View
+            pointerEvents={railOpen ? "auto" : "none"}
+            accessibilityElementsHidden={!railOpen}
+            importantForAccessibility={railOpen ? "auto" : "no-hide-descendants"}
+            style={railItemStyle(railItems[2])}
+          >
+            <TouchableOpacity
+              style={styles.railBtn}
+              onPress={() => zoomBy(-1)}
+              activeOpacity={0.8}
+              accessibilityLabel="Thu nhỏ bản đồ"
+            >
+              <ArtIcon name="minus" size={26} />
+            </TouchableOpacity>
+          </Animated.View>
+          <Animated.View
+            pointerEvents={railOpen ? "auto" : "none"}
+            accessibilityElementsHidden={!railOpen}
+            importantForAccessibility={railOpen ? "auto" : "no-hide-descendants"}
+            style={railItemStyle(railItems[3])}
+          >
+            <TouchableOpacity
+              style={styles.railBtn}
+              onPress={recenter}
+              activeOpacity={0.8}
+              accessibilityLabel="Về vị trí hiện tại"
+            >
+              <ArtIcon name="locate" size={26} />
+            </TouchableOpacity>
+          </Animated.View>
+          <Animated.View
+            pointerEvents={railOpen ? "auto" : "none"}
+            accessibilityElementsHidden={!railOpen}
+            importantForAccessibility={railOpen ? "auto" : "no-hide-descendants"}
+            style={railItemStyle(railItems[4])}
+          >
+            <TouchableOpacity
+              style={[styles.railBtn, compassOn && styles.railCompassOn]}
+              onPress={toggleCompass}
+              activeOpacity={0.8}
+              accessibilityLabel={
+                compassOn ? "Tắt la bàn" : "Xoay bản đồ theo hướng điện thoại"
+              }
+            >
+              {/* Nền teal khi bật -> chip trắng cố định để la bàn 3D không chìm
+                màu và giữ bo tròn ổn định trên Android. */}
+              <Animated.View
+                style={[
+                  styles.compassSpin,
+                  {
+                    transform: [
+                      {
+                        rotate: headingAnim.interpolate({
+                          inputRange: [-10800, 10800],
+                          outputRange: ["-10800deg", "10800deg"],
+                        }),
+                      },
+                    ],
+                  },
+                ]}
+              >
+                <ArtIcon name="compass" size={compassOn ? 26 : 30} />
+              </Animated.View>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
       )}
 
@@ -1597,8 +1725,109 @@ export function NearbyMapScreen() {
           total={total}
           active={focusedScreen}
           onOpen={openList}
+          bottomOffset={mascotLift}
         />
       ) : null}
+
+      {/* Dock nổi cuối màn hình: đã chọn WC mà chưa mở danh sách (auto-focus
+          hoặc bấm tự động tìm) thì CTA "Bắt đầu chỉ đường" và tóm tắt tuyến
+          luôn hiện ngay dưới mắt, không cần mở sheet. */}
+      {showRouteDock && selected && (
+        <Animated.View
+          onLayout={(e) => {
+            const h = Math.round(e.nativeEvent.layout.height);
+            if (h !== routeDockH) setRouteDockH(h);
+          }}
+          style={[
+            styles.routeDock,
+            {
+              left: spacing.lg + insets.left,
+              right: spacing.lg + insets.right,
+              bottom: safeBottom + spacing.md,
+              opacity: routePop,
+              transform: [
+                {
+                  translateY: routePop.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [12, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.routeDockHead}>
+            <View style={styles.routeDockBadge}>
+              <ArtIcon name="toilet" size={22} />
+            </View>
+            <View style={styles.routeDockInfo}>
+              <Text style={styles.routeDockTitle} numberOfLines={1}>
+                {displayPlaceName(selected.name)}
+              </Text>
+              {!online ? (
+                <Text style={styles.routeDockMeta} numberOfLines={1}>
+                  Cần kết nối mạng để mở chỉ đường
+                </Text>
+              ) : route.isLoading ? (
+                <View style={styles.routeDockLoading}>
+                  <ActivityIndicator size="small" color={colors.primary} />
+                  <Text style={styles.routeDockMeta} numberOfLines={1}>
+                    Đang tính đường đi…
+                  </Text>
+                </View>
+              ) : route.data && !route.data.fallback ? (
+                <Text style={styles.routeDockMeta} numberOfLines={1}>
+                  Đi bộ {formatWalking(route.data.durationSeconds / 60)} ·{" "}
+                  {formatDistance(route.data.distanceMeters)}
+                  {selectedEta != null
+                    ? ` · Lái xe ${formatWalking(selectedEta.etaSeconds / 60)} (ước tính)`
+                    : ""}
+                </Text>
+              ) : route.data ? (
+                <Text style={styles.routeDockMeta} numberOfLines={1}>
+                  Đường đi ngoại tuyến
+                </Text>
+              ) : (
+                <Text style={styles.routeDockMeta} numberOfLines={1}>
+                  {routeOrigin
+                    ? "Không tính được đường đi"
+                    : "Nhập điểm đi để xem đường đi"}
+                </Text>
+              )}
+            </View>
+            <TouchableOpacity
+              onPress={cancelRoute}
+              style={styles.routeDismiss}
+              accessibilityLabel="Xóa đường đi"
+            >
+              <XMark size={14} color={colors.primaryDark} />
+            </TouchableOpacity>
+          </View>
+          {!userLocation ? (
+            <TouchableOpacity
+              style={styles.startRow}
+              onPress={() => startRef.current?.snapToIndex(0)}
+              activeOpacity={0.8}
+              accessibilityLabel={
+                routeStart
+                  ? `Đổi điểm đi, đang đi từ ${routeStart.label}`
+                  : "Nhập điểm đi"
+              }
+            >
+              <GpsGlyph size={16} color={colors.primary} />
+              <Text style={styles.startText} numberOfLines={1}>
+                {routeStart ? routeStart.label : "GPS đang tắt — nhập điểm đi"}
+              </Text>
+              <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
+            </TouchableOpacity>
+          ) : null}
+          <StartDirectionsCta
+            onPress={startDirections}
+            disabled={!online}
+            active={focusedScreen}
+          />
+        </Animated.View>
+      )}
 
       <BottomSheet
         ref={listRef}
@@ -1688,7 +1917,11 @@ export function NearbyMapScreen() {
                 <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
               </TouchableOpacity>
             ) : null}
-            <StartDirectionsCta onPress={startDirections} disabled={!online} />
+            <StartDirectionsCta
+              onPress={startDirections}
+              disabled={!online}
+              active={focusedScreen}
+            />
           </Animated.View>
         )}
         {listOpen ? (
@@ -2269,14 +2502,28 @@ const styles = StyleSheet.create({
   railFindOn: {
     backgroundColor: colors.primary,
   },
+  // Chấm báo còn điều khiển đang bật (auto-find / la bàn) khi rail đã thu lại.
+  railDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 5,
+    backgroundColor: colors.primary,
+    borderWidth: 1.5,
+    borderColor: colors.surface,
+  },
+  // Chip trắng cố định (không bật/tắt backgroundColor): trên Android đổi
+  // nền động có thể làm mất bo góc, lộ cạnh vuông ở lần bấm thứ hai.
   railIconChip: {
     width: 34,
     height: 34,
     borderRadius: 17,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: colors.surface,
   },
-  railIconChipOn: { backgroundColor: colors.surface },
   // Icon mờ khi đang chờ data, vòng quay teal đè lên chip trắng.
   railIconBusy: { opacity: 0.25 },
   railBusyWrap: {
@@ -2287,15 +2534,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   compassSpin: {
-    width: 30,
-    height: 30,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  compassChip: {
     width: 34,
     height: 34,
     borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.surface,
   },
   railCompassOn: {
@@ -2387,6 +2630,58 @@ const styles = StyleSheet.create({
     marginRight: -8,
     alignItems: "center",
     justifyContent: "center",
+  },
+  // Dock nổi cuối màn hình khi đã chọn WC nhưng chưa mở danh sách.
+  routeDock: {
+    position: "absolute",
+    gap: spacing.sm,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+    borderRadius: 22,
+    padding: spacing.md,
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.2,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 10,
+  },
+  routeDockHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  routeDockBadge: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+  },
+  routeDockInfo: { flex: 1, minWidth: 0, gap: 1 },
+  routeDockTitle: {
+    includeFontPadding: false,
+    fontSize: type.body,
+    lineHeight: 20,
+    fontWeight: "600",
+    fontFamily: fonts.semiBold,
+    color: colors.ink,
+  },
+  routeDockMeta: {
+    includeFontPadding: false,
+    flexShrink: 1,
+    fontSize: type.caption,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+    color: colors.body,
+  },
+  routeDockLoading: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
   },
   listPad: {
     paddingBottom: spacing.xl,
