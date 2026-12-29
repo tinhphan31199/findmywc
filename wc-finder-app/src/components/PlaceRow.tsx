@@ -16,9 +16,12 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 export const PlaceRow = memo(function PlaceRow({
   toilet,
   etaMinutes,
+  onOpen,
 }: {
   toilet: NearbyToilet;
   etaMinutes?: number;
+  // Sheet đang phủ màn (AI Search) phải đóng trước khi đổi sang Detail.
+  onOpen?: () => void;
 }) {
   const navigation = useNavigation<Nav>();
   const isFavorite = useFavorites((s) => s.ids.has(toilet.id));
@@ -29,8 +32,12 @@ export const PlaceRow = memo(function PlaceRow({
     toggleFav(toilet);
   }, [navigation, toggleFav, toilet]);
   const openDetail = useCallback(() => {
+    if (onOpen) {
+      onOpen();
+      return;
+    }
     navigation.navigate("Detail", { id: toilet.id });
-  }, [navigation, toilet.id]);
+  }, [navigation, onOpen, toilet.id]);
   return (
     <PlaceCard
       toilet={toilet}

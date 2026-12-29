@@ -209,3 +209,59 @@ class NearbyResponse(BaseModel):
     total: int
     place: ResolvedPlace | None = None
     places: list[ResolvedPlace] | None = None
+
+
+# --- AI Search (Gemini Nano on-device) ---
+# SPEC §3.4 + §4: model chỉ được phân tích câu chữ, không được quyết định tọa độ.
+# AiSearchCriteria cố ý không khai báo latitude/longitude và đặt extra="ignore"
+# nên mọi key model tự thêm bị bỏ ngay tại parse; server vẫn là nơi chốt giá trị
+# hợp lệ (services/ai_search_service.normalize_criteria).
+class AiSearchCriteria(BaseModel):
+    model_config = {"extra": "ignore", "populate_by_name": True}
+
+    is_free: bool | None = Field(default=None, alias="isFree")
+    open_now: bool | None = Field(default=None, alias="openNow")
+    wheelchair: bool | None = None
+    # Không đặt ge/le: Nano hay trả 0.5/50000, server clamp rồi ghi vào ignored
+    # vẫn còn kết quả tìm — 422 sẽ mất luôn lượt tìm của user.
+    radius: int | None = None
+    facilities: list[str] = Field(default_factory=list, max_length=12)
+    toilet_type: str | None = Field(default=None, alias="toiletType", max_length=64)
+    query: str | None = Field(default=None, max_length=200)
+    sort_by: str | None = Field(default=None, alias="sortBy", max_length=32)
+
+    @field_validator("facilities", mode="before")
+    @classmethod
+    def _facilities_to_list(cls, value):
+        """Nano có thể trả chuỗi đơn thay vì mảng; object/None thì bỏ."""
+        if value is None:
+            return []
+        if isinstance(value, str):
+            return [value]
+        if isinstance(value, (list, tuple, set)):
+            return [str(v) for v in value if isinstance(v, (str, int, float, bool))]
+        return []
+
+    @field_validator("toilet_type", "query", "sort_by", mode="before")
+    @classmethod
+    def _scalar_to_clean_text(cls, value):
+        if value is None or isinstance(value, (str, int, float, bool)):
+            return None if value is None else str(value)
+        return None
+
+
+class AiSearchLocation(BaseModel):
+    """Origin do client gửi kèm fix định vị thật — tâm tìm duy nhất được tin."""
+
+    model_config = {"extra": "ignore"}
+
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+class AiSearchRequest(BaseModel):
+    model_config = {"extra": "ignore"}
+
+    criteria: AiSearchCriteria = Field(default_factory=AiSearchCriteria)
+    location: AiSearchLocation
+    limit: int = Field(default=20, ge=1, le=50)

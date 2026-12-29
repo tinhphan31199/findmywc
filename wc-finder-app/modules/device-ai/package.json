@@ -1,0 +1,6 @@
+{
+  "name": "wc-finder-device-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Expo Module bọc Google ML Kit GenAI Prompt API (Gemini Nano on-device) cho WCFinder."
+}

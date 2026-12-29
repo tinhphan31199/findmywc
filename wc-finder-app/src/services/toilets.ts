@@ -17,6 +17,7 @@ import type {
   ToiletDetail,
 } from "../types";
 import type { GamificationSummary } from "./user";
+import type { AiCriteria } from "../utils/aiQuery";
 
 function query(params: Record<string, string | number | boolean | undefined>) {
   const sp = new URLSearchParams();
@@ -58,6 +59,32 @@ export const toiletApi = {
         place_lng: place?.longitude,
       })}`,
     );
+  },
+
+  /**
+   * AI Search (spec §3.4): gửi tiêu chí Gemini Nano sinh ra — đã chuẩn hoá ở
+   * utils/aiQuery — cùng vị trí thật của thiết bị. criteria không chứa tọa độ;
+   * BE vẫn bỏ lượt mọi latitude/longitude lạ trong payload.
+   */
+  aiSearch(
+    criteria: AiCriteria,
+    location: { latitude: number; longitude: number },
+    limit = 20,
+  ): Promise<NearbyResponse> {
+    return api.post<NearbyResponse>("/toilets/ai-search", {
+      criteria: {
+        isFree: criteria.isFree,
+        openNow: criteria.openNow,
+        wheelchair: criteria.wheelchair,
+        radius: criteria.radius,
+        facilities: criteria.facilities,
+        toiletType: criteria.toiletType,
+        query: criteria.query,
+        sortBy: criteria.sortBy,
+      },
+      location,
+      limit,
+    });
   },
 
   detail(id: string, lat?: number, lng?: number): Promise<ToiletDetail> {

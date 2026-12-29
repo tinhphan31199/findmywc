@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
+import { AiSearchSheet } from "../components/AiSearchSheet";
 import { StartPointSheet } from "../components/StartPointSheet";
 import { ArtButton } from "../components/ArtButton";
 import { StartDirectionsCta } from "../components/StartDirectionsCta";
@@ -240,10 +241,12 @@ export function NearbyMapScreen() {
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
+  const aiRef = useRef<BottomSheet>(null);
   const startRef = useRef<BottomSheet>(null);
   // Sheet tìm WC theo địa chỉ đang mở: ẩn topbar để không hiện 2 thanh
-  // tìm kiếm cùng lúc.
+  // tìm kiếm cùng lúc. Sheet AI Search chiếm cùng vị trí nên cũng ẩn.
   const [addrOpen, setAddrOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   // Cao dock nổi chứa CTA "Bắt đầu chỉ đường": đo để đẩy bong bóng Flushy
@@ -252,6 +255,7 @@ export function NearbyMapScreen() {
   // Hardware Back đóng sheet trên cùng trước, sau đó mới rời màn bản đồ.
   useSheetBack(listOpen, () => listRef.current?.close());
   useSheetBack(addrOpen, () => addrRef.current?.close());
+  useSheetBack(aiOpen, () => aiRef.current?.close());
   useSheetBack(startOpen, () => startRef.current?.close());
   useFocusEffect(
     useCallback(() => {
@@ -1165,7 +1169,7 @@ export function NearbyMapScreen() {
     );
   }
 
-  const showOfflineBanner = !online && !addrOpen;
+  const showOfflineBanner = !online && !addrOpen && !aiOpen;
   const showLocationBanner =
     locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone;
   const bannerSpace =
@@ -1185,7 +1189,8 @@ export function NearbyMapScreen() {
   // Chọn WC (auto-focus / tự động tìm) mà sheet danh sách còn đóng thì dock
   // nổi cuối màn hình luôn lộ CTA "Bắt đầu chỉ đường". Ẩn khi sheet khác mở
   // để không chồng lên bottom sheet; khi list mở thì routeBar trong sheet lo.
-  const showRouteDock = !!selected && !listOpen && !addrOpen && !startOpen;
+  const showRouteDock =
+    !!selected && !listOpen && !addrOpen && !aiOpen && !startOpen;
   const mascotLift = showRouteDock
     ? Math.max(0, routeDockH + spacing.md + spacing.sm - 130)
     : 0;
@@ -1364,7 +1369,7 @@ export function NearbyMapScreen() {
         </View>
       )}
 
-      {!addrOpen && (
+      {!addrOpen && !aiOpen && (
         <View
           style={[
             styles.topbar,
@@ -1396,12 +1401,13 @@ export function NearbyMapScreen() {
               </TouchableOpacity>
               <TouchableOpacity
                 style={styles.searchScan}
-                onPress={() => addrRef.current?.snapToIndex(0)}
+                onPress={() => aiRef.current?.snapToIndex(0)}
                 activeOpacity={0.8}
                 hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-                accessibilityLabel="Tìm WC theo địa chỉ"
+                accessibilityLabel="Tìm WC bằng AI"
+                accessibilityHint="Mở sheet tìm kiếm bằng Gemini Nano trên thiết bị"
               >
-                <ArtIcon name="pin" size={22} />
+                <ArtIcon name="star" size={22} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1598,7 +1604,7 @@ export function NearbyMapScreen() {
       {/* Rail điều khiển bản đồ: nút "Cài đặt" gear neo dưới hàng bộ lọc,
           bấm để sổ ra 5 nút điều khiển (tự động tìm, zoom, định vị, la bàn)
           cho gọn map. Chấm teal báo đang có điều khiển bật khi đã thu lại. */}
-      {!addrOpen && (
+      {!addrOpen && !aiOpen && (
         <View style={[styles.rail, { right: spacing.lg + insets.right, top: railTop }]}>
           <TouchableOpacity
             style={styles.railBtn}
@@ -2058,6 +2064,18 @@ export function NearbyMapScreen() {
         onOpenChange={setAddrOpen}
         onClose={() => addrRef.current?.close()}
         onPick={pickAddress}
+      />
+
+      {/* Sheet AI Search: vào từ nút search ở cụm topbar (thay chỗ sheet địa
+          chỉ); mount cuối để phủ lên sheet địa chỉ khi user chọn "Tìm theo địa chỉ". */}
+      <AiSearchSheet
+        ref={aiRef}
+        onOpenChange={setAiOpen}
+        onClose={() => aiRef.current?.close()}
+        onOpenAddress={() => {
+          aiRef.current?.close();
+          addrRef.current?.snapToIndex(0);
+        }}
       />
 
       {/* Sheet điểm đi (GPS tắt): chọn địa chỉ làm origin lộ trình. */}

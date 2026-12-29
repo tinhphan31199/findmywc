@@ -1,0 +1,14 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.deviceai" >
+4
+5    <uses-sdk android:minSdkVersion="24" />
+6    <!-- Android 11+ cần khai báo visible package để đọc trạng thái AICore. -->
+7    <queries>
+7-->/Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:4:3-6:13
+8        <package android:name="com.google.android.aicore" />
+8-->/Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:5:5-57
+8-->/Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:5:14-54
+9    </queries>
+10
+11</manifest>

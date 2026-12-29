@@ -84,6 +84,7 @@
       "./plugins/withAndroidBackCompat",
       "./plugins/withAndroidGradleTuning",
       "./plugins/withAndroidTextMetrics",
+      "./plugins/withDeviceAiCompat",
       "./plugins/withIosMinDeploymentTarget",
       [
         "react-native-google-mobile-ads",

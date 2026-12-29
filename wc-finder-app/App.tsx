@@ -12,6 +12,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { Navigation } from "./src/navigation";
 import { ErrorBoundary } from "./src/components/ErrorBoundary";
 import { OfflineRuntime } from "./src/components/OfflineRuntime";
+import { DeviceAIRuntime } from "./src/components/DeviceAIRuntime";
 import { useOTAUpdate } from "./src/hooks/useOTAUpdate";
 import { reportClientError } from "./src/services/clientErrors";
 import { colors } from "./src/theme";
@@ -74,6 +75,7 @@ function App() {
         <ErrorBoundary>
           <QueryClientProvider client={queryClient}>
             <OfflineRuntime />
+            <DeviceAIRuntime />
             <Navigation />
             <StatusBar style="dark" />
           </QueryClientProvider>

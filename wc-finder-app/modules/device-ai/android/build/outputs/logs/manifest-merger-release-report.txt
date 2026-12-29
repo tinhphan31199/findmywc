@@ -1,0 +1,22 @@
+-- Merging decision tree log ---
+manifest
+ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:2:1-7:12
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:2:1-7:12
+	package
+		INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:2:11-69
+queries
+ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:4:3-6:13
+package#com.google.android.aicore
+ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:5:5-57
+	android:name
+		ADDED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml:5:14-54
+uses-sdk
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml
+INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml
+	android:targetSdkVersion
+		INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/AndroidManifest.xml

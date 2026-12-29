@@ -20,6 +20,7 @@ from app.repositories.toilet_repository import (
     search_nearby, search_nearby_with_total, count_nearby, items_by_ids)
 from app.services import elastic_service
 from app.services.place_search_service import resolve_places
+from app.services.ai_search_service import normalize_criteria
 from app.services.gamification_service import (
     ACTION_TOILET_ADDED,
     get_gamification_summary,
@@ -35,7 +36,7 @@ from app.services.text_utils import display_name
 from app.services.toilet_sync import sync_photos, sync_reviews
 from app.core.cache import cache_key, cache_get, cache_set, invalidate_nearby_cache
 from app.schemas.toilet import (
-    ToiletCreateRequest, ToiletFields, ToiletUpdateRequest)
+    AiSearchRequest, ToiletCreateRequest, ToiletFields, ToiletUpdateRequest)
 from app.core.rate_limit import limiter, user_or_ip_key
 from app.workers.osm_import import parse_opening_hours
 
@@ -63,19 +64,16 @@ def _pick_selected_place(places: list[dict], lat: float, lng: float):
     return None
 
 
-@router.get("/nearby")
-@limiter.limit("60/minute")
-def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
-           radius: int = Query(2000, ge=100, le=10000), limit: int = Query(20, ge=1, le=100),
-           offset: int = Query(0, ge=0),
-           free_only: bool | None = None, wheelchair: bool | None = None,
-           gender: str | None = None, open_now: bool | None = None,
-           toilet_type: str | None = None,
-           q: str | None = Query(None, max_length=100),
-           place_lat: float | None = Query(None, ge=-90, le=90),
-           place_lng: float | None = Query(None, ge=-180, le=180),
-           sort: str = Query("distance"),
-           db: Session = Depends(get_db)):
+def _nearby_search(db: Session, *, lat: float, lng: float, radius: int, limit: int,
+                   offset: int, free_only: bool | None, wheelchair: bool | None,
+                   gender: str | None, open_now: bool | None, toilet_type: str | None,
+                   q: str | None, place_lat: float | None, place_lng: float | None,
+                   sort: str) -> dict:
+    """Luồng tìm WC quanh một tâm: cache -> resolve địa danh -> ES/ILIKE -> rank.
+
+    GET /nearby và POST /ai-search dùng chung một hàm để tiêu chí do Gemini Nano
+    sinh ra đi qua đúng bộ lọc/đường dẫn đã kiểm chứng, không có cửa sau nào.
+    """
     # P0 supported distance only; Phase 3 adds smart (weighted) and rating.
     # Other values fall back to distance.
     if sort not in ("distance", "smart", "rating"):
@@ -165,6 +163,55 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     if resolved_places:
         resp["places"] = resolved_places
     cache_set(key, resp, ttl=60)
+    return resp
+
+
+@router.get("/nearby")
+@limiter.limit("60/minute")
+def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
+           radius: int = Query(2000, ge=100, le=10000), limit: int = Query(20, ge=1, le=100),
+           offset: int = Query(0, ge=0),
+           free_only: bool | None = None, wheelchair: bool | None = None,
+           gender: str | None = None, open_now: bool | None = None,
+           toilet_type: str | None = None,
+           q: str | None = Query(None, max_length=100),
+           place_lat: float | None = Query(None, ge=-90, le=90),
+           place_lng: float | None = Query(None, ge=-180, le=180),
+           sort: str = Query("distance"),
+           db: Session = Depends(get_db)):
+    return _nearby_search(
+        db, lat=lat, lng=lng, radius=radius, limit=limit, offset=offset,
+        free_only=free_only, wheelchair=wheelchair, gender=gender,
+        open_now=open_now, toilet_type=toilet_type, q=q,
+        place_lat=place_lat, place_lng=place_lng, sort=sort,
+    )
+
+
+@router.post("/ai-search")
+@limiter.limit("30/minute")
+def ai_search(request: Request, body: AiSearchRequest,
+              db: Session = Depends(get_db)):
+    """AI Search (SPEC §4): server re-validate JSON từ Gemini Nano rồi truy vấn.
+
+    Tâm tìm luôn là body.location — vị trí client gửi kèm fix định vị thật.
+    Toạ độ model tự bịa không có chỗ trong schema nên không thể lái kết quả.
+    """
+    params, ignored = normalize_criteria(body.criteria)
+    resp = _nearby_search(
+        db, lat=body.location.latitude, lng=body.location.longitude,
+        limit=body.limit, offset=0, gender=None,
+        place_lat=None, place_lng=None, **params,
+    )
+    resp["applied"] = {
+        "radius": params["radius"],
+        "sortBy": params["sort"],
+        "isFree": params["free_only"],
+        "openNow": params["open_now"],
+        "wheelchair": params["wheelchair"],
+        "toiletType": params["toilet_type"],
+        "query": params["q"],
+    }
+    resp["ignored"] = ignored
     return resp
 
 

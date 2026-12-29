@@ -1,0 +1,2 @@
+/Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/java/expo/modules/deviceai/DeviceAIModule.kt
+/Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/modules/device-ai/android/src/main/java/expo/modules/deviceai/DeviceAIManager.kt

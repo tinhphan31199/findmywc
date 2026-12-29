@@ -124,12 +124,12 @@ export function SearchScreen() {
 
   const hasActiveFilters = Boolean(
     filters.free_only ||
-      filters.open_now ||
-      filters.wheelchair ||
-      filters.gender ||
-      filters.toilet_type ||
-      (filters.sort && filters.sort !== "smart") ||
-      (filters.radius != null && filters.radius !== defaultRadius),
+    filters.open_now ||
+    filters.wheelchair ||
+    filters.gender ||
+    filters.toilet_type ||
+    (filters.sort && filters.sort !== "smart") ||
+    (filters.radius != null && filters.radius !== defaultRadius),
   );
 
   const renderPlaceRow = useCallback(
@@ -139,10 +139,7 @@ export function SearchScreen() {
 
   // Smarter search: không bao giờ để màn hình trắng — gợi ý + lịch sử.
   const recentSearches = useMemo(
-    () =>
-      historyItems
-        .filter((h) => h.type === "search")
-        .slice(0, 4),
+    () => historyItems.filter((h) => h.type === "search").slice(0, 4),
     [historyItems],
   );
   const popular = useMemo(() => items.slice(0, 3), [items]);
@@ -151,9 +148,7 @@ export function SearchScreen() {
   // để không lặp lại đúng 3 card đó.
   const visibleItems = useMemo(
     () =>
-      showSuggest
-        ? items.filter((t) => !popular.some((p) => p.id === t.id))
-        : items,
+      showSuggest ? items.filter((t) => !popular.some((p) => p.id === t.id)) : items,
     [items, popular, showSuggest],
   );
 
@@ -213,11 +208,7 @@ export function SearchScreen() {
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>
-          {place
-            ? "WC quanh địa điểm"
-            : q.trim()
-              ? "Kết quả tìm kiếm"
-              : "Tìm kiếm"}
+          {place ? "WC quanh địa điểm" : q.trim() ? "Kết quả tìm kiếm" : "Tìm kiếm"}
         </Text>
         <View style={{ width: 44 }} />
       </View>
@@ -297,10 +288,7 @@ export function SearchScreen() {
           accessibilityState={{ selected: filters.sort === "distance" }}
         >
           <Text
-            style={[
-              styles.qChipText,
-              filters.sort === "distance" && styles.qChipTextOn,
-            ]}
+            style={[styles.qChipText, filters.sort === "distance" && styles.qChipTextOn]}
           >
             Gần nhất
           </Text>
@@ -318,10 +306,7 @@ export function SearchScreen() {
           accessibilityState={{ selected: filters.sort === "rating" }}
         >
           <Text
-            style={[
-              styles.qChipText,
-              filters.sort === "rating" && styles.qChipTextOn,
-            ]}
+            style={[styles.qChipText, filters.sort === "rating" && styles.qChipTextOn]}
           >
             Đánh giá cao
           </Text>
@@ -354,9 +339,7 @@ export function SearchScreen() {
           >
             {placeContent}
             <View style={styles.placeBarAction}>
-              <Text style={styles.placeBarActionText}>
-                {choices.length} địa điểm
-              </Text>
+              <Text style={styles.placeBarActionText}>{choices.length} địa điểm</Text>
               <Chevron direction="down" size={10} color={colors.primaryDeep} />
             </View>
           </TouchableOpacity>
@@ -393,9 +376,7 @@ export function SearchScreen() {
           <Text style={styles.offlineNoteText}>
             {offline
               ? `${online ? "Dữ liệu đã lưu" : "Ngoại tuyến"} · tìm trong ${offlineTotalSaved} WC trên máy${
-                  queryText
-                    ? " theo tên, địa chỉ, phường xã, địa danh"
-                    : ""
+                  queryText ? " theo tên, địa chỉ, phường xã, địa danh" : ""
                 }${
                   offlineCachedAt
                     ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
@@ -416,9 +397,7 @@ export function SearchScreen() {
             <ArtIcon name="refresh" size={44} />
           </View>
           <Text style={styles.noResultTitle}>
-            {!online || offline
-              ? "Chưa có WC đã lưu phù hợp"
-              : "Tải danh sách thất bại"}
+            {!online || offline ? "Chưa có WC đã lưu phù hợp" : "Tải danh sách thất bại"}
           </Text>
           <Text style={styles.noResultDesc}>
             {!online || offline
@@ -476,12 +455,17 @@ export function SearchScreen() {
                           style={styles.suggestChip}
                           onPress={() =>
                             setQ(
-                              h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, ""),
+                              h.title
+                                .replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "")
+                                .replace(/"$/g, ""),
                             )
                           }
                         >
                           <Text style={styles.suggestChipText} numberOfLines={1}>
-                            {h.title.replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "").replace(/"$/g, "").slice(0, 24)}
+                            {h.title
+                              .replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "")
+                              .replace(/"$/g, "")
+                              .slice(0, 24)}
                           </Text>
                         </TouchableOpacity>
                       ))}
@@ -593,7 +577,15 @@ const styles = StyleSheet.create({
     height: 48,
     paddingHorizontal: spacing.lg,
   },
-  title: { flex: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
+  title: {
+    flex: 1,
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
   search: {
     flexDirection: "row",
     alignItems: "center",
@@ -611,7 +603,16 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 8 },
     elevation: 4,
   },
-  input: {includeFontPadding: false, textAlignVertical: "center", flex: 1, minWidth: 0, fontSize: 14, fontFamily: fonts.medium, color: colors.ink, paddingVertical: spacing.md },
+  input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontFamily: fonts.medium,
+    color: colors.ink,
+    paddingVertical: spacing.md,
+  },
   clearBtn: {
     width: 28,
     height: 28,
@@ -764,7 +765,13 @@ const styles = StyleSheet.create({
   },
   suggest: { gap: 16, paddingBottom: spacing.sm },
   suggestGroup: { gap: 8 },
-  suggestTitle: { fontSize: 14, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  suggestTitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
   suggestChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   suggestChip: {
     backgroundColor: colors.surface,
@@ -778,7 +785,12 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   suggestChipHot: { backgroundColor: colors.accentSoft, borderColor: outline.aqua25 },
-  suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  suggestChipText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDark,
+  },
   popularList: { gap: spacing.md },
   list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
   footer: { paddingVertical: spacing.lg, alignItems: "center" },
@@ -793,7 +805,20 @@ const styles = StyleSheet.create({
     borderColor: colors.line,
   },
   noResultEmoji: { minHeight: 44, alignItems: "center", justifyContent: "center" },
-  noResultTitle: { fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, textAlign: "center" },
-  noResultDesc: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.body, textAlign: "center" },
+  noResultTitle: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    textAlign: "center",
+  },
+  noResultDesc: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.regular,
+    color: colors.body,
+    textAlign: "center",
+  },
   center: { marginTop: spacing.xl, alignItems: "center" },
 });

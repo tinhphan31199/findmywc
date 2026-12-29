@@ -1,0 +1,282 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ts = require('typescript');
+
+const root = path.resolve(__dirname, '..');
+function loadTs(relative) {
+  const file = path.resolve(root, relative);
+  const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2020,
+      esModuleInterop: true,
+    },
+  }).outputText;
+  const module = { exports: {} };
+  const localRequire = (name) => {
+    if (name.startsWith('.')) {
+      const target = path.resolve(path.dirname(file), name);
+      const resolved = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
+      return loadTs(path.relative(root, resolved));
+    }
+    return require(name);
+  };
+  vm.runInThisContext(
+    '(function(require,module,exports){' + source + '\n})',
+    { filename: file },
+  )(localRequire, module, module.exports);
+  return module.exports;
+}
+
+function read(relative) {
+  return fs.readFileSync(path.resolve(root, relative), 'utf8');
+}
+
+/**
+ * Chỉ giữ phần mã: comment được phép nhắc tới chính điều mã cấm làm
+ * ("không gọi Gemini Cloud") nên soi comment sẽ cho kết quả sai.
+ */
+function code(relative) {
+  return read(relative)
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/\/\/[^\n]*/g, ' ');
+}
+
+const SPEC_BODY =
+  'Thiết bị của bạn hiện chưa hỗ trợ Gemini Nano hoặc model AI chưa sẵn sàng. Bạn chưa thể sử dụng tính năng tìm kiếm bằng AI.';
+
+// ---------------------------------------------------------------- prompt/parse
+
+test('prompt forbids invented coordinates and demands bare JSON', () => {
+  const { buildWcSearchPrompt } = loadTs('src/utils/aiQuery.ts');
+  const prompt = buildWcSearchPrompt('  WC   sạch\nmiễn phí  ');
+  assert.match(prompt, /chỉ trả về một object JSON/i);
+  assert.match(prompt, /KHÔNG tự tạo latitude hay longitude/);
+  // Câu hỏi được gọn khoảng trắng/ký tự điều khiển trước khi đưa vào prompt.
+  assert.match(prompt, /Yêu cầu của người dùng: "WC sạch miễn phí"/);
+});
+
+test('prompt caps long input', () => {
+  const { buildWcSearchPrompt, AI_QUERY_MAX } = loadTs('src/utils/aiQuery.ts');
+  const prompt = buildWcSearchPrompt('a'.repeat(AI_QUERY_MAX * 3));
+  assert.ok(prompt.includes('a'.repeat(AI_QUERY_MAX)));
+  assert.ok(!prompt.includes('a'.repeat(AI_QUERY_MAX + 1)));
+});
+
+test('parseAiCriteria rejects empty and non-JSON answers', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  assert.equal(parseAiCriteria('').ok, false);
+  assert.equal(parseAiCriteria(null).reason, 'empty');
+  assert.equal(parseAiCriteria('Mình không rõ ý bạn').ok, false);
+  assert.equal(parseAiCriteria('{"radius": }').reason, 'json');
+  const array = parseAiCriteria('[1,2]');
+  // sliceJson cắt từ "{" tới "}" nên mảng bị loại ngay ở bước JSON, không vào tới
+  // nhánh shape — cả hai đường đều phải trả message an toàn cho người dùng.
+  assert.equal(array.ok, false);
+  assert.equal(array.reason, 'json');
+  assert.match(array.message, /JSON/);
+});
+
+test('parseAiCriteria tolerates markdown fences and trailing prose', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  const res = parseAiCriteria('```json\n{"isFree": true}\n```\nHy vọng giúp ích!');
+  assert.equal(res.ok, true);
+  assert.equal(res.criteria.isFree, true);
+});
+
+test('parseAiCriteria drops model-made coordinates and reports them', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  const res = parseAiCriteria(
+    '{"latitude":10.7,"longitude":106.6,"lat":1,"lng":2,"radius":900}',
+  );
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.ignored.sort(), ['lat', 'latitude', 'lng', 'longitude']);
+  assert.equal(res.criteria.latitude, undefined);
+  assert.equal(res.criteria.longitude, undefined);
+  assert.equal(res.criteria.radius, 900);
+});
+
+test('parseAiCriteria clamps radius, normalises facilities, coerces booleans', () => {
+  const { parseAiCriteria, RADIUS_MAX, RADIUS_MIN } = loadTs('src/utils/aiQuery.ts');
+  assert.equal(parseAiCriteria('{"radius":50000}').criteria.radius, RADIUS_MAX);
+  assert.equal(parseAiCriteria('{"radius":5}').criteria.radius, RADIUS_MIN);
+  assert.equal(parseAiCriteria('{"radius":"abc"}').criteria.radius, undefined);
+  assert.equal(parseAiCriteria('{"isFree":"có"}').criteria.isFree, true);
+  assert.equal(parseAiCriteria('{"openNow":"0"}').criteria.openNow, false);
+  const fac = parseAiCriteria(
+    '{"facilities":[" WiFi ","wifi","sạch",7,"x1","x2","x3","x4"]}',
+  ).criteria.facilities;
+  assert.deepEqual(fac, ['wifi', 'sạch', 'x1', 'x2', 'x3', 'x4']);
+});
+
+test('parseAiCriteria keeps only valid enum-ish toiletType and query', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  assert.equal(parseAiCriteria('{"toiletType":"park"}').criteria.toiletType, 'PARK');
+  assert.equal(parseAiCriteria('{"toiletType":"2 wrong"}').criteria.toiletType, undefined);
+  assert.equal(parseAiCriteria('{"place":"Chợ Bến Thành"}').criteria.query, 'Chợ Bến Thành');
+  assert.equal(parseAiCriteria('{"query":"   "}').criteria.query, undefined);
+});
+
+test('sortBy falls back sensibly per spec', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  assert.equal(parseAiCriteria('{}').criteria.sortBy, 'smart');
+  assert.equal(parseAiCriteria('{"sortBy":"closest"}').criteria.sortBy, 'smart');
+  assert.equal(parseAiCriteria('{"sortBy":"RATING"}').criteria.sortBy, 'rating');
+  // Bán kính rõ ràng mà không nêu sort -> tìm gần nhất.
+  assert.equal(parseAiCriteria('{"radius":1200}').criteria.sortBy, 'distance');
+});
+
+test('criteria echo labels are Vietnamese and mention radius/sort', () => {
+  const { describeCriteria, formatRadius } = loadTs('src/utils/aiQuery.ts');
+  const labels = describeCriteria({
+    isFree: true,
+    wheelchair: true,
+    radius: 1500,
+    facilities: [],
+    toiletType: 'PARK',
+    query: 'Thảo Điền',
+    sortBy: 'distance',
+  });
+  assert.deepEqual(labels, [
+    'Miễn phí',
+    'Cho người khuyết tật',
+    'park',
+    'Quanh “Thảo Điền”',
+    'Bán kính 1.5 km',
+    'Ưu tiên gần nhất',
+  ]);
+  assert.equal(formatRadius(800), '800 m');
+  assert.equal(formatRadius(2000), '2 km');
+});
+
+// ------------------------------------------------------- native module (Kotlin)
+
+test('native module maps every ML Kit FeatureStatus per spec §3.1', () => {
+  // Soi bản đã bỏ comment: giữa "=>" và "Availability(" có ghi chú giải thích.
+  const kt = code('modules/device-ai/android/src/main/java/expo/modules/deviceai/DeviceAIManager.kt');
+  const maps = (feature, status) =>
+    assert.match(
+      kt,
+      new RegExp(`FeatureStatus\\.${feature}\\s*->\\s*Availability\\(\\s*DeviceAIStatus\\.${status}`),
+      `${feature} must map to ${status}`,
+    );
+  maps('AVAILABLE', 'READY');
+  maps('DOWNLOADABLE', 'NOT_READY');
+  maps('DOWNLOADING', 'NOT_READY');
+  maps('UNAVAILABLE', 'NOT_SUPPORTED');
+  assert.match(kt, /catch \(t: Throwable\)[\s\S]*DeviceAIStatus\.ERROR/);
+  // Không được đoán theo tên máy/danh sách thiết bị cố định.
+  assert.doesNotMatch(kt, /Build\.MODEL|MANUFACTURER/i);
+  // Model phải được đóng khi lỗi/hủy để không giữ session AICore.
+  assert.match(kt, /\.close\(\)/);
+});
+
+test('expo module exposes the three spec functions with the agreed shape', () => {
+  const kt = read('modules/device-ai/android/src/main/java/expo/modules/deviceai/DeviceAIModule.kt');
+  for (const fn of ['checkAvailability', 'recheckAvailability', 'generateContent']) {
+    assert.ok(kt.includes(`AsyncFunction("${fn}")`), `${fn} missing`);
+  }
+  for (const key of ['"supported"', '"available"', '"status"', '"message"']) {
+    assert.ok(kt.includes(key), `${key} missing`);
+  }
+  assert.match(read('modules/device-ai/expo-module.config.json'), /DeviceAIModule/);
+});
+
+test('dependency is the on-device ML Kit GenAI lib only, no cloud SDK', () => {
+  const gradle = read('modules/device-ai/android/build.gradle');
+  assert.match(gradle, /com\.google\.mlkit:genai-prompt/);
+  assert.doesNotMatch(gradle, /generativeai|google\.ai\.generativelanguage/i);
+  // expo-module-gradle-plugin fail ở bước cấu hình nếu thiếu hai dòng này.
+  assert.match(gradle, /defaultConfig \{[\s\S]*versionCode \d+[\s\S]*versionName "/);
+  // Module tự khai minSdk cao hơn app thì manifest merger chặn cả bản build.
+  assert.doesNotMatch(gradle, /minSdkVersion/);
+});
+
+// ------------------------------------------------------------ JS bridge/store
+
+test('DeviceAIService never falls back to a cloud model', () => {
+  const svc = code('src/services/DeviceAIService.ts');
+  const flow = code('src/services/aiSearch.ts');
+  assert.doesNotMatch(svc, /fetch\(|axios|generativelanguage|Gemini Cloud|api\.google/i);
+  assert.doesNotMatch(flow, /fetch\(|axios|generativelanguage|Gemini Cloud|api\.google/i);
+  // Không có module (iOS/OTA/APK cũ) -> NOT_SUPPORTED, không ném lỗi.
+  assert.match(svc, /status: "NOT_SUPPORTED"/);
+  assert.ok(svc.includes('export const NOT_READY_MESSAGE'));
+  assert.ok(svc.includes(SPEC_BODY));
+});
+
+test('availability store is in-memory only and re-derives READY', () => {
+  const store = read('src/stores/deviceAi.ts');
+  assert.doesNotMatch(store, /AsyncStorage| MMKV|persist\(/);
+  assert.match(store, /status: "CHECKING"/);
+  assert.match(store, /export function isAiSearchReady/);
+  assert.match(store, /state\.status === "READY" && state\.available === true/);
+});
+
+test('runtime re-checks on start and on resume from background', () => {
+  const runtime = read('src/components/DeviceAIRuntime.tsx');
+  assert.match(runtime, /AppState\.addEventListener\("change"/);
+  assert.match(runtime, /void refresh\(\);/);
+  assert.match(runtime, /if \(state === "active"\) void refresh\(true\)/);
+  assert.match(read('App.tsx'), /<DeviceAIRuntime \/>/);
+});
+
+// ---------------------------------------------------------------------- UI gate
+
+test('AI sheet shows the prompt only when READY and the spec copy otherwise', () => {
+  // Thứ tự dựng cây chỉ có nghĩa trên phần mã: header comment nhắc tới cả hai chuỗi.
+  const sheet = code('src/components/AiSearchSheet.tsx');
+  assert.match(sheet, /const ready = status === "READY"/);
+  assert.match(sheet, /\) : !ready \? \(/);
+  const checking = sheet.indexOf('status === "CHECKING"');
+  const locked = sheet.indexOf('AI Search không khả dụng');
+  const input = sheet.indexOf('<BottomSheetTextInput');
+  assert.ok(locked > checking, 'locked copy must render after the checking branch');
+  assert.ok(input > locked, 'prompt input must only exist in the READY branch');
+  assert.match(sheet, /lockedTitle/);
+  assert.ok(sheet.includes('NOT_READY_MESSAGE'));
+  assert.match(sheet, /export const AiSearchSheet = forwardRef/);
+});
+
+test('map screen entry replaces the address sheet slot with AI search', () => {
+  const screen = read('src/screens/NearbyMapScreen.tsx');
+  assert.match(screen, /import \{ AiSearchSheet \} from "\.\.\/components\/AiSearchSheet";/);
+  assert.match(screen, /<AiSearchSheet[\s\S]*?ref=\{aiRef\}/);
+  assert.match(screen, /onPress=\{\(\) => aiRef\.current\?\.snapToIndex\(0\)\}/);
+  assert.match(screen, /accessibilityLabel="Tìm WC bằng AI"/);
+  // Sheet địa chỉ vẫn tới được từ trạng thái AI chưa khả dụng.
+  assert.match(screen, /onOpenAddress=\{\(\) => \{/);
+});
+
+test('inference failures trigger an availability recheck, not a retry elsewhere', () => {
+  const sheet = read('src/components/AiSearchSheet.tsx');
+  assert.match(sheet, /result\.modelIssue/);
+  assert.match(sheet, /await reportInferenceFailure\(result\.message\)/);
+});
+
+// -------------------------------------------------------------- api + backend
+
+test('client posts criteria plus the real device position, never model coords', () => {
+  const api = read('src/services/toilets.ts');
+  assert.match(api, /api\.post<NearbyResponse>\("\/toilets\/ai-search"/);
+  assert.match(api, /location,/);
+  const flow = read('src/services/aiSearch.ts');
+  // Origin bắt buộc có: không gửi tìm kiếm với tọa độ thiếu.
+  assert.match(flow, /if \(!origin\)/);
+  assert.match(flow, /toiletApi\.aiSearch\(parsed\.criteria, origin\)/);
+});
+
+test('backend re-validates the AI payload and pins the origin server-side', () => {
+  const schema = read('../wc-finder-api/app/schemas/toilet.py');
+  assert.match(schema, /class AiSearchCriteria[\s\S]*?"extra": "ignore"/);
+  assert.doesNotMatch(schema.split('class AiSearchCriteria')[1].split('class AiSearchLocation')[0], /latitude: float/);
+  assert.match(schema, /class AiSearchLocation[\s\S]*latitude: float = Field\(ge=-90, le=90\)/);
+  const route = read('../wc-finder-api/app/api/routes/toilets.py');
+  assert.match(route, /@router\.post\("\/ai-search"\)\n@limiter\.limit\("30\/minute"\)/);
+  assert.match(route, /lat=body\.location\.latitude, lng=body\.location\.longitude/);
+  // AI đi chung luồng Nearby đã kiểm chứng, không có đường vòng riêng.
+  assert.match(route, /def nearby\(request: Request[\s\S]*return _nearby_search\(/);
+});

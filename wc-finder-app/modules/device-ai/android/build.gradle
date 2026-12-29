@@ -1,0 +1,24 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.wcfinder.app'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.deviceai"
+  defaultConfig {
+    // expo-module-gradle-plugin đọc android.defaultConfig.versionName khi cấu hình
+    // module; thiếu hai khoá này là build fail ngay ở bước cấu hình.
+    versionCode 1
+    versionName "1.0.0"
+    // Không khai minSdk ở đây: module phải theo minSdk của app (Android 7 vẫn cài
+    // được). Hai AAR ML Kit khai báo API 26 nên plugins/withDeviceAiCompat.js thêm
+    // tools:overrideLibrary, còn DeviceAIManager chặn mọi lời gọi dưới API 26.
+  }
+}
+
+dependencies {
+  implementation 'com.google.mlkit:genai-prompt:1.0.0'
+}
