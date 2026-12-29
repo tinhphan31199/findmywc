@@ -5,14 +5,15 @@ import Svg, {
   Defs,
   Ellipse,
   G,
+  Image as SvgImage,
   LinearGradient,
   Path,
   RadialGradient,
   Rect,
   Stop,
-  Text as SvgText,
 } from "react-native-svg";
-import { colors, fonts } from "../../theme";
+import { HOME_ART } from "../../assets/homeArtSource";
+import { colors } from "../../theme";
 
 export type AppIconName =
   | "heart"
@@ -203,28 +204,13 @@ function PinWc({ x, y, scale = 0.88 }: { x: number; y: number; scale?: number })
   return (
     <G transform={`translate(${x} ${y}) scale(${scale})`}>
       <Ellipse cx="18" cy="40.5" rx="9" ry="3" fill="#065F63" opacity={0.18} />
-      <Path d="M18 42 8.8 29h18.4L18 42Z" fill="#087F83" />
-      <Rect
-        x="4"
-        y="3"
-        width="28"
-        height="28"
-        rx="10"
-        fill="#087F83"
-        stroke="#FFFFFF"
-        strokeWidth="2.6"
+      <SvgImage
+        href={HOME_ART.pinWc.source}
+        x={1}
+        y={3}
+        width={34}
+        height={34 * (HOME_ART.pinWc.height / HOME_ART.pinWc.width)}
       />
-      <Circle cx="10.8" cy="9.8" r="2" fill="#FFFFFF" opacity={0.32} />
-      <SvgText
-        x="18"
-        y="21.4"
-        fill="#FFFFFF"
-        fontSize="11"
-        fontFamily={fonts.extraBold}
-        textAnchor="middle"
-      >
-        WC
-      </SvgText>
     </G>
   );
 }
@@ -609,17 +595,13 @@ export const CityDiorama = memo(function CityDiorama({
         <PinStar x={224} y={101} />
         <PinWc x={272} y={110} />
 
-        <Rect x="155" y="122" width="36" height="18" rx="9" fill="#FFFFFF" />
-        <SvgText
-          x="173"
-          y="134.5"
-          fill={colors.ink}
-          fontSize="11"
-          fontFamily={fonts.bold}
-          textAnchor="middle"
-        >
-          Bạn
-        </SvgText>
+        <SvgImage
+          href={HOME_ART.youChip.source}
+          x={153}
+          y={120.4}
+          width={40}
+          height={40 * (HOME_ART.youChip.height / HOME_ART.youChip.width)}
+        />
       </Svg>
 
       <Animated.View

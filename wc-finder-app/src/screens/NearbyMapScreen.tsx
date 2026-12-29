@@ -28,6 +28,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
 import { StartPointSheet } from "../components/StartPointSheet";
 import { ArtButton } from "../components/ArtButton";
+import { StartDirectionsCta } from "../components/StartDirectionsCta";
 import { FilterSheet } from "../components/FilterSheet";
 import { closeTopSheetOnBack, useSheetBack } from "../hooks/useSheetBack";
 import { PlaceRow } from "../components/PlaceRow";
@@ -73,16 +74,7 @@ import { useMapStore } from "../stores/mapStore";
 import { askPermission } from "../stores/permissionDialog";
 import { useToast } from "../stores/toast";
 import { openLocationSettings } from "../utils/permissions";
-import {
-  colors,
-  fonts,
-  motion,
-  outline,
-  radius,
-  scrim,
-  spacing,
-  type,
-} from "../theme";
+import { colors, fonts, motion, outline, radius, scrim, spacing, type } from "../theme";
 import {
   displayPlaceName,
   distanceBubble,
@@ -291,9 +283,16 @@ export function NearbyMapScreen() {
   const needleDeg = useRef(0);
   const camHeading = useRef(0);
   const headingTick = useRef(0);
-  // Chiều cao topbar đo bằng onLayout: locationBanner căn theo để không
-  // lệch khi topbar cao/thấp khác nhau (chip huỷ đường đi, font scale...).
-  const [topbarH, setTopbarH] = useState(0);
+  // Đáy cụm search + filter (2 hàng đo riêng rồi cộng): banner và rail neo vào
+  // đây để 5 nút không nhảy xuống khi bấm "tự động tìm". Chip "Huỷ đường đi"
+  // được đặt nổi ngoài dòng chảy nên không làm chiều cao cụm đổi.
+  const rowH = useRef({ search: 0, filter: 0 });
+  const [chromeH, setChromeH] = useState(0);
+  const measureChrome = (key: "search" | "filter", h: number) => {
+    if (rowH.current[key] === h) return;
+    rowH.current[key] = h;
+    setChromeH(rowH.current.search + rowH.current.filter);
+  };
   // Chỉ mount marker sau khi style bản đồ load xong (onDidFinishLoadingMap)
   // để annotation bitmap không mount trong lúc native map còn khởi tạo.
   const [markersReady, setMarkersReady] = useState(false);
@@ -301,7 +300,12 @@ export function NearbyMapScreen() {
   // lại (remount MapView qua mapEpoch) thay vì màn trắng không ai biết.
   const [mapFailed, setMapFailed] = useState(false);
   const [mapEpoch, setMapEpoch] = useState(0);
-  const { enabled: mapConfigured, style: goongMapStyle, failed: goongStyleFailed, retry: retryGoongStyle } = useGoongMapStyle();
+  const {
+    enabled: mapConfigured,
+    style: goongMapStyle,
+    failed: goongStyleFailed,
+    retry: retryGoongStyle,
+  } = useGoongMapStyle();
   const [focusTapEpoch, setFocusTapEpoch] = useState(0);
   // Tooltip tiêu đề WC gần tâm map nhất sau khi kéo map dừng (x/y là toạ độ
   // dp của marker trong MapView, lấy từ getPointInView; dist là khoảng
@@ -524,9 +528,7 @@ export function NearbyMapScreen() {
   const route = useRoute(routeOrigin, dest);
   const routeLine = useMemo(
     () =>
-      route.data && route.data.coords.length >= 2
-        ? lineFeature(route.data.coords)
-        : null,
+      route.data && route.data.coords.length >= 2 ? lineFeature(route.data.coords) : null,
     [route.data],
   );
 
@@ -558,10 +560,7 @@ export function NearbyMapScreen() {
         return;
       }
       try {
-        const pt = await mapRef.current?.getPointInView([
-          best.longitude,
-          best.latitude,
-        ]);
+        const pt = await mapRef.current?.getPointInView([best.longitude, best.latitude]);
         if (seq !== tipSeq.current) return;
         if (!pt) {
           setTip(null);
@@ -629,7 +628,8 @@ export function NearbyMapScreen() {
   const autoRouteCancelled = useRef(false);
   // Nút "tìm nhanh WC": bấm khi list quanh GPS chưa tải xong -> chờ data
   // về rồi chọn (tránh vẽ đường tới điểm cũ ở chỗ user vừa kéo map tới).
-  const quickFindPending = useRef(false);
+  // Là state chứ không phải ref vì nút cần hiện vòng quay khi đang chờ.
+  const [quickFindPending, setQuickFindPending] = useState(false);
   useEffect(() => {
     // User tắt "Tự động tìm WC" trong Cài đặt: không tự chọn/chỉ đường.
     if (!autoFind) return;
@@ -786,7 +786,7 @@ export function NearbyMapScreen() {
       // Đang bật -> bấm để tắt tự động tìm (lưu vào máy, áp cả lần mở
       // app sau). Chỉ dọn route do auto-focus vẽ; lựa chọn tay giữ nguyên.
       settings.setAutoFind(false);
-      quickFindPending.current = false;
+      setQuickFindPending(false);
       const st = useMapStore.getState();
       if (st.selected && st.selected.id === autoFocusedId.current) {
         autoRouteCancelled.current = true;
@@ -805,16 +805,13 @@ export function NearbyMapScreen() {
       useToast.getState().show("Chưa xác định được vị trí của bạn");
       return;
     }
-    if (
-      toilets.length > 0 &&
-      freshAroundGps(toilets, st.userLocation, dataCenter)
-    ) {
+    if (toilets.length > 0 && freshAroundGps(toilets, st.userLocation, dataCenter)) {
       runQuickFind(origin);
       return;
     }
     // Chưa có data quanh GPS: kéo query về vị trí thật rồi chọn khi tải
     // xong — không chọn theo list cũ quanh chỗ user vừa kéo map tới.
-    quickFindPending.current = true;
+    setQuickFindPending(true);
     if (st.userLocation) {
       st.setCenter({
         latitude: st.userLocation.latitude,
@@ -830,16 +827,16 @@ export function NearbyMapScreen() {
   };
   // Chờ data nearby quanh GPS tải xong sau khi bấm nút tìm nhanh.
   useEffect(() => {
-    if (!quickFindPending.current) return;
+    if (!quickFindPending) return;
     if (!autoFind) {
-      quickFindPending.current = false;
+      setQuickFindPending(false);
       return;
     }
     const st = useMapStore.getState();
     const origin = st.userLocation ?? st.center;
     if (!origin || toilets.length === 0) return;
     if (!freshAroundGps(toilets, st.userLocation, dataCenter)) return;
-    quickFindPending.current = false;
+    setQuickFindPending(false);
     const target = pickAutoWc(toilets, origin);
     if (!target) return;
     // Gate auto-focus vừa chọn/focus đúng điểm này trong cùng lượt data:
@@ -847,7 +844,7 @@ export function NearbyMapScreen() {
     if (st.selected?.id === target.id && st.focus?.id === target.id) return;
     runQuickFind(origin);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toilets, dataCenter, locationState, autoFind]);
+  }, [toilets, dataCenter, locationState, autoFind, quickFindPending]);
 
   // Fly to picked area: animate camera + move query center (nearby reloads).
   useEffect(() => {
@@ -1060,15 +1057,18 @@ export function NearbyMapScreen() {
     }
   };
 
-  const zoomToCluster = useCallback((longitude: number, latitude: number, zoom: number) => {
-    tipSeq.current += 1;
-    setTip(null);
-    easeMapCamera(cameraRef.current, {
-      centerCoordinate: [longitude, latitude],
-      zoomLevel: Math.min(MAX_ZOOM, zoom),
-      animationDuration: 350,
-    });
-  }, []);
+  const zoomToCluster = useCallback(
+    (longitude: number, latitude: number, zoom: number) => {
+      tipSeq.current += 1;
+      setTip(null);
+      easeMapCamera(cameraRef.current, {
+        centerCoordinate: [longitude, latitude],
+        zoomLevel: Math.min(MAX_ZOOM, zoom),
+        animationDuration: 350,
+      });
+    },
+    [],
+  );
 
   if (!center) {
     return (
@@ -1102,24 +1102,23 @@ export function NearbyMapScreen() {
   const showOfflineBanner = !online && !addrOpen;
   const showLocationBanner =
     locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone;
-  // Đáy cụm chrome (search + filter + tip đang chọn) — banner và rail cùng neo
-  // vào đây nên không tự đặt số lệch nhau.
-  const chromeBottom = topbarH > 0 ? topbarH : insets.top + 120 + (selected ? 52 : 0);
+  const bannerSpace =
+    (showOfflineBanner ? OFFLINE_BANNER_SPACE : 0) +
+    (showLocationBanner ? LOCATION_BANNER_SPACE : 0);
+  // Đáy cụm search + filter — phần chrome ổn định, chỉ phụ thuộc 2 hàng được
+  // đo nên chọn WC hay vẽ route không làm banner/rail nhảy.
+  const chromeBottom =
+    chromeH > 0 ? insets.top + spacing.xs + spacing.md + chromeH : insets.top + 120;
+  const bannerBottom = chromeBottom + bannerSpace;
   // Rail bám theo cụm tìm kiếm/bộ lọc trên đầu thay vì trôi giữa màn hình:
-  // trừ hao 2 banner khi chúng hiện, kẹp lại để không chui xuống sheet.
+  // né 2 banner khi chúng hiện, kẹp lại để không chui xuống sheet.
   const railTop = Math.min(
-    chromeBottom +
-      (showOfflineBanner ? OFFLINE_BANNER_SPACE : 0) +
-      (showLocationBanner ? LOCATION_BANNER_SPACE : 0) +
-      spacing.md,
+    bannerBottom + spacing.md,
     Math.max(spacing.lg, rootH - safeBottom - RAIL_HEIGHT - spacing.lg),
   );
 
   return (
-    <View
-      style={styles.root}
-      onLayout={(e) => setRootH(e.nativeEvent.layout.height)}
-    >
+    <View style={styles.root} onLayout={(e) => setRootH(e.nativeEvent.layout.height)}>
       {mapConfigured ? (
         goongMapStyle ? (
           <MapView
@@ -1127,87 +1126,95 @@ export function NearbyMapScreen() {
             ref={mapRef}
             style={styles.map}
             mapStyle={goongMapStyle}
-          regionDidChangeDebounceTime={0}
-          onDidFinishLoadingMap={() => {
-            setMarkersReady(true);
-            setMapFailed(false);
-          }}
-          onDidFailLoadingMap={() => setMapFailed(true)}
-          zoomEnabled
-          scrollEnabled
-          pitchEnabled
-          rotateEnabled
-          attributionEnabled
-          logoEnabled={false}
-          compassEnabled={false}
-          onRegionDidChange={(f) => {
-            clearNativeCameraStopOnRegionChange(
-              cameraRef.current,
-              !!f.properties?.isUserInteraction,
-            );
-            const r = regionFromFeature(f);
-            lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
-            showNearestTip(r);
-            const next = { latitude: r.latitude, longitude: r.longitude };
-            // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
-            // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
-            const prev = useMapStore.getState().center;
-            if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M) return;
-            setCenter(next);
-          }}
-          onRegionWillChange={(f) => {
-            if (!f.properties?.isUserInteraction) return;
-            // User bắt đầu kéo/pinch: xoá stop native còn sót từ lần setCamera
-            // trước để re-render giữa gesture không kéo camera về chỗ cũ.
-            clearNativeCameraStop(cameraRef.current);
-            // Chỉ ẩn tooltip khi user kéo bản đồ; animation camera tự động
-            // không làm mất tooltip.
-            if (!tip) return;
-            tipSeq.current += 1;
-            setTip(null);
-          }}
-          onPress={() => {
-            clearFocus();
-            select(null);
-          }}
-        >
-          <Camera
-            ref={cameraRef}
-            defaultSettings={cameraDefaultSettings!}
-            minZoomLevel={MIN_MAP_ZOOM}
-            maxZoomLevel={MAX_MAP_ZOOM}
-          />
-          {markersReady && (
-            <HomeMapLayers toilets={visiblePins} selectedId={selected?.id}
-              focusedId={focusMatch?.id} tippedId={tip?.id}
-              onSelect={handleMarkerPress} onCluster={zoomToCluster} />
-          )}
-          {markersReady && userLocation && (
-            <HomeUserDot latitude={userLocation.latitude} longitude={userLocation.longitude} />
-          )}
-          {/* Pin focus riêng khi WC được focus không có trong list nearby:
-              icon to + xanh biển, nổi trên cùng. */}
-          {markersReady && focus && !focusMatch && (
-            <FocusPinMarker
-              // focusSeq + focusTapEpoch vào key: đổi điểm focus hoặc chạm
-              // lại -> remount annotation để bitmap và trạng thái active mới.
-              key={`focus-${focusSeq}-${focusTapEpoch}`}
-              annotationId={`focus-${focusSeq}-${focusTapEpoch}`}
-              latitude={focus.latitude}
-              longitude={focus.longitude}
-              name={focus.name}
-              // Có id (điểm trùng DB) -> vào thẳng chi tiết;
-              // không thì chạm để tắt focus (fallback MapView onPress).
-              onPress={() => {
-                setFocusTapEpoch((n) => n + 1);
-                if (focus.id) navigation.navigate("Detail", { id: focus.id });
-                else clearFocus();
-              }}
+            regionDidChangeDebounceTime={0}
+            onDidFinishLoadingMap={() => {
+              setMarkersReady(true);
+              setMapFailed(false);
+            }}
+            onDidFailLoadingMap={() => setMapFailed(true)}
+            zoomEnabled
+            scrollEnabled
+            pitchEnabled
+            rotateEnabled
+            attributionEnabled
+            logoEnabled={false}
+            compassEnabled={false}
+            onRegionDidChange={(f) => {
+              clearNativeCameraStopOnRegionChange(
+                cameraRef.current,
+                !!f.properties?.isUserInteraction,
+              );
+              const r = regionFromFeature(f);
+              lastRegionRef.current = { latitudeDelta: r.latitudeDelta };
+              showNearestTip(r);
+              const next = { latitude: r.latitude, longitude: r.longitude };
+              // Lấy center mới nhất từ store (tránh closure cũ): dịch nhẹ thì
+              // bỏ qua để không fetch, kéo xa hơn ngưỡng mới fetch.
+              const prev = useMapStore.getState().center;
+              if (prev && distanceMeters(prev, next) < MIN_FETCH_DISTANCE_M) return;
+              setCenter(next);
+            }}
+            onRegionWillChange={(f) => {
+              if (!f.properties?.isUserInteraction) return;
+              // User bắt đầu kéo/pinch: xoá stop native còn sót từ lần setCamera
+              // trước để re-render giữa gesture không kéo camera về chỗ cũ.
+              clearNativeCameraStop(cameraRef.current);
+              // Chỉ ẩn tooltip khi user kéo bản đồ; animation camera tự động
+              // không làm mất tooltip.
+              if (!tip) return;
+              tipSeq.current += 1;
+              setTip(null);
+            }}
+            onPress={() => {
+              clearFocus();
+              select(null);
+            }}
+          >
+            <Camera
+              ref={cameraRef}
+              defaultSettings={cameraDefaultSettings!}
+              minZoomLevel={MIN_MAP_ZOOM}
+              maxZoomLevel={MAX_MAP_ZOOM}
             />
-          )}
-          {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi primary.
+            {markersReady && (
+              <HomeMapLayers
+                toilets={visiblePins}
+                selectedId={selected?.id}
+                focusedId={focusMatch?.id}
+                tippedId={tip?.id}
+                onSelect={handleMarkerPress}
+                onCluster={zoomToCluster}
+              />
+            )}
+            {markersReady && userLocation && (
+              <HomeUserDot
+                latitude={userLocation.latitude}
+                longitude={userLocation.longitude}
+              />
+            )}
+            {/* Pin focus riêng khi WC được focus không có trong list nearby:
+              icon to + xanh biển, nổi trên cùng. */}
+            {markersReady && focus && !focusMatch && (
+              <FocusPinMarker
+                // focusSeq + focusTapEpoch vào key: đổi điểm focus hoặc chạm
+                // lại -> remount annotation để bitmap và trạng thái active mới.
+                key={`focus-${focusSeq}-${focusTapEpoch}`}
+                annotationId={`focus-${focusSeq}-${focusTapEpoch}`}
+                latitude={focus.latitude}
+                longitude={focus.longitude}
+                name={focus.name}
+                // Có id (điểm trùng DB) -> vào thẳng chi tiết;
+                // không thì chạm để tắt focus (fallback MapView onPress).
+                onPress={() => {
+                  setFocusTapEpoch((n) => n + 1);
+                  if (focus.id) navigation.navigate("Detail", { id: focus.id });
+                  else clearFocus();
+                }}
+              />
+            )}
+            {/* Đường đi GPS -> marker đang chọn: viền trắng + lõi primary.
               Guard selected vì route.data cũ vẫn còn cache sau khi bỏ chọn. */}
-          {selected && routeLine && (
+            {selected && routeLine && (
               <ShapeSource id="home-route" shape={routeLine}>
                 <LineLayer
                   id="home-route-outline"
@@ -1229,8 +1236,8 @@ export function NearbyMapScreen() {
                   }}
                 />
               </ShapeSource>
-          )}
-        </MapView>
+            )}
+          </MapView>
         ) : (
           <View style={[styles.map, styles.mapPlaceholder]} />
         )
@@ -1285,144 +1292,134 @@ export function NearbyMapScreen() {
       )}
 
       {!addrOpen && (
-      <View
-        onLayout={(e) => setTopbarH(e.nativeEvent.layout.height)}
-        style={[
-          styles.topbar,
-          {
-            // Sát safe-area như thanh search native iOS: insets.top đã chứa
-            // vùng tai thỏ, chỉ cần ~4dp thở thay vì 12dp (cụm bị đẩy thấp).
-            paddingTop: insets.top + spacing.xs,
-            left: spacing.lg + insets.left,
-            right: spacing.lg + insets.right,
-          },
-        ]}
-      >
-        <View style={styles.searchRow}>
-          <BackButton onPress={() => navigation.goBack()} />
-          <View style={styles.search}>
+        <View
+          style={[
+            styles.topbar,
+            {
+              // Sát safe-area như thanh search native iOS: insets.top đã chứa
+              // vùng tai thỏ, chỉ cần ~4dp thở thay vì 12dp (cụm bị đẩy thấp).
+              paddingTop: insets.top + spacing.xs,
+              left: spacing.lg + insets.left,
+              right: spacing.lg + insets.right,
+            },
+          ]}
+        >
+          <View
+            style={styles.searchRow}
+            onLayout={(e) => measureChrome("search", e.nativeEvent.layout.height)}
+          >
+            <BackButton onPress={() => navigation.goBack()} />
+            <View style={styles.search}>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                style={styles.searchMain}
+                onPress={() => navigation.navigate("Search")}
+                accessibilityLabel="Tìm kiếm nhà vệ sinh"
+              >
+                <ArtIcon name="search" size={24} />
+                <Text style={styles.searchText} numberOfLines={1} ellipsizeMode="tail">
+                  Tìm WC sạch gần bạn
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.searchScan}
+                onPress={() => addrRef.current?.snapToIndex(0)}
+                activeOpacity={0.8}
+                hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
+                accessibilityLabel="Tìm WC theo địa chỉ"
+              >
+                <ArtIcon name="pin" size={22} />
+              </TouchableOpacity>
+            </View>
+          </View>
+          {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
+          <View
+            style={styles.chipRow}
+            onLayout={(e) => measureChrome("filter", e.nativeEvent.layout.height)}
+          >
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.chips}
+              keyboardShouldPersistTaps="handled"
+              style={styles.chipScroll}
+            >
+              {area && (
+                <Chip
+                  label={area.wardName ?? area.provinceName ?? "Khu vực đang xem"}
+                  on
+                  onPress={() => filterRef.current?.snapToIndex(0)}
+                />
+              )}
+              <Chip
+                label={
+                  downloading
+                    ? `Đang lưu ${downloadProgress?.loaded ?? 0}${
+                        downloadProgress?.total ? `/${downloadProgress.total}` : ""
+                      }`
+                    : "Lưu khu vực"
+                }
+                on={false}
+                nav
+                onPress={downloadCurrentArea}
+              />
+              {/* Quick-filter: chỉ 2 cái dùng nhiều nhất + History cho user
+                cũ; sort chuyển vào FilterSheet để hàng chips đỡ phẳng. */}
+              <Chip
+                label="Miễn phí"
+                on={!!filters.free_only}
+                onPress={() =>
+                  setFilters({ free_only: filters.free_only ? undefined : true })
+                }
+              />
+              <Chip
+                label="Đang mở"
+                on={!!filters.open_now}
+                onPress={() =>
+                  setFilters({ open_now: filters.open_now ? undefined : true })
+                }
+              />
+              <Chip
+                label="Đã xem"
+                on={false}
+                nav
+                onPress={() => navigation.navigate("History")}
+              />
+              <Chip
+                label="Góc tiện ích"
+                icon="store"
+                on={false}
+                nav
+                onPress={() => navigation.navigate("AffiliateDiscover")}
+              />
+            </ScrollView>
+            {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bao giờ bị
+              cuộn khuất hay đè bởi nút Lọc. */}
+            {activeFilterCount > 0 && (
+              <TouchableOpacity
+                style={styles.clearChip}
+                onPress={() => resetFilters(defaultRadius)}
+                activeOpacity={0.8}
+                accessibilityLabel="Xóa bộ lọc"
+              >
+                <XMark size={14} color={colors.error} />
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
+              style={styles.filterBtn}
+              onPress={() => filterRef.current?.snapToIndex(0)}
               activeOpacity={0.85}
-              style={styles.searchMain}
-              onPress={() => navigation.navigate("Search")}
-              accessibilityLabel="Tìm kiếm nhà vệ sinh"
+              accessibilityLabel={`Lọc${activeFilterCount > 0 ? `, ${activeFilterCount} đang bật` : ""}`}
             >
-              <ArtIcon name="search" size={24} />
-              <Text style={styles.searchText} numberOfLines={1} ellipsizeMode="tail">
-                Tìm WC sạch gần bạn
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.searchScan}
-              onPress={() => addrRef.current?.snapToIndex(0)}
-              activeOpacity={0.8}
-              hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
-              accessibilityLabel="Tìm WC theo địa chỉ"
-            >
-              <ArtIcon name="pin" size={22} />
+              <ArtIcon name="filter" size={22} />
+              {activeFilterCount > 0 && (
+                <View style={styles.filterBadge}>
+                  <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+                </View>
+              )}
             </TouchableOpacity>
           </View>
         </View>
-        {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
-        <View style={styles.chipRow}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chips}
-            keyboardShouldPersistTaps="handled"
-            style={styles.chipScroll}
-          >
-            {area && (
-              <Chip
-                label={area.wardName ?? area.provinceName ?? "Khu vực đang xem"}
-                on
-                onPress={() => filterRef.current?.snapToIndex(0)}
-              />
-            )}
-            <Chip
-              label={
-                downloading
-                  ? `Đang lưu ${downloadProgress?.loaded ?? 0}${
-                      downloadProgress?.total
-                        ? `/${downloadProgress.total}`
-                        : ""
-                    }`
-                  : "Lưu khu vực"
-              }
-              on={false}
-              nav
-              onPress={downloadCurrentArea}
-            />
-            {/* Quick-filter: chỉ 2 cái dùng nhiều nhất + History cho user
-                cũ; sort chuyển vào FilterSheet để hàng chips đỡ phẳng. */}
-            <Chip
-              label="Miễn phí"
-              on={!!filters.free_only}
-              onPress={() =>
-                setFilters({ free_only: filters.free_only ? undefined : true })
-              }
-            />
-            <Chip
-              label="Đang mở"
-              on={!!filters.open_now}
-              onPress={() =>
-                setFilters({ open_now: filters.open_now ? undefined : true })
-              }
-            />
-            <Chip
-              label="Đã xem"
-              on={false}
-              nav
-              onPress={() => navigation.navigate("History")}
-            />
-            <Chip
-              label="Góc tiện ích"
-              icon="store"
-              on={false}
-              nav
-              onPress={() => navigation.navigate("AffiliateDiscover")}
-            />
-          </ScrollView>
-          {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bao giờ bị
-              cuộn khuất hay đè bởi nút Lọc. */}
-          {activeFilterCount > 0 && (
-            <TouchableOpacity
-              style={styles.clearChip}
-              onPress={() => resetFilters(defaultRadius)}
-              activeOpacity={0.8}
-              accessibilityLabel="Xóa bộ lọc"
-            >
-              <XMark size={14} color={colors.error} />
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={styles.filterBtn}
-            onPress={() => filterRef.current?.snapToIndex(0)}
-            activeOpacity={0.85}
-            accessibilityLabel={`Lọc${activeFilterCount > 0 ? `, ${activeFilterCount} đang bật` : ""}`}
-          >
-            <ArtIcon name="filter" size={22} />
-            <Text style={styles.filterBtnText}>Lọc</Text>
-            {activeFilterCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-              </View>
-            )}
-          </TouchableOpacity>
-        </View>
-        {/* Huỷ đường đi đang vẽ (gồm đường tự vẽ tới WC gần nhất):
-            nằm dưới hàng bộ lọc, nền đỏ để dễ nhận ra. Chỉ hiện khi
-            thật sự có đường được vẽ — trước đây chip mồ côi hiện cả khi
-            chưa có lộ trình (GPS tắt). */}
-        {selected && routeLine && (
-          <ArtButton
-            art="homeCancelRoute"
-            onPress={cancelRoute}
-            accessibilityLabel="Huỷ đường đi"
-            style={styles.routeCancelWrap}
-          />
-        )}
-      </View>
       )}
 
       {showOfflineBanner && (
@@ -1464,7 +1461,8 @@ export function NearbyMapScreen() {
           style={[
             styles.locationBanner,
             {
-              // Đo từ topbar (onLayout) để không lệch khi topbar đổi chiều cao.
+              // Neo theo đáy cụm search+filter (không đổi khi chọn WC) nên
+              // banner không giật xuống lúc bấm "tự động tìm".
               top:
                 chromeBottom +
                 (showOfflineBanner ? spacing.sm + OFFLINE_BANNER_SPACE : spacing.lg),
@@ -1507,77 +1505,86 @@ export function NearbyMapScreen() {
       {/* Rail điều khiển bản đồ: các nút tròn tách rời (zoom + GPS), neo
           ngay dưới hàng bộ lọc để tay trái tìm – tay phải chỉnh cùng vùng. */}
       {!addrOpen && (
-      <View
-        style={[styles.rail, { right: spacing.lg + insets.right, top: railTop }]}
-      >
-        {/* Nút tìm nhanh = công tắc "tự động tìm WC": teal khi bật;
+        <View style={[styles.rail, { right: spacing.lg + insets.right, top: railTop }]}>
+          {/* Nút tìm nhanh = công tắc "tự động tìm WC": teal khi bật;
             bấm khi đang bật -> tắt (dừng auto-focus, bỏ route auto);
             bấm khi đang tắt -> bật lại + tìm WC công cộng gần nhất. */}
-        <TouchableOpacity
-          style={[styles.railBtn, autoFind && styles.railFindOn]}
-          onPress={quickFind}
-          activeOpacity={0.8}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: autoFind }}
-          accessibilityLabel={
-            autoFind ? "Tắt tự động tìm WC" : "Bật tự động tìm WC"
-          }
-        >
-          <ArtIcon name="toilet" size={26} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.railBtn}
-          onPress={() => zoomBy(1)}
-          activeOpacity={0.8}
-          accessibilityLabel="Phóng to bản đồ"
-        >
-          <ArtIcon name="plus" size={24} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.railBtn}
-          onPress={() => zoomBy(-1)}
-          activeOpacity={0.8}
-          accessibilityLabel="Thu nhỏ bản đồ"
-        >
-          <ArtIcon name="minus" size={26} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={styles.railBtn}
-          onPress={recenter}
-          activeOpacity={0.8}
-          accessibilityLabel="Về vị trí hiện tại"
-        >
-          <ArtIcon name="locate" size={26} />
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.railBtn, compassOn && styles.railCompassOn]}
-          onPress={toggleCompass}
-          activeOpacity={0.8}
-          accessibilityLabel={
-            compassOn ? "Tắt la bàn" : "Xoay bản đồ theo hướng điện thoại"
-          }
-        >
-          {/* Nền teal khi bật -> kẹp chip trắng để la bàn 3D không chìm màu. */}
-          <Animated.View
-            style={[
-              styles.compassSpin,
-              compassOn && styles.compassChip,
-              {
-                transform: [
-                  {
-                    rotate: headingAnim.interpolate({
-                      inputRange: [-10800, 10800],
-                      outputRange: ["-10800deg", "10800deg"],
-                    }),
-                  },
-                ],
-              },
-            ]}
+          <TouchableOpacity
+            style={[styles.railBtn, autoFind && styles.railFindOn]}
+            onPress={quickFind}
+            activeOpacity={0.8}
+            accessibilityRole="switch"
+            accessibilityState={{ checked: autoFind, busy: quickFindPending }}
+            accessibilityLabel={autoFind ? "Tắt tự động tìm WC" : "Bật tự động tìm WC"}
           >
-            <ArtIcon name="compass" size={compassOn ? 26 : 30} />
-          </Animated.View>
-        </TouchableOpacity>
-      </View>
+            {/* Nền teal khi bật làm art toilet (nền sáng) chìm xuống ~1.6:1 —
+              kẹp chip trắng giống la bàn để icon vẫn đọc được. */}
+            <View style={[styles.railIconChip, autoFind && styles.railIconChipOn]}>
+              <ArtIcon
+                name="toilet"
+                size={26}
+                style={quickFindPending ? styles.railIconBusy : undefined}
+              />
+            </View>
+            {quickFindPending && (
+              <View style={styles.railBusyWrap} pointerEvents="none">
+                <ActivityIndicator size="small" color={colors.primaryDark} />
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.railBtn}
+            onPress={() => zoomBy(1)}
+            activeOpacity={0.8}
+            accessibilityLabel="Phóng to bản đồ"
+          >
+            <ArtIcon name="plus" size={24} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.railBtn}
+            onPress={() => zoomBy(-1)}
+            activeOpacity={0.8}
+            accessibilityLabel="Thu nhỏ bản đồ"
+          >
+            <ArtIcon name="minus" size={26} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.railBtn}
+            onPress={recenter}
+            activeOpacity={0.8}
+            accessibilityLabel="Về vị trí hiện tại"
+          >
+            <ArtIcon name="locate" size={26} />
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.railBtn, compassOn && styles.railCompassOn]}
+            onPress={toggleCompass}
+            activeOpacity={0.8}
+            accessibilityLabel={
+              compassOn ? "Tắt la bàn" : "Xoay bản đồ theo hướng điện thoại"
+            }
+          >
+            {/* Nền teal khi bật -> kẹp chip trắng để la bàn 3D không chìm màu. */}
+            <Animated.View
+              style={[
+                styles.compassSpin,
+                compassOn && styles.compassChip,
+                {
+                  transform: [
+                    {
+                      rotate: headingAnim.interpolate({
+                        inputRange: [-10800, 10800],
+                        outputRange: ["-10800deg", "10800deg"],
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            >
+              <ArtIcon name="compass" size={compassOn ? 26 : 30} />
+            </Animated.View>
+          </TouchableOpacity>
+        </View>
       )}
 
       {!listOpen ? (
@@ -1598,7 +1605,9 @@ export function NearbyMapScreen() {
         index={-1}
         snapPoints={listSnaps}
         enablePanDownToClose
-        onAnimate={(_from, to) => { if (to >= 0) setListOpen(true); }}
+        onAnimate={(_from, to) => {
+          if (to >= 0) setListOpen(true);
+        }}
         onChange={(idx) => setListOpen(idx >= 0)}
         handleHeight={17}
         handleStyle={styles.sheetHandleWrap}
@@ -1626,8 +1635,7 @@ export function NearbyMapScreen() {
             <View style={styles.routeRow}>
               {!online ? (
                 <Text style={styles.routeText} numberOfLines={2}>
-                  Cần kết nối mạng để mở chỉ đường tới{" "}
-                  {displayPlaceName(selected.name)}
+                  Cần kết nối mạng để mở chỉ đường tới {displayPlaceName(selected.name)}
                 </Text>
               ) : route.isLoading ? (
                 <ActivityIndicator size="small" color={colors.primary} />
@@ -1680,125 +1688,114 @@ export function NearbyMapScreen() {
                 <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
               </TouchableOpacity>
             ) : null}
-            <ArtButton
-              art="homeStartXl"
-              onPress={startDirections}
-              disabled={!online}
-              accessibilityLabel={
-                online
-                  ? "Bắt đầu chỉ đường"
-                  : "Bắt đầu chỉ đường, cần kết nối mạng"
-              }
-              fluid
-            />
+            <StartDirectionsCta onPress={startDirections} disabled={!online} />
           </Animated.View>
         )}
-        {listOpen ? isError ? (
-          <View style={styles.stateBox}>
-            <View style={styles.stateTile}>
-              <ArtIcon name={online ? "refresh" : "clock"} size={44} />
-            </View>
-            <Text style={styles.stateTitle}>
-              {online ? "Không tải được danh sách" : "Chưa có WC đã lưu quanh đây"}
-            </Text>
-            <Text style={styles.stateDesc}>
-              {online
-                ? `Kiểm tra kết nối mạng rồi thử lại.${
-                    savedCount > 0 ? "\nCác WC đã lưu trên máy vẫn xem được." : ""
-                  }`
-                : "Bạn đang ngoại tuyến và khu vực này chưa được lưu trên máy. Kết nối mạng để tải thêm hoặc lưu khu vực khi có mạng."}
-            </Text>
-            {online ? (
-              <ArtButton
-                art="homeRetry"
-                onPress={() => refetch()}
-                accessibilityLabel="Thử lại"
-              />
-            ) : (
-              <TouchableOpacity
-                onPress={() => navigation.navigate("Settings")}
-                hitSlop={8}
-                accessibilityRole="button"
-              >
-                <Text style={styles.stateGhost}>Quản lý dữ liệu ngoại tuyến</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        ) : (
-          <BottomSheetFlatList
-            data={sortedToilets}
-            keyExtractor={toiletKey}
-            showsVerticalScrollIndicator={false}
-            removeClippedSubviews
-            maxToRenderPerBatch={10}
-            windowSize={7}
-            initialNumToRender={10}
-            onEndReached={() => {
-              if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-            }}
-            onEndReachedThreshold={0.4}
-            ListHeaderComponent={
-              offline ? (
-                <View style={styles.offlineListNote}>
-                  <ArtIcon name="clock" size={16} />
-                  <Text style={styles.offlineListNoteText}>
-                    {online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} ·
-                    hiển thị dữ liệu đã lưu
-                    {offlineCachedAt
-                      ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
-                      : ""}
-                  </Text>
-                </View>
-              ) : null
-            }
-            ListFooterComponent={
-              isFetchingNextPage ? (
-                <ActivityIndicator color={colors.primary} style={styles.nextPage} />
-              ) : null
-            }
-            contentContainerStyle={[
-              styles.listPad,
-              {
-                paddingBottom: spacing.xl + safeBottom,
-                paddingLeft: spacing.lg + insets.left,
-                paddingRight: spacing.lg + insets.right,
-              },
-            ]}
-            ListEmptyComponent={
-              !isLoading ? (
-                <View style={styles.stateBox}>
-                  <ArtTile source={SEARCH_EMPTY_ART.source} size={90} radius={30} />
-                  <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
-                  <Text style={styles.stateDesc}>
-                    {offline
-                      ? "Không có WC đã lưu phù hợp trong khu vực này. Nới rộng phạm vi hoặc kết nối mạng để tải thêm."
-                      : "Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm."}
-                  </Text>
-                  <ArtButton
-                    art="homeWiden"
-                    onPress={widenSearch}
-                    accessibilityLabel="Nới rộng 5km"
-                  />
-                  <TouchableOpacity
-                    onPress={() => resetFilters(defaultRadius)}
-                    hitSlop={8}
-                  >
-                    <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
-                  </TouchableOpacity>
-                </View>
+        {listOpen ? (
+          isError ? (
+            <View style={styles.stateBox}>
+              <View style={styles.stateTile}>
+                <ArtIcon name={online ? "refresh" : "clock"} size={44} />
+              </View>
+              <Text style={styles.stateTitle}>
+                {online ? "Không tải được danh sách" : "Chưa có WC đã lưu quanh đây"}
+              </Text>
+              <Text style={styles.stateDesc}>
+                {online
+                  ? `Kiểm tra kết nối mạng rồi thử lại.${
+                      savedCount > 0 ? "\nCác WC đã lưu trên máy vẫn xem được." : ""
+                    }`
+                  : "Bạn đang ngoại tuyến và khu vực này chưa được lưu trên máy. Kết nối mạng để tải thêm hoặc lưu khu vực khi có mạng."}
+              </Text>
+              {online ? (
+                <ArtButton
+                  art="homeRetry"
+                  onPress={() => refetch()}
+                  accessibilityLabel="Thử lại"
+                />
               ) : (
-                <SkeletonRows />
-              )
-            }
-            renderItem={renderPlaceRow}
-          />
+                <TouchableOpacity
+                  onPress={() => navigation.navigate("Settings")}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.stateGhost}>Quản lý dữ liệu ngoại tuyến</Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : (
+            <BottomSheetFlatList
+              data={sortedToilets}
+              keyExtractor={toiletKey}
+              showsVerticalScrollIndicator={false}
+              removeClippedSubviews
+              maxToRenderPerBatch={10}
+              windowSize={7}
+              initialNumToRender={10}
+              onEndReached={() => {
+                if (hasNextPage && !isFetchingNextPage) fetchNextPage();
+              }}
+              onEndReachedThreshold={0.4}
+              ListHeaderComponent={
+                offline ? (
+                  <View style={styles.offlineListNote}>
+                    <ArtIcon name="clock" size={16} />
+                    <Text style={styles.offlineListNoteText}>
+                      {online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} · hiển thị
+                      dữ liệu đã lưu
+                      {offlineCachedAt
+                        ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
+                        : ""}
+                    </Text>
+                  </View>
+                ) : null
+              }
+              ListFooterComponent={
+                isFetchingNextPage ? (
+                  <ActivityIndicator color={colors.primary} style={styles.nextPage} />
+                ) : null
+              }
+              contentContainerStyle={[
+                styles.listPad,
+                {
+                  paddingBottom: spacing.xl + safeBottom,
+                  paddingLeft: spacing.lg + insets.left,
+                  paddingRight: spacing.lg + insets.right,
+                },
+              ]}
+              ListEmptyComponent={
+                !isLoading ? (
+                  <View style={styles.stateBox}>
+                    <ArtTile source={SEARCH_EMPTY_ART.source} size={90} radius={30} />
+                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
+                    <Text style={styles.stateDesc}>
+                      {offline
+                        ? "Không có WC đã lưu phù hợp trong khu vực này. Nới rộng phạm vi hoặc kết nối mạng để tải thêm."
+                        : "Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm."}
+                    </Text>
+                    <ArtButton
+                      art="homeWiden"
+                      onPress={widenSearch}
+                      accessibilityLabel="Nới rộng 5km"
+                    />
+                    <TouchableOpacity
+                      onPress={() => resetFilters(defaultRadius)}
+                      hitSlop={8}
+                    >
+                      <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <SkeletonRows />
+                )
+              }
+              renderItem={renderPlaceRow}
+            />
+          )
         ) : null}
       </BottomSheet>
 
-      <FilterSheet
-        ref={filterRef}
-        onClose={() => filterRef.current?.close()}
-      />
+      <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
 
       {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên. */}
       <AddressSearchSheet
@@ -2272,6 +2269,23 @@ const styles = StyleSheet.create({
   railFindOn: {
     backgroundColor: colors.primary,
   },
+  railIconChip: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  railIconChipOn: { backgroundColor: colors.surface },
+  // Icon mờ khi đang chờ data, vòng quay teal đè lên chip trắng.
+  railIconBusy: { opacity: 0.25 },
+  railBusyWrap: {
+    position: "absolute",
+    width: 46,
+    height: 46,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   compassSpin: {
     width: 30,
     height: 30,
@@ -2337,9 +2351,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primary,
   },
-  // Chip huỷ đường đi: nằm trong topbar ngay dưới hàng bộ lọc; nền đỏ +
-  // chữ trắng để nổi bật như một hành động cảnh báo.
-  routeCancelWrap: { alignSelf: "flex-start" },
   // Ghi chú nguồn điểm đi khi GPS tắt — tách dòng để tiêu đề không bị cắt.
   startRow: {
     flexDirection: "row",

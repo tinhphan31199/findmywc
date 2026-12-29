@@ -1208,7 +1208,7 @@ test('directions offers walking, motorbike and car with a dashed walking route',
   assert.deepEqual(dashArrayForWidth(6, DASHED_ROUTE_PATTERN_PX).map((value) => value * 6), DASHED_ROUTE_PATTERN_PX);
   assert.equal(dashArrayForWidth(7, null), undefined);
 });
-test('all 161 packaged artworks preserve approved bytes and layout metadata', () => {
+test('all 162 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');
   const s = sandbox();
   const entries = [];
@@ -1229,10 +1229,10 @@ test('all 161 packaged artworks preserve approved bytes and layout metadata', ()
     assert.ok(!text.includes('data:image/'), `${file} still embeds image data in JavaScript`);
     for (const [name, value] of Object.entries(s.load('src/assets/' + file))) visit(value, file + '.' + name);
   }
-  assert.equal(entries.length, 161);
+  assert.equal(entries.length, 162);
   entries.sort((a, b) => a.key.localeCompare(b.key));
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex'),
-    'b194bb6c3aa10348ddaddbab349ffab3db14cb2a7307820856e2b44fb12c2dea');
+    '0820c8af78d933d57cf7729277976c2448c2c9517c9225919f521f33fa5d7be7');
   const { AFFILIATE_ART, AFFILIATE_COLLECTION_KEYS, affiliateArtFor, collectionArtFor, isAffiliateArtKey } = s.load('src/assets/affiliateArtSource.ts');
   assert.equal(Object.keys(AFFILIATE_ART).length, 5);
   assert.deepEqual(AFFILIATE_COLLECTION_KEYS, ['AFFILIATE_COLLECTION_WC', 'AFFILIATE_COLLECTION_TRAVEL', 'AFFILIATE_COLLECTION_MOTO']);

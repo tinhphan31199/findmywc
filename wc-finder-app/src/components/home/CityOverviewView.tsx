@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Animated,
   Easing,
+  Image,
   ScrollView,
   StyleSheet,
   Text,
@@ -12,6 +13,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import Svg, { Circle, Defs, LinearGradient, Rect, Stop } from "react-native-svg";
+import { HOME_ART } from "../../assets/homeArtSource";
 import { colors, fonts, spacing } from "../../theme";
 import { useReducedMotion } from "../../hooks/useReducedMotion";
 import {
@@ -205,6 +207,224 @@ function GradientBackdrop({
   );
 }
 
+// Số tổng WC: đếm tăng dần + bật nảy + quầng sáng kèm tia lấp lánh khi dữ
+// liệu về hoặc thay đổi; chữ hiển thị nằm trong khung chừa sẵn theo giá trị
+// cuối để "WC" bên cạnh không giật ngang trong lúc đếm. Tách riêng component
+// để mỗi frame đếm chỉ re-render phần con số, tôn trọng giảm chuyển động.
+function HeroCount({
+  value,
+  active,
+  narrow,
+  reducedMotion,
+}: {
+  value: number | null;
+  active: boolean;
+  narrow: boolean;
+  reducedMotion: boolean;
+}) {
+  const valid =
+    typeof value === "number" && Number.isFinite(value) && value >= 0;
+  const target = valid ? Math.round(value as number) : null;
+  const animateOnMount =
+    active && !reducedMotion && target != null && target > 0;
+
+  const [ghostW, setGhostW] = useState(0);
+  const [shown, setShown] = useState(() =>
+    formatOverviewCount(animateOnMount ? 0 : target),
+  );
+  const shownRef = useRef(shown);
+  const displayedRef = useRef<number | null>(animateOnMount ? 0 : target);
+  const countValue = useRef(new Animated.Value(target ?? 0)).current;
+  const pop = useRef(new Animated.Value(animateOnMount ? 0 : 1)).current;
+  const ping = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    const id = countValue.addListener(({ value: current }) => {
+      const rounded = Math.max(0, Math.round(current));
+      displayedRef.current = rounded;
+      const text = formatOverviewCount(rounded);
+      if (shownRef.current === text) return;
+      shownRef.current = text;
+      setShown(text);
+    });
+    return () => countValue.removeListener(id);
+  }, [countValue]);
+
+  useEffect(() => {
+    const snap = (next: number | null) => {
+      countValue.stopAnimation();
+      displayedRef.current = next;
+      pop.setValue(1);
+      ping.setValue(0);
+      const text = formatOverviewCount(next);
+      if (shownRef.current !== text) {
+        shownRef.current = text;
+        setShown(text);
+      }
+    };
+    if (target == null || !active || reducedMotion) {
+      snap(target);
+      return;
+    }
+    const from = displayedRef.current ?? 0;
+    if (from === target) {
+      const text = formatOverviewCount(target);
+      if (shownRef.current !== text) {
+        shownRef.current = text;
+        setShown(text);
+      }
+      return;
+    }
+    countValue.stopAnimation();
+    countValue.setValue(from);
+    pop.stopAnimation();
+    pop.setValue(0);
+    const bounce = Animated.spring(pop, {
+      toValue: 1,
+      speed: 18,
+      bounciness: 13,
+      useNativeDriver: true,
+    });
+    bounce.start();
+    ping.stopAnimation();
+    ping.setValue(0);
+    const burst = Animated.sequence([
+      Animated.delay(80),
+      Animated.timing(ping, {
+        toValue: 1,
+        duration: 620,
+        easing: Easing.out(Easing.quad),
+        useNativeDriver: true,
+      }),
+    ]);
+    burst.start();
+    const run = Animated.timing(countValue, {
+      toValue: target,
+      duration: from === 0 ? 900 : 650,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    });
+    run.start(({ finished }) => {
+      if (!finished) return;
+      displayedRef.current = target;
+      const text = formatOverviewCount(target);
+      if (shownRef.current !== text) {
+        shownRef.current = text;
+        setShown(text);
+      }
+    });
+    return () => {
+      run.stop();
+      bounce.stop();
+      burst.stop();
+    };
+  }, [active, countValue, ping, pop, reducedMotion, target]);
+
+  const popScale = pop.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 1],
+  });
+  const popLift = pop.interpolate({
+    inputRange: [0, 1],
+    outputRange: [8, 0],
+  });
+  const popOpacity = pop.interpolate({
+    inputRange: [0, 0.45, 1],
+    outputRange: [0, 1, 1],
+    extrapolate: "clamp",
+  });
+  const pingOpacity = ping.interpolate({
+    inputRange: [0, 0.18, 1],
+    outputRange: [0, 1, 0],
+  });
+  const pingScale = ping.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.55, 1.35],
+  });
+  const sparkOpacity = ping.interpolate({
+    inputRange: [0, 0.15, 0.6, 1],
+    outputRange: [0, 1, 1, 0],
+  });
+  const sparkScale = ping.interpolate({
+    inputRange: [0, 0.3, 0.6, 1],
+    outputRange: [0.3, 1.2, 1, 0.7],
+  });
+  const sparkLift = ping.interpolate({
+    inputRange: [0, 1],
+    outputRange: [7, -7],
+  });
+
+  return (
+    <>
+      {ghostW > 0 && target != null ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.heroCountPing,
+            {
+              width: ghostW + 28,
+              opacity: pingOpacity,
+              transform: [{ scale: pingScale }],
+            },
+          ]}
+        />
+      ) : null}
+      <Text
+        style={[
+          styles.heroNum,
+          narrow && styles.heroNumNarrow,
+          styles.heroCountGhost,
+        ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.72}
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        onLayout={(e) => {
+          const w = Math.round(e.nativeEvent.layout.width);
+          if (w > 0 && w !== ghostW) setGhostW(w);
+        }}
+      >
+        {formatOverviewCount(target)}
+      </Text>
+      <Animated.Text
+        style={[
+          styles.heroNum,
+          narrow && styles.heroNumNarrow,
+          styles.heroCountLive,
+          ghostW > 0 && { width: ghostW },
+          {
+            opacity: popOpacity,
+            transform: [{ translateY: popLift }, { scale: popScale }],
+          },
+        ]}
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        minimumFontScale={0.72}
+        accessibilityLabel={formatOverviewCount(target)}
+      >
+        {shown}
+      </Animated.Text>
+      {ghostW > 0 && target != null ? (
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.heroCountSpark,
+            {
+              left: ghostW - 9,
+              opacity: sparkOpacity,
+              transform: [{ translateY: sparkLift }, { scale: sparkScale }],
+            },
+          ]}
+        >
+          <AppIcon name="sparkle" size={14} color={colors.star} />
+        </Animated.View>
+      ) : null}
+    </>
+  );
+}
+
 function fanTransform(
   placement: "back" | "mid" | "front",
   narrow: boolean,
@@ -362,10 +582,51 @@ export function CityOverviewView({
   const reducedMotion = useReducedMotion();
   const narrow = width <= 360;
   const ctaScale = useRef(new Animated.Value(1)).current;
+  const ctaBob = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!active) ctaScale.setValue(1);
   }, [active, ctaScale]);
+
+  const ctaBobOn = active && !reducedMotion;
+  useEffect(() => {
+    if (!ctaBobOn) {
+      ctaBob.setValue(0);
+      return;
+    }
+    // Nhún nhẹ định kỳ để icon Flushy "sống" và mời gọi người dùng bấm.
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(ctaBob, {
+          toValue: 1,
+          duration: 420,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(ctaBob, {
+          toValue: 0,
+          duration: 520,
+          easing: Easing.inOut(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.delay(2800),
+      ]),
+    );
+    loop.start();
+    return () => {
+      loop.stop();
+      ctaBob.setValue(0);
+    };
+  }, [ctaBobOn, ctaBob]);
+
+  const mascotLift = ctaBob.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -2],
+  });
+  const mascotTilt = ctaBob.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["0deg", "-4deg"],
+  });
 
   const animateCta = (toValue: number, duration: number) => {
     if (reducedMotion) {
@@ -415,7 +676,6 @@ export function CityOverviewView({
   const xpValue = journeyModel.xpLabel.endsWith(" XP")
     ? journeyModel.xpLabel.slice(0, -3)
     : journeyModel.xpLabel;
-  const heroTotal = formatOverviewCount(stats.total);
   const heroCanRetry = stats.error;
   const nearbyReady = nearby.count != null;
   const nearbyCtaLabel = nearbyReady
@@ -477,7 +737,6 @@ export function CityOverviewView({
           </View>
           <View style={styles.heroPanel}>
             <View style={styles.heroStat}>
-              <Text style={styles.heroLabel}>TỔNG WC</Text>
               {stats.loading ? (
                 <SkeletonPulse style={styles.heroSkeletonWrap} label="Đang tải tổng WC">
                   <SkeletonBar
@@ -489,14 +748,12 @@ export function CityOverviewView({
                 </SkeletonPulse>
               ) : (
                 <View style={styles.heroNumRow}>
-                  <Text
-                    style={[styles.heroNum, narrow && styles.heroNumNarrow]}
-                    numberOfLines={1}
-                    adjustsFontSizeToFit
-                    minimumFontScale={0.72}
-                  >
-                    {heroTotal}
-                  </Text>
+                  <HeroCount
+                    value={stats.total}
+                    active={active}
+                    narrow={narrow}
+                    reducedMotion={reducedMotion}
+                  />
                   <Text style={styles.heroUnit}>WC</Text>
                   {heroCanRetry ? (
                     <TouchableOpacity
@@ -513,36 +770,83 @@ export function CityOverviewView({
             </View>
             <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
               <TouchableOpacity
-                style={styles.heroBtn}
+                style={styles.heroCta}
                 onPress={onOpenNearby}
-                onPressIn={() => animateCta(0.96, 90)}
+                onPressIn={() => animateCta(0.94, 90)}
                 onPressOut={() => animateCta(1, 160)}
-                activeOpacity={0.88}
-                hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                activeOpacity={0.9}
+                hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
                 accessibilityRole="button"
                 accessibilityLabel={nearbyCtaLabel}
                 testID="city-overview-nearby-cta"
               >
-                {nearbyReady ? (
-                  <>
-                    <Text style={styles.heroBtnNum}>
-                      {formatOverviewCount(nearby.count)}
-                    </Text>
-                    <Text style={styles.heroBtnLabel} numberOfLines={1}>
-                      quanh đây
-                    </Text>
-                  </>
-                ) : (
-                  <Text style={styles.heroBtnLabel} numberOfLines={1}>
-                    {nearby.loading ? "Đang tìm…" : "Xem quanh đây"}
+                <View style={styles.heroCtaTile}>
+                  <View style={styles.heroCtaFace}>
+                    <Svg
+                      style={styles.heroCtaFill}
+                      width="100%"
+                      height="100%"
+                      pointerEvents="none"
+                    >
+                      <Defs>
+                        <LinearGradient id="homeNearbyFill" x1="0" y1="0" x2="0" y2="1">
+                          <Stop offset="0" stopColor="#14B4B0" />
+                          <Stop offset="0.48" stopColor={colors.primaryDark} />
+                          <Stop offset="1" stopColor={colors.primaryDeep} />
+                        </LinearGradient>
+                      </Defs>
+                      <Rect
+                        x="0"
+                        y="0"
+                        width="100%"
+                        height="100%"
+                        rx={17}
+                        ry={17}
+                        fill="url(#homeNearbyFill)"
+                      />
+                    </Svg>
+                    <View pointerEvents="none" style={styles.heroCtaGloss} />
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[
+                        styles.heroCtaMascotWrap,
+                        {
+                          transform: [
+                            { translateY: mascotLift },
+                            { rotate: mascotTilt },
+                          ],
+                        },
+                      ]}
+                    >
+                      <Image
+                        source={HOME_ART.nearbyFlushy.source}
+                        style={styles.heroCtaMascot}
+                        resizeMode="contain"
+                      />
+                    </Animated.View>
+                  </View>
+                  {nearbyReady ? (
+                    <View style={styles.heroCtaBadge}>
+                      <Text style={styles.heroCtaBadgeText} numberOfLines={1}>
+                        {formatOverviewCount(nearby.count)}
+                      </Text>
+                    </View>
+                  ) : null}
+                </View>
+                <View style={styles.heroCtaRibbon}>
+                  <Text
+                    style={styles.heroCtaRibbonText}
+                    numberOfLines={1}
+                    adjustsFontSizeToFit
+                    minimumFontScale={0.75}
+                  >
+                    {nearbyReady
+                      ? "quanh đây"
+                      : nearby.loading
+                        ? "Đang tìm…"
+                        : "Xem quanh đây"}
                   </Text>
-                )}
-                <AppIcon
-                  name="arrow-right"
-                  size={12}
-                  color={colors.surface}
-                  strokeWidth={2.4}
-                />
+                </View>
               </TouchableOpacity>
             </Animated.View>
           </View>
@@ -1267,10 +1571,32 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   heroNumRow: {
+    position: "relative",
     flexDirection: "row",
     alignItems: "baseline",
     gap: 4,
     marginTop: 1,
+  },
+  heroCountGhost: {
+    opacity: 0,
+  },
+  heroCountLive: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    textAlign: "center",
+  },
+  heroCountPing: {
+    position: "absolute",
+    left: -14,
+    top: -4,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "rgba(25,184,176,0.3)",
+  },
+  heroCountSpark: {
+    position: "absolute",
+    top: -3,
   },
   heroNum: {
     fontFamily: fonts.extraBold,
@@ -1304,36 +1630,107 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginTop: 1,
   },
-  heroBtn: {
-    flexDirection: "row",
+  heroCta: {
     alignItems: "center",
-    gap: 4,
-    height: 40,
     flexGrow: 0,
     flexShrink: 0,
-    paddingHorizontal: 9,
-    borderRadius: 14,
-    backgroundColor: colors.primaryDark,
+  },
+  heroCtaTile: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    // Màu đáy tối lộ ra 4dp dưới mặt tile -> cảm giác icon 3D bấm xuống được.
+    backgroundColor: colors.primaryDeep,
     shadowColor: colors.primaryDark,
-    shadowOpacity: 0.26,
-    shadowRadius: 7,
+    shadowOpacity: 0.32,
+    shadowRadius: 9,
     shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    elevation: 5,
   },
-  heroBtnNum: {
+  heroCtaFace: {
+    height: 52,
+    borderRadius: 17,
+    overflow: "hidden",
+    backgroundColor: colors.primaryDark,
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.34)",
+  },
+  heroCtaFill: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    top: 0,
+    bottom: 0,
+  },
+  heroCtaGloss: {
+    position: "absolute",
+    top: 3,
+    left: 8,
+    right: 8,
+    height: 13,
+    borderRadius: 999,
+    backgroundColor: "rgba(255,255,255,0.18)",
+  },
+  heroCtaMascotWrap: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroCtaMascot: {
+    width: 47,
+    height: 47,
+  },
+  heroCtaBadge: {
+    position: "absolute",
+    top: -5,
+    right: -6,
+    minWidth: 24,
+    height: 21,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "#FFC53D",
+    borderWidth: 2,
+    borderColor: colors.surface,
+    shadowColor: "#8A5A00",
+    shadowOpacity: 0.28,
+    shadowRadius: 4,
+    shadowOffset: { width: 0, height: 2 },
+    elevation: 6,
+  },
+  heroCtaBadgeText: {
     fontFamily: fonts.extraBold,
-    fontSize: 14,
-    lineHeight: 16,
-    letterSpacing: -0.28,
-    color: colors.surface,
+    fontSize: 11,
+    lineHeight: 13,
+    letterSpacing: -0.22,
+    color: "#5B3400",
     fontVariant: ["tabular-nums"],
+    includeFontPadding: false,
   },
-  heroBtnLabel: {
-    fontFamily: fonts.bold,
+  heroCtaRibbon: {
+    marginTop: -9,
+    height: 19,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1.5,
+    borderColor: "rgba(25,184,176,0.42)",
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.18,
+    shadowRadius: 5,
+    shadowOffset: { width: 0, height: 3 },
+    elevation: 3,
+  },
+  heroCtaRibbonText: {
+    fontFamily: fonts.extraBold,
     fontSize: 11,
     lineHeight: 13,
     letterSpacing: -0.11,
-    color: colors.surface,
+    color: colors.primaryDeep,
+    includeFontPadding: false,
   },
   bento: {
     marginTop: 10,

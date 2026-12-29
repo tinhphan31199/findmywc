@@ -169,11 +169,6 @@ export const BUTTON_ART = {
     width: 352,
     height: 64,
   },
-  homeStartXl: {
-    source: require("./art/buttonArtSource/homeStartXl.webp"),
-    width: 344,
-    height: 64,
-  },
   homeRetry: {
     source: require("./art/buttonArtSource/homeRetry.webp"),
     width: 138,
@@ -188,11 +183,6 @@ export const BUTTON_ART = {
     source: require("./art/buttonArtSource/homeWidenSm.webp"),
     width: 170,
     height: 55,
-  },
-  homeCancelRoute: {
-    source: require("./art/buttonArtSource/homeCancelRoute.webp"),
-    width: 139,
-    height: 50,
   },
   homeBannerGps: {
     source: require("./art/buttonArtSource/homeBannerGps.webp"),
