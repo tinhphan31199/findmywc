@@ -69,6 +69,16 @@ def test_radius_is_clamped_and_reported():
     )
 
 
+def test_fractional_radius_is_rounded_instead_of_rejected():
+    # Comment schema nói Nano hay trả 0.5/50000; trước đây 0.5 gây 422.
+    params, ignored = _normalize(radius=500.6)
+    assert params["radius"] == 501
+    assert ignored == []
+    params, ignored = _normalize(radius=0.4)
+    assert params["radius"] == 100
+    assert ignored == ["radius"]
+
+
 def test_invalid_sort_falls_back_and_is_reported():
     params, ignored = _normalize(sortBy="closest")
     assert params["sort"] == "smart"

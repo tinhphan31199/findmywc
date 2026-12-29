@@ -47,9 +47,28 @@ export const AI_SEARCH_EXAMPLES = [
 
 const DROP_KEYS = ["latitude", "longitude", "lat", "lng", "lon"];
 const SORTS: AiSortBy[] = ["distance", "smart", "rating"];
-const TOILET_TYPE_RE = /^[A-Z][A-Z0-9_]{1,31}$/;
+// Khớp enum ToiletType của backend: giá trị lạ sẽ bị backend bỏ và báo ignored,
+// nếu client vẫn giữ thì chip tiêu chí sẽ hiện bộ lọc chưa hề được áp dụng.
+const TOILET_TYPES = new Set([
+  "PUBLIC",
+  "MALL",
+  "RESTAURANT",
+  "CAFE",
+  "CONVENIENCE_STORE",
+  "GAS_STATION",
+  "TRANSPORT",
+  "PARK",
+  "HOSPITAL",
+  "OTHER",
+]);
 const MAX_FACILITIES = 6;
 const MAX_QUERY = AI_QUERY_MAX;
+const IGNORED_LABELS: Record<string, string> = {
+  radius: "bán kính",
+  sortBy: "cách sắp xếp",
+  toiletType: "loại WC",
+  facilities: "tiêu chí phụ khác",
+};
 
 const RULES = [
   "Bạn phân tích yêu cầu tìm nhà vệ sinh (WC) tại Việt Nam.",
@@ -79,6 +98,8 @@ function readBool(value: unknown): boolean | undefined {
 }
 
 function readRadius(value: unknown): number | undefined {
+  if (typeof value !== "number" && typeof value !== "string") return undefined;
+  if (typeof value === "string" && !value.trim()) return undefined;
   const n = typeof value === "number" ? value : Number(value);
   if (!Number.isFinite(n)) return undefined;
   return Math.min(RADIUS_MAX, Math.max(RADIUS_MIN, Math.round(n)));
@@ -134,11 +155,12 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
   const ignored = DROP_KEYS.filter((key) => key in source);
 
   const sortRaw = typeof source.sortBy === "string" ? source.sortBy.trim().toLowerCase() : "";
+  const radius = readRadius(source.radius);
   const criteria: AiCriteria = {
     facilities: readFacilities(source.facilities),
     sortBy: (SORTS as string[]).includes(sortRaw)
       ? (sortRaw as AiSortBy)
-      : source.radius !== undefined
+      : radius !== undefined
         ? "distance"
         : "smart",
   };
@@ -148,11 +170,13 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
   if (openNow !== undefined) criteria.openNow = openNow;
   const wheelchair = readBool(source.wheelchair);
   if (wheelchair !== undefined) criteria.wheelchair = wheelchair;
-  const radius = readRadius(source.radius);
   if (radius !== undefined) criteria.radius = radius;
 
-  const type = typeof source.toiletType === "string" ? source.toiletType.trim().toUpperCase() : "";
-  if (TOILET_TYPE_RE.test(type)) criteria.toiletType = type;
+  const type =
+    typeof source.toiletType === "string"
+      ? source.toiletType.trim().toUpperCase().replace(/\s+/g, "_")
+      : "";
+  if (TOILET_TYPES.has(type)) criteria.toiletType = type;
 
   const queryRaw =
     typeof source.query === "string"
@@ -188,4 +212,20 @@ export function formatRadius(meters: number): string {
   return meters >= 1000
     ? `${(meters / 1000).toFixed(meters % 1000 === 0 ? 0 : 1)} km`
     : `${meters} m`;
+}
+
+/** Đổi danh sách `ignored` backend trả về thành nhãn ngắn cho UI. */
+export function describeIgnoredCriteria(keys: string[]): string[] {
+  const labels: string[] = [];
+  const push = (label: string) => {
+    if (label && !labels.includes(label)) labels.push(label);
+  };
+  for (const key of keys) {
+    if (key.startsWith("facilities:")) {
+      push(key.slice("facilities:".length).trim());
+      continue;
+    }
+    push(IGNORED_LABELS[key] ?? key);
+  }
+  return labels;
 }

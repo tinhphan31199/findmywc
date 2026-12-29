@@ -224,7 +224,7 @@ class AiSearchCriteria(BaseModel):
     wheelchair: bool | None = None
     # Không đặt ge/le: Nano hay trả 0.5/50000, server clamp rồi ghi vào ignored
     # vẫn còn kết quả tìm — 422 sẽ mất luôn lượt tìm của user.
-    radius: int | None = None
+    radius: float | None = None
     facilities: list[str] = Field(default_factory=list, max_length=12)
     toilet_type: str | None = Field(default=None, alias="toiletType", max_length=64)
     query: str | None = Field(default=None, max_length=200)

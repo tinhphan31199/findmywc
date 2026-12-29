@@ -112,9 +112,32 @@ test('parseAiCriteria clamps radius, normalises facilities, coerces booleans', (
   assert.deepEqual(fac, ['wifi', 'sạch', 'x1', 'x2', 'x3', 'x4']);
 });
 
-test('parseAiCriteria keeps only valid enum-ish toiletType and query', () => {
+test('parseAiCriteria treats null/blank radius as unspecified and falls back to smart', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  for (const raw of [
+    '{"radius":null}',
+    '{"radius":""}',
+    '{"radius":true}',
+    '{"radius":"abc"}',
+  ]) {
+    const res = parseAiCriteria(raw);
+    assert.equal(res.ok, true);
+    assert.equal(res.criteria.radius, undefined, raw);
+    assert.equal(res.criteria.sortBy, 'smart', raw);
+  }
+  // Chuỗi số vẫn được nhận như trước.
+  assert.equal(parseAiCriteria('{"radius":"1500"}').criteria.radius, 1500);
+});
+
+test('parseAiCriteria keeps only known toiletType values and query', () => {
   const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
   assert.equal(parseAiCriteria('{"toiletType":"park"}').criteria.toiletType, 'PARK');
+  assert.equal(
+    parseAiCriteria('{"toiletType":"gas station"}').criteria.toiletType,
+    'GAS_STATION',
+  );
+  // Enum lạ: backend sẽ bỏ + báo ignored, client không được giữ để hiện chip giả.
+  assert.equal(parseAiCriteria('{"toiletType":"CASTLE"}').criteria.toiletType, undefined);
   assert.equal(parseAiCriteria('{"toiletType":"2 wrong"}').criteria.toiletType, undefined);
   assert.equal(parseAiCriteria('{"place":"Chợ Bến Thành"}').criteria.query, 'Chợ Bến Thành');
   assert.equal(parseAiCriteria('{"query":"   "}').criteria.query, undefined);
@@ -130,7 +153,7 @@ test('sortBy falls back sensibly per spec', () => {
 });
 
 test('criteria echo labels are Vietnamese and mention radius/sort', () => {
-  const { describeCriteria, formatRadius } = loadTs('src/utils/aiQuery.ts');
+  const { describeCriteria, formatRadius, describeIgnoredCriteria } = loadTs('src/utils/aiQuery.ts');
   const labels = describeCriteria({
     isFree: true,
     wheelchair: true,
@@ -150,6 +173,21 @@ test('criteria echo labels are Vietnamese and mention radius/sort', () => {
   ]);
   assert.equal(formatRadius(800), '800 m');
   assert.equal(formatRadius(2000), '2 km');
+  assert.deepEqual(
+    describeIgnoredCriteria([
+      'radius',
+      'sortBy',
+      'toiletType',
+      'facilities:wifi',
+      'facilities:sạch',
+      'facilities:wifi',
+    ]),
+    ['bán kính', 'cách sắp xếp', 'loại WC', 'wifi', 'sạch'],
+  );
+  assert.deepEqual(describeIgnoredCriteria(['facilities:wifi', 'facilities']), [
+    'wifi',
+    'tiêu chí phụ khác',
+  ]);
 });
 
 // ------------------------------------------------------- native module (Kotlin)
@@ -168,10 +206,31 @@ test('native module maps every ML Kit FeatureStatus per spec §3.1', () => {
   maps('DOWNLOADING', 'NOT_READY');
   maps('UNAVAILABLE', 'NOT_SUPPORTED');
   assert.match(kt, /catch \(t: Throwable\)[\s\S]*DeviceAIStatus\.ERROR/);
+  // checkStatus() là suspend: gọi nó từ fun thường là lỗi biên dịch Kotlin.
+  assert.match(kt, /private suspend fun readStatus/);
   // Không được đoán theo tên máy/danh sách thiết bị cố định.
   assert.doesNotMatch(kt, /Build\.MODEL|MANUFACTURER/i);
   // Model phải được đóng khi lỗi/hủy để không giữ session AICore.
   assert.match(kt, /\.close\(\)/);
+});
+
+test('DOWNLOADABLE runs the documented ML Kit download() flow', () => {
+  const kt = code('modules/device-ai/android/src/main/java/expo/modules/deviceai/DeviceAIManager.kt');
+  assert.match(kt, /import com\.google\.mlkit\.genai\.common\.DownloadStatus/);
+  // Tài liệu Google: DOWNLOADABLE -> gọi download() và collect DownloadStatus.
+  assert.match(kt, /\.download\(\)\.collect\s*\{/);
+  for (const status of [
+    'DownloadStarted',
+    'DownloadProgress',
+    'DownloadCompleted',
+    'DownloadFailed',
+  ]) {
+    assert.ok(kt.includes(`DownloadStatus.${status}`), `${status} missing`);
+  }
+  assert.match(kt, /totalBytesDownloaded/);
+  assert.match(kt, /status\.e\.message/);
+  // Chỉ một lượt tải tại một thời điểm, và vẫn NOT_READY tới khi AVAILABLE.
+  assert.match(kt, /if \(downloadJob\?\.isActive == true\) return/);
 });
 
 test('expo module exposes the three spec functions with the agreed shape', () => {
@@ -257,11 +316,25 @@ test('inference failures trigger an availability recheck, not a retry elsewhere'
   assert.match(sheet, /await reportInferenceFailure\(result\.message\)/);
 });
 
+test('AI flow surfaces backend ignored criteria and allows retrying inference errors', () => {
+  const flow = read('src/services/aiSearch.ts');
+  assert.match(flow, /serverIgnored: result\.ignored/);
+  const api = read('src/services/toilets.ts');
+  assert.match(api, /aiSearch\([\s\S]*?Promise<AiSearchResponse>/);
+  const sheet = read('src/components/AiSearchSheet.tsx');
+  assert.match(sheet, /describeIgnoredCriteria\(outcome\.serverIgnored\)/);
+  // Lỗi inference sau recheck vẫn READY phải có nút Thử lại như parse/network.
+  assert.match(
+    sheet,
+    /outcome\.stage === "parse" \|\|[\s\S]*?outcome\.stage === "network" \|\|[\s\S]*?outcome\.stage === "inference"/,
+  );
+});
+
 // -------------------------------------------------------------- api + backend
 
 test('client posts criteria plus the real device position, never model coords', () => {
   const api = read('src/services/toilets.ts');
-  assert.match(api, /api\.post<NearbyResponse>\("\/toilets\/ai-search"/);
+  assert.match(api, /api\.post<AiSearchResponse>\("\/toilets\/ai-search"/);
   assert.match(api, /location,/);
   const flow = read('src/services/aiSearch.ts');
   // Origin bắt buộc có: không gửi tìm kiếm với tọa độ thiếu.

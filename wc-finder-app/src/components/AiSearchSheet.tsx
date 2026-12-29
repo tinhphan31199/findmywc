@@ -26,6 +26,7 @@ import {
   AI_QUERY_MAX,
   AI_SEARCH_EXAMPLES,
   describeCriteria,
+  describeIgnoredCriteria,
 } from "../utils/aiQuery";
 import { colors, fonts, outline, spacing } from "../theme";
 
@@ -65,6 +66,10 @@ export const AiSearchSheet = forwardRef<
   const origin = userLocation ?? center;
   const ready = status === "READY";
   const canAsk = question.trim().length > 0 && !running;
+  const ignoredLabels =
+    outcome?.ok && outcome.serverIgnored.length > 0
+      ? describeIgnoredCriteria(outcome.serverIgnored)
+      : [];
 
   const ask = useCallback(
     async (preset?: string) => {
@@ -267,6 +272,12 @@ export const AiSearchSheet = forwardRef<
                       của bạn.
                     </Text>
                   ) : null}
+                  {ignoredLabels.length > 0 ? (
+                    <Text style={styles.note}>
+                      Một số tiêu chí đã được điều chỉnh hoặc bỏ qua:{" "}
+                      {ignoredLabels.join(", ")}.
+                    </Text>
+                  ) : null}
                   {outcome.result.items.length === 0 ? (
                     <View style={styles.empty}>
                       <Text style={styles.emptyTitle}>
@@ -297,7 +308,8 @@ export const AiSearchSheet = forwardRef<
                   </Text>
                   <Text style={styles.errorDetail}>{outcome.message}</Text>
                   {outcome.stage === "parse" ||
-                  outcome.stage === "network" ? (
+                  outcome.stage === "network" ||
+                  outcome.stage === "inference" ? (
                     <TouchableOpacity
                       onPress={() => void ask()}
                       style={styles.ghostBtn}

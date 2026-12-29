@@ -101,7 +101,7 @@ def normalize_criteria(criteria: AiSearchCriteria) -> tuple[dict, list[str]]:
     if criteria.radius is None:
         params["radius"] = RADIUS_DEFAULT
     else:
-        wanted = int(criteria.radius)
+        wanted = int(round(criteria.radius))
         clamped = min(RADIUS_MAX, max(RADIUS_MIN, wanted))
         if clamped != wanted:
             ignored.append("radius")
@@ -110,7 +110,7 @@ def normalize_criteria(criteria: AiSearchCriteria) -> tuple[dict, list[str]]:
     sort = _clean_token(criteria.sort_by or "")
     if not sort:
         # Model nêu bán kính nghĩa là user hỏi "gần đây" -> ưu tiên khoảng cách.
-        params["sort"] = "distance" if criteria.radius else DEFAULT_SORT
+        params["sort"] = "distance" if criteria.radius is not None else DEFAULT_SORT
     elif sort in SORTS:
         params["sort"] = sort
     else:

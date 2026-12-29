@@ -41,6 +41,10 @@ export interface NearbyResponse {
   places?: ResolvedPlace[] | null;
 }
 
+export interface AiSearchResponse extends NearbyResponse {
+  ignored?: string[];
+}
+
 export interface ToiletFeatures {
   wheelchair: boolean | null;
   baby_changing: boolean | null;

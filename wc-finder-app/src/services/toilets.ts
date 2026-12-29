@@ -7,6 +7,7 @@ import {
   ASSET_BASE,
 } from "./api";
 import type {
+  AiSearchResponse,
   NearbyFilters,
   NearbyResponse,
   NearbyToilet,
@@ -70,8 +71,8 @@ export const toiletApi = {
     criteria: AiCriteria,
     location: { latitude: number; longitude: number },
     limit = 20,
-  ): Promise<NearbyResponse> {
-    return api.post<NearbyResponse>("/toilets/ai-search", {
+  ): Promise<AiSearchResponse> {
+    return api.post<AiSearchResponse>("/toilets/ai-search", {
       criteria: {
         isFree: criteria.isFree,
         openNow: criteria.openNow,

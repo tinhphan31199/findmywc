@@ -28,6 +28,8 @@ export type AiSearchSuccess = {
   criteria: AiCriteria;
   /** Key model tự thêm (thường là latitude/longitude) đã bị loại. */
   ignored: string[];
+  /** Tiêu chí backend đã điều chỉnh hoặc bỏ qua (`ignored` của /ai-search). */
+  serverIgnored: string[];
   answer: string;
   result: NearbyResponse;
 };
@@ -68,6 +70,7 @@ export async function runAiWcSearch(
       ok: true,
       criteria: parsed.criteria,
       ignored: parsed.ignored,
+      serverIgnored: result.ignored ?? [],
       answer,
       result,
     };
