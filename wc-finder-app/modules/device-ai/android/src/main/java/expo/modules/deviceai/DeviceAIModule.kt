@@ -10,6 +10,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
  */
 class DeviceAIModule : Module() {
   private val manager: DeviceAIManager by lazy { DeviceAIManager() }
+  private val voiceManager: VoiceSearchManager by lazy { VoiceSearchManager() }
 
   override fun definition() =
     ModuleDefinition {
@@ -31,7 +32,25 @@ class DeviceAIModule : Module() {
         )
       }
 
+      AsyncFunction("startVoiceRecognition") { languageTag: String, promise: Promise ->
+        val context = appContext.reactContext
+        if (context == null) {
+          promise.reject("E_VOICE_FAILED", "Không truy cập được ngữ cảnh ứng dụng.", null)
+        } else {
+          voiceManager.start(context, languageTag, promise)
+        }
+      }
+
+      AsyncFunction("stopVoiceRecognition") {
+        voiceManager.stop()
+      }
+
+      AsyncFunction("cancelVoiceRecognition") {
+        voiceManager.cancel()
+      }
+
       OnDestroy {
+        voiceManager.shutdown()
         manager.shutdown()
       }
     }

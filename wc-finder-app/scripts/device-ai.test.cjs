@@ -35,6 +35,38 @@ function read(relative) {
   return fs.readFileSync(path.resolve(root, relative), 'utf8');
 }
 
+function loadModule(relative, overrides = {}) {
+  const cache = new Map();
+  function load(rel) {
+    const file = path.resolve(root, rel);
+    if (cache.has(file)) return cache.get(file).exports;
+    const module = { exports: {} };
+    cache.set(file, module);
+    const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+      compilerOptions: {
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2020,
+        esModuleInterop: true,
+      },
+    }).outputText;
+    const localRequire = (name) => {
+      if (Object.hasOwn(overrides, name)) return overrides[name];
+      if (name.startsWith('.')) {
+        const target = path.resolve(path.dirname(file), name);
+        const resolved = fs.existsSync(target + '.ts') ? target + '.ts' : target + '.tsx';
+        return load(path.relative(root, resolved));
+      }
+      return require(name);
+    };
+    vm.runInThisContext(
+      '(function(require,module,exports){' + source + '\n})',
+      { filename: file },
+    )(localRequire, module, module.exports);
+    return module.exports;
+  }
+  return load(relative);
+}
+
 /**
  * Chỉ giữ phần mã: comment được phép nhắc tới chính điều mã cấm làm
  * ("không gọi Gemini Cloud") nên soi comment sẽ cho kết quả sai.
@@ -64,6 +96,54 @@ test('prompt caps long input', () => {
   const prompt = buildWcSearchPrompt('a'.repeat(AI_QUERY_MAX * 3));
   assert.ok(prompt.includes('a'.repeat(AI_QUERY_MAX)));
   assert.ok(!prompt.includes('a'.repeat(AI_QUERY_MAX + 1)));
+});
+
+test('prompt guides conversational reply and urgency without coordinates', () => {
+  const { buildWcSearchPrompt } = loadTs('src/utils/aiQuery.ts');
+  const prompt = buildWcSearchPrompt('Cứu tôi, tìm WC gấp!');
+  assert.match(prompt, /urgent/);
+  assert.match(prompt, /reply/);
+  assert.match(prompt, /cảm thán/i);
+  assert.match(prompt, /KHÔNG tự tạo latitude hay longitude/);
+});
+
+test('parseAiCriteria reads reply and forces nearest sorting when urgent', () => {
+  const { parseAiCriteria, AI_REPLY_MAX } = loadTs('src/utils/aiQuery.ts');
+  const res = parseAiCriteria(
+    JSON.stringify({
+      urgent: true,
+      sortBy: 'rating',
+      isFree: true,
+      reply: '  Bạn bình tĩnh nhé!\nMình tìm ngay.  ',
+    }),
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.urgent, true);
+  assert.equal(res.criteria.sortBy, 'distance');
+  assert.equal(res.criteria.isFree, true);
+  assert.equal(res.reply, 'Bạn bình tĩnh nhé! Mình tìm ngay.');
+
+  const long = parseAiCriteria(JSON.stringify({ reply: 'a'.repeat(AI_REPLY_MAX + 40) }));
+  assert.equal(long.ok, true);
+  assert.equal(long.reply.length, AI_REPLY_MAX);
+  const plain = parseAiCriteria('{"isFree":true}');
+  assert.equal(plain.urgent, false);
+  assert.equal(plain.reply, undefined);
+});
+
+test('detectUserTone recognises urgency, exclamations and accents', () => {
+  const { detectUserTone, fallbackAiReply } = loadTs('src/utils/aiQuery.ts');
+  assert.deepEqual(detectUserTone('Tìm WC gấp quá!!!'), {
+    urgent: true,
+    exclamatory: true,
+  });
+  assert.equal(detectUserTone('Cứu tôi với').urgent, true);
+  assert.equal(detectUserTone('tim wc gap').urgent, true);
+  assert.equal(detectUserTone('Trời ơi!').exclamatory, true);
+  assert.equal(detectUserTone('WC sạch miễn phí').urgent, false);
+  assert.equal(detectUserTone('WC sạch miễn phí').exclamatory, false);
+  assert.ok(fallbackAiReply({ urgent: true, exclamatory: true }));
+  assert.equal(fallbackAiReply({ urgent: false, exclamatory: false }), undefined);
 });
 
 test('parseAiCriteria rejects empty and non-JSON answers', () => {
@@ -336,10 +416,123 @@ test('client posts criteria plus the real device position, never model coords', 
   const api = read('src/services/toilets.ts');
   assert.match(api, /api\.post<AiSearchResponse>\("\/toilets\/ai-search"/);
   assert.match(api, /location,/);
+  assert.match(api, /currentLocation/);
   const flow = read('src/services/aiSearch.ts');
   // Origin bắt buộc có: không gửi tìm kiếm với tọa độ thiếu.
   assert.match(flow, /if \(!origin\)/);
-  assert.match(flow, /toiletApi\.aiSearch\(parsed\.criteria, origin\)/);
+  assert.match(
+    flow,
+    /toiletApi\.aiSearch\(\s*criteria,\s*origin,\s*20,\s*currentLocation \?\? null,?\s*\)/,
+  );
+  const sheet = read('src/components/AiSearchSheet.tsx');
+  assert.match(sheet, /runAiWcSearch\(text, origin, userLocation\)/);
+});
+
+test('runAiWcSearch returns conversational reply and sends current location', async () => {
+  const calls = { generate: [], api: [] };
+  const mod = loadModule('src/services/aiSearch.ts', {
+    './DeviceAIService': {
+      DeviceAIError: class DeviceAIError extends Error {},
+      generateDeviceAIContent: async (prompt) => {
+        calls.generate.push(prompt);
+        return JSON.stringify({
+          urgent: true,
+          sortBy: 'rating',
+          isFree: true,
+          reply: '  Bạn bình tĩnh nhé! Mình tìm WC gần nhất ngay.  ',
+        });
+      },
+    },
+    './toilets': {
+      toiletApi: {
+        aiSearch: async (...args) => {
+          calls.api.push(args);
+          return { items: [], total: 0, ignored: [] };
+        },
+      },
+    },
+  });
+  const origin = { latitude: 10.77, longitude: 106.7 };
+  const current = { latitude: 10.78, longitude: 106.71 };
+  const res = await mod.runAiWcSearch('Cứu tôi với, tìm WC gấp!!!', origin, current);
+  assert.equal(res.ok, true);
+  assert.equal(res.reply, 'Bạn bình tĩnh nhé! Mình tìm WC gần nhất ngay.');
+  assert.equal(res.urgent, true);
+  assert.equal(res.criteria.sortBy, 'distance');
+  assert.equal(res.criteria.isFree, true);
+  assert.equal(calls.api.length, 1);
+  const [criteria, location, limit, currentLocation] = calls.api[0];
+  assert.equal(criteria.sortBy, 'distance');
+  assert.deepEqual(location, origin);
+  assert.equal(limit, 20);
+  assert.deepEqual(currentLocation, current);
+});
+
+test('runAiWcSearch supplies fallback reply for urgent text missing reply', async () => {
+  const calls = [];
+  const mod = loadModule('src/services/aiSearch.ts', {
+    './DeviceAIService': {
+      DeviceAIError: class DeviceAIError extends Error {},
+      generateDeviceAIContent: async () => '{"isFree":true}',
+    },
+    './toilets': {
+      toiletApi: {
+        aiSearch: async (...args) => {
+          calls.push(args);
+          return { items: [], total: 0, ignored: [] };
+        },
+      },
+    },
+  });
+  const origin = { latitude: 10.77, longitude: 106.7 };
+  const res = await mod.runAiWcSearch('tìm gấp WC miễn phí', origin, null);
+  assert.equal(res.ok, true);
+  assert.equal(res.criteria.sortBy, 'distance');
+  assert.equal(res.criteria.isFree, true);
+  assert.match(res.reply, /gấp|ưu tiên/i);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][3], null);
+});
+
+test('runAiWcSearch searches nearest for urgent non-JSON, normal still fails parse', async () => {
+  const calls = [];
+  const mod = loadModule('src/services/aiSearch.ts', {
+    './DeviceAIService': {
+      DeviceAIError: class DeviceAIError extends Error {},
+      generateDeviceAIContent: async () => 'Trời ơi, bạn bình tĩnh!',
+    },
+    './toilets': {
+      toiletApi: {
+        aiSearch: async (...args) => {
+          calls.push(args);
+          return { items: [], total: 0, ignored: [] };
+        },
+      },
+    },
+  });
+  const origin = { latitude: 10.77, longitude: 106.7 };
+  const urgent = await mod.runAiWcSearch('Trời ơi cứu tôi!!!', origin, origin);
+  assert.equal(urgent.ok, true);
+  assert.equal(urgent.criteria.sortBy, 'distance');
+  assert.equal(urgent.criteria.isFree, undefined);
+  assert.ok(urgent.reply);
+  assert.equal(calls.length, 1);
+
+  const normal = await mod.runAiWcSearch('WC sạch miễn phí', origin, null);
+  assert.equal(normal.ok, false);
+  assert.equal(normal.stage, 'parse');
+  assert.equal(calls.length, 1);
+});
+
+test('AI sheet shows conversational reply right below the search button', () => {
+  const sheet = read('src/components/AiSearchSheet.tsx');
+  const button = sheet.indexOf('accessibilityLabel="Tìm WC bằng AI"');
+  const reply = sheet.indexOf('styles.replyBox');
+  const count = sheet.indexOf('styles.count');
+  assert.ok(button >= 0 && reply > button && count > reply, 'reply must sit below search button');
+  assert.match(sheet, /outcome\.reply/);
+  assert.match(sheet, /accessibilityLiveRegion="polite"/);
+  assert.match(sheet, /replyText:/);
 });
 
 test('backend re-validates the AI payload and pins the origin server-side', () => {
@@ -347,9 +540,217 @@ test('backend re-validates the AI payload and pins the origin server-side', () =
   assert.match(schema, /class AiSearchCriteria[\s\S]*?"extra": "ignore"/);
   assert.doesNotMatch(schema.split('class AiSearchCriteria')[1].split('class AiSearchLocation')[0], /latitude: float/);
   assert.match(schema, /class AiSearchLocation[\s\S]*latitude: float = Field\(ge=-90, le=90\)/);
+  assert.match(
+    schema,
+    /current_location: AiSearchLocation \| None = Field\(default=None, alias="currentLocation"\)/,
+  );
   const route = read('../wc-finder-api/app/api/routes/toilets.py');
   assert.match(route, /@router\.post\("\/ai-search"\)\n@limiter\.limit\("30\/minute"\)/);
-  assert.match(route, /lat=body\.location\.latitude, lng=body\.location\.longitude/);
+  assert.match(route, /lat, lng = resolve_search_origin\(body\.location, body\.current_location\)/);
+  assert.match(route, /lat=lat, lng=lng/);
   // AI đi chung luồng Nearby đã kiểm chứng, không có đường vòng riêng.
   assert.match(route, /def nearby\(request: Request[\s\S]*return _nearby_search\(/);
+});
+
+// ------------------------------------------------------- voice search (Android)
+
+test('native module exposes Android voice recognition with cleanup', () => {
+  const kt = code(
+    'modules/device-ai/android/src/main/java/expo/modules/deviceai/VoiceSearchManager.kt',
+  );
+  assert.match(kt, /SpeechRecognizer\.createSpeechRecognizer\(/);
+  assert.match(kt, /RecognizerIntent\.ACTION_RECOGNIZE_SPEECH/);
+  assert.match(kt, /RecognizerIntent\.EXTRA_LANGUAGE_MODEL/);
+  assert.match(kt, /DEFAULT_LANGUAGE = "vi-VN"/);
+  assert.match(kt, /Manifest\.permission\.RECORD_AUDIO/);
+  for (const callback of ['onResults', 'onError', 'onEndOfSpeech', 'onPartialResults']) {
+    assert.ok(kt.includes(`override fun ${callback}(`), `${callback} missing`);
+  }
+  // Recognizer luôn được giải phóng và phiên cũ không thể ghi đè kết quả mới.
+  assert.match(kt, /speech\.destroy\(\)/);
+  assert.match(kt, /sessionId \+= 1/);
+  assert.match(kt, /main\.post\s*\{/);
+  assert.match(kt, /CODE_NO_MATCH/);
+  assert.match(kt, /CODE_TIMEOUT/);
+  assert.match(kt, /CODE_CANCELLED/);
+
+  const mod = read(
+    'modules/device-ai/android/src/main/java/expo/modules/deviceai/DeviceAIModule.kt',
+  );
+  for (const fn of ['startVoiceRecognition', 'stopVoiceRecognition', 'cancelVoiceRecognition']) {
+    assert.ok(mod.includes(`AsyncFunction("${fn}")`), `${fn} missing`);
+  }
+  assert.match(mod, /voiceManager\.start\(context, languageTag, promise\)/);
+  assert.match(mod, /voiceManager\.shutdown\(\)/);
+});
+
+test('voiceSearch service drives native recognizer with vi-VN and trims text', async () => {
+  const calls = [];
+  const native = {
+    startVoiceRecognition: async (lang) => {
+      calls.push(lang);
+      return { text: '  WC sạch miễn phí  ' };
+    },
+    stopVoiceRecognition: async () => {},
+    cancelVoiceRecognition: async () => {},
+  };
+  const mod = loadModule('src/services/voiceSearch.ts', {
+    'react-native': { Platform: { OS: 'android' } },
+    'expo-modules-core': { requireNativeModule: () => native },
+    '../utils/permissions': { ensureMicrophonePermission: async () => true },
+  });
+  assert.equal(mod.isVoiceSearchAvailable(), true);
+  assert.deepEqual(await mod.startVoiceSearch(), {
+    ok: true,
+    text: 'WC sạch miễn phí',
+  });
+  assert.deepEqual(calls, ['vi-VN']);
+});
+
+test('voiceSearch service maps permission, native and cancel failures', async () => {
+  const noopNative = {
+    startVoiceRecognition: async () => {
+      throw new Error('should not start without permission');
+    },
+    stopVoiceRecognition: async () => {},
+    cancelVoiceRecognition: async () => {},
+  };
+  const denied = loadModule('src/services/voiceSearch.ts', {
+    'react-native': { Platform: { OS: 'android' } },
+    'expo-modules-core': { requireNativeModule: () => noopNative },
+    '../utils/permissions': { ensureMicrophonePermission: async () => false },
+  });
+  const deniedResult = await denied.startVoiceSearch();
+  assert.equal(deniedResult.ok, false);
+  assert.equal(deniedResult.reason, 'permission');
+
+  const errorNative = {
+    ...noopNative,
+    startVoiceRecognition: async () => {
+      throw Object.assign(new Error('Không nghe rõ, bạn thử nói lại nhé.'), {
+        code: 'E_VOICE_NO_MATCH',
+      });
+    },
+  };
+  const failed = loadModule('src/services/voiceSearch.ts', {
+    'react-native': { Platform: { OS: 'android' } },
+    'expo-modules-core': { requireNativeModule: () => errorNative },
+    '../utils/permissions': { ensureMicrophonePermission: async () => true },
+  });
+  const failedResult = await failed.startVoiceSearch();
+  assert.equal(failedResult.ok, false);
+  assert.equal(failedResult.reason, 'no_match');
+  assert.match(failedResult.message, /Không nghe rõ/);
+
+  let grantPermission;
+  const permission = new Promise((resolve) => {
+    grantPermission = resolve;
+  });
+  let startCount = 0;
+  const cancelNative = {
+    ...noopNative,
+    startVoiceRecognition: async () => {
+      startCount += 1;
+      return { text: 'xin chào' };
+    },
+  };
+  const cancelled = loadModule('src/services/voiceSearch.ts', {
+    'react-native': { Platform: { OS: 'android' } },
+    'expo-modules-core': { requireNativeModule: () => cancelNative },
+    '../utils/permissions': { ensureMicrophonePermission: () => permission },
+  });
+  const pending = cancelled.startVoiceSearch();
+  cancelled.cancelVoiceSearch();
+  grantPermission(true);
+  const cancelledResult = await pending;
+  assert.equal(cancelledResult.ok, false);
+  assert.equal(cancelledResult.reason, 'cancelled');
+  assert.equal(startCount, 0);
+
+  const unsupported = loadModule('src/services/voiceSearch.ts', {
+    'react-native': { Platform: { OS: 'ios' } },
+    'expo-modules-core': { requireNativeModule: () => noopNative },
+    '../utils/permissions': { ensureMicrophonePermission: async () => true },
+  });
+  assert.equal(unsupported.isVoiceSearchAvailable(), false);
+  assert.equal((await unsupported.startVoiceSearch()).reason, 'unsupported');
+});
+
+test('microphone permission, manifest and config plugin are enabled for voice', () => {
+  const app = JSON.parse(read('app.json'));
+  assert.ok(
+    !app.expo.android.blockedPermissions.includes('android.permission.RECORD_AUDIO'),
+  );
+  assert.ok(app.expo.android.permissions.includes('RECORD_AUDIO'));
+  assert.ok(
+    app.expo.plugins.some(
+      (plugin) =>
+        (Array.isArray(plugin) ? plugin[0] : plugin) ===
+        './plugins/withAndroidVoiceSearch',
+    ),
+  );
+
+  const manifest = read('android/app/src/main/AndroidManifest.xml');
+  assert.match(manifest, /<uses-permission android:name="android\.permission\.RECORD_AUDIO"\/>/);
+  assert.doesNotMatch(manifest, /RECORD_AUDIO" tools:node="remove"/);
+  assert.match(manifest, /<action android:name="android\.speech\.RecognitionService"\/>/);
+
+  const plugin = read('plugins/withAndroidVoiceSearch.js');
+  assert.ok(plugin.includes('android.permission.RECORD_AUDIO'));
+  assert.ok(plugin.includes('android.speech.RecognitionService'));
+  assert.match(plugin, /entry\?\.\$\?\.\["android:name"\] !== RECORD_AUDIO/);
+
+  const perms = read('src/utils/permissions.ts');
+  assert.match(perms, /PermissionsAndroid\.PERMISSIONS\.RECORD_AUDIO/);
+  assert.match(perms, /askPermission\(MICROPHONE_PRIMER\)/);
+  assert.match(perms, /kind: "microphone" as const/);
+  assert.match(perms, /PermissionsAndroid\.RESULTS\.NEVER_ASK_AGAIN/);
+
+  const store = read('src/stores/permissionDialog.ts');
+  assert.match(store, /"microphone"/);
+  const dialog = read('src/components/PermissionDialog.tsx');
+  assert.match(dialog, /microphone: colors\.sunny/);
+  assert.match(dialog, /<MicGlyph/);
+});
+
+test('AI sheet offers mic input only when READY and cancels sessions on close', () => {
+  const sheet = code('src/components/AiSearchSheet.tsx');
+  assert.match(sheet, /isVoiceSearchAvailable\(\)/);
+  assert.match(sheet, /const toggleVoice = useCallback/);
+  assert.match(sheet, /await startVoiceSearch\(\)/);
+  assert.match(sheet, /stopVoiceSearch\(\)/);
+  assert.match(sheet, /cancelVoiceSearch\(\)/);
+  assert.match(sheet, /voiceAvailable \? \(/);
+  assert.match(sheet, /listening \? "Dừng nghe giọng nói" : "Tìm kiếm bằng giọng nói"/);
+  assert.match(sheet, /setQuestion\(text\);/);
+  assert.match(sheet, /void ask\(text\);/);
+  // Mic nằm trong nhánh READY (sau khối khoá) và phiên nghe bị hủy khi đóng/unmount.
+  const locked = sheet.indexOf('AI Search không khả dụng');
+  const mic = sheet.indexOf('styles.micBtn');
+  assert.ok(locked >= 0 && mic > locked, 'mic button must be inside READY branch');
+  assert.match(
+    sheet,
+    /useEffect\(\(\) => \{\s*return \(\) => \{[\s\S]*?cancelVoiceSearch\(\);/,
+  );
+  assert.match(sheet, /resetVoiceSession\(\);/);
+  assert.match(sheet, /if \(!ready \|\| running \|\| !voiceAvailable\) return;/);
+});
+
+test('AI sheet trigger and header use the dedicated AI sparkle icon', () => {
+  const icon = read('src/components/AiSparkIcon.tsx');
+  assert.match(icon, /export function AiSparkIcon/);
+  assert.match(icon, /LinearGradient/);
+  assert.match(icon, /<Stop /);
+
+  const screen = read('src/screens/NearbyMapScreen.tsx');
+  assert.match(screen, /import \{ AiSparkIcon \} from "\.\.\/components\/AiSparkIcon";/);
+  const start = screen.indexOf('style={styles.searchScan}');
+  const button = screen.slice(start, start + 500);
+  assert.match(button, /<AiSparkIcon size=\{40\} \/>/);
+  assert.doesNotMatch(button, /<ArtIcon name="star"/);
+  assert.match(screen, /searchScan:\s*\{[\s\S]*?backgroundColor: colors\.primaryDeep/);
+  assert.match(screen, /accessibilityLabel="Tìm WC bằng AI"/);
+
+  const sheet = read('src/components/AiSearchSheet.tsx');
+  assert.match(sheet, /<AiSparkIcon size=\{32\} \/>/);
 });

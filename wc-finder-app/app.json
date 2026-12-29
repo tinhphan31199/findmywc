@@ -36,12 +36,16 @@
       "usesCleartextTraffic": false,
       "allowBackup": false,
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
-      "permissions": ["ACCESS_COARSE_LOCATION", "ACCESS_FINE_LOCATION", "CAMERA"],
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "CAMERA",
+        "RECORD_AUDIO"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#087F83"
@@ -85,6 +89,7 @@
       "./plugins/withAndroidGradleTuning",
       "./plugins/withAndroidTextMetrics",
       "./plugins/withDeviceAiCompat",
+      "./plugins/withAndroidVoiceSearch",
       "./plugins/withIosMinDeploymentTarget",
       [
         "react-native-google-mobile-ads",

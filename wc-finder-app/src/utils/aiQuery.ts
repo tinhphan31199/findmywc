@@ -27,6 +27,15 @@ export interface AiParseSuccess {
   criteria: AiCriteria;
   /** Key model sinh ra nhưng bị loại (vd tự bịa tọa độ). */
   ignored: string[];
+  /** Lời đáp ngắn cho câu gấp/cảm thán/giao tiếp; không có thì UI không hiện. */
+  reply?: string;
+  /** Người dùng hỏi gấp hoặc cần ưu tiên WC gần nhất. */
+  urgent: boolean;
+}
+
+export interface AiUserTone {
+  urgent: boolean;
+  exclamatory: boolean;
 }
 
 export type AiParseResult = AiParseSuccess | AiParseFailure;
@@ -37,6 +46,7 @@ export const RADIUS_DEFAULT = 2_000;
 
 /** Nano yếu hơn cloud: câu hỏi dài dễ lạc định dạng, giữ ngắn để dễ parse. */
 export const AI_QUERY_MAX = 100;
+export const AI_REPLY_MAX = 180;
 
 export const AI_SEARCH_EXAMPLES = [
   "WC sạch miễn phí gần đây",
@@ -76,14 +86,59 @@ const RULES = [
   "Key được phép: isFree (boolean), openNow (boolean), wheelchair (boolean),",
   "radius (số mét, 100-10000), facilities (mảng từ khoá viết thường),",
   "toiletType (VD PARK, GAS_STATION), query (tên địa danh hoặc phường xã),",
-  "sortBy (distance | smart | rating).",
+  "sortBy (distance | smart | rating), urgent (boolean), reply (chuỗi ngắn tiếng Việt).",
   "KHÔNG tự tạo latitude hay longitude. Tìm quanh vị trí hiện tại của người dùng.",
-  "Không chắc thì bỏ key, đừng đoán.",
+  "Nếu người dùng gấp gáp, hoảng hoặc dùng câu cảm thán (gấp quá, cứu, trời ơi, nhanh lên...),",
+  "đặt urgent=true, sortBy=distance và viết reply ngắn trấn an (tối đa 180 ký tự).",
+  "Nếu người dùng chào, cảm ơn hoặc cảm thán ngoài yêu cầu tìm WC, trả lời ngắn trong reply;",
+  "vẫn điền tiêu chí tìm WC nếu có. Câu tìm kiếm thông thường thì để reply rỗng.",
+  "Không bịa tên WC hay số lượng trong reply. Không chắc thì bỏ key, đừng đoán.",
 ];
 
 export function buildWcSearchPrompt(text: string): string {
   const clean = text.replace(/[\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim();
   return `${RULES.join("\n")}\n\nYêu cầu của người dùng: "${clean.slice(0, MAX_QUERY)}"\nJSON:`;
+}
+
+function readReply(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const clean = value.replace(/[\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim();
+  return clean ? clean.slice(0, AI_REPLY_MAX) : undefined;
+}
+
+/** Bỏ dấu tiếng Việt để bắt ổn định cả câu gõ không dấu. */
+function normalizeForTone(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/đ/g, "d");
+}
+
+const URGENT_PATTERN =
+  /\b(gap|khan cap|nhanh len|nhanh nao|tim ngay|tim lien|tim gap|ngay lap tuc|cuu|cuu voi|sap te|khong nhin duoc|khong chiu duoc|hurry|emergency|help me)\b/;
+const EXCLAMATION_PATTERN =
+  /\b(troi oi|troi dat oi|oi gioi oi|oi troi|o la|chao oi|chet roi|het cuu|toang roi|toang|huhu|hu hu|hic|wow|dang oi)\b/;
+
+export function detectUserTone(text: string): AiUserTone {
+  const clean = text.replace(/[\u0000-\u001F]/g, " ").trim();
+  const normalized = normalizeForTone(clean);
+  return {
+    urgent: URGENT_PATTERN.test(normalized),
+    exclamatory: /!/.test(clean) || EXCLAMATION_PATTERN.test(normalized),
+  };
+}
+
+export function fallbackAiReply(tone: AiUserTone): string | undefined {
+  if (tone.urgent) {
+    return tone.exclamatory
+      ? "Mình hiểu bạn đang gấp! Đã ưu tiên tìm WC gần vị trí của bạn nhất."
+      : "Bạn bình tĩnh nhé — mình đã ưu tiên các WC gần vị trí của bạn nhất.";
+  }
+  if (tone.exclamatory) {
+    return "Mình nghe đây! Đã ưu tiên các WC gần vị trí của bạn nhất.";
+  }
+  return undefined;
 }
 
 function readBool(value: unknown): boolean | undefined {
@@ -153,16 +208,19 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
   }
   const source = data as Record<string, unknown>;
   const ignored = DROP_KEYS.filter((key) => key in source);
+  const urgent = readBool(source.urgent) === true;
 
   const sortRaw = typeof source.sortBy === "string" ? source.sortBy.trim().toLowerCase() : "";
   const radius = readRadius(source.radius);
   const criteria: AiCriteria = {
     facilities: readFacilities(source.facilities),
-    sortBy: (SORTS as string[]).includes(sortRaw)
-      ? (sortRaw as AiSortBy)
-      : radius !== undefined
-        ? "distance"
-        : "smart",
+    sortBy: urgent
+      ? "distance"
+      : (SORTS as string[]).includes(sortRaw)
+        ? (sortRaw as AiSortBy)
+        : radius !== undefined
+          ? "distance"
+          : "smart",
   };
   const isFree = readBool(source.isFree);
   if (isFree !== undefined) criteria.isFree = isFree;
@@ -187,7 +245,10 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
   const query = queryRaw.replace(/[\u0000-\u001F]/g, " ").replace(/\s+/g, " ").trim();
   if (query) criteria.query = query.slice(0, MAX_QUERY);
 
-  return { ok: true, criteria, ignored };
+  const reply = readReply(source.reply);
+  const result: AiParseSuccess = { ok: true, criteria, ignored, urgent };
+  if (reply) result.reply = reply;
+  return result;
 }
 
 export function describeCriteria(criteria: AiCriteria): string[] {

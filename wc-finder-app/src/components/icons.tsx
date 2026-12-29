@@ -1121,6 +1121,53 @@ export function MoreGlyph({ size = 24, color = colors.primaryDark, fill = colors
   );
 }
 
+// Micro cho tìm kiếm bằng giọng nói + nút dừng khi đang nghe.
+export function MicGlyph({
+  size = 22,
+  color = colors.primaryDeep,
+  fill = colors.surface,
+}: GlyphProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 3.2C10.2 3.2 8.8 4.6 8.8 6.4V12C8.8 13.8 10.2 15.2 12 15.2C13.8 15.2 15.2 13.8 15.2 12V6.4C15.2 4.6 13.8 3.2 12 3.2Z"
+        fill={fill}
+        stroke={color}
+        strokeWidth="2"
+      />
+      <Path
+        d="M5.8 11.4C5.8 14.8 8.6 17.6 12 17.6C15.4 17.6 18.2 14.8 18.2 11.4"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+      <Path
+        d="M12 17.6V20.8M8.6 20.8H15.4"
+        stroke={color}
+        strokeWidth="2"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+export function VoiceStopGlyph({
+  size = 18,
+  color = colors.surface,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d="M9 7H15C16.1 7 17 7.9 17 9V15C17 16.1 16.1 17 15 17H9C7.9 17 7 16.1 7 15V9C7 7.9 7.9 7 9 7Z"
+        fill={color}
+      />
+    </Svg>
+  );
+}
+
 // Nút back chuẩn toàn app: vòng tròn trắng 44 + mũi tên 3D kawaii + bóng mềm.
 export function BackButton({
   onPress,

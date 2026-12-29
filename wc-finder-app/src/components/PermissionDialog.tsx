@@ -16,6 +16,7 @@ import type { ButtonArtName } from "../assets/buttonArtSource";
 import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
 import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
+import { MicGlyph } from "./icons";
 
 // Nền tile pastel theo từng loại quyền (chỉ nhấn nhá màu, diện tích nhỏ).
 const TILE_BG: Record<PermissionDialogKind, string> = {
@@ -23,6 +24,7 @@ const TILE_BG: Record<PermissionDialogKind, string> = {
   gps: colors.sky,
   camera: colors.peach,
   library: colors.lilac,
+  microphone: colors.sunny,
 };
 
 // Nhãn nút đã đúc sẵn trong ảnh nút 3D (khóa là nhãn viết thường); nhãn chưa
@@ -42,6 +44,10 @@ function KindGlyph({ kind }: { kind: PermissionDialogKind }) {
       return <ArtIcon name="camera" size={40} />;
     case "library":
       return <ArtIcon name="gallery" size={38} />;
+    case "microphone":
+      return (
+        <MicGlyph size={38} color={colors.primaryDark} fill={colors.surface} />
+      );
     case "gps":
     case "location":
     default:

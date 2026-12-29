@@ -71,6 +71,7 @@ export const toiletApi = {
     criteria: AiCriteria,
     location: { latitude: number; longitude: number },
     limit = 20,
+    currentLocation?: { latitude: number; longitude: number } | null,
   ): Promise<AiSearchResponse> {
     return api.post<AiSearchResponse>("/toilets/ai-search", {
       criteria: {
@@ -84,6 +85,7 @@ export const toiletApi = {
         sortBy: criteria.sortBy,
       },
       location,
+      ...(currentLocation ? { currentLocation } : {}),
       limit,
     });
   },

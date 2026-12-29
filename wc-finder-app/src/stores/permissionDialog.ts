@@ -1,7 +1,12 @@
 import { create } from "zustand";
 
 // Loại quyền để popup chọn icon + màu tile phù hợp ngữ cảnh.
-export type PermissionDialogKind = "location" | "gps" | "camera" | "library";
+export type PermissionDialogKind =
+  | "location"
+  | "gps"
+  | "camera"
+  | "library"
+  | "microphone";
 
 export interface PermissionDialogOptions {
   kind: PermissionDialogKind;

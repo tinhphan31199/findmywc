@@ -28,6 +28,7 @@ import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/n
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { AddressSearchSheet, type AddressPick } from "../components/AddressSearchSheet";
 import { AiSearchSheet } from "../components/AiSearchSheet";
+import { AiSparkIcon } from "../components/AiSparkIcon";
 import { StartPointSheet } from "../components/StartPointSheet";
 import { ArtButton } from "../components/ArtButton";
 import { StartDirectionsCta } from "../components/StartDirectionsCta";
@@ -1407,7 +1408,7 @@ export function NearbyMapScreen() {
                 accessibilityLabel="Tìm WC bằng AI"
                 accessibilityHint="Mở sheet tìm kiếm bằng Gemini Nano trên thiết bị"
               >
-                <ArtIcon name="star" size={22} />
+                <AiSparkIcon size={40} />
               </TouchableOpacity>
             </View>
           </View>
@@ -2285,17 +2286,20 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
     minHeight: 44,
   },
-  // Nút địa chỉ ghim trong search: khám phá được, khỏi mò FAB.
+  // Nút AI Search trong search: quả cầu gradient + sparkle, nổi khối teal.
   searchScan: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: outline.aqua30,
+    backgroundColor: colors.primaryDeep,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+    shadowColor: "#0E8F9E",
+    shadowOpacity: 0.35,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 5 },
+    elevation: 5,
   },
   searchText: {
     fontFamily: fonts.medium,

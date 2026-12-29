@@ -260,8 +260,11 @@ class AiSearchLocation(BaseModel):
 
 
 class AiSearchRequest(BaseModel):
-    model_config = {"extra": "ignore"}
+    model_config = {"extra": "ignore", "populate_by_name": True}
 
     criteria: AiSearchCriteria = Field(default_factory=AiSearchCriteria)
     location: AiSearchLocation
+    # Vị trí GPS hiện tại của người dùng (nếu app có fix); ưu tiên dùng làm tâm
+    # tìm để kết quả gần người dùng nhất, không bao giờ lấy từ output model.
+    current_location: AiSearchLocation | None = Field(default=None, alias="currentLocation")
     limit: int = Field(default=20, ge=1, le=50)

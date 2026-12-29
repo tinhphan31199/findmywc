@@ -7,7 +7,7 @@ không HTTP) để unit test được và để luồng /ai-search chỉ khác /
 chuẩn hoá này.
 """
 
-from app.schemas.toilet import AiSearchCriteria, ToiletType
+from app.schemas.toilet import AiSearchCriteria, AiSearchLocation, ToiletType
 
 RADIUS_MIN = 100
 RADIUS_MAX = 10_000
@@ -85,6 +85,19 @@ def _clean_token(value: str) -> str:
 def _clean_query(value: str) -> str:
     """Địa danh giữ nguyên hoa thường (Goong/ILIKE nhạy chất lượng hơn)."""
     return " ".join(str(value).split())
+
+
+def resolve_search_origin(
+    location: AiSearchLocation,
+    current_location: AiSearchLocation | None = None,
+) -> tuple[float, float]:
+    """Tâm tìm ưu tiên vị trí GPS hiện tại của người dùng nếu client gửi kèm.
+
+    Cả `location` lẫn `currentLocation` đều do client gửi từ fix định vị thật;
+    model không có đường nào chạm tới tọa độ tìm kiếm.
+    """
+    origin = current_location or location
+    return origin.latitude, origin.longitude
 
 
 def normalize_criteria(criteria: AiSearchCriteria) -> tuple[dict, list[str]]:

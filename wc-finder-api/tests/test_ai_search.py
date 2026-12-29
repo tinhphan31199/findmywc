@@ -159,6 +159,42 @@ def test_location_bounds_are_enforced():
             )
 
 
+def test_current_location_is_validated_and_preferred_as_search_origin():
+    from app.schemas.toilet import AiSearchLocation, AiSearchRequest
+    from app.services.ai_search_service import resolve_search_origin
+
+    req = AiSearchRequest.model_validate(
+        {
+            "criteria": {"radius": 900},
+            "location": {"latitude": 10.77, "longitude": 106.7},
+            "currentLocation": {"latitude": 10.80, "longitude": 106.72},
+        }
+    )
+    assert req.current_location is not None
+    assert resolve_search_origin(req.location, req.current_location) == (10.80, 106.72)
+    # Không có GPS hiện tại -> vẫn dùng tâm client gửi như cũ.
+    assert resolve_search_origin(req.location, None) == (10.77, 106.7)
+    # Chấp nhận snake_case khi client khác gửi.
+    snake = AiSearchRequest.model_validate(
+        {
+            "criteria": {},
+            "location": {"latitude": 10.77, "longitude": 106.7},
+            "current_location": {"latitude": 10.81, "longitude": 106.73},
+        }
+    )
+    assert snake.current_location == AiSearchLocation(latitude=10.81, longitude=106.73)
+    # Toạ độ GPS hiện tại ngoài miền hợp lệ bị chặn ngay tại schema.
+    for lat, lng in ((200, 106.7), (10.77, 500), (-91, 0)):
+        with pytest.raises(ValidationError):
+            AiSearchRequest.model_validate(
+                {
+                    "criteria": {},
+                    "location": {"latitude": 10.77, "longitude": 106.7},
+                    "currentLocation": {"latitude": lat, "longitude": lng},
+                }
+            )
+
+
 def test_request_requires_location():
     from app.schemas.toilet import AiSearchRequest
 

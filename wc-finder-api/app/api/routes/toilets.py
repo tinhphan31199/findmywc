@@ -20,7 +20,7 @@ from app.repositories.toilet_repository import (
     search_nearby, search_nearby_with_total, count_nearby, items_by_ids)
 from app.services import elastic_service
 from app.services.place_search_service import resolve_places
-from app.services.ai_search_service import normalize_criteria
+from app.services.ai_search_service import normalize_criteria, resolve_search_origin
 from app.services.gamification_service import (
     ACTION_TOILET_ADDED,
     get_gamification_summary,
@@ -193,12 +193,14 @@ def ai_search(request: Request, body: AiSearchRequest,
               db: Session = Depends(get_db)):
     """AI Search (SPEC §4): server re-validate JSON từ Gemini Nano rồi truy vấn.
 
-    Tâm tìm luôn là body.location — vị trí client gửi kèm fix định vị thật.
-    Toạ độ model tự bịa không có chỗ trong schema nên không thể lái kết quả.
+    Tâm tìm ưu tiên `currentLocation` (GPS hiện tại của người dùng) nếu client
+    gửi kèm, nếu không dùng `location`; cả hai đều từ fix định vị thật, còn
+    toạ độ model tự bịa không có chỗ trong schema nên không thể lái kết quả.
     """
     params, ignored = normalize_criteria(body.criteria)
+    lat, lng = resolve_search_origin(body.location, body.current_location)
     resp = _nearby_search(
-        db, lat=body.location.latitude, lng=body.location.longitude,
+        db, lat=lat, lng=lng,
         limit=body.limit, offset=0, gender=None,
         place_lat=None, place_lng=None, **params,
     )
