@@ -624,14 +624,11 @@ function FanCard({
         </View>
       </ReanimatedAnimated.View>
       {caption ? (
-        <Text
-          style={styles.postcap}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.78}
-        >
-          {caption}
-        </Text>
+        <View style={styles.postcapWrap}>
+          <Text style={styles.postcap} numberOfLines={2}>
+            {caption}
+          </Text>
+        </View>
       ) : null}
     </ReanimatedAnimated.View>
   );
@@ -1342,7 +1339,9 @@ export function CityOverviewView({
                         ]}
                       >
                         <View style={styles.postcardArtSkeleton} />
-                        <View style={styles.postcardCapSkeleton} />
+                        <View style={styles.postcapWrap}>
+                          <View style={styles.postcardCapSkeleton} />
+                        </View>
                         {isFront ? <View style={styles.stampSkeleton} /> : null}
                       </View>
                     );
@@ -2265,9 +2264,9 @@ const styles = StyleSheet.create({
     top: 0,
     left: 0,
     width: 112,
-    height: 128,
-    paddingTop: 5,
-    paddingBottom: 18,
+    height: 138,
+    paddingTop: 4,
+    paddingBottom: 12,
     paddingHorizontal: 5,
     borderRadius: 11,
     backgroundColor: colors.surface,
@@ -2301,7 +2300,7 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   postcardArt: {
-    height: 82,
+    height: 78,
     borderRadius: 7,
     overflow: "hidden",
     backgroundColor: colors.mint,
@@ -2315,7 +2314,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   postcardArtSkeleton: {
-    height: 82,
+    height: 78,
     borderRadius: 7,
     backgroundColor: "rgba(255,235,241,0.95)",
   },
@@ -2324,7 +2323,7 @@ const styles = StyleSheet.create({
     height: 10,
     borderRadius: 5,
     alignSelf: "center",
-    marginTop: 5,
+    marginTop: 3,
     backgroundColor: "rgba(166,52,99,0.10)",
   },
   stampWrap: {
@@ -2360,12 +2359,16 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.9)",
   },
+  postcapWrap: {
+    flex: 1,
+    marginTop: 3,
+    justifyContent: "center",
+  },
   postcap: {
-    marginTop: 5,
     fontFamily: fonts.extraBold,
-    fontSize: 14,
-    lineHeight: 17,
-    letterSpacing: -0.28,
+    fontSize: 13,
+    lineHeight: 18,
+    letterSpacing: -0.12,
     color: colors.ink,
     textAlign: "center",
     includeFontPadding: false,
