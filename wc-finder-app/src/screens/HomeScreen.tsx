@@ -20,6 +20,7 @@ import {
   type MapViewRef,
 } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
+import { useQuery } from "@tanstack/react-query";
 import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useIsFocused, useNavigation } from "@react-navigation/native";
@@ -34,7 +35,8 @@ import { PlaceRow } from "../components/PlaceRow";
 import { GoongMapFallback } from "../components/GoongMapFallback";
 import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import { HomeMapLayers, HomeUserDot } from "../components/home/HomeMapLayers";
-import { MascotBubble } from "../components/home/MascotBubble";
+import { CityOverviewSheet } from "../components/home/CityOverviewSheet";
+import { CityPulsePod } from "../components/home/CityPulsePod";
 import { GpsGlyph, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
@@ -65,7 +67,10 @@ import { useEtaEstimates } from "../hooks/useEtaEstimates";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
 import { downloadOfflineArea } from "../services/offlineSync";
+import { overviewStatsQueryKey, statsApi } from "../services/stats";
+import { userApi } from "../services/user";
 import { useConnectivity } from "../stores/connectivity";
+import { useFavorites } from "../stores/favorites";
 import { useHistory } from "../stores/history";
 import { useOffline } from "../stores/offline";
 import { useSettings } from "../stores/settings";
@@ -74,6 +79,13 @@ import { useMapStore } from "../stores/mapStore";
 import { askPermission } from "../stores/permissionDialog";
 import { useToast } from "../stores/toast";
 import { openLocationSettings } from "../utils/permissions";
+import { requireLogin } from "../utils/requireAuth";
+import {
+  favoritePostcards,
+  formatCitySticker,
+  formatOverviewCount,
+  formatRadius,
+} from "../utils/cityOverview";
 import {
   colors,
   fonts,
@@ -223,11 +235,21 @@ export function HomeScreen() {
     offline,
     offlineCachedAt,
     offlineTotalSaved,
+    dataUpdatedAt,
+    place,
   } = useNearbyToilets();
   const online = useConnectivity((s) => s.online);
   const downloading = useOffline((s) => s.downloading);
   const downloadProgress = useOffline((s) => s.downloadProgress);
   const savedCount = useOffline((s) => Object.keys(s.toilets).length);
+  const offlineHydrated = useOffline((s) => s.hydrated);
+  const lastDownload = useOffline((s) => s.lastDownload);
+  const favoriteItems = useFavorites((s) => s.items);
+  const favoriteLoaded = useFavorites((s) => s.loaded);
+  const historyItems = useHistory((s) => s.items);
+  const historyLoaded = useHistory((s) => s.loaded);
+  const signedIn = useSession((s) => s.signedIn);
+  const userId = useSession((s) => s.userId);
   const center = useMapStore((s) => s.center);
   const userLocation = useMapStore((s) => s.userLocation);
   const gpsOrigin = useMapStore((s) => s.gpsOrigin);
@@ -241,20 +263,75 @@ export function HomeScreen() {
   const defaultRadius = useSettings((s) => s.defaultRadius);
   const autoFind = useSettings((s) => s.autoFind);
 
+  const statsQuery = useQuery({
+    queryKey: overviewStatsQueryKey,
+    queryFn: () => statsApi.overview(),
+    staleTime: 5 * 60_000,
+  });
+  const meStatsQuery = useQuery({
+    queryKey: ["me-stats", userId],
+    queryFn: () => userApi.stats(),
+    staleTime: 60_000,
+    enabled: signedIn,
+  });
+  const statsLoading =
+    statsQuery.data == null &&
+    (statsQuery.isLoading || statsQuery.isFetching);
+  const statsError =
+    statsQuery.data == null && statsQuery.isError && !statsQuery.isFetching;
+  const statsUpdatedAt =
+    statsQuery.data != null && statsQuery.dataUpdatedAt > 0
+      ? statsQuery.dataUpdatedAt
+      : null;
+  const hasNearbyData = dataUpdatedAt > 0;
+  const nearbyCount = hasNearbyData ? total : null;
+  const nearbyLoading = isLoading && !hasNearbyData;
+  const nearbyError = isError && !hasNearbyData;
+  const nearbyUpdatedAt = hasNearbyData ? dataUpdatedAt : null;
+  const radiusLabel = formatRadius(filters.radius);
+  const podNearbyLabel =
+    nearbyCount != null
+      ? `${formatOverviewCount(nearbyCount)} quanh đây${
+          radiusLabel ? ` · ${radiusLabel}` : ""
+        }`
+      : nearbyError
+        ? "Chưa tải được quanh đây"
+        : "Đang tìm quanh đây";
+  const favoriteNames = useMemo(
+    () => favoritePostcards(favoriteItems),
+    [favoriteItems],
+  );
+  const meStats = meStatsQuery.data;
+  const journeyLoading =
+    signedIn &&
+    meStats == null &&
+    (meStatsQuery.isLoading || meStatsQuery.isFetching);
+  const journeyError =
+    signedIn &&
+    meStats == null &&
+    meStatsQuery.isError &&
+    !meStatsQuery.isFetching;
+  const journeyContributions = meStats
+    ? (meStats.gamification?.contributions ?? meStats.contributions ?? null)
+    : null;
+
   const listRef = useRef<BottomSheet>(null);
   const filterRef = useRef<BottomSheet>(null);
   const addrRef = useRef<BottomSheet>(null);
   const startRef = useRef<BottomSheet>(null);
+  const overviewRef = useRef<BottomSheet>(null);
   // Sheet tìm WC theo địa chỉ đang mở: ẩn topbar Home để không hiện
   // 2 thanh tìm kiếm cùng lúc.
   const [addrOpen, setAddrOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
+  const [overviewOpen, setOverviewOpen] = useState(false);
   // Đăng ký các sheet với stack Back của MainTabs: hardware Back đóng sheet
   // trên cùng thay vì bật dialog thoát app.
   useSheetBack(listOpen, () => listRef.current?.close());
   useSheetBack(addrOpen, () => addrRef.current?.close());
   useSheetBack(startOpen, () => startRef.current?.close());
+  useSheetBack(overviewOpen, () => overviewRef.current?.close());
   const mapRef = useRef<MapViewRef>(null);
   const cameraRef = useRef<CameraRef>(null);
   // MLRN chỉ đọc defaultSettings một lần lúc Camera mount; chốt object một
@@ -307,11 +384,57 @@ export function HomeScreen() {
   // Region gesture gần nhất: nguồn delta cho zoom bằng nút (+/-), vì
   // setCamera không đảm bảo phát onRegionDidChange kịp cho animation ngắn.
   const lastRegionRef = useRef<{ latitudeDelta: number } | null>(null);
-  const { width: windowW, height: windowH } = useWindowDimensions();
-  // Chiều cao thật của khung Home — đo qua onLayout. Từ khi BottomNav là
-  // overlay, khung này phủ toàn màn hình (map chạy sau lưng nav).
-  const [rootH, setRootH] = useState(windowH);
+  const { width: windowW } = useWindowDimensions();
   const openList = useCallback(() => listRef.current?.snapToIndex(2), []);
+  const pendingOverviewAction = useRef<(() => void) | null>(null);
+  const closeOverview = useCallback(() => overviewRef.current?.close(), []);
+  const handleOverviewClosed = useCallback(() => {
+    const action = pendingOverviewAction.current;
+    pendingOverviewAction.current = null;
+    action?.();
+  }, []);
+  const runAfterOverviewClosed = useCallback((action: () => void) => {
+    pendingOverviewAction.current = action;
+    overviewRef.current?.close();
+  }, []);
+  const openOverview = useCallback(() => {
+    pendingOverviewAction.current = null;
+    setOverviewOpen(true);
+    overviewRef.current?.snapToIndex(0);
+  }, []);
+  const handleOverviewNearby = useCallback(() => {
+    runAfterOverviewClosed(openList);
+  }, [runAfterOverviewClosed, openList]);
+  const handleOverviewFavorites = useCallback(() => {
+    runAfterOverviewClosed(() => {
+      if (
+        requireLogin(
+          () => navigation.navigate("Login"),
+          "xem địa điểm yêu thích",
+        )
+      ) {
+        useSession.getState().setTab("favorites");
+      }
+    });
+  }, [runAfterOverviewClosed, navigation]);
+  const handleOverviewOffline = useCallback(() => {
+    runAfterOverviewClosed(() => navigation.navigate("Settings"));
+  }, [runAfterOverviewClosed, navigation]);
+  const handleOverviewHistory = useCallback(() => {
+    runAfterOverviewClosed(() => {
+      if (
+        requireLogin(
+          () => navigation.navigate("Login"),
+          "xem lịch sử hoạt động",
+        )
+      ) {
+        navigation.navigate("History");
+      }
+    });
+  }, [runAfterOverviewClosed, navigation]);
+  const handleOverviewSignIn = useCallback(() => {
+    runAfterOverviewClosed(() => navigation.navigate("Login"));
+  }, [runAfterOverviewClosed, navigation]);
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
   // Mới vào map mà định vị đang tắt: hỏi bật đúng 1 lần mỗi lượt vào.
@@ -386,6 +509,13 @@ export function HomeScreen() {
   // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / đầy 80% màn hình.
   const listSnaps = useMemo(() => ["12%", "25%", "80%"], []);
   const area = useMapStore((s) => s.area);
+  const locationLabel = useMemo(
+    () =>
+      formatCitySticker(
+        area?.provinceName?.trim() || place?.address?.trim() || null,
+      ),
+    [area?.provinceName, place?.address],
+  );
   const areaKey = area ? `${area.latitude},${area.longitude}` : null;
   const focus = useMapStore((s) => s.focus);
   const focusSeq = useMapStore((s) => s.focusSeq);
@@ -1079,10 +1209,7 @@ export function HomeScreen() {
   }
 
   return (
-    <View
-      style={styles.root}
-      onLayout={(e) => setRootH(e.nativeEvent.layout.height)}
-    >
+    <View style={styles.root}>
       {mapConfigured ? (
         goongMapStyle ? (
           <MapView
@@ -1545,8 +1672,17 @@ export function HomeScreen() {
         </TouchableOpacity>
       </View>
 
-      <MascotBubble width={windowW} height={rootH} insetLeft={insets.left} insetTop={insets.top}
-        navClear={navClear} total={total} active={activeHome && focusedScreen} onOpen={openList} />
+      <CityPulsePod
+        total={statsQuery.data?.total_toilets ?? null}
+        nearbyLabel={podNearbyLabel}
+        favoritesCount={favoriteLoaded ? favoriteItems.length : null}
+        online={online}
+        active={activeHome && focusedScreen}
+        onPress={openOverview}
+        insetLeft={insets.left}
+        insetRight={insets.right}
+        navClear={navClear}
+      />
 
       <BottomSheet
         ref={listRef}
@@ -1773,6 +1909,64 @@ export function HomeScreen() {
         onDone={() => startRef.current?.close()}
         onOpenChange={setStartOpen}
         extraBottomPad={navClear}
+      />
+
+      <CityOverviewSheet
+        ref={overviewRef}
+        onOpenChange={setOverviewOpen}
+        onClosed={handleOverviewClosed}
+        onRequestClose={closeOverview}
+        onOpenNearby={handleOverviewNearby}
+        onOpenFavorites={handleOverviewFavorites}
+        onOpenOffline={handleOverviewOffline}
+        onOpenHistory={handleOverviewHistory}
+        onSignIn={handleOverviewSignIn}
+        stats={{
+          total: statsQuery.data?.total_toilets ?? null,
+          loading: statsLoading,
+          error: statsError,
+          updatedAt: statsUpdatedAt,
+          onRetry: () => void statsQuery.refetch(),
+        }}
+        nearby={{
+          count: nearbyCount,
+          loading: nearbyLoading,
+          error: nearbyError,
+          offline,
+          radiusMeters: filters.radius,
+          updatedAt: nearbyUpdatedAt,
+        }}
+        favorites={{
+          names: favoriteNames,
+          count: favoriteItems.length,
+          loaded: favoriteLoaded,
+        }}
+        history={{
+          items: historyItems,
+          loaded: historyLoaded,
+        }}
+        journey={{
+          signedIn,
+          loading: journeyLoading,
+          error: journeyError,
+          gamification: signedIn ? (meStats?.gamification ?? null) : null,
+          contributions: signedIn ? journeyContributions : null,
+          onRetry: () => void meStatsQuery.refetch(),
+        }}
+        offline={{
+          savedCount,
+          hydrated: offlineHydrated,
+          downloading,
+          downloadProgress,
+          lastDownloadCount: lastDownload?.count ?? null,
+        }}
+        locationLabel={locationLabel}
+        online={online}
+        width={windowW}
+        topInset={insets.top}
+        insetLeft={insets.left}
+        insetRight={insets.right}
+        navClear={navClear}
       />
     </View>
   );

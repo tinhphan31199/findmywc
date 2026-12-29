@@ -26,6 +26,7 @@ from app.api.routes.provinces import router as provinces_router
 from app.api.routes.provinces import ward_router as wards_router
 from app.api.routes.places import router as places_router
 from app.api.routes.routing import router as routing_router
+from app.api.routes.stats import router as stats_router
 from app.core.config import get_settings
 from app.core.rate_limit import limiter
 
@@ -259,6 +260,7 @@ async def log_requests(request: Request, call_next):
     return response
 app.include_router(health_router)
 app.include_router(health_router, prefix="/api/v1", include_in_schema=False)
+app.include_router(stats_router, prefix="/api/v1")
 app.include_router(toilets_router, prefix="/api/v1")
 app.include_router(parkings_router, prefix="/api/v1")
 app.include_router(affiliate_router, prefix="/api/v1")
