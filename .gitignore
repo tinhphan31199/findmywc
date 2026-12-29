@@ -30,3 +30,4 @@ wc-finder-api/.env
 wc-finder-api/secrets/*.json
 wc-finder-api/secrets/*.plist
 !wc-finder-api/secrets/.gitignore
+modules/device-ai/android/build
