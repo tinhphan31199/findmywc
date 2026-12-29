@@ -23,6 +23,7 @@ import { avatarById, frameById } from "../utils/avatar";
 import { Chevron } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { AvatarPickerModal } from "../components/AvatarPickerModal";
+import { PointsGuideSheet } from "../components/PointsGuideSheet";
 import { FlushyAvatar } from "../components/FlushyAvatar";
 import { HeroBanner } from "../components/HeroBanner";
 import { BOTTOM_NAV_HEIGHT } from "../components/BottomNav";
@@ -67,6 +68,7 @@ function dayStreak(items: HistoryEntry[]): number {
 
 export function ProfileScreen() {
   const insets = useSafeAreaInsets();
+  const navClear = BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8);
   const navigation = useNavigation<Nav>();
   const name = useSession((s) => s.name);
   const email = useSession((s) => s.email);
@@ -80,6 +82,7 @@ export function ProfileScreen() {
   const avatarLoaded = useAvatar((s) => s.loaded);
   const avatarAccountId = useAvatar((s) => s.accountId);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [pointsGuideOpen, setPointsGuideOpen] = useState(false);
   // Số liệu thật từ API theo đúng tài khoản đang login.
   const stats = useQuery({
     queryKey: ["me-stats", userId],
@@ -122,6 +125,16 @@ export function ProfileScreen() {
   const openSettings = () => {
     navigation.navigate("Settings");
   };
+  const openAddToilet = () => {
+    setPointsGuideOpen(false);
+    if (!requireLogin(goLogin, "đóng góp WC mới")) return;
+    navigation.navigate("Checkin");
+  };
+  const openVerify = () => {
+    setPointsGuideOpen(false);
+    if (!requireLogin(goLogin, "xác minh địa điểm")) return;
+    navigation.navigate("NearbyMap");
+  };
 
   const logout = () => {
     useNotiDialog.getState().show({
@@ -149,8 +162,6 @@ export function ProfileScreen() {
           paddingTop: insets.top + spacing.sm,
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          // Đáy khung dừng ở mép trên BottomNav (nav là overlay).
-          paddingBottom: BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
         },
       ]}
     >
@@ -172,7 +183,7 @@ export function ProfileScreen() {
         style={styles.scroll}
         contentContainerStyle={[
           styles.content,
-          { paddingBottom: spacing.xl },
+          { paddingBottom: spacing.xl + navClear },
         ]}
         showsVerticalScrollIndicator={false}
       >
@@ -227,6 +238,20 @@ export function ProfileScreen() {
               ? `Còn ${gam?.points_to_next ?? 0} điểm nữa để lên ${next.name}!`
               : "Bạn đã đạt cấp Guardian — cộng đồng cảm ơn bạn! 🎉"}
           </Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            onPress={() => setPointsGuideOpen(true)}
+            style={styles.pointsCta}
+            accessibilityRole="button"
+            accessibilityLabel="Gợi ý cách tăng điểm đóng góp"
+            accessibilityHint="Mở các cách kiếm thêm điểm"
+          >
+            <View style={styles.pointsCtaIcon}>
+              <ArtIcon name="star" size={18} />
+            </View>
+            <Text style={styles.pointsCtaText}>Gợi ý cách tăng điểm</Text>
+            <Chevron direction="right" size={11} color={colors.primaryDeep} />
+          </TouchableOpacity>
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
@@ -360,6 +385,15 @@ export function ProfileScreen() {
         visible={pickerOpen}
         points={availablePoints}
         onClose={() => setPickerOpen(false)}
+      />
+      <PointsGuideSheet
+        visible={pointsGuideOpen}
+        summary={gam}
+        loading={stats.isPending && !gam}
+        signedIn={signedIn}
+        onAddToilet={openAddToilet}
+        onVerify={openVerify}
+        onClose={() => setPointsGuideOpen(false)}
       />
     </View>
   );
@@ -524,6 +558,35 @@ const styles = StyleSheet.create({
   },
   fill: { backgroundColor: colors.primary, borderRadius: 6 },
   levelHint: { fontSize: 12, lineHeight: 16, fontFamily: fonts.regular, color: colors.body },
+  pointsCta: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua30,
+  },
+  pointsCtaIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 10,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  pointsCtaText: {
+    flex: 1,
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    color: colors.primaryDeep,
+  },
   stats: {
     flexDirection: "row",
     alignSelf: "stretch",

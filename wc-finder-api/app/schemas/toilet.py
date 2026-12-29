@@ -208,3 +208,4 @@ class NearbyResponse(BaseModel):
     items: list[NearbyItem]
     total: int
     place: ResolvedPlace | None = None
+    places: list[ResolvedPlace] | None = None

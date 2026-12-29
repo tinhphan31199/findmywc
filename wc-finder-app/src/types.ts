@@ -38,6 +38,7 @@ export interface NearbyResponse {
   items: NearbyToilet[];
   total: number;
   place?: ResolvedPlace | null;
+  places?: ResolvedPlace[] | null;
 }
 
 export interface ToiletFeatures {

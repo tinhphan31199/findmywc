@@ -17,6 +17,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function NotificationsScreen() {
   const insets = useSafeAreaInsets();
+  const navClear = BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8);
   const navigation = useNavigation<Nav>();
   // Mọi thông báo thật đều đọc từ store trung tâm.
   const items = useNotifications((s) => s.items);
@@ -52,8 +53,6 @@ export function NotificationsScreen() {
           paddingTop: insets.top + spacing.sm,
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          // Đáy khung dừng ở mép trên BottomNav (nav là overlay).
-          paddingBottom: BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
         },
       ]}
     >
@@ -110,16 +109,19 @@ export function NotificationsScreen() {
         </View>
       )}
       {items.length === 0 ? (
-        <EmptyArtCard
-          source={NOTIFICATIONS_EMPTY_BG.source}
-          title="Chưa có thông báo nào"
-          desc="WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!"
-          onPressCta={() => setTabMain("home")}
-        />
+        <View style={[styles.emptyWrap, { paddingBottom: navClear }]}>
+          <EmptyArtCard
+            source={NOTIFICATIONS_EMPTY_BG.source}
+            title="Chưa có thông báo nào"
+            desc="WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!"
+            onPressCta={() => setTabMain("home")}
+          />
+        </View>
       ) : (
         <NotiList
           data={visible}
           onPress={handlePress}
+          navClear={navClear}
           emptyText={tab === "unread" ? "Không còn thông báo chưa đọc. 🎉" : undefined}
         />
       )}
@@ -129,6 +131,7 @@ export function NotificationsScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.canvas },
+  emptyWrap: { flex: 1 },
   header: {
     flexDirection: "row",
     alignItems: "center",

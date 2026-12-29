@@ -5,7 +5,7 @@ import { useConnectivity } from "../stores/connectivity";
 import { useMapStore } from "../stores/mapStore";
 import { useOffline } from "../stores/offline";
 import { distanceMeters } from "../utils/distance";
-import type { NearbyResponse, NearbyToilet } from "../types";
+import type { NearbyResponse, NearbyToilet, ResolvedPlace } from "../types";
 
 function useDebounced<T>(value: T, delayMs: number): T {
   const [v, setV] = useState(value);
@@ -18,6 +18,7 @@ function useDebounced<T>(value: T, delayMs: number): T {
 
 const FIRST_PAGE = 20;
 const NEXT_PAGE = 10;
+const EMPTY_PLACES: ResolvedPlace[] = [];
 
 interface NearbyPage extends NearbyResponse {
   offline?: {
@@ -49,7 +50,12 @@ async function localFallback(
 // Spec section 22: debounce 300-500ms on map move, query by map center.
 // Phân trang: trang đầu 20, kéo xuống nối thêm mỗi lần 10.
 // q: từ khoá tìm kiếm text — BE xử lý (Elasticsearch, fallback ILIKE).
-export function useNearbyToilets(q?: string) {
+// selectedPlace: địa điểm user chọn trong các kết quả trùng tên; BE tìm WC
+// quanh toạ độ này thay vì tự chọn ứng viên gần nhất.
+export function useNearbyToilets(
+  q?: string,
+  selectedPlace?: ResolvedPlace | null,
+) {
   const center = useMapStore((s) => s.center);
   const filters = useMapStore((s) => s.filters);
   const debounced = useDebounced(center, 400);
@@ -67,6 +73,8 @@ export function useNearbyToilets(q?: string) {
       filters.toilet_type,
       filters.sort,
       q ?? null,
+      selectedPlace?.latitude ?? null,
+      selectedPlace?.longitude ?? null,
     ],
     queryFn: async ({ pageParam }): Promise<NearbyPage> => {
       if (!debounced) throw new Error("missing map center");
@@ -85,6 +93,12 @@ export function useNearbyToilets(q?: string) {
           pageParam === 0 ? FIRST_PAGE : NEXT_PAGE,
           pageParam,
           q,
+          selectedPlace
+            ? {
+                latitude: selectedPlace.latitude,
+                longitude: selectedPlace.longitude,
+              }
+            : null,
         );
         useOffline.getState().cacheNearbyItems(res.items);
         return res;
@@ -112,8 +126,21 @@ export function useNearbyToilets(q?: string) {
   const resolvedPlace = query.data?.pages[0]?.place ?? null;
   // Data placeholder vẫn thuộc query cũ — ẩn địa danh cũ cho tới khi có
   // kết quả mới, nhưng vẫn giữ nguyên thứ tự/khoảng cách server trả về.
-  const place = query.isPlaceholderData ? null : resolvedPlace;
+  // Khi user vừa chọn địa điểm khác, giữ địa điểm đó hiển thị trong lúc tải.
+  const place = query.isPlaceholderData
+    ? (selectedPlace ?? null)
+    : resolvedPlace;
   const hasResolvedPlace = resolvedPlace != null;
+  const pagePlaces = query.data?.pages[0]?.places;
+  const places = useMemo<ResolvedPlace[]>(() => {
+    if (!query.isPlaceholderData) {
+      if (Array.isArray(pagePlaces) && pagePlaces.length > 0) {
+        return pagePlaces;
+      }
+      return resolvedPlace ? [resolvedPlace] : EMPTY_PLACES;
+    }
+    return selectedPlace ? [selectedPlace] : EMPTY_PLACES;
+  }, [query.isPlaceholderData, pagePlaces, resolvedPlace, selectedPlace]);
 
   // Khoảng cách/thời gian đi bộ hiển thị luôn tính từ vị trí GPS của
   // người dùng (không phải tâm bản đồ) — kéo map không làm số này đổi.
@@ -166,6 +193,7 @@ export function useNearbyToilets(q?: string) {
     items,
     total,
     place,
+    places,
     dataCenter,
     offline,
     offlineCachedAt,

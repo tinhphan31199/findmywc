@@ -99,17 +99,19 @@ export const Noti = memo(function Noti({
 export function NotiList({
   data,
   onPress,
+  navClear = 0,
   emptyText = "Chưa có thông báo nào.",
 }: {
   data: Notice[];
   onPress?: (item: Notice) => void;
+  navClear?: number;
   emptyText?: string;
 }) {
   return (
     <FlatList
       data={data}
       keyExtractor={(n) => n.id}
-      contentContainerStyle={styles.list}
+      contentContainerStyle={[styles.list, { paddingBottom: spacing.xl + navClear }]}
       ListEmptyComponent={
         <View style={styles.empty}>
           <View style={styles.emptyTile}>
@@ -127,7 +129,7 @@ export function NotiList({
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: spacing.xl, gap: 12 },
+  list: { paddingHorizontal: 16, paddingTop: 12, gap: 12 },
   // Thẻ trắng bo 20; chưa đọc viền aqua + bóng, đã đọc phẳng hơn.
   card: {
     flexDirection: "row",

@@ -103,11 +103,11 @@ def test_nearby_resolves_place_radios(monkeypatch, client, db_override):
     monkeypatch.setattr(toilets_routes, "cache_get", lambda key: None)
     monkeypatch.setattr(toilets_routes, "cache_set", lambda *a, **k: None)
     monkeypatch.setattr(
-        toilets_routes, "resolve_place",
-        lambda q, lat, lng: {
+        toilets_routes, "resolve_places",
+        lambda q, lat, lng: [{
             "name": "Công viên Tao Đàn", "address": "Quận 1, TP. Hồ Chí Minh",
             "latitude": 10.779, "longitude": 106.692, "source": "GOONG",
-        })
+        }])
 
     def fake_with_total(db, lat, lng, radius, limit, *args, **kwargs):
         captured.update(lat=lat, lng=lng, q=kwargs.get("q"))
@@ -130,10 +130,167 @@ def test_nearby_resolves_place_radios(monkeypatch, client, db_override):
     body = r.json()
     assert body["place"]["name"] == "Công viên Tao Đàn"
     assert body["place"]["latitude"] == 10.779
+    assert body["places"][0]["name"] == "Công viên Tao Đàn"
     assert body["items"][0]["ward"] == "Phường Bến Nghé"
     assert body["items"][0]["landmarks"] == "Công viên Tao Đàn"
     assert captured["lat"] == 10.779 and captured["lng"] == 106.692
     assert captured["q"] is None
+
+
+def test_resolve_places_collects_same_name_and_dedupes(monkeypatch):
+    from app.services import goong_service, place_search_service
+
+    cached = {}
+    monkeypatch.setattr(place_search_service, "cache_get", lambda key: None)
+    monkeypatch.setattr(
+        place_search_service, "cache_set",
+        lambda key, value, ttl=0: cached.update(key=key, value=value, ttl=ttl))
+    monkeypatch.setattr(
+        place_search_service, "get_settings",
+        lambda: SimpleNamespace(GOONG_API_KEY="dummy"))
+    monkeypatch.setattr(
+        goong_service, "autocomplete",
+        lambda q, api_key, lat=None, lng=None, timeout=10: {
+            "predictions": [
+                {"place_id": "far", "description": "Chợ Bến Thành"},
+                {"place_id": "near", "description": "Chợ Bến Thành, Quận 1"},
+                {"place_id": "dup", "description": "Chợ Bến Thành"},
+            ]
+        })
+
+    details = {
+        "far": ("Chợ Bến Thành", "Quận 5, TP. Hồ Chí Minh", 10.756, 106.680),
+        "near": ("Chợ Bến Thành", "Phường Bến Thành, Quận 1", 10.7725, 106.6980),
+        "dup": ("Chợ Bến Thành", "Phường Bến Thành, Quận 1", 10.7726, 106.6981),
+    }
+
+    def fake_detail(place_id, api_key, timeout=10):
+        name, address, lat, lng = details[place_id]
+        return {"result": {
+            "name": name,
+            "formatted_address": address,
+            "geometry": {"location": {"lat": lat, "lng": lng}},
+        }}
+
+    monkeypatch.setattr(goong_service, "place_detail", fake_detail)
+    out = place_search_service.resolve_places("Chợ Bến Thành", 10.77, 106.70)
+    assert [p["address"] for p in out] == [
+        "Phường Bến Thành, Quận 1",
+        "Quận 5, TP. Hồ Chí Minh",
+    ]
+    assert all(p["name"] == "Chợ Bến Thành" for p in out)
+    assert cached["value"] == out
+    assert cached["ttl"] == place_search_service.PLACES_CACHE_TTL
+
+
+def test_resolve_places_falls_back_to_nominatim_multiple(monkeypatch):
+    from app.services import place_search_service
+
+    monkeypatch.setattr(place_search_service, "cache_get", lambda key: None)
+    monkeypatch.setattr(place_search_service, "cache_set", lambda *a, **k: None)
+    monkeypatch.setattr(
+        place_search_service, "get_settings",
+        lambda: SimpleNamespace(GOONG_API_KEY=None))
+    calls = []
+
+    def fake_get(url, params=None, headers=None, timeout=None, **kwargs):
+        calls.append({"url": url, "params": params, "headers": headers})
+        return _resp(url, [
+            {
+                "name": "Chợ Bến Thành",
+                "display_name": "Chợ Bến Thành, Quận 5, TP. Hồ Chí Minh",
+                "lat": "10.756", "lon": "106.680",
+            },
+            {
+                "name": "Chợ Bến Thành",
+                "display_name": "Chợ Bến Thành, Phường Bến Thành, Quận 1",
+                "lat": "10.7725", "lon": "106.698",
+            },
+            {
+                "name": "Chợ Khác",
+                "display_name": "Chợ Khác, Quận 3",
+                "lat": "10.780", "lon": "106.690",
+            },
+        ])
+
+    monkeypatch.setattr(place_search_service.httpx, "get", fake_get)
+    out = place_search_service.resolve_places("Chợ Bến Thành", 10.77, 106.70)
+    assert len(out) == 2
+    assert out[0]["address"].startswith("Chợ Bến Thành, Phường Bến Thành")
+    assert out[1]["latitude"] == 10.756
+    assert calls[0]["params"]["countrycodes"] == "vn"
+    assert calls[0]["params"]["limit"] == 5
+
+
+def test_nearby_returns_multiple_places_and_honors_selection(
+    monkeypatch, client, db_override
+):
+    captured = []
+    places = [
+        {
+            "name": "Chợ Bến Thành", "address": "Phường Bến Thành, Quận 1",
+            "latitude": 10.7725, "longitude": 106.6980, "source": "GOONG",
+        },
+        {
+            "name": "Chợ Bến Thành", "address": "Quận 5, TP. Hồ Chí Minh",
+            "latitude": 10.7560, "longitude": 106.6800, "source": "GOONG",
+        },
+    ]
+    monkeypatch.setattr(toilets_routes, "cache_get", lambda key: None)
+    monkeypatch.setattr(toilets_routes, "cache_set", lambda *a, **k: None)
+    monkeypatch.setattr(
+        toilets_routes, "resolve_places",
+        lambda q, lat, lng: places)
+
+    def fake_with_total(db, lat, lng, radius, limit, *args, **kwargs):
+        captured.append({"lat": lat, "lng": lng, "q": kwargs.get("q")})
+        return ([], 0)
+
+    monkeypatch.setattr(toilets_routes, "search_nearby_with_total", fake_with_total)
+    db_override(object())
+
+    r = client.get("/api/v1/toilets/nearby", params={
+        "lat": 10.77, "lng": 106.70, "q": "Chợ Bến Thành"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["places"]) == 2
+    assert body["place"]["address"] == "Phường Bến Thành, Quận 1"
+    assert captured[-1] == {"lat": 10.7725, "lng": 106.6980, "q": None}
+
+    r = client.get("/api/v1/toilets/nearby", params={
+        "lat": 10.77, "lng": 106.70, "q": "Chợ Bến Thành",
+        "place_lat": 10.7560, "place_lng": 106.6800})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert len(body["places"]) == 2
+    assert body["place"]["address"] == "Quận 5, TP. Hồ Chí Minh"
+    assert captured[-1] == {"lat": 10.7560, "lng": 106.6800, "q": None}
+
+
+def test_nearby_uses_selected_coords_when_resolution_empty(
+    monkeypatch, client, db_override
+):
+    captured = {}
+    monkeypatch.setattr(toilets_routes, "cache_get", lambda key: None)
+    monkeypatch.setattr(toilets_routes, "cache_set", lambda *a, **k: None)
+    monkeypatch.setattr(
+        toilets_routes, "resolve_places",
+        lambda q, lat, lng: [])
+
+    def fake_with_total(db, lat, lng, radius, limit, *args, **kwargs):
+        captured.update(lat=lat, lng=lng, q=kwargs.get("q"))
+        return ([], 0)
+
+    monkeypatch.setattr(toilets_routes, "search_nearby_with_total", fake_with_total)
+    db_override(object())
+    r = client.get("/api/v1/toilets/nearby", params={
+        "lat": 10.77, "lng": 106.70, "q": "Chợ Bến Thành",
+        "place_lat": 10.756, "place_lng": 106.68})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["place"]["latitude"] == 10.756
+    assert body["place"]["source"] == "SELECTED"
+    assert captured == {"lat": 10.756, "lng": 106.68, "q": None}
 
 
 def test_sql_search_includes_ward_and_landmarks():

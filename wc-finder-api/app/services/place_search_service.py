@@ -8,10 +8,17 @@ import logging
 import math
 import re
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from app.core.cache import PLACES_CACHE_TTL, cache_get, cache_set, places_resolve_key
+from app.core.cache import (
+    PLACES_CACHE_TTL,
+    cache_get,
+    cache_set,
+    places_resolve_key,
+    places_resolve_many_key,
+)
 from app.core.config import get_settings
 from app.services import goong_service
 
@@ -124,6 +131,39 @@ def _result(name, address, lat, lng, source):
     }
 
 
+def _goong_candidate(query: str, meaningful: list[str], pred, api_key: str):
+    if not isinstance(pred, dict):
+        return None
+    place_id = pred.get("place_id")
+    if not place_id:
+        return None
+    try:
+        detail = goong_service.place_detail(
+            place_id, api_key, timeout=TIMEOUT_SECONDS)
+    except Exception as exc:
+        log.info("goong detail failed (fallback): %s", type(exc).__name__)
+        return None
+    result = detail.get("result") if isinstance(detail, dict) else None
+    if not isinstance(result, dict):
+        return None
+    geometry = result.get("geometry") or {}
+    loc = geometry.get("location") if isinstance(geometry, dict) else None
+    if not isinstance(loc, dict):
+        return None
+    structured = pred.get("structured_formatting") or {}
+    name = result.get("name") or (
+        structured.get("main_text") if isinstance(structured, dict) else None
+    ) or pred.get("description") or result.get("formatted_address")
+    address = (
+        result.get("formatted_address")
+        or result.get("address")
+        or (pred.get("description") if pred.get("description") != name else None)
+    )
+    if not _candidate_matches(query, meaningful, name or "", address or ""):
+        return None
+    return _result(name, address, loc.get("lat"), loc.get("lng"), "GOONG")
+
+
 def _from_goong(query: str, meaningful: list[str], lat, lng) -> dict | None:
     s = get_settings()
     api_key = (s.GOONG_API_KEY or "").strip()
@@ -139,46 +179,53 @@ def _from_goong(query: str, meaningful: list[str], lat, lng) -> dict | None:
     if not isinstance(predictions, list):
         return None
     for pred in predictions[:5]:
-        if not isinstance(pred, dict):
-            continue
-        place_id = pred.get("place_id")
-        if not place_id:
-            continue
-        try:
-            detail = goong_service.place_detail(
-                place_id, api_key, timeout=TIMEOUT_SECONDS)
-        except Exception as exc:
-            log.info("goong detail failed (fallback): %s", type(exc).__name__)
-            continue
-        result = detail.get("result") if isinstance(detail, dict) else None
-        if not isinstance(result, dict):
-            continue
-        geometry = result.get("geometry") or {}
-        loc = geometry.get("location") if isinstance(geometry, dict) else None
-        if not isinstance(loc, dict):
-            continue
-        structured = pred.get("structured_formatting") or {}
-        name = result.get("name") or (
-            structured.get("main_text") if isinstance(structured, dict) else None
-        ) or pred.get("description") or result.get("formatted_address")
-        address = (
-            result.get("formatted_address")
-            or result.get("address")
-            or (pred.get("description") if pred.get("description") != name else None)
-        )
-        if not _candidate_matches(query, meaningful, name or "", address or ""):
-            continue
-        out = _result(name, address, loc.get("lat"), loc.get("lng"), "GOONG")
+        out = _goong_candidate(query, meaningful, pred, api_key)
         if out:
             return out
     return None
 
 
-def _from_nominatim(query: str, meaningful: list[str], lat, lng) -> dict | None:
+def _collect_goong(query: str, meaningful: list[str], lat, lng,
+                   limit: int) -> list[dict]:
+    """Lấy nhiều ứng viên trùng tên từ Goong (autocomplete + detail song song)."""
+    s = get_settings()
+    api_key = (s.GOONG_API_KEY or "").strip()
+    if not api_key:
+        return []
+    try:
+        data = goong_service.autocomplete(
+            query, api_key, lat=lat, lng=lng, timeout=TIMEOUT_SECONDS)
+    except Exception as exc:
+        log.info("goong autocomplete failed (fallback): %s", type(exc).__name__)
+        return []
+    predictions = data.get("predictions") if isinstance(data, dict) else None
+    if not isinstance(predictions, list) or not predictions:
+        return []
+    preds = predictions[:limit]
+    found: list[dict] = []
+    # Autocomplete không trả toạ độ -> phải gọi detail từng gợi ý; chạy song
+    # song để không cộng dồn latency khi có nhiều địa điểm trùng tên.
+    with ThreadPoolExecutor(max_workers=min(5, len(preds))) as pool:
+        futures = [
+            pool.submit(_goong_candidate, query, meaningful, pred, api_key)
+            for pred in preds
+        ]
+        for future in futures:
+            try:
+                out = future.result()
+            except Exception as exc:
+                log.info("goong detail failed (fallback): %s", type(exc).__name__)
+                continue
+            if out:
+                found.append(out)
+    return found
+
+
+def _nominatim_search(query: str, lat, lng, limit: int) -> list:
     params = {
         "q": query,
         "format": "jsonv2",
-        "limit": 5,
+        "limit": limit,
         "accept-language": "vi",
         "countrycodes": "vn",
     }
@@ -196,20 +243,106 @@ def _from_nominatim(query: str, meaningful: list[str], lat, lng) -> dict | None:
         data = resp.json()
     except Exception as exc:
         log.info("nominatim resolve failed (fail-soft): %s", type(exc).__name__)
-        return None
+        return []
     if not isinstance(data, list):
+        return []
+    return data[:limit]
+
+
+def _nominatim_candidate(query: str, meaningful: list[str], item):
+    if not isinstance(item, dict):
         return None
-    for item in data[:5]:
-        if not isinstance(item, dict):
-            continue
-        display = item.get("display_name") or ""
-        name = item.get("name") or (display.split(",")[0] if display else "")
-        if not _candidate_matches(query, meaningful, name or "", display):
-            continue
-        out = _result(name, display, item.get("lat"), item.get("lon"), "NOMINATIM")
+    display = item.get("display_name") or ""
+    name = item.get("name") or (display.split(",")[0] if display else "")
+    if not _candidate_matches(query, meaningful, name or "", display):
+        return None
+    return _result(name, display, item.get("lat"), item.get("lon"), "NOMINATIM")
+
+
+def _from_nominatim(query: str, meaningful: list[str], lat, lng) -> dict | None:
+    for item in _nominatim_search(query, lat, lng, 5):
+        out = _nominatim_candidate(query, meaningful, item)
         if out:
             return out
     return None
+
+
+def _collect_nominatim(query: str, meaningful: list[str], lat, lng,
+                       limit: int) -> list[dict]:
+    found: list[dict] = []
+    for item in _nominatim_search(query, lat, lng, limit):
+        out = _nominatim_candidate(query, meaningful, item)
+        if out:
+            found.append(out)
+    return found
+
+
+def _distance_m(lat1: float, lng1: float, lat2: float, lng2: float) -> float:
+    r = 6371000.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dphi = math.radians(lat2 - lat1)
+    dlambda = math.radians(lng2 - lng1)
+    h = (
+        math.sin(dphi / 2) ** 2
+        + math.cos(p1) * math.cos(p2) * math.sin(dlambda / 2) ** 2
+    )
+    return 2 * r * math.asin(min(1.0, math.sqrt(h)))
+
+
+def _dedupe_places(places: list[dict]) -> list[dict]:
+    # Cùng một địa điểm có thể xuất hiện ở nhiều prediction/source; gộp theo
+    # khoảng cách < 60m để giữ danh sách chọn gọn.
+    out: list[dict] = []
+    for place in places:
+        if any(
+            _distance_m(
+                place["latitude"], place["longitude"],
+                kept["latitude"], kept["longitude"],
+            ) < 60.0
+            for kept in out
+        ):
+            continue
+        out.append(place)
+    return out
+
+
+def _sort_by_distance(places: list[dict], lat, lng) -> list[dict]:
+    la, lo = _coords(lat, lng)
+    if la is None or lo is None:
+        return places
+    return sorted(
+        places,
+        key=lambda p: _distance_m(la, lo, p["latitude"], p["longitude"]),
+    )
+
+
+def resolve_places(query: str, lat: float | None = None,
+                   lng: float | None = None, limit: int = 5) -> list[dict]:
+    """Trả các địa điểm khớp query (gần vị trí user trước), tối đa `limit`."""
+    q = (query or "").strip()
+    if not q or len(q) > 100 or is_generic_query(q):
+        return []
+    limit = max(1, min(int(limit), 5))
+    meaningful = _meaningful_tokens(q)
+    key = places_resolve_many_key(q, lat, lng)
+    cached = cache_get(key)
+    if isinstance(cached, list):
+        valid = [
+            item for item in cached
+            if isinstance(item, dict)
+            and _coords(item.get("latitude"), item.get("longitude"))[0] is not None
+            and (item.get("name") or "").strip()
+        ]
+        if valid:
+            return valid[:limit]
+    found = _collect_goong(q, meaningful, lat, lng, limit)
+    if not found:
+        found = _collect_nominatim(q, meaningful, lat, lng, limit)
+    found = _dedupe_places(found)[:limit]
+    if found:
+        found = _sort_by_distance(found, lat, lng)
+        cache_set(key, found, ttl=PLACES_CACHE_TTL)
+    return found
 
 
 def resolve_place(query: str, lat: float | None = None,

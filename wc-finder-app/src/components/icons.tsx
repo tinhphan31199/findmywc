@@ -881,6 +881,246 @@ export function GearGlyph({
   );
 }
 
+// Quán cà phê: tách mặt cười + quai + hơi nước sky + đĩa lót.
+export function CoffeeGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Hơi nước */}
+      <View style={bar(8.2 * u, 1.2 * u, 2 * u, 3.4 * u, 1 * u, SKY)} />
+      <View style={bar(13.6 * u, 1.2 * u, 2 * u, 3.4 * u, 1 * u, SKY)} />
+      {/* Quai tách */}
+      <View style={bar(15.4 * u, 9.6 * u, 5.8 * u, 6.2 * u, 3.1 * u, fill, B)} />
+      {/* Thân tách */}
+      <View
+        style={{
+          position: "absolute",
+          left: 4.4 * u,
+          top: 7.4 * u,
+          width: 12.8 * u,
+          height: 11.8 * u,
+          borderTopLeftRadius: 1.6 * u,
+          borderTopRightRadius: 1.6 * u,
+          borderBottomLeftRadius: 6 * u,
+          borderBottomRightRadius: 6 * u,
+          backgroundColor: fill,
+          borderWidth: 2,
+          borderColor: color,
+        }}
+      />
+      {/* Mặt cà phê */}
+      <View style={bar(6.4 * u, 9.4 * u, 8.8 * u, 2.2 * u, 1.1 * u, PEACH)} />
+      {/* Mắt */}
+      <View style={dot(7.75 * u, 12.3 * u, 1.9 * u, color)} />
+      <View style={dot(11.95 * u, 12.3 * u, 1.9 * u, color)} />
+      {/* Má hồng */}
+      <View style={bar(6.6 * u, 14.3 * u, 2.2 * u, 1.4 * u, 0.7 * u, BLUSH)} />
+      <View style={bar(12.8 * u, 14.3 * u, 2.2 * u, 1.4 * u, 0.7 * u, BLUSH)} />
+      {/* Miệng cười */}
+      <View
+        style={{
+          position: "absolute",
+          left: 9.4 * u,
+          top: 14.2 * u,
+          width: 2.8 * u,
+          height: 2.1 * u,
+          borderBottomWidth: 2,
+          borderColor: color,
+          borderRadius: 1.8 * u,
+        }}
+      />
+      {/* Đĩa lót */}
+      <View style={bar(3.2 * u, 19.3 * u, 15.2 * u, 2.4 * u, 1.2 * u, color)} />
+    </Frame>
+  );
+}
+
+// Nhà hàng: tô mặt cười + vành đào + hơi nước sky + chân tô.
+export function FoodGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Hơi nước */}
+      <View style={bar(8.2 * u, 1.2 * u, 2 * u, 3.2 * u, 1 * u, SKY)} />
+      <View style={bar(13.6 * u, 1.2 * u, 2 * u, 3.2 * u, 1 * u, SKY)} />
+      {/* Thân tô */}
+      <View
+        style={{
+          position: "absolute",
+          left: 3 * u,
+          top: 8.6 * u,
+          width: 18 * u,
+          height: 11 * u,
+          borderTopLeftRadius: 2 * u,
+          borderTopRightRadius: 2 * u,
+          borderBottomLeftRadius: 8.2 * u,
+          borderBottomRightRadius: 8.2 * u,
+          backgroundColor: fill,
+          borderWidth: 2,
+          borderColor: color,
+        }}
+      />
+      {/* Vành tô */}
+      <View style={bar(2.4 * u, 7.4 * u, 19.2 * u, 3.6 * u, 1.8 * u, PEACH, B)} />
+      {/* Mắt */}
+      <View style={dot(8.2 * u, 12.5 * u, 1.9 * u, color)} />
+      <View style={dot(13.9 * u, 12.5 * u, 1.9 * u, color)} />
+      {/* Má hồng */}
+      <View style={bar(6.4 * u, 14.5 * u, 2.2 * u, 1.4 * u, 0.7 * u, BLUSH)} />
+      <View style={bar(15.4 * u, 14.5 * u, 2.2 * u, 1.4 * u, 0.7 * u, BLUSH)} />
+      {/* Miệng cười */}
+      <View
+        style={{
+          position: "absolute",
+          left: 10.4 * u,
+          top: 14.3 * u,
+          width: 3.2 * u,
+          height: 2.2 * u,
+          borderBottomWidth: 2,
+          borderColor: color,
+          borderRadius: 1.8 * u,
+        }}
+      />
+      {/* Chân tô */}
+      <View style={bar(9 * u, 19.8 * u, 6 * u, 2.2 * u, 1.1 * u, color)} />
+    </Frame>
+  );
+}
+
+// Xe buýt / bến tàu: xe mặt cười + kính sky + dải mint + bánh xe có trục.
+export function BusGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Thân xe */}
+      <View style={bar(3.2 * u, 4.2 * u, 17.6 * u, 14.6 * u, 4 * u, fill, B)} />
+      {/* Kính trước có mặt cười */}
+      <View style={bar(5.8 * u, 6.2 * u, 12.4 * u, 5.6 * u, 2 * u, SKY)} />
+      <View style={dot(8.4 * u, 7.8 * u, 1.9 * u, color)} />
+      <View style={dot(13.7 * u, 7.8 * u, 1.9 * u, color)} />
+      <View
+        style={{
+          position: "absolute",
+          left: 10.5 * u,
+          top: 9.3 * u,
+          width: 3 * u,
+          height: 1.5 * u,
+          borderBottomWidth: 2,
+          borderColor: color,
+          borderRadius: 1.4 * u,
+        }}
+      />
+      {/* Dải mint */}
+      <View style={bar(5.8 * u, 12.4 * u, 12.4 * u, 1.8 * u, 0.9 * u, MINT)} />
+      {/* Đèn xe */}
+      <View style={dot(6.6 * u, 14.9 * u, 1.8 * u, PEACH)} />
+      <View style={dot(15.6 * u, 14.9 * u, 1.8 * u, PEACH)} />
+      {/* Bánh xe */}
+      <View style={dot(6.2 * u, 17.4 * u, 4.6 * u, color)} />
+      <View style={dot(13.2 * u, 17.4 * u, 4.6 * u, color)} />
+      <View style={dot(7.5 * u, 18.7 * u, 2 * u, fill)} />
+      <View style={dot(14.5 * u, 18.7 * u, 2 * u, fill)} />
+    </Frame>
+  );
+}
+
+// Công viên: cây mặt cười + thân đào + bụi cỏ aqua.
+export function ParkGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Thân cây */}
+      <View style={bar(10.4 * u, 14 * u, 3.2 * u, 7.2 * u, 1.4 * u, PEACH, B)} />
+      {/* Tán lá */}
+      <View
+        style={{
+          position: "absolute",
+          left: 3.6 * u,
+          top: 1.6 * u,
+          width: 16.8 * u,
+          height: 16.8 * u,
+          borderRadius: 8.4 * u,
+          backgroundColor: MINT,
+          borderWidth: 2,
+          borderColor: color,
+        }}
+      />
+      {/* Mắt */}
+      <View style={dot(8.7 * u, 8.3 * u, 1.9 * u, color)} />
+      <View style={dot(13.4 * u, 8.3 * u, 1.9 * u, color)} />
+      {/* Má hồng */}
+      <View style={bar(6.9 * u, 10.4 * u, 2.2 * u, 1.4 * u, 0.7 * u, BLUSH)} />
+      <View style={bar(14.9 * u, 10.4 * u, 2.2 * u, 1.4 * u, 0.7 * u, BLUSH)} />
+      {/* Miệng cười */}
+      <View
+        style={{
+          position: "absolute",
+          left: 10.3 * u,
+          top: 10 * u,
+          width: 3.4 * u,
+          height: 2.4 * u,
+          borderBottomWidth: 2,
+          borderColor: color,
+          borderRadius: 1.8 * u,
+        }}
+      />
+      {/* Bụi cỏ */}
+      <View style={bar(4.5 * u, 20.8 * u, 4 * u, 1.8 * u, 0.9 * u, AQUA)} />
+      <View style={bar(15.5 * u, 20.8 * u, 4 * u, 1.8 * u, 0.9 * u, AQUA)} />
+    </Frame>
+  );
+}
+
+// Bệnh viện: tòa nhà + biển tròn chữ thập + cửa vòm mint + cửa sổ sky.
+export function HospitalGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      {/* Tòa nhà */}
+      <View style={bar(4.4 * u, 6 * u, 15.2 * u, 15.2 * u, 3 * u, fill, B)} />
+      {/* Cửa sổ */}
+      <View style={bar(6.6 * u, 13.2 * u, 2.8 * u, 2.8 * u, 1 * u, SKY)} />
+      <View style={bar(14.6 * u, 13.2 * u, 2.8 * u, 2.8 * u, 1 * u, SKY)} />
+      {/* Cửa vòm */}
+      <View
+        style={{
+          position: "absolute",
+          left: 9.8 * u,
+          top: 15.8 * u,
+          width: 4.4 * u,
+          height: 5.4 * u,
+          borderTopLeftRadius: 2.2 * u,
+          borderTopRightRadius: 2.2 * u,
+          backgroundColor: MINT,
+        }}
+      />
+      {/* Biển tròn + chữ thập */}
+      <View style={bar(8 * u, 3.4 * u, 8 * u, 8 * u, 4 * u, colors.surface, B)} />
+      <View style={bar(11.2 * u, 5.4 * u, 1.6 * u, 4 * u, 0.8 * u, colors.closed)} />
+      <View style={bar(10 * u, 6.6 * u, 4 * u, 1.6 * u, 0.8 * u, colors.closed)} />
+    </Frame>
+  );
+}
+
+// Khác: khung bo tròn + 3 chấm mặt cười.
+export function MoreGlyph({ size = 24, color = colors.primaryDark, fill = colors.surface }: GlyphProps) {
+  const u = size / 24;
+  const B = { w: 2, color };
+  return (
+    <Frame size={size}>
+      <View style={bar(3.6 * u, 5.4 * u, 16.8 * u, 13.6 * u, 4.6 * u, fill, B)} />
+      <View style={dot(6.9 * u, 10.8 * u, 2.4 * u, color)} />
+      <View style={dot(10.8 * u, 10.8 * u, 2.4 * u, color)} />
+      <View style={dot(14.7 * u, 10.8 * u, 2.4 * u, color)} />
+    </Frame>
+  );
+}
+
 // Nút back chuẩn toàn app: vòng tròn trắng 44 + mũi tên 3D kawaii + bóng mềm.
 export function BackButton({
   onPress,

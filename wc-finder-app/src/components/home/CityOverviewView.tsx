@@ -26,6 +26,7 @@ import ReanimatedAnimated, {
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withRepeat,
   withSpring,
   withTiming,
   type SharedValue,
@@ -449,9 +450,9 @@ type FanPlacement = "back" | "mid" | "front";
 // mượt back → mid → front khi vuốt thẻ trên cùng ra phải.
 function fanPose(placement: FanPlacement, narrow: boolean) {
   "worklet";
-  if (placement === "back") return { x: 0, y: 4, rotate: -11 };
-  if (placement === "mid") return { x: narrow ? 18 : 20, y: -1, rotate: 4 };
-  return { x: narrow ? 22 : 25, y: 6, rotate: -3 };
+  if (placement === "back") return { x: 0, y: 8, rotate: -12 };
+  if (placement === "mid") return { x: narrow ? 16 : 20, y: -2, rotate: 5 };
+  return { x: narrow ? 24 : 29, y: 6, rotate: -3.5 };
 }
 
 function fanTransform(
@@ -499,6 +500,8 @@ function FanCard({
   dragX,
   topSV,
   enter,
+  wobble,
+  reducedMotion,
 }: {
   index: number;
   variant: PostcardVariant;
@@ -509,6 +512,8 @@ function FanCard({
   dragX: SharedValue<number>;
   topSV: SharedValue<number>;
   enter: SharedValue<number>;
+  wobble: SharedValue<number>;
+  reducedMotion: boolean;
 }) {
   const slot = (index - top + FAN_SIZE) % FAN_SIZE;
   const isFront = slot === 0;
@@ -530,6 +535,13 @@ function FanCard({
     const dim = ghost ? FAN_GHOST_OPACITY : 1;
     const raw = dragX.value;
     const p = Math.min(1, Math.max(0, raw / FAN_COMMIT_X));
+    // Rung lệch pha giữa các thẻ; dịu về tư thế tĩnh khi kéo thẻ hoặc giảm chuyển động.
+    const calm = 1 - Math.min(1, Math.abs(raw) / 14);
+    const w = (reducedMotion ? 0 : wobble.value) * calm;
+    const phase = index * 2.1;
+    const angle = w * Math.PI * 2;
+    const wave = (Math.cos(phase) - Math.cos(angle + phase)) / 2;
+    const lift = (Math.cos(phase + 1.3) - Math.cos(angle + phase + 1.3)) / 2;
     if (role === 0) {
       const fade =
         raw <= FAN_FADE_FROM
@@ -538,10 +550,10 @@ function FanCard({
       return {
         opacity: dim * fade,
         transform: [
-          { translateX: front.x + raw },
-          { translateY: front.y - p * 1.5 },
-          { rotate: `${front.rotate + raw * FAN_DRAG_TILT}deg` },
-          { scale: 1 + p * 0.035 },
+          { translateX: front.x + raw + wave * 1.6 },
+          { translateY: front.y - p * 1.5 + lift * 2 },
+          { rotate: `${front.rotate + raw * FAN_DRAG_TILT + wave * 3.8}deg` },
+          { scale: 1 + p * 0.035 + wave * 0.014 },
         ],
       };
     }
@@ -550,9 +562,11 @@ function FanCard({
       return {
         opacity: dim,
         transform: [
-          { translateX: mid.x + (front.x - mid.x) * q },
-          { translateY: mid.y + (front.y - mid.y) * q },
-          { rotate: `${mid.rotate + (front.rotate - mid.rotate) * q}deg` },
+          { translateX: mid.x + (front.x - mid.x) * q + wave * 1.3 },
+          { translateY: mid.y + (front.y - mid.y) * q + lift * 1.6 },
+          {
+            rotate: `${mid.rotate + (front.rotate - mid.rotate) * q + wave * 2.8}deg`,
+          },
         ],
       };
     }
@@ -560,12 +574,17 @@ function FanCard({
     return {
       opacity: dim * e,
       transform: [
-        { translateX: back.x + (mid.x - back.x) * q + (1 - e) * 14 },
-        { translateY: back.y + (mid.y - back.y) * q },
-        { rotate: `${back.rotate + (mid.rotate - back.rotate) * q}deg` },
+        {
+          translateX:
+            back.x + (mid.x - back.x) * q + (1 - e) * 14 + wave * 1.1,
+        },
+        { translateY: back.y + (mid.y - back.y) * q + lift * 1.4 },
+        {
+          rotate: `${back.rotate + (mid.rotate - back.rotate) * q + wave * 3.2}deg`,
+        },
       ],
     };
-  }, [ghost, index, narrow]);
+  }, [ghost, index, narrow, reducedMotion, wobble]);
 
   const stampStyle = useAnimatedStyle(() => {
     const role = ((index - topSV.value) % FAN_SIZE + FAN_SIZE) % FAN_SIZE;
@@ -591,7 +610,7 @@ function FanCard({
         ]}
       >
         {isEmptyFront ? (
-          <AppIcon name="heart" size={22} color={colors.blushDeep} />
+          <AppIcon name="heart" size={26} color={colors.blushDeep} />
         ) : !ghost ? (
           <PostcardArt variant={variant} />
         ) : null}
@@ -601,7 +620,7 @@ function FanCard({
         style={[styles.stampWrap, stampStyle]}
       >
         <View style={styles.stamp}>
-          <AppIcon name="heart" size={10} color={colors.surface} />
+          <AppIcon name="heart" size={11} color={colors.surface} />
         </View>
       </ReanimatedAnimated.View>
       {caption ? (
@@ -623,11 +642,13 @@ function PostcardFan({
   count,
   narrow,
   reducedMotion,
+  active,
 }: {
   names: string[];
   count: number;
   narrow: boolean;
   reducedMotion: boolean;
+  active: boolean;
 }) {
   const [top, setTop] = useState(0);
   const dragX = useSharedValue(0);
@@ -636,6 +657,25 @@ function PostcardFan({
   const startX = useSharedValue(0);
   const busy = useSharedValue(0);
   const synced = useSharedValue(1);
+  const wobble = useSharedValue(0);
+
+  useEffect(() => {
+    if (!active || reducedMotion) {
+      cancelAnimation(wobble);
+      wobble.value = 0;
+      return;
+    }
+    wobble.value = 0;
+    wobble.value = withRepeat(
+      withTiming(1, { duration: 1400, easing: ReanimatedEasing.linear }),
+      -1,
+      false,
+    );
+    return () => {
+      cancelAnimation(wobble);
+      wobble.value = 0;
+    };
+  }, [active, reducedMotion, wobble]);
 
   const advanceTop = useCallback(() => {
     setTop((prev) => (prev + 1) % FAN_SIZE);
@@ -787,6 +827,8 @@ function PostcardFan({
             dragX={dragX}
             topSV={topSV}
             enter={enter}
+            wobble={wobble}
+            reducedMotion={reducedMotion}
           />
         ))}
       </ReanimatedAnimated.View>
@@ -858,6 +900,7 @@ export function CityOverviewView({
   const narrow = width <= 360;
   const ctaScale = useRef(new Animated.Value(1)).current;
   const ctaBob = useRef(new Animated.Value(0)).current;
+  const ctaGlow = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     if (!active) ctaScale.setValue(1);
@@ -867,40 +910,97 @@ export function CityOverviewView({
   useEffect(() => {
     if (!ctaBobOn) {
       ctaBob.setValue(0);
+      ctaGlow.setValue(0);
       return;
     }
-    // Nhún nhẹ định kỳ để icon Flushy "sống" và mời gọi người dùng bấm.
-    const loop = Animated.loop(
+    // Nhấp nhô 2 nhịp dứt khoát + vòng sáng thở nhẹ để icon Flushy nổi bật, mời gọi bấm.
+    const bobLoop = Animated.loop(
       Animated.sequence([
         Animated.timing(ctaBob, {
           toValue: 1,
-          duration: 420,
+          duration: 300,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.timing(ctaBob, {
+          toValue: 0,
+          duration: 360,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(ctaBob, {
+          toValue: 0.42,
+          duration: 170,
           easing: Easing.out(Easing.quad),
           useNativeDriver: true,
         }),
         Animated.timing(ctaBob, {
           toValue: 0,
-          duration: 520,
+          duration: 200,
+          easing: Easing.in(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.delay(900),
+      ]),
+    );
+    const glowLoop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(ctaGlow, {
+          toValue: 1,
+          duration: 1000,
+          easing: Easing.out(Easing.quad),
+          useNativeDriver: true,
+        }),
+        Animated.timing(ctaGlow, {
+          toValue: 0,
+          duration: 1200,
           easing: Easing.inOut(Easing.quad),
           useNativeDriver: true,
         }),
-        Animated.delay(2800),
+        Animated.delay(400),
       ]),
     );
-    loop.start();
+    bobLoop.start();
+    glowLoop.start();
     return () => {
-      loop.stop();
+      bobLoop.stop();
+      glowLoop.stop();
       ctaBob.setValue(0);
+      ctaGlow.setValue(0);
     };
-  }, [ctaBobOn, ctaBob]);
+  }, [ctaBobOn, ctaBob, ctaGlow]);
 
+  const ctaHop = ctaBob.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0, -6],
+  });
+  const ctaBobScale = ctaBob.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.06],
+  });
   const mascotLift = ctaBob.interpolate({
     inputRange: [0, 1],
     outputRange: [0, -2],
   });
   const mascotTilt = ctaBob.interpolate({
     inputRange: [0, 1],
-    outputRange: ["0deg", "-4deg"],
+    outputRange: ["0deg", "-6deg"],
+  });
+  const mascotPop = ctaBob.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.05],
+  });
+  const badgePop = ctaBob.interpolate({
+    inputRange: [0, 1],
+    outputRange: [1, 1.16],
+  });
+  const haloScale = ctaGlow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.96, 1.26],
+  });
+  const haloOpacity = ctaGlow.interpolate({
+    inputRange: [0, 1],
+    outputRange: [0.12, 0.6],
   });
 
   const animateCta = (toValue: number, duration: number) => {
@@ -1043,7 +1143,12 @@ export function CityOverviewView({
                 </View>
               )}
             </View>
-            <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
+            <Animated.View
+              style={{
+                transform: [{ translateY: ctaHop }, { scale: ctaBobScale }],
+              }}
+            >
+              <Animated.View style={{ transform: [{ scale: ctaScale }] }}>
               <TouchableOpacity
                 style={styles.heroCta}
                 onPress={onOpenNearby}
@@ -1055,6 +1160,14 @@ export function CityOverviewView({
                 accessibilityLabel={nearbyCtaLabel}
                 testID="city-overview-nearby-cta"
               >
+                <View style={styles.heroCtaTileWrap}>
+                  <Animated.View
+                    pointerEvents="none"
+                    style={[
+                      styles.heroCtaHalo,
+                      { opacity: haloOpacity, transform: [{ scale: haloScale }] },
+                    ]}
+                  />
                 <View style={styles.heroCtaTile}>
                   <View style={styles.heroCtaFace}>
                     <Svg
@@ -1089,6 +1202,7 @@ export function CityOverviewView({
                           transform: [
                             { translateY: mascotLift },
                             { rotate: mascotTilt },
+                            { scale: mascotPop },
                           ],
                         },
                       ]}
@@ -1100,12 +1214,15 @@ export function CityOverviewView({
                       />
                     </Animated.View>
                   </View>
+                  </View>
                   {nearbyReady ? (
-                    <View style={styles.heroCtaBadge}>
+                    <Animated.View
+                      style={[styles.heroCtaBadge, { transform: [{ scale: badgePop }] }]}
+                    >
                       <Text style={styles.heroCtaBadgeText} numberOfLines={1}>
                         {formatOverviewCount(nearby.count)}
                       </Text>
-                    </View>
+                    </Animated.View>
                   ) : null}
                 </View>
                 <View style={styles.heroCtaRibbon}>
@@ -1123,6 +1240,7 @@ export function CityOverviewView({
                   </Text>
                 </View>
               </TouchableOpacity>
+              </Animated.View>
             </Animated.View>
           </View>
         </View>
@@ -1173,6 +1291,7 @@ export function CityOverviewView({
                   count={favorites.count}
                   narrow={narrow}
                   reducedMotion={reducedMotion}
+                  active={active}
                 />
               </View>
             ) : (
@@ -1911,6 +2030,20 @@ const styles = StyleSheet.create({
     flexGrow: 0,
     flexShrink: 0,
   },
+  heroCtaTileWrap: {
+    position: "relative",
+  },
+  heroCtaHalo: {
+    position: "absolute",
+    top: -5,
+    left: -5,
+    right: -5,
+    bottom: -5,
+    borderRadius: 23,
+    borderWidth: 3,
+    borderColor: "#35D6CC",
+    backgroundColor: "rgba(53,214,204,0.22)",
+  },
   heroCtaTile: {
     width: 56,
     height: 56,
@@ -1918,10 +2051,10 @@ const styles = StyleSheet.create({
     // Màu đáy tối lộ ra 4dp dưới mặt tile -> cảm giác icon 3D bấm xuống được.
     backgroundColor: colors.primaryDeep,
     shadowColor: colors.primaryDark,
-    shadowOpacity: 0.32,
-    shadowRadius: 9,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 5,
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 7 },
+    elevation: 7,
   },
   heroCtaFace: {
     height: 52,
@@ -1986,25 +2119,25 @@ const styles = StyleSheet.create({
   },
   heroCtaRibbon: {
     marginTop: -9,
-    height: 19,
-    paddingHorizontal: 9,
-    borderRadius: 10,
+    height: 21,
+    paddingHorizontal: 10,
+    borderRadius: 11,
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: colors.surface,
-    borderWidth: 1.5,
-    borderColor: "rgba(25,184,176,0.42)",
+    borderWidth: 2,
+    borderColor: "rgba(25,184,176,0.68)",
     shadowColor: colors.primaryDark,
-    shadowOpacity: 0.18,
-    shadowRadius: 5,
+    shadowOpacity: 0.26,
+    shadowRadius: 6,
     shadowOffset: { width: 0, height: 3 },
-    elevation: 3,
+    elevation: 5,
   },
   heroCtaRibbonText: {
     fontFamily: fonts.extraBold,
-    fontSize: 11,
-    lineHeight: 13,
-    letterSpacing: -0.11,
+    fontSize: 12,
+    lineHeight: 14,
+    letterSpacing: -0.12,
     color: colors.primaryDeep,
     includeFontPadding: false,
   },
@@ -2055,7 +2188,7 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   favCard: {
-    minHeight: 142,
+    minHeight: 174,
     paddingTop: 14,
     paddingBottom: 14,
     paddingLeft: 14,
@@ -2118,42 +2251,42 @@ const styles = StyleSheet.create({
     color: colors.berry,
   },
   fan: {
-    width: 112,
-    height: 112,
+    width: 150,
+    height: 146,
     flexGrow: 0,
     flexShrink: 0,
     position: "relative",
   },
   fanNarrow: {
-    width: 104,
+    width: 142,
   },
   postcard: {
     position: "absolute",
     top: 0,
     left: 0,
-    width: 84,
-    height: 104,
-    paddingTop: 4,
-    paddingBottom: 17,
-    paddingHorizontal: 4,
-    borderRadius: 9,
+    width: 112,
+    height: 128,
+    paddingTop: 5,
+    paddingBottom: 18,
+    paddingHorizontal: 5,
+    borderRadius: 11,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.9)",
     shadowColor: colors.berry,
-    shadowOpacity: 0.17,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 7 },
-    elevation: 2,
-  },
-  postcardNarrow: {
-    width: 80,
-  },
-  postcardFront: {
     shadowOpacity: 0.22,
     shadowRadius: 10,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 4,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 3,
+  },
+  postcardNarrow: {
+    width: 104,
+  },
+  postcardFront: {
+    shadowOpacity: 0.3,
+    shadowRadius: 13,
+    shadowOffset: { width: 0, height: 11 },
+    elevation: 6,
   },
   postcardGhost: {
     backgroundColor: "#FFF2F6",
@@ -2168,8 +2301,8 @@ const styles = StyleSheet.create({
     elevation: 1,
   },
   postcardArt: {
-    height: 61,
-    borderRadius: 6,
+    height: 82,
+    borderRadius: 7,
     overflow: "hidden",
     backgroundColor: colors.mint,
   },
@@ -2182,57 +2315,57 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   postcardArtSkeleton: {
-    height: 61,
-    borderRadius: 6,
+    height: 82,
+    borderRadius: 7,
     backgroundColor: "rgba(255,235,241,0.95)",
   },
   postcardCapSkeleton: {
-    width: 44,
-    height: 8,
-    borderRadius: 4,
+    width: 54,
+    height: 10,
+    borderRadius: 5,
     alignSelf: "center",
     marginTop: 5,
     backgroundColor: "rgba(166,52,99,0.10)",
   },
   stampWrap: {
     position: "absolute",
-    top: 1,
-    right: 1,
-    width: 21,
-    height: 21,
+    top: 2,
+    right: 2,
+    width: 24,
+    height: 24,
   },
   stamp: {
-    width: 21,
-    height: 21,
-    borderRadius: 10.5,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: colors.blushDeep,
     borderWidth: 1,
     borderColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
     shadowColor: colors.berry,
-    shadowOpacity: 0.22,
+    shadowOpacity: 0.24,
     shadowRadius: 3,
     shadowOffset: { width: 0, height: 3 },
     elevation: 2,
   },
   stampSkeleton: {
     position: "absolute",
-    top: 1,
-    right: 1,
-    width: 21,
-    height: 21,
-    borderRadius: 10.5,
+    top: 2,
+    right: 2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: "rgba(255,158,187,0.4)",
     borderWidth: 1,
     borderColor: "rgba(255,255,255,0.9)",
   },
   postcap: {
-    marginTop: 4,
+    marginTop: 5,
     fontFamily: fonts.extraBold,
-    fontSize: 11,
-    lineHeight: 12,
-    letterSpacing: -0.22,
+    fontSize: 14,
+    lineHeight: 17,
+    letterSpacing: -0.28,
     color: colors.ink,
     textAlign: "center",
     includeFontPadding: false,

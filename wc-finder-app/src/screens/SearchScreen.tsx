@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Keyboard,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,8 +15,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation, useRoute, type RouteProp } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { PlaceRow } from "../components/PlaceRow";
+import { PlacePickerSheet } from "../components/PlacePickerSheet";
 import { ArtButton } from "../components/ArtButton";
-import { BackButton, XMark } from "../components/icons";
+import { BackButton, Chevron, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
@@ -25,7 +27,7 @@ import { useConnectivity } from "../stores/connectivity";
 import { useHistory } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
 import { useSettings } from "../stores/settings";
-import type { NearbyToilet } from "../types";
+import type { NearbyToilet, ResolvedPlace } from "../types";
 import { timeAgo } from "../utils/format";
 import { SEARCH_MAX, sanitizeText } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
@@ -46,10 +48,20 @@ export function SearchScreen() {
     const t = setTimeout(() => setDebouncedQ(q), 300);
     return () => clearTimeout(t);
   }, [q]);
+  const queryText = debouncedQ.trim();
+  // Địa điểm user chọn khi có nhiều kết quả trùng tên; reset theo từ khóa.
+  const [pick, setPick] = useState<{
+    query: string;
+    place: ResolvedPlace;
+  } | null>(null);
+  const activePick = pick && pick.query === queryText ? pick.place : null;
+  const [pickerOpen, setPickerOpen] = useState(false);
   const {
     items,
     total,
     place,
+    places,
+    isPlaceholderData,
     isLoading,
     isFetching,
     isError,
@@ -60,7 +72,38 @@ export function SearchScreen() {
     offline,
     offlineCachedAt,
     offlineTotalSaved,
-  } = useNearbyToilets(debouncedQ.trim() || undefined);
+  } = useNearbyToilets(queryText || undefined, activePick);
+  // Giữ danh sách ứng viên trong lúc tải lại sau khi đổi địa điểm để nút
+  // "N địa điểm" không nhấp nháy; chỉ nhận list mới khi query đã xong.
+  const [placeChoices, setPlaceChoices] = useState<{
+    query: string;
+    places: ResolvedPlace[];
+  }>({ query: "", places: [] });
+  useEffect(() => {
+    if (!isPlaceholderData && queryText && places.length > 0) {
+      setPlaceChoices({ query: queryText, places });
+    }
+  }, [isPlaceholderData, places, queryText]);
+  const choices = useMemo(() => {
+    if (!queryText) return [];
+    if (!isPlaceholderData && places.length > 0) return places;
+    if (placeChoices.query === queryText && placeChoices.places.length > 0) {
+      return placeChoices.places;
+    }
+    return places;
+  }, [queryText, isPlaceholderData, places, placeChoices]);
+  const openPicker = useCallback(() => {
+    Keyboard.dismiss();
+    setPickerOpen(true);
+  }, []);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+  const handlePickPlace = useCallback(
+    (p: ResolvedPlace) => {
+      setPick({ query: queryText, place: p });
+      setPickerOpen(false);
+    },
+    [queryText],
+  );
   const online = useConnectivity((s) => s.online);
   // Chỉ quay spinner khi người dùng thực sự kéo làm mới; refetch nền
   // (focus lại, đổi filter...) không được làm spinner hiện giữa màn.
@@ -114,7 +157,6 @@ export function SearchScreen() {
     [items, popular, showSuggest],
   );
 
-  const queryText = debouncedQ.trim();
   const hasQueryFilter = Boolean(q.trim() || hasActiveFilters);
   let countText: string;
   if (isLoading && items.length === 0) {
@@ -137,6 +179,24 @@ export function SearchScreen() {
         ? `${items.length}/${total} địa điểm gần bạn`
         : `${items.length} địa điểm gần bạn`;
   }
+
+  const placeContent = place ? (
+    <>
+      <View style={styles.placeBarIcon}>
+        <ArtIcon name="pin" size={18} />
+      </View>
+      <View style={styles.placeBarBody}>
+        <Text style={styles.placeBarName} numberOfLines={1}>
+          {place.name}
+        </Text>
+        {place.address ? (
+          <Text style={styles.placeBarAddress} numberOfLines={1}>
+            {place.address}
+          </Text>
+        ) : null}
+      </View>
+    </>
+  ) : null;
 
   return (
     <View
@@ -280,6 +340,40 @@ export function SearchScreen() {
         )}
       </ScrollView>
 
+      {place ? (
+        choices.length > 1 ? (
+          <TouchableOpacity
+            onPress={openPicker}
+            activeOpacity={0.8}
+            style={styles.placeBar}
+            accessibilityRole="button"
+            accessibilityLabel={`WC quanh ${place.name}${
+              place.address ? `, ${place.address}` : ""
+            }. ${choices.length} địa điểm trùng tên. Chạm để chọn địa điểm khác.`}
+            accessibilityHint="Mở danh sách địa điểm cùng tên"
+          >
+            {placeContent}
+            <View style={styles.placeBarAction}>
+              <Text style={styles.placeBarActionText}>
+                {choices.length} địa điểm
+              </Text>
+              <Chevron direction="down" size={10} color={colors.primaryDeep} />
+            </View>
+          </TouchableOpacity>
+        ) : (
+          <View
+            style={styles.placeBar}
+            accessible
+            accessibilityRole="summary"
+            accessibilityLabel={`WC quanh ${place.name}${
+              place.address ? `, ${place.address}` : ""
+            }. Khoảng cách tính từ địa điểm này.`}
+          >
+            {placeContent}
+          </View>
+        )
+      ) : null}
+
       <View style={styles.countRow}>
         <Text style={styles.count}>{countText}</Text>
         {/* Đang tìm từ khoá mới nhưng vẫn hiện kết quả cũ (placeholder):
@@ -292,35 +386,6 @@ export function SearchScreen() {
           <ActivityIndicator size="small" color={colors.primary} />
         ) : null}
       </View>
-
-      {place ? (
-        <View
-          style={styles.placeBanner}
-          accessible
-          accessibilityRole="summary"
-          accessibilityLabel={`WC quanh ${place.name}${
-            place.address ? `, ${place.address}` : ""
-          }. Khoảng cách tính từ địa điểm này.`}
-        >
-          <View style={styles.placeBannerIcon}>
-            <ArtIcon name="pin" size={22} />
-          </View>
-          <View style={styles.placeBannerBody}>
-            <Text style={styles.placeBannerEyebrow}>WC quanh địa điểm</Text>
-            <Text style={styles.placeBannerName} numberOfLines={1}>
-              {place.name}
-            </Text>
-            {place.address ? (
-              <Text style={styles.placeBannerAddress} numberOfLines={2}>
-                {place.address}
-              </Text>
-            ) : null}
-            <Text style={styles.placeBannerHint}>
-              Khoảng cách tính từ địa điểm này
-            </Text>
-          </View>
-        </View>
-      ) : null}
 
       {(offline || !online) && !isLoading ? (
         <View style={styles.offlineNote}>
@@ -508,6 +573,14 @@ export function SearchScreen() {
           }
         />
       )}
+
+      <PlacePickerSheet
+        visible={pickerOpen}
+        places={choices}
+        selected={place}
+        onSelect={handlePickPlace}
+        onClose={closePicker}
+      />
     </View>
   );
 }
@@ -610,54 +683,63 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginVertical: spacing.sm,
   },
-  placeBanner: {
+  placeBar: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
+    gap: 10,
+    minHeight: 48,
     marginHorizontal: spacing.lg,
     marginBottom: spacing.sm,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 16,
   },
-  placeBannerIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+  placeBarIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
     backgroundColor: colors.accentSoft,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
   },
-  placeBannerBody: { flex: 1, minWidth: 0, gap: 2 },
-  placeBannerEyebrow: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: fonts.bold,
-    color: colors.primaryDark,
-    textTransform: "uppercase",
-    letterSpacing: 0.4,
-  },
-  placeBannerName: {
-    fontSize: 15,
-    lineHeight: 20,
+  placeBarBody: { flex: 1, minWidth: 0, justifyContent: "center", gap: 1 },
+  placeBarName: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 14,
+    lineHeight: 18,
     fontFamily: fonts.bold,
     color: colors.ink,
   },
-  placeBannerAddress: {
+  placeBarAddress: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
     fontSize: 12,
     lineHeight: 16,
     fontFamily: fonts.regular,
     color: colors.muted,
   },
-  placeBannerHint: {
-    fontSize: 11,
-    lineHeight: 15,
-    fontFamily: fonts.medium,
-    color: colors.body,
+  placeBarAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    minHeight: 28,
+    paddingHorizontal: 8,
+    borderRadius: 999,
+    backgroundColor: colors.accentSoft,
+    flexShrink: 0,
+  },
+  placeBarActionText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDeep,
   },
   offlineNote: {
     flexDirection: "row",

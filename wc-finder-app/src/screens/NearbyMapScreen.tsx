@@ -11,6 +11,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import {
   Camera,
   LineLayer,
@@ -1404,86 +1405,106 @@ export function NearbyMapScreen() {
               </TouchableOpacity>
             </View>
           </View>
-          {/* Hàng lọc: chips cuộn ngang + nút Lọc ghim cố định bên phải. */}
+          {/* Hàng lọc gọn: một capsule trắng duy nhất gồm nhóm chip lọc nhanh,
+            nhóm lối tắt (ngăn bằng vạch dọc) cuộn ngang + nút Lọc ghim phải. */}
           <View
             style={styles.chipRow}
             onLayout={(e) => measureChrome("filter", e.nativeEvent.layout.height)}
           >
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.chips}
-              keyboardShouldPersistTaps="handled"
-              style={styles.chipScroll}
-            >
-              {area && (
+            <View style={styles.chipScrollWrap}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.chips}
+                keyboardShouldPersistTaps="handled"
+                style={styles.chipScroll}
+              >
+                {area && (
+                  <Chip
+                    label={area.wardName ?? area.provinceName ?? "Khu vực đang xem"}
+                    on
+                    onPress={() => filterRef.current?.snapToIndex(0)}
+                  />
+                )}
+                {/* Quick-filter: chỉ 2 cái dùng nhiều nhất; sort chuyển vào
+                  FilterSheet để hàng lọc gọn và dễ quét mắt. */}
                 <Chip
-                  label={area.wardName ?? area.provinceName ?? "Khu vực đang xem"}
-                  on
-                  onPress={() => filterRef.current?.snapToIndex(0)}
+                  label="Miễn phí"
+                  on={!!filters.free_only}
+                  onPress={() =>
+                    setFilters({ free_only: filters.free_only ? undefined : true })
+                  }
                 />
-              )}
-              <Chip
-                label={
-                  downloading
-                    ? `Đang lưu ${downloadProgress?.loaded ?? 0}${
-                        downloadProgress?.total ? `/${downloadProgress.total}` : ""
-                      }`
-                    : "Lưu khu vực"
-                }
-                on={false}
-                nav
-                onPress={downloadCurrentArea}
-              />
-              {/* Quick-filter: chỉ 2 cái dùng nhiều nhất + History cho user
-                cũ; sort chuyển vào FilterSheet để hàng chips đỡ phẳng. */}
-              <Chip
-                label="Miễn phí"
-                on={!!filters.free_only}
-                onPress={() =>
-                  setFilters({ free_only: filters.free_only ? undefined : true })
-                }
-              />
-              <Chip
-                label="Đang mở"
-                on={!!filters.open_now}
-                onPress={() =>
-                  setFilters({ open_now: filters.open_now ? undefined : true })
-                }
-              />
-              <Chip
-                label="Đã xem"
-                on={false}
-                nav
-                onPress={() => navigation.navigate("History")}
-              />
-              <Chip
-                label="Góc tiện ích"
-                icon="store"
-                on={false}
-                nav
-                onPress={() => navigation.navigate("AffiliateDiscover")}
-              />
-            </ScrollView>
-            {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bao giờ bị
-              cuộn khuất hay đè bởi nút Lọc. */}
+                <Chip
+                  label="Đang mở"
+                  on={!!filters.open_now}
+                  onPress={() =>
+                    setFilters({ open_now: filters.open_now ? undefined : true })
+                  }
+                />
+                <View style={styles.chipDivider} />
+                <Chip
+                  label={
+                    downloading
+                      ? `Đang lưu ${downloadProgress?.loaded ?? 0}${
+                          downloadProgress?.total ? `/${downloadProgress.total}` : ""
+                        }`
+                      : "Lưu khu vực"
+                  }
+                  on={false}
+                  nav
+                  onPress={downloadCurrentArea}
+                />
+                <Chip
+                  label="Đã xem"
+                  on={false}
+                  nav
+                  onPress={() => navigation.navigate("History")}
+                />
+                <Chip
+                  label="Góc tiện ích"
+                  icon="store"
+                  on={false}
+                  nav
+                  onPress={() => navigation.navigate("AffiliateDiscover")}
+                />
+              </ScrollView>
+              {/* Mờ mép phải để chip bị cắt không loé nửa vời sát vạch ngăn. */}
+              <View pointerEvents="none" style={styles.chipFade}>
+                <Svg width="100%" height="100%" viewBox="0 0 22 44">
+                  <Defs>
+                    <LinearGradient id="mapChipFade" x1="0" y1="0" x2="1" y2="0">
+                      <Stop offset="0" stopColor={colors.surface} stopOpacity="0" />
+                      <Stop offset="1" stopColor={colors.surface} stopOpacity="1" />
+                    </LinearGradient>
+                  </Defs>
+                  <Rect x="0" y="0" width="22" height="44" fill="url(#mapChipFade)" />
+                </Svg>
+              </View>
+            </View>
+            <View style={styles.filterDivider} />
+            {/* Xóa lọc ghim cố định ngoài vùng cuộn để không bị cuộn khuất. */}
             {activeFilterCount > 0 && (
               <TouchableOpacity
                 style={styles.clearChip}
                 onPress={() => resetFilters(defaultRadius)}
                 activeOpacity={0.8}
+                hitSlop={6}
+                accessibilityRole="button"
                 accessibilityLabel="Xóa bộ lọc"
               >
-                <XMark size={14} color={colors.error} />
+                <XMark size={13} color={colors.errorText} />
               </TouchableOpacity>
             )}
             <TouchableOpacity
               style={styles.filterBtn}
               onPress={() => filterRef.current?.snapToIndex(0)}
               activeOpacity={0.85}
+              hitSlop={4}
+              accessibilityRole="button"
               accessibilityLabel={`Lọc${activeFilterCount > 0 ? `, ${activeFilterCount} đang bật` : ""}`}
             >
-              <ArtIcon name="filter" size={22} />
+              <ArtIcon name="filter" size={20} />
               {activeFilterCount > 0 && (
                 <View style={styles.filterBadge}>
                   <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
@@ -2066,12 +2087,15 @@ function Chip({
     <TouchableOpacity
       onPress={onPress}
       activeOpacity={0.8}
+      hitSlop={{ top: 4, bottom: 4, left: 2, right: 2 }}
       style={[styles.chip, on && styles.chipOn, nav && styles.chipNav]}
       accessibilityRole={nav ? "button" : "checkbox"}
       accessibilityState={nav ? undefined : { checked: on }}
     >
       {nav && <ArtIcon name={icon} size={16} />}
-      <Text style={[styles.chipText, on && styles.chipTextOn, nav && styles.chipNavText]}>
+      <Text
+        style={[styles.chipText, on && styles.chipTextOn, nav && styles.chipNavText]}
+      >
         {label}
       </Text>
     </TouchableOpacity>
@@ -2265,113 +2289,127 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexShrink: 1,
   },
-  // Hàng lọc: scroll co giãn + nút Lọc ghim phải luôn thấy được.
-  chipRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, minWidth: 0 },
-  chipScroll: { flex: 1, minWidth: 0, flexShrink: 1 },
+  // Hàng lọc: một capsule trắng duy nhất chứa nhóm chip cuộn ngang +
+  // nút Lọc ghim bên phải, thay cho các pill rời có bóng riêng.
+  chipRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    height: 46,
+    minWidth: 0,
+    backgroundColor: colors.surface,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.line,
+    paddingLeft: 4,
+    paddingRight: 4,
+    shadowColor: colors.primaryDark,
+    shadowOpacity: 0.1,
+    shadowRadius: 14,
+    shadowOffset: { width: 0, height: 6 },
+    elevation: 3,
+  },
+  chipScrollWrap: {
+    flex: 1,
+    minWidth: 0,
+    height: "100%",
+    justifyContent: "center",
+  },
+  chipScroll: { flexGrow: 0, flexShrink: 1, minWidth: 0 },
+  chipFade: {
+    position: "absolute",
+    top: 0,
+    bottom: 0,
+    right: 0,
+    width: 22,
+  },
   chips: {
     flexDirection: "row",
-    gap: spacing.sm,
+    gap: 4,
     minWidth: 0,
-    paddingRight: spacing.xs,
     alignItems: "center",
   },
   chip: {
-    backgroundColor: colors.surface,
-    borderRadius: 999,
-    paddingVertical: spacing.xs,
-    paddingHorizontal: 14,
-    minHeight: 44,
-    justifyContent: "center",
-    flexShrink: 0,
-    borderWidth: 1,
-    borderColor: colors.line,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.08,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 4 },
-    elevation: 2,
-  },
-  chipOn: { backgroundColor: colors.primaryDark, borderColor: colors.primaryDark },
-  chipNav: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     gap: 5,
-    backgroundColor: colors.surfaceTint,
-    borderColor: outline.aqua35,
+    minHeight: 38,
+    paddingHorizontal: 12,
+    borderRadius: 999,
+    backgroundColor: colors.canvas,
+    flexShrink: 0,
+  },
+  chipOn: { backgroundColor: colors.primaryDark },
+  chipNav: { backgroundColor: "transparent", paddingHorizontal: 10 },
+  chipDivider: {
+    width: 1,
+    height: 18,
+    borderRadius: 1,
+    backgroundColor: colors.line,
+    marginHorizontal: 2,
+    flexShrink: 0,
   },
   chipNavText: { color: colors.primaryDark },
   chipText: {
     fontFamily: fonts.semiBold,
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 12,
-    lineHeight: 16,
-    color: colors.ink,
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.body,
   },
-  chipTextOn: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    color: colors.surface,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
+  // Giữ cùng font cho hai trạng thái để bề rộng chip không đổi khi bật/tắt.
+  chipTextOn: { color: colors.surface },
+  filterDivider: {
+    width: 1,
+    height: 20,
+    borderRadius: 1,
+    backgroundColor: colors.line,
+    marginLeft: 2,
+    marginRight: 5,
+    flexShrink: 0,
   },
   filterBtn: {
-    flexDirection: "row",
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     alignItems: "center",
-    gap: 6,
-    backgroundColor: colors.primaryDark,
-    borderRadius: 999,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs,
-    minHeight: 44,
     justifyContent: "center",
     flexShrink: 0,
-    borderWidth: 2,
-    borderColor: outline.white90,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.24,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 4,
+    backgroundColor: colors.primaryDark,
   },
-  filterBtnText: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontFamily: fonts.extraBold,
-    fontSize: type.caption,
-    lineHeight: 16,
-    color: colors.surface,
-  },
-  // Badge đếm filter đang bật: user luôn thấy state lọc.
+  // Badge đếm filter đang bật: gắn absolute để nút Lọc không đổi kích thước.
   filterBadge: {
-    minWidth: 18,
-    height: 18,
-    borderRadius: 9,
+    position: "absolute",
+    top: -3,
+    right: -3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
     backgroundColor: colors.surface,
     alignItems: "center",
     justifyContent: "center",
-    paddingHorizontal: 4,
+    paddingHorizontal: 3,
   },
   filterBadgeText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: type.caption,
+    fontSize: 11,
     lineHeight: 14,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.primaryDark,
   },
-  // Nút xóa lọc icon-only: tròn 44pt ghim cạnh nút Lọc.
+  // Nút xóa lọc gọn trong capsule; hitSlop nâng vùng chạm lên 44pt.
   clearChip: {
-    backgroundColor: colors.surface,
-    borderRadius: 22,
-    borderWidth: 1,
-    borderColor: colors.error,
-    width: 44,
-    height: 44,
+    backgroundColor: colors.roseBg,
+    borderRadius: 16,
+    width: 32,
+    height: 32,
     alignItems: "center",
     justifyContent: "center",
     flexShrink: 0,
+    marginRight: 4,
   },
   locationBanner: {
     position: "absolute",

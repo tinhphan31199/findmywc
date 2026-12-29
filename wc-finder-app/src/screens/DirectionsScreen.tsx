@@ -31,7 +31,7 @@ import { clearNativeCameraStop, clearNativeCameraStopOnRegionChange, easeMapCame
 import { useGoongMapStyle } from "../hooks/useGoongMapStyle";
 import { thumbUrl } from "../utils/image";
 import { getNavigationPlaceInfo, type NavigationPlaceInfo } from "../utils/navigationPlaceInfo";
-import { DASHED_ROUTE_PATTERN_PX, dashArrayForWidth } from "../utils/navigationStyle";
+import { DASHED_ROUTE_PATTERN_PX, dashArrayForWidth, routeWidth } from "../utils/navigationStyle";
 import { describeFollowingManeuver, describeManeuver } from "../utils/navigationProgress";
 import { distanceMeters } from "../utils/distance";
 import { displayPlaceName, formatDistance, formatWalking } from "../utils/format";
@@ -285,10 +285,10 @@ export function DirectionsScreen({ navigation, route }: Props) {
       }}
     >
       <Camera ref={cameraRef} defaultSettings={cameraDefaults} minZoomLevel={MIN_MAP_ZOOM} maxZoomLevel={MAX_MAP_ZOOM} />
-      {traveledLine && <ShapeSource id="directions-traveled" shape={traveledLine}><LineLayer id="directions-traveled-line" style={{ lineColor: "#98A6B8", lineWidth: 6, lineCap: "round", lineJoin: "round", ...(traveledDash ? { lineDasharray: traveledDash } : {}) }} /></ShapeSource>}
+      {traveledLine && <ShapeSource id="directions-traveled" shape={traveledLine}><LineLayer id="directions-traveled-line" style={{ lineColor: "#98A6B8", lineWidth: routeWidth(6), lineCap: "round", lineJoin: "round", ...(traveledDash ? { lineDasharray: traveledDash } : {}) }} /></ShapeSource>}
       {remainingLine && <ShapeSource id="directions-route" shape={remainingLine}>
-        <LineLayer id="directions-route-outline" style={{ lineColor: outline.white95, lineWidth: 11, lineCap: "round", lineJoin: "round", ...(outlineDash ? { lineDasharray: outlineDash } : {}) }} />
-        <LineLayer id="directions-route-line" style={{ lineColor: offline ? colors.body : ROUTE_BLUE, lineWidth: 7, lineCap: "round", lineJoin: "round", ...(routeLineDash ? { lineDasharray: routeLineDash } : {}) }} />
+        <LineLayer id="directions-route-outline" style={{ lineColor: outline.white95, lineWidth: routeWidth(11), lineCap: "round", lineJoin: "round", ...(outlineDash ? { lineDasharray: outlineDash } : {}) }} />
+        <LineLayer id="directions-route-line" style={{ lineColor: offline ? colors.body : ROUTE_BLUE, lineWidth: routeWidth(7), lineCap: "round", lineJoin: "round", ...(routeLineDash ? { lineDasharray: routeLineDash } : {}) }} />
       </ShapeSource>}
       {parkingMode && mapReady && parking.map((spot, index) => {
         const selected = selectedParkingId === spot.id;

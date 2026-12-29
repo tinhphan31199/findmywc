@@ -301,6 +301,25 @@ test('profile opens the avatar picker from the avatar corner icon and syncs poin
   assert.match(picker, /accessibilityState=\{\{\s*selected,\s*disabled: !unlocked,?\s*\}\}/);
 });
 
+test('profile shows a points guide with real earning actions and login-gated navigation', () => {
+  const profile = fs.readFileSync(path.join(root, 'src/screens/ProfileScreen.tsx'), 'utf8');
+  const sheet = fs.readFileSync(path.join(root, 'src/components/PointsGuideSheet.tsx'), 'utf8');
+  assert.match(profile, /setPointsGuideOpen\(true\)/);
+  assert.match(profile, />Gợi ý cách tăng điểm<\/Text>/);
+  assert.match(profile, /accessibilityLabel="Gợi ý cách tăng điểm đóng góp"/);
+  assert.match(profile, /<PointsGuideSheet[\s\S]*?visible=\{pointsGuideOpen\}[\s\S]*?summary=\{gam\}[\s\S]*?loading=\{stats\.isPending && !gam\}[\s\S]*?signedIn=\{signedIn\}[\s\S]*?onAddToilet=\{openAddToilet\}[\s\S]*?onVerify=\{openVerify\}/);
+  assert.match(profile, /requireLogin\(goLogin, "đóng góp WC mới"\)[\s\S]*?navigation\.navigate\("Checkin"\)/);
+  assert.match(profile, /requireLogin\(goLogin, "xác minh địa điểm"\)[\s\S]*?navigation\.navigate\("NearbyMap"\)/);
+  assert.match(sheet, /action: "TOILET_ADDED", label: "Thêm WC mới", points: 20/);
+  assert.match(sheet, /action: "TOILET_VERIFIED", label: "Xác minh địa điểm", points: 10/);
+  assert.match(sheet, /summary\?\.points_rules\?\.filter/);
+  assert.match(sheet, /Còn \$\{summary\.points_to_next\} điểm để lên \$\{next\.name\}/);
+  assert.match(sheet, /"Thêm WC mới"[\s\S]*?primary: true[\s\S]*?onPress: onAddToilet/);
+  assert.match(sheet, /"Mở bản đồ để xác minh"[\s\S]*?onPress: onVerify/);
+  assert.match(sheet, /accessibilityLabel="Đóng gợi ý tăng điểm"/);
+  assert.match(sheet, /accessibilityRole="progressbar"/);
+});
+
 test('offline cache stores nearby toilets, filters locally and synthesizes missing details', async () => {
   const s = sandbox();
   const { useOffline } = s.load('src/stores/offline.ts');
@@ -394,10 +413,26 @@ test('nearby place results keep server distances and SearchScreen shows the reso
   const types = fs.readFileSync(path.join(root, 'src/types.ts'), 'utf8');
   assert.match(types, /export interface ResolvedPlace/);
   assert.match(types, /place\?: ResolvedPlace \| null/);
+  assert.match(types, /places\?: ResolvedPlace\[\] \| null/);
   const screen = fs.readFileSync(path.join(root, 'src/screens/SearchScreen.tsx'), 'utf8');
   assert.match(screen, /placeholder="Tìm WC sạch, địa danh, phường xã/);
   assert.match(screen, /place\.name/);
   assert.match(screen, /WC quanh địa điểm/);
+});
+
+test('same-name place choices open a picker and send the selected coordinates', () => {
+  const hook = fs.readFileSync(path.join(root, 'src/hooks/useNearbyToilets.ts'), 'utf8');
+  assert.match(hook, /selectedPlace\?\.latitude \?\? null/);
+  assert.match(hook, /places,/);
+  const service = fs.readFileSync(path.join(root, 'src/services/toilets.ts'), 'utf8');
+  assert.match(service, /place_lat: place\?\.latitude/);
+  assert.match(service, /place_lng: place\?\.longitude/);
+  const screen = fs.readFileSync(path.join(root, 'src/screens/SearchScreen.tsx'), 'utf8');
+  assert.match(screen, /choices\.length > 1/);
+  assert.match(screen, /<PlacePickerSheet/);
+  const picker = fs.readFileSync(path.join(root, 'src/components/PlacePickerSheet.tsx'), 'utf8');
+  assert.match(picker, /accessibilityRole="radio"/);
+  assert.match(picker, /onSelect\(p\)/);
 });
 
 test('detail and place cards surface ward and landmarks context', () => {
@@ -1182,7 +1217,7 @@ test('directions keeps the info panel collapsed and compact during navigation', 
 });
 
 test('directions offers walking, motorbike and car with a dashed walking route', () => {
-  const { dashArrayForWidth, DASHED_ROUTE_PATTERN_PX } = sandbox().load('src/utils/navigationStyle.ts');
+  const { dashArrayForWidth, DASHED_ROUTE_PATTERN_PX, routeWidth } = sandbox().load('src/utils/navigationStyle.ts');
   const source = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
   assert.match(source, /key:\s*"foot",\s*label:\s*"Đi bộ"/);
   assert.match(source, /key:\s*"motorbike",\s*label:\s*"Xe máy"/);
@@ -1203,10 +1238,25 @@ test('directions offers walking, motorbike and car with a dashed walking route',
   assert.match(outline, /lineDasharray:\s*outlineDash/, 'walking route outline must be dashed');
   assert.match(line, /lineDasharray:\s*routeLineDash/, 'walking route line must be dashed');
   assert.match(source.slice(source.indexOf('id="directions-traveled-line"'), outlineStart), /lineDasharray:\s*traveledDash/);
-  assert.deepEqual(dashArrayForWidth(11, DASHED_ROUTE_PATTERN_PX).map((value) => value * 11), DASHED_ROUTE_PATTERN_PX);
-  assert.deepEqual(dashArrayForWidth(7, DASHED_ROUTE_PATTERN_PX).map((value) => value * 7), DASHED_ROUTE_PATTERN_PX);
-  assert.deepEqual(dashArrayForWidth(6, DASHED_ROUTE_PATTERN_PX).map((value) => value * 6), DASHED_ROUTE_PATTERN_PX);
+  for (const width of [11, 7, 6]) {
+    const scaled = dashArrayForWidth(width, DASHED_ROUTE_PATTERN_PX);
+    assert.ok(Math.abs(scaled[0] * width - DASHED_ROUTE_PATTERN_PX[0]) < 1e-9);
+    assert.ok(Math.abs(scaled[1] * width - DASHED_ROUTE_PATTERN_PX[1]) < 1e-9);
+  }
   assert.equal(dashArrayForWidth(7, null), undefined);
+  assert.ok(DASHED_ROUTE_PATTERN_PX[0] < 1, 'dash length must stay near zero so round caps render dots');
+  const casingGapPx = DASHED_ROUTE_PATTERN_PX[1] - 11;
+  assert.ok(casingGapPx > 4, 'gap must leave a visible break between 11px casing dots');
+  assert.ok(DASHED_ROUTE_PATTERN_PX[0] + DASHED_ROUTE_PATTERN_PX[1] < 24, 'dash cycle must stay compact for round dots');
+  assert.match(source, /lineWidth: routeWidth\(11\)/, 'route casing must scale with zoom');
+  assert.match(source, /lineWidth: routeWidth\(7\)/, 'route core must scale with zoom');
+  assert.match(source, /lineWidth: routeWidth\(6\)/, 'traveled track must scale with zoom');
+  const casing = routeWidth(11);
+  const core = routeWidth(7);
+  assert.deepEqual([casing[0], casing[1], casing[2]], ['interpolate', ['linear'], ['zoom']], 'zoom must stay at the top level for MapLibre Native');
+  const stops = (expression) => expression.filter((_, index) => index === 3 || index === 5 || index === 7);
+  assert.deepEqual(stops(casing), stops(core), 'casing and core must share the same zoom stops so dashes stay aligned');
+  assert.ok(casing[4] < casing[6] && casing[6] < casing[8], 'route width must scale up with zoom');
 });
 test('all 162 packaged artworks preserve approved bytes and layout metadata', () => {
   const crypto = require('node:crypto');

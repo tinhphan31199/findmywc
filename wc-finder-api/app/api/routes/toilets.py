@@ -1,3 +1,4 @@
+import math
 import uuid
 from datetime import datetime, timezone
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, HTTPException, Request
@@ -18,7 +19,7 @@ from app.models.toilet import Toilet
 from app.repositories.toilet_repository import (
     search_nearby, search_nearby_with_total, count_nearby, items_by_ids)
 from app.services import elastic_service
-from app.services.place_search_service import resolve_place
+from app.services.place_search_service import resolve_places
 from app.services.gamification_service import (
     ACTION_TOILET_ADDED,
     get_gamification_summary,
@@ -41,6 +42,27 @@ from app.workers.osm_import import parse_opening_hours
 router = APIRouter(prefix="/toilets", tags=["toilets"])
 
 
+def _pick_selected_place(places: list[dict], lat: float, lng: float):
+    """Chọn ứng viên khớp toạ độ client gửi (sai số ~300m)."""
+    best = None
+    best_d = None
+    for place in places:
+        try:
+            plat = float(place["latitude"])
+            plng = float(place["longitude"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        d = math.hypot(
+            plat - lat,
+            (plng - lng) * math.cos(math.radians(lat)),
+        )
+        if best_d is None or d < best_d:
+            best, best_d = place, d
+    if best is not None and best_d is not None and best_d <= 0.003:
+        return best
+    return None
+
+
 @router.get("/nearby")
 @limiter.limit("60/minute")
 def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Query(ge=-180, le=180),
@@ -50,6 +72,8 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
            gender: str | None = None, open_now: bool | None = None,
            toilet_type: str | None = None,
            q: str | None = Query(None, max_length=100),
+           place_lat: float | None = Query(None, ge=-90, le=90),
+           place_lng: float | None = Query(None, ge=-180, le=180),
            sort: str = Query("distance"),
            db: Session = Depends(get_db)):
     # P0 supported distance only; Phase 3 adds smart (weighted) and rating.
@@ -60,18 +84,44 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     if toilet_type:
         toilet_type = toilet_type.strip().upper()
     q = (q or "").strip() or None
+    selected_coords = (
+        (place_lat, place_lng)
+        if q and place_lat is not None and place_lng is not None
+        else None
+    )
+    selected_key = (
+        f":pl={round(selected_coords[0], 5)},{round(selected_coords[1], 5)}"
+        if selected_coords else ""
+    )
     filters = (f"r={radius}:l={limit}:o={offset}:f={free_only}:w={wheelchair}"
-               f":g={gender}:t={toilet_type}:o={open_now}:s={sort}:q={(q or '').lower()}")
+               f":g={gender}:t={toilet_type}:o={open_now}:s={sort}:q={(q or '').lower()}"
+               f"{selected_key}")
     key = cache_key(lat, lng, filters)
     hit = cache_get(key)
     if hit is not None:
         return hit
+    resolved_places: list[dict] = []
     resolved_place = None
     search_q = q
     if q:
-        resolved_place = resolve_place(q, lat, lng)
+        resolved_places = resolve_places(q, lat, lng)
+        if selected_coords is not None:
+            picked = _pick_selected_place(
+                resolved_places, selected_coords[0], selected_coords[1])
+            if picked is None:
+                picked = {
+                    "name": q[:255],
+                    "address": None,
+                    "latitude": float(selected_coords[0]),
+                    "longitude": float(selected_coords[1]),
+                    "source": "SELECTED",
+                }
+                resolved_places = [picked, *resolved_places][:5]
+            resolved_place = picked
+        elif resolved_places:
+            resolved_place = resolved_places[0]
         if resolved_place:
-            # Query WCs around the resolved landmark instead of filtering by text.
+            # Query WCs around the selected landmark instead of filtering by text.
             lat = float(resolved_place["latitude"])
             lng = float(resolved_place["longitude"])
             search_q = None
@@ -112,6 +162,8 @@ def nearby(request: Request, lat: float = Query(ge=-90, le=90), lng: float = Que
     resp = {"items": items, "total": total}
     if resolved_place is not None:
         resp["place"] = resolved_place
+    if resolved_places:
+        resp["places"] = resolved_places
     cache_set(key, resp, ttl=60)
     return resp
 

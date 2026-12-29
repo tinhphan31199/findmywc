@@ -31,6 +31,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList>;
 
 export function FavoritesScreen() {
   const insets = useSafeAreaInsets();
+  const navClear = BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8);
   const navigation = useNavigation<Nav>();
   const items = useFavorites((s) => s.items);
   const loaded = useFavorites((s) => s.loaded);
@@ -182,8 +183,6 @@ export function FavoritesScreen() {
           paddingTop: insets.top + spacing.sm,
           paddingLeft: insets.left,
           paddingRight: insets.right,
-          // Đáy khung dừng ở mép trên BottomNav (nav là overlay).
-          paddingBottom: BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
         },
       ]}
     >
@@ -259,17 +258,19 @@ export function FavoritesScreen() {
       ) : null}
 
       {!loaded ? (
-        <View style={styles.loading}>
+        <View style={[styles.loading, { paddingBottom: navClear }]}>
           <ActivityIndicator color={colors.primary} />
         </View>
       ) : items.length === 0 ? (
-        <EmptyArtCard
-          source={FAVORITES_EMPTY_BG.source}
-          title="Chưa có WC ruột nào 💗"
-          desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
-          onPressCta={() => setTab("home")}
-          tip="Mẹo: chạm trái tim ở bất kỳ WC nào để lưu vào đây"
-        />
+        <View style={[styles.emptyWrap, { paddingBottom: navClear }]}>
+          <EmptyArtCard
+            source={FAVORITES_EMPTY_BG.source}
+            title="Chưa có WC ruột nào 💗"
+            desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
+            onPressCta={() => setTab("home")}
+            tip="Mẹo: chạm trái tim ở bất kỳ WC nào để lưu vào đây"
+          />
+        </View>
       ) : (
         <FlatList
           data={items}
@@ -279,7 +280,10 @@ export function FavoritesScreen() {
           maxToRenderPerBatch={10}
           windowSize={5}
           removeClippedSubviews
-          contentContainerStyle={styles.list}
+          contentContainerStyle={[
+            styles.list,
+            { paddingBottom: spacing.xl + navClear },
+          ]}
         />
       )}
     </View>
@@ -383,7 +387,8 @@ const styles = StyleSheet.create({
     fontWeight: "700",
     color: colors.primaryDark,
   },
-  list: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingBottom: spacing.xl },
+  list: { paddingHorizontal: spacing.lg, gap: spacing.md },
+  emptyWrap: { flex: 1 },
   loading: {
     flex: 1,
     alignItems: "center",

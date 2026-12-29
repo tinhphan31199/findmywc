@@ -34,6 +34,7 @@ export const toiletApi = {
     limit = 20,
     offset = 0,
     q?: string,
+    place?: { latitude: number; longitude: number } | null,
   ): Promise<NearbyResponse> {
     // BE/DB lưu enum chữ hoa (OSM import cũ có thể còn chữ thường) —
     // chuẩn hoá để bộ lọc đã lưu từ bản cũ vẫn khớp.
@@ -53,6 +54,8 @@ export const toiletApi = {
         toilet_type: toiletType,
         sort: f.sort,
         q,
+        place_lat: place?.latitude,
+        place_lng: place?.longitude,
       })}`,
     );
   },

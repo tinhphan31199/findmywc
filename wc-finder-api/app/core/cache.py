@@ -151,6 +151,11 @@ def places_resolve_key(q: str, lat: float | None, lng: float | None) -> str:
     return f"places:resolve:{h}"
 
 
+def places_resolve_many_key(q: str, lat: float | None, lng: float | None) -> str:
+    # Danh sách ứng viên cùng tên: key riêng để cache cũ (1 dict) không đè.
+    return places_resolve_key(q, lat, lng) + ":multi"
+
+
 # Cache claims Google tokeninfo theo hash id_token (không lưu token gốc).
 GOOGLE_TOKEN_CACHE_TTL = 300
 
