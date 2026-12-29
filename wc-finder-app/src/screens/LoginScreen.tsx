@@ -512,7 +512,7 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   error: {
-    color: colors.error,
+    color: colors.errorText,
     fontSize: 14,
     lineHeight: 20,
     fontFamily: fonts.semiBold,

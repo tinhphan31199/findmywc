@@ -1232,7 +1232,7 @@ test('all 161 packaged artworks preserve approved bytes and layout metadata', ()
   assert.equal(entries.length, 161);
   entries.sort((a, b) => a.key.localeCompare(b.key));
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(entries)).digest('hex'),
-    '7251cb398d689c0de6d97e36e58defe10db31e510746e368be5fe12154dad3d9');
+    'b194bb6c3aa10348ddaddbab349ffab3db14cb2a7307820856e2b44fb12c2dea');
   const { AFFILIATE_ART, AFFILIATE_COLLECTION_KEYS, affiliateArtFor, collectionArtFor, isAffiliateArtKey } = s.load('src/assets/affiliateArtSource.ts');
   assert.equal(Object.keys(AFFILIATE_ART).length, 5);
   assert.deepEqual(AFFILIATE_COLLECTION_KEYS, ['AFFILIATE_COLLECTION_WC', 'AFFILIATE_COLLECTION_TRAVEL', 'AFFILIATE_COLLECTION_MOTO']);

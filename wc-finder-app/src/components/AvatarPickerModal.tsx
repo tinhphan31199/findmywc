@@ -395,8 +395,8 @@ const styles = StyleSheet.create({
   headerCopy: { flex: 1, minWidth: 0, gap: 2 },
   kicker: {
     includeFontPadding: false,
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 11,
+    lineHeight: 15,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.primaryDark,

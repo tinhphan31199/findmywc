@@ -10,10 +10,9 @@ import BottomSheet, {
   BottomSheetTextInput,
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { searchAddress, type GeocodeHit } from "../services/geocode";
+import { searchAddress, resolveHit, type GeocodeHit } from "../services/geocode";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, spacing } from "../theme";
-import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
 import { GpsGlyph } from "./icons";
@@ -26,7 +25,7 @@ export interface AddressPick {
 }
 
 // Sheet tìm WC theo địa chỉ: Gorhom BottomSheet như FilterSheet —
-// nằm trong Home, nổi trên BottomNav, vuốt xuống để đóng.
+// nằm trong màn bản đồ, vuốt xuống để đóng.
 export const AddressSearchSheet = forwardRef<
   BottomSheet,
   {
@@ -50,12 +49,33 @@ export const AddressSearchSheet = forwardRef<
   const [searched, setSearched] = useState(false);
   const [inputFocused, setInputFocused] = useState(false);
   const requestSeq = useRef(0);
+  // Goong chỉ trả toạ độ ở place detail, không có trong autocomplete -> phải
+  // resolve ngay lúc chạm. Giữ place_id đang resolve để hàng đó hiện trạng thái.
+  const [resolving, setResolving] = useState<string | null>(null);
 
   useEffect(() => {
     return () => {
       requestSeq.current += 1;
     };
   }, []);
+
+  const pick = async (item: GeocodeHit) => {
+    if (resolving) return;
+    setResolving(item.placeId);
+    const coords = await resolveHit(item);
+    setResolving(null);
+    if (!coords) {
+      setError(
+        "Không xác định được vị trí địa chỉ này. Thử gợi ý khác hoặc nhập chi tiết hơn.",
+      );
+      return;
+    }
+    onPick({
+      latitude: coords.latitude,
+      longitude: coords.longitude,
+      name: item.full,
+    });
+  };
 
   const search = async (preset?: string) => {
     const raw = preset ?? address;
@@ -69,6 +89,7 @@ export const AddressSearchSheet = forwardRef<
     }
     const seq = ++requestSeq.current;
     setError(null);
+    setResolving(null);
     setResults([]);
     setSearched(false);
     setLoading(true);
@@ -115,15 +136,14 @@ export const AddressSearchSheet = forwardRef<
     >
       <BottomSheetFlatList
         data={results}
-        keyExtractor={(h, i) => `${h.full}-${i}`}
+        keyExtractor={(h, i) => `${h.placeId || h.full}-${i}`}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.listPad,
           {
-            // + nav: sheet trượt tới đáy màn, BottomNav overlay che đáy.
             paddingBottom:
-              spacing.xl + BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
+              spacing.xl + Math.max(insets.bottom, 8),
           },
         ]}
         ListHeaderComponent={
@@ -204,13 +224,8 @@ export const AddressSearchSheet = forwardRef<
           <TouchableOpacity
             style={styles.item}
             activeOpacity={0.7}
-            onPress={() =>
-              onPick({
-                latitude: item.latitude,
-                longitude: item.longitude,
-                name: item.full,
-              })
-            }
+            disabled={resolving !== null}
+            onPress={() => pick(item)}
           >
             <View style={styles.itemHead}>
               <View style={styles.rank}>
@@ -227,7 +242,11 @@ export const AddressSearchSheet = forwardRef<
               </Text>
             </View>
             <View style={styles.goPill}>
-              <Text style={styles.go}>Xem trên bản đồ</Text>
+              <Text style={styles.go}>
+                {resolving === item.placeId
+                  ? "Đang xác định vị trí..."
+                  : "Xem trên bản đồ"}
+              </Text>
             </View>
           </TouchableOpacity>
         )}
@@ -304,7 +323,7 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     maxWidth: "100%",
   },
-  suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDark },
+  suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDeep },
   errorBox: {
     backgroundColor: colors.roseBg,
     borderWidth: 1,
@@ -313,7 +332,7 @@ const styles = StyleSheet.create({
     padding: 12,
     gap: 8,
   },
-  error: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
+  error: { color: colors.errorText, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
   count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
   searching: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
   item: {

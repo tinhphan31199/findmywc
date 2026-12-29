@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     color: colors.body,
   },
   syncBtn: {
-    minHeight: 36,
+    minHeight: 44,
     minWidth: 64,
     paddingHorizontal: 10,
     borderRadius: 999,

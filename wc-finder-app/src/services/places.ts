@@ -16,12 +16,20 @@ export interface PlaceDetails {
   longitude: number | null;
 }
 
-// Tìm địa chỉ qua BE — BE proxy Google Places API (New), key nằm ở server
-// (key maps nhúng trong APK bị giới hạn Android, không dùng cho server được).
+export interface PlaceReverse {
+  name: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+}
+
+// Tìm địa chỉ qua BE — BE proxy Goong Places Autocomplete (key nằm ở server,
+// không nhúng vào app). BE bắt buộc token: khách dùng token ẩn danh của máy.
 export async function autocomplete(
   query: string,
   latitude?: number | null,
   longitude?: number | null,
+  timeoutMs = 15000,
 ): Promise<PlaceSuggestion[]> {
   const params = new URLSearchParams({ q: query });
   if (latitude != null && longitude != null) {
@@ -32,11 +40,38 @@ export async function autocomplete(
   const r = await api.get<{ items: PlaceSuggestion[] }>(
     `/places/autocomplete?${params.toString()}`,
     true,
+    timeoutMs,
   );
   return r.items ?? [];
 }
 
-export async function placeDetails(placeId: string): Promise<PlaceDetails> {
+export async function placeDetails(
+  placeId: string,
+  timeoutMs = 15000,
+): Promise<PlaceDetails> {
   await ensureToken().catch(() => null);
-  return api.get<PlaceDetails>(`/places/${encodeURIComponent(placeId)}`, true);
+  return api.get<PlaceDetails>(
+    `/places/${encodeURIComponent(placeId)}`,
+    true,
+    timeoutMs,
+  );
+}
+
+// GPS -> địa chỉ. Autocomplete của Goong không trả toạ độ nên chiều ngược lại
+// phải đi qua Geocode V2, BE phơi ra thành route /places/reverse.
+export async function reverseGeocode(
+  latitude: number,
+  longitude: number,
+  timeoutMs = 15000,
+): Promise<PlaceReverse> {
+  const params = new URLSearchParams({
+    lat: String(latitude),
+    lng: String(longitude),
+  });
+  await ensureToken().catch(() => null);
+  return api.get<PlaceReverse>(
+    `/places/reverse?${params.toString()}`,
+    true,
+    timeoutMs,
+  );
 }

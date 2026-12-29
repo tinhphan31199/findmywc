@@ -38,7 +38,12 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, spacing } from "../theme";
-import { reverseGeocode, searchAddress, type GeocodeHit } from "../services/geocode";
+import {
+  resolveHit,
+  reverseGeocode,
+  searchAddress,
+  type GeocodeHit,
+} from "../services/geocode";
 
 // Label hiển thị + giá trị enum khớp BE ToiletType (gửi sai BE trả 422).
 const TYPES = [
@@ -114,6 +119,9 @@ export function CheckinScreen() {
     longitude: number;
   } | null>(null);
   const [locating, setLocating] = useState(false);
+  // Chạm gợi ý -> gọi place detail lấy toạ độ (Goong autocomplete không có
+  // lat/lng); banner "Đang xác định vị trí…" cho tới lúc có kết quả.
+  const [resolving, setResolving] = useState(false);
   const pickedTextRef = useRef<string | null>(null);
   const searchSeq = useRef(0);
   const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
@@ -191,15 +199,33 @@ export function CheckinScreen() {
     setAddress(t);
   };
 
-  const pickSuggestion = (h: GeocodeHit) => {
+  const pickSuggestion = async (h: GeocodeHit) => {
     searchSeq.current++;
     const text = h.full.slice(0, 255);
     pickedTextRef.current = text;
     setAddress(text);
-    setPicked({ latitude: h.latitude, longitude: h.longitude });
     setSuggestions([]);
     setSuggLoading(false);
     setSuggError(false);
+    // Bỏ toạ độ cũ trước: nếu resolve fail mà còn giữ thì check-in dính nhầm
+    // vị trí của gợi ý liền trước.
+    setPicked(null);
+    if (h.latitude != null && h.longitude != null) {
+      setPicked({ latitude: h.latitude, longitude: h.longitude });
+      return;
+    }
+    // Goong chỉ trả toạ độ ở place detail -> phải resolve lúc chạm gợi ý.
+    setResolving(true);
+    const coords = await resolveHit(h);
+    setResolving(false);
+    if (!coords) {
+      noti(
+        "Không xác định được vị trí",
+        'Địa chỉ này chưa có toạ độ — thử gợi ý khác hoặc bấm "Dùng vị trí hiện tại".',
+      );
+      return;
+    }
+    setPicked(coords);
   };
 
   const useCurrentLocation = async () => {
@@ -627,12 +653,12 @@ export function CheckinScreen() {
             ) : null}
             {suggestions.map((s, i) => (
               <TouchableOpacity
-                key={`${s.latitude},${s.longitude}-${i}`}
+                key={`${s.placeId}-${i}`}
                 style={styles.suggRow}
                 activeOpacity={0.7}
                 onPress={() => pickSuggestion(s)}
               >
-                <Text style={styles.suggPin}>📍</Text>
+                <ArtIcon name="pin" size={16} />
                 <View style={styles.suggTexts}>
                   <Text style={styles.suggPrimary} numberOfLines={1}>
                     {s.label}
@@ -647,7 +673,9 @@ export function CheckinScreen() {
             ))}
           </View>
         ) : null}
-        {picked ? (
+        {resolving ? (
+          <Text style={styles.pickedHint}>Đang xác định vị trí…</Text>
+        ) : picked ? (
           <Text style={styles.pickedHint}>✓ Đã ghim vị trí trên bản đồ</Text>
         ) : null}
 
@@ -1114,7 +1142,7 @@ const styles = StyleSheet.create({
   },
   labelInline: { marginTop: 0 },
   required: {
-    color: colors.error,
+    color: colors.errorText,
     fontFamily: fonts.bold,
   },
   labelRow: {
@@ -1133,7 +1161,7 @@ const styles = StyleSheet.create({
     borderColor: outline.aqua35,
     borderRadius: 999,
     paddingHorizontal: 12,
-    minHeight: 36,
+    minHeight: 44,
     paddingVertical: 6,
   },
   gpsBtnBusy: { opacity: 0.6 },
@@ -1190,7 +1218,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.line,
   },
-  suggPin: { fontSize: 16, lineHeight: 22 },
   suggTexts: { flex: 1, minWidth: 0 },
   suggPrimary: {
     fontSize: 14,
@@ -1258,7 +1285,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
     marginTop: 2,
   },
-  hoursHintError: { color: colors.error, fontFamily: fonts.semiBold },
+  hoursHintError: { color: colors.errorText, fontFamily: fonts.semiBold },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,

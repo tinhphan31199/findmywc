@@ -5,6 +5,7 @@ export type RootStackParamList = {
   Register: undefined;
   Forgot: undefined;
   Main: undefined;
+  NearbyMap: undefined;
   Search: { q?: string } | undefined;
   Detail: { id: string };
   Directions: { id: string };

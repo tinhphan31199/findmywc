@@ -155,8 +155,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   title: {
-    fontSize: 17,
-    lineHeight: 23,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,
@@ -190,7 +190,7 @@ const styles = StyleSheet.create({
     color: colors.surface,
     fontWeight: "700",
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
   },
   btnCancel: {
@@ -199,9 +199,9 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.05,
     elevation: 1,
   },
-  btnCancelText: { color: colors.primaryDark },
+  btnCancelText: { color: colors.primaryDeep },
   btnDanger: {
-    backgroundColor: colors.error,
+    backgroundColor: colors.errorText,
     borderColor: outline.white65,
   },
 });

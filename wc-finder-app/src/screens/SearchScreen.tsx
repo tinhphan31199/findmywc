@@ -590,10 +590,10 @@ const styles = StyleSheet.create({
   qChipClearText: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 13,
-    lineHeight: 18,
+    fontSize: 14,
+    lineHeight: 20,
     fontFamily: fonts.bold,
-    color: colors.error,
+    color: colors.errorText,
   },
   countRow: {
     flexDirection: "row",

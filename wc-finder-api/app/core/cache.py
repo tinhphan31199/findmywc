@@ -137,6 +137,13 @@ def places_detail_key(place_id: str) -> str:
     return f"places:detail:{h}"
 
 
+def places_reverse_key(lat: float, lng: float) -> str:
+    # Bo tròn 4 chữ số (~11m): GPS dao động vài mét vẫn trúng cache mà địa chỉ
+    # trả về không đổi.
+    h = hashlib.sha256(f"{round(lat, 4)}:{round(lng, 4)}".encode()).hexdigest()[:16]
+    return f"places:rev:{h}"
+
+
 def places_resolve_key(q: str, lat: float | None, lng: float | None) -> str:
     coords = f"{round(lat, 2)}:{round(lng, 2)}" if lat is not None and lng is not None else "-"
     folded = " ".join((q or "").strip().lower().split())

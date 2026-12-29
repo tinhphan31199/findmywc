@@ -10,6 +10,7 @@ from app.core.cache import (
     cache_set,
     places_autocomplete_key,
     places_detail_key,
+    places_reverse_key,
 )
 from app.core.config import get_settings
 from app.core.rate_limit import limiter, user_or_ip_key
@@ -32,8 +33,8 @@ def _goong_api_key() -> str:
 
 
 @router.get("/autocomplete")
-@limiter.limit("30/minute")
-@limiter.limit("30/minute", key_func=user_or_ip_key)
+@limiter.limit("60/minute")
+@limiter.limit("60/minute", key_func=user_or_ip_key)
 def autocomplete(
     request: Request,
     q: str = Query(min_length=2, max_length=200),
@@ -72,6 +73,56 @@ def autocomplete(
             }
         )
     out = {"items": items, "total": len(items)}
+    cache_set(ck, out, ttl=PLACES_CACHE_TTL)
+    return out
+
+
+@router.get("/reverse")
+@limiter.limit("60/minute")
+@limiter.limit("60/minute", key_func=user_or_ip_key)
+def reverse(
+    request: Request,
+    lat: float = Query(ge=-90, le=90),
+    lng: float = Query(ge=-180, le=180),
+    user_id: str = Depends(get_current_user),
+):
+    """GPS -> địa chỉ (màn check-in "Dùng vị trí hiện tại").
+
+    Đặt TRƯỚC route `/{place_id}`: FastAPI match theo thứ tự khai báo nên nếu
+    để sau, "reverse" sẽ bị nuốt như một place_id.
+    """
+    ck = places_reverse_key(lat, lng)
+    hit = cache_get(ck)
+    if hit is not None:
+        return hit
+    try:
+        data = goong_service.geocode(_goong_api_key(), latlng=f"{lat},{lng}")
+    except httpx.HTTPStatusError as e:
+        log.warning("places reverse Goong HTTP %s", e.response.status_code)
+        raise HTTPException(502, "Goong Places tạm lỗi, thử lại sau") from e
+    except httpx.HTTPError as e:
+        log.warning("places reverse Goong lỗi: %s", type(e).__name__)
+        raise HTTPException(502, "Goong Places tạm lỗi, thử lại sau") from e
+    status = data.get("status")
+    if status and status != "OK":
+        if status == "ZERO_RESULTS":
+            raise HTTPException(404, "không phân giải được toạ độ")
+        log.warning("places reverse Goong status=%s", status)
+        raise HTTPException(502, f"Goong: {status}")
+    results = data.get("results") or []
+    if not results:
+        raise HTTPException(404, "không phân giải được toạ độ")
+    first = results[0]
+    address = first.get("formatted_address") or first.get("deprecated_description")
+    if not address:
+        raise HTTPException(404, "không phân giải được toạ độ")
+    loc = (first.get("geometry") or {}).get("location") or {}
+    out = {
+        "name": address,
+        "address": address,
+        "latitude": loc.get("lat") if isinstance(loc.get("lat"), (int, float)) else lat,
+        "longitude": loc.get("lng") if isinstance(loc.get("lng"), (int, float)) else lng,
+    }
     cache_set(ck, out, ttl=PLACES_CACHE_TTL)
     return out
 

@@ -2066,7 +2066,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.sm,
   },
   choiceChip: {
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: 999,
     borderWidth: 1,
     borderColor: colors.line,
@@ -2143,11 +2143,11 @@ const styles = StyleSheet.create({
   dateDone: {
     alignSelf: "flex-end",
     paddingHorizontal: 14,
-    minHeight: 36,
+    minHeight: 44,
     justifyContent: "center",
   },
   dateDoneText: {
-    fontSize: 13,
+    fontSize: 14,
     fontFamily: fonts.bold,
     color: colors.primaryDark,
   },

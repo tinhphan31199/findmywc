@@ -693,5 +693,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.ink,
   },
-  itemDanger: { color: colors.error },
+  itemDanger: { color: colors.errorText },
 });

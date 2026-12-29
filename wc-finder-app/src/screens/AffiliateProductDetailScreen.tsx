@@ -399,8 +399,8 @@ const styles = StyleSheet.create({
     borderColor: "rgba(255, 255, 255, 0.25)",
   },
   artDisclosureText: {
-    fontSize: 10,
-    lineHeight: 14,
+    fontSize: 11,
+    lineHeight: 15,
     fontFamily: fonts.semiBold,
     color: colors.surface,
     includeFontPadding: false,

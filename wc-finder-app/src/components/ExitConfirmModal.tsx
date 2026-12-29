@@ -108,8 +108,8 @@ const styles = StyleSheet.create({
     elevation: 5,
   },
   title: {
-    fontSize: 17,
-    lineHeight: 23,
+    fontSize: 18,
+    lineHeight: 24,
     fontWeight: "800",
     fontFamily: fonts.extraBold,
     color: colors.ink,

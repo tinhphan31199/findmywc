@@ -33,7 +33,7 @@ const TYPE_META: Record<HistoryEntry["type"], { label: string }> = {
 
 const TYPE_ICON: Record<string, ArtIconName> = {
   search: "search",
-  filter: "funnel",
+  filter: "filter",
   checkin: "plus",
   review: "star",
   favorite: "heart",
@@ -195,7 +195,7 @@ const styles = StyleSheet.create({
   clear: {
     fontSize: 14,
     lineHeight: 20,
-    color: colors.error,
+    color: colors.errorText,
     fontWeight: "700",
     fontFamily: fonts.bold,
     minWidth: 44,

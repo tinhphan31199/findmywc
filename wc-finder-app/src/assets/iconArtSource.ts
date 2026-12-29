@@ -64,8 +64,8 @@ export const ICON_ART = {
     width: 192,
     height: 192,
   },
-  funnel: {
-    source: require("./art/iconArtSource/funnel.webp"),
+  filter: {
+    source: require("./art/iconArtSource/filter.webp"),
     width: 192,
     height: 192,
   },

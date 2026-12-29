@@ -4,6 +4,25 @@ GOONG_BASE_URL = "https://rsapi.goong.io/v2"
 GOONG_AUTOCOMPLETE_URL = f"{GOONG_BASE_URL}/place/autocomplete"
 GOONG_DETAIL_URL = f"{GOONG_BASE_URL}/place/detail"
 GOONG_DISTANCE_MATRIX_URL = f"{GOONG_BASE_URL}/distancematrix"
+GOONG_GEOCODE_URL = f"{GOONG_BASE_URL}/geocode"
+
+
+def geocode(
+    api_key: str,
+    address: str | None = None,
+    latlng: str | None = None,
+    timeout: float = 10,
+) -> dict:
+    """Goong Geocode V2. `latlng="lat,lng"` để nghịch, ngược lại `address` thuận.
+
+    Autocomplete không trả toạ độ nên đây là nguồn duy nhất dịch qua lại giữa
+    địa chỉ và toạ độ.
+    """
+    params = {"api_key": api_key}
+    params["latlng" if latlng else "address"] = latlng or address
+    resp = httpx.get(GOONG_GEOCODE_URL, params=params, timeout=timeout)
+    resp.raise_for_status()
+    return resp.json()
 
 
 def autocomplete(

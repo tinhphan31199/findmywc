@@ -214,6 +214,98 @@ def test_goong_place_detail_maps_response(monkeypatch, auth_override):
     assert cached["ttl"] > 0
 
 
+def test_goong_reverse_geocode_uses_geocode_endpoint(monkeypatch, auth_override):
+    """`/places/reverse` phải tới Geocode V2 chứ không bị `/{place_id}` nuốt."""
+    from app.api.routes import places
+    from app.core.cache import places_reverse_key
+    from app.services import goong_service
+
+    auth_override("u1")
+    st = _settings()
+    monkeypatch.setattr(places, "get_settings", lambda: st)
+    monkeypatch.setattr(places, "cache_get", lambda key: None)
+    cached = {}
+    monkeypatch.setattr(
+        places,
+        "cache_set",
+        lambda key, value, ttl=0: cached.update(key=key, value=value, ttl=ttl),
+    )
+    calls = []
+
+    def fake_get(url, params=None, timeout=None, **kwargs):
+        calls.append({"url": url, "params": params, "timeout": timeout})
+        return _response(
+            url,
+            {
+                "status": "OK",
+                "results": [
+                    {
+                        "formatted_address": "298 Ngọc Lâm, Bồ Đề, Hà Nội",
+                        "geometry": {
+                            "location": {"lat": 21.048178, "lng": 105.876877}
+                        },
+                    }
+                ],
+            },
+        )
+
+    monkeypatch.setattr(goong_service.httpx, "get", fake_get)
+    r = TestClient(app).get(
+        "/api/v1/places/reverse", params={"lat": 21.0481, "lng": 105.8768}
+    )
+    assert r.status_code == 200, r.text
+    assert r.json() == {
+        "name": "298 Ngọc Lâm, Bồ Đề, Hà Nội",
+        "address": "298 Ngọc Lâm, Bồ Đề, Hà Nội",
+        "latitude": 21.048178,
+        "longitude": 105.876877,
+    }
+    assert calls == [
+        {
+            "url": "https://rsapi.goong.io/v2/geocode",
+            "params": {
+                "api_key": "goong-test-key",
+                "latlng": "21.0481,105.8768",
+            },
+            "timeout": 10,
+        }
+    ]
+    assert cached["key"] == places_reverse_key(21.0481, 105.8768)
+    assert cached["ttl"] > 0
+
+
+@pytest.mark.parametrize(
+    ("status", "results"),
+    [
+        ("OK", []),
+        ("ZERO_RESULTS", None),
+    ],
+)
+def test_goong_reverse_geocode_empty_returns_404(
+    monkeypatch, auth_override, status, results
+):
+    from app.api.routes import places
+    from app.services import goong_service
+
+    auth_override("u1")
+    st = _settings()
+    monkeypatch.setattr(places, "get_settings", lambda: st)
+    monkeypatch.setattr(places, "cache_get", lambda key: None)
+    monkeypatch.setattr(
+        places, "cache_set", lambda *a, **k: pytest.fail("không cache khi lỗi")
+    )
+
+    def fake_get(url, params=None, timeout=None, **kwargs):
+        return _response(url, {"status": status, "results": results})
+
+    monkeypatch.setattr(goong_service.httpx, "get", fake_get)
+    r = TestClient(app).get(
+        "/api/v1/places/reverse", params={"lat": 1.0, "lng": 1.0}
+    )
+    assert r.status_code == 404, r.text
+    assert r.json()["detail"] == "không phân giải được toạ độ"
+
+
 def test_goong_place_detail_accepts_padded_place_id(monkeypatch, auth_override):
     from app.api.routes import places
     from app.services import goong_service
@@ -280,6 +372,7 @@ def test_goong_autocomplete_upstream_status_error_returns_502(
     [
         ("/api/v1/places/autocomplete", {"q": "Ngọc Lâm"}),
         ("/api/v1/places/goong-place-id-1", None),
+        ("/api/v1/places/reverse", {"lat": 21.0, "lng": 105.8}),
         (
             "/api/v1/route/eta",
             {"origin_lat": 21.0, "origin_lng": 105.8, "dests": "21.01,105.81"},

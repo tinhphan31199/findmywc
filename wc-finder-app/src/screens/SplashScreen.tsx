@@ -312,7 +312,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     fontFamily: fonts.semiBold,
-    color: colors.error,
+    color: colors.errorText,
   },
   apiDownHint: {
     fontSize: 12,

@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
   badgeText: { fontFamily: fonts.extraBold, color: colors.surface, includeFontPadding: false, textAlignVertical: "center" },
   badgeTextSelected: { color: colors.primaryDark },
   title: { flex: 1, minWidth: 0, fontFamily: fonts.bold, fontSize: 13, lineHeight: 18, color: colors.ink },
-  source: { fontFamily: fonts.medium, fontSize: 10, lineHeight: 14, color: colors.muted },
+  source: { fontFamily: fonts.medium, fontSize: 11, lineHeight: 15, color: colors.muted },
   list: { gap: 8, paddingRight: 4, paddingBottom: 2 },
   card: { width: 224, minHeight: 76, gap: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 16, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surfaceTint },
   cardSelected: { borderColor: colors.primaryDark, backgroundColor: colors.accentSoft },

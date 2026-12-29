@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.14, shadowRadius: 4, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
   logo: { width: 42, height: 42, borderRadius: 21 },
   count: { position: "absolute", top: -5, right: -7, minWidth: 20, height: 20,
-    borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.primary,
+    borderRadius: 10, paddingHorizontal: 5, backgroundColor: colors.primaryDark,
     alignItems: "center", justifyContent: "center" },
   countText: { includeFontPadding: false, fontSize: 11, lineHeight: 14,
     fontWeight: "800", fontFamily: fonts.bold, color: colors.surface },

@@ -280,7 +280,7 @@ const styles = StyleSheet.create({
   tagFreeText: {
     fontFamily: fonts.bold,
     fontSize: type.caption,
-    color: colors.primaryDark,
+    color: colors.primaryDeep,
     includeFontPadding: false,
     textAlignVertical: "center",
   },

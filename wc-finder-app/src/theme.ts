@@ -21,7 +21,7 @@ export const colors = {
   // Brand — hygiene aqua teal (also aliased to legacy keys used across app).
   primary: "#19B8B0",
   primaryDark: "#087F83",
-  primaryDeep: "#065F63",
+  primaryDeep: "#065F63", // chữ nhỏ trên nền pastel: primaryDark chỉ 4.26:1 trên accentSoft
   accent: "#19B8B0",
   accentSoft: "#DFF6F4",
   chip: "#DFF6F4",
@@ -56,6 +56,10 @@ export const colors = {
   danger: "#FF7A7A",
   // Semantic tokens (thay mọi hardcode rải rác trong app).
   error: "#D64545",
+  // #BE3636 cho CHỮ lỗi: #D64545 trên nền trắng chỉ 4.38:1 và trên roseBg
+  // 3.57:1 (fail WCAG 4.5); bản này đạt 5.57:1 / 4.54:1. error vẫn dùng
+  // cho nền nút, dot, border.
+  errorText: "#BE3636",
   // #9C5208 thay #B25E09: đạt 4.5:1 trên amberBg/sunny (bản cũ chỉ 4.14:1).
   amber: "#9C5208",
   amberBg: "#FFF6E3",

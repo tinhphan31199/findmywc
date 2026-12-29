@@ -17,7 +17,6 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
 import { colors, fonts, spacing } from "../theme";
-import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 import { ArtButton } from "./ArtButton";
 import { Chevron, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
@@ -79,7 +78,7 @@ export const FilterSheet = forwardRef<
     const insets = useSafeAreaInsets();
 
     // Ref nội bộ để nút X / phím BACK đóng được sheet dù ref từ ngoài
-    // (HomeScreen) chỉ dùng để mở.
+    // (NearbyMapScreen) chỉ dùng để mở.
     const innerRef = useRef<BottomSheet>(null);
     const setSheetRef = useCallback(
       (node: BottomSheet | null) => {
@@ -308,9 +307,8 @@ export const FilterSheet = forwardRef<
               styles.pickerListPad,
               {
                 paddingHorizontal: spacing.xl,
-                // + nav: sheet trượt tới đáy màn, BottomNav overlay che đáy.
                 paddingBottom:
-                  spacing.xl * 2 + BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
+                  spacing.xl * 2 + Math.max(insets.bottom, 8),
               },
             ]}
             initialNumToRender={20}
@@ -372,7 +370,7 @@ export const FilterSheet = forwardRef<
               styles.scrollContent,
               {
                 paddingBottom:
-                  spacing.xl * 2 + BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8),
+                  spacing.xl * 2 + Math.max(insets.bottom, 8),
               },
             ]}
             keyboardShouldPersistTaps="handled"
@@ -666,7 +664,7 @@ const styles = StyleSheet.create({
   tabBtn: {
     flex: 1,
     minWidth: 0,
-    minHeight: 40,
+    minHeight: 44,
     borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
@@ -739,7 +737,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexShrink: 1,
   },
-  clear: { color: colors.error, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
+  clear: { color: colors.errorText, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold },
   clearRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -840,7 +838,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   switchLabel: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
-  error: { color: colors.error, marginTop: spacing.sm },
+  error: { color: colors.errorText, marginTop: spacing.sm },
   applyWrap: { marginTop: spacing.lg },
   clearAllWrap: { marginTop: spacing.sm },
 });

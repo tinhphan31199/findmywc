@@ -16,11 +16,13 @@ import { LeaderboardScreen } from "../screens/LeaderboardScreen";
 import { LoginScreen } from "../screens/LoginScreen";
 import { RegisterScreen } from "../screens/RegisterScreen";
 import { MainTabs } from "../screens/MainTabs";
+import { NearbyMapScreen } from "../screens/NearbyMapScreen";
 import { OnboardingScreen } from "../screens/OnboardingScreen";
 import { SearchScreen } from "../screens/SearchScreen";
 import { SettingsScreen } from "../screens/SettingsScreen";
 import { SplashScreen } from "../screens/SplashScreen";
 import { ToiletDetailScreen } from "../screens/ToiletDetailScreen";
+import { colors } from "../theme";
 import { flushPendingLoginKick, navigationRef } from "./ref";
 import type { RootStackParamList } from "./types";
 
@@ -38,6 +40,15 @@ export function Navigation() {
         <Stack.Screen name="Register" component={RegisterScreen} />
         <Stack.Screen name="Forgot" component={ForgotPasswordScreen} />
         <Stack.Screen name="Main" component={MainTabs} />
+        <Stack.Screen
+          name="NearbyMap"
+          component={NearbyMapScreen}
+          options={{
+            animation: "slide_from_right",
+            gestureEnabled: true,
+            contentStyle: { backgroundColor: colors.surfaceTint },
+          }}
+        />
         <Stack.Screen name="Search" component={SearchScreen} />
         <Stack.Screen
           name="Detail"
