@@ -92,10 +92,10 @@ describe("import/export helpers", () => {
     expect(formatFileSize(1258291)).toBe("1,2 MB");
   });
 
-  it("exposes the 26-column import header used by the backend", () => {
-    expect(IMPORT_COLUMNS).toHaveLength(26);
+  it("exposes the 27-column import header used by the backend", () => {
+    expect(IMPORT_COLUMNS).toHaveLength(27);
     expect(IMPORT_COLUMNS.join(",")).toBe(
-      "id,name,latitude,longitude,address,ward,landmarks,content,toilet_type,gender,is_free,is_open_24h,opening_hours,opening_time,closing_time,wheelchair,baby_changing,bidet,shower,source,source_id,status,verification_status,rating,cleanliness_score,review_count",
+      "id,name,latitude,longitude,address,ward,landmarks,content,toilet_type,gender,is_free,is_open_24h,opening_hours,opening_time,closing_time,wheelchair,baby_changing,bidet,shower,has_parking,source,source_id,status,verification_status,rating,cleanliness_score,review_count",
     );
   });
 });

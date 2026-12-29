@@ -22,6 +22,7 @@ public sealed class ToiletWriteRequest
     public bool? BabyChanging { get; set; }
     public bool? Bidet { get; set; }
     public bool? Shower { get; set; }
+    public bool? HasParking { get; set; }
     public string? Source { get; set; }
     public string? SourceId { get; set; }
     public string? Status { get; set; }
@@ -92,6 +93,7 @@ public sealed class ToiletDetailDto
     public bool? BabyChanging { get; set; }
     public bool? Bidet { get; set; }
     public bool? Shower { get; set; }
+    public bool? HasParking { get; set; }
     public string? Source { get; set; }
     public string? SourceId { get; set; }
     public string? Status { get; set; }

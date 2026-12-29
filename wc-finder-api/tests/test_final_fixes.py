@@ -101,16 +101,29 @@ def test_detail_fuller_shape(client, db_override):
     t.baby_changing = False
     t.bidet = True
     t.shower = False
+    t.has_parking = True
     t.review_count = 3
     db_override(FakeDB(toilet=t))
     r = client.get(f"/api/v1/toilets/{t.id}")
     assert r.status_code == 200, r.text
     b = r.json()
     assert b["location"] == {"latitude": 10.77, "longitude": 106.70}
+    assert b["has_parking"] is True
     assert b["features"] == {"wheelchair": True, "baby_changing": False, "bidet": True, "shower": False}
     assert b["verification"]["status"] == "UNVERIFIED"
     assert b["photos"] == []
     assert b["open_now"] is True and "is_open_24h" not in b
+
+
+def test_has_parking_index_doc_mapping_and_sync_sql():
+    from app.models.toilet import Toilet
+    from app.services import elastic_service
+    doc = toilets_routes._index_doc(
+        Toilet(id=uuid.uuid4(), name="WC", has_parking=True), 10.77, 106.70)
+    assert doc["has_parking"] is True
+    assert elastic_service.MAPPING["mappings"]["properties"]["has_parking"] == {"type": "boolean"}
+    assert elastic_service.CONTEXT_PROPERTIES["has_parking"] == {"type": "boolean"}
+    assert "has_parking" in elastic_service.SYNC_SQL
 
 
 def test_nearby_excludes_raw_flag(monkeypatch, client, db_override):

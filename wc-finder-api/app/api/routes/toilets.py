@@ -174,6 +174,7 @@ def detail(request: Request, toilet_id: str,
         "rating": float(t.rating) if t.rating is not None else None,
         "review_count": t.review_count,
         "is_free": t.is_free,
+        "has_parking": getattr(t, "has_parking", None),
         "open_now": open_state,
         "opening_hours": t.opening_hours,
         "opening_time": t.opening_time,
@@ -242,6 +243,7 @@ def _index_doc(t: Toilet, lat: float, lng: float) -> dict:
         "toilet_type": t.toilet_type, "gender": t.gender,
         "is_free": t.is_free, "wheelchair": t.wheelchair,
         "baby_changing": t.baby_changing, "bidet": t.bidet, "shower": t.shower,
+        "has_parking": getattr(t, "has_parking", None),
         "rating": float(t.rating) if t.rating is not None else None,
         "review_count": t.review_count or 0,
         "verification_status": t.verification_status,
@@ -288,6 +290,7 @@ def _manage_response(db: Session, t: Toilet) -> dict:
         "verification_status": t.verification_status,
         "source": t.source,
         "source_id": t.source_id,
+        "has_parking": getattr(t, "has_parking", None),
         "rating": float(t.rating) if t.rating is not None else None,
         "review_count": t.review_count or 0,
         "cleanliness_score": (
@@ -334,6 +337,7 @@ def _do_create(payload: ToiletCreateRequest, user_id: str | None, db: Session,
         toilet_type=_enum_value(payload.type),
         gender=_enum_value(payload.gender),
         is_free=payload.is_free,
+        has_parking=payload.has_parking,
         is_open_24h=payload.is_open_24h,
         opening_hours=opening_hours,
         opening_time=opening_time,
@@ -451,6 +455,8 @@ def update_toilet(request: Request, toilet_id: str, payload: ToiletUpdateRequest
             t.gender = _enum_value(payload.gender)
         if "is_free" in fields:
             t.is_free = payload.is_free
+        if "has_parking" in fields:
+            t.has_parking = payload.has_parking
         if "is_open_24h" in fields:
             t.is_open_24h = payload.is_open_24h
         if "features" in fields:

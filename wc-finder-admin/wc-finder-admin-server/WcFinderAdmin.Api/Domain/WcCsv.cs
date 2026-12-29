@@ -39,6 +39,7 @@ public sealed class WcCsvRow
     public bool? BabyChanging { get; init; }
     public bool? Bidet { get; init; }
     public bool? Shower { get; init; }
+    public bool? HasParking { get; init; }
     public string? Source { get; init; }
     public string? SourceId { get; init; }
     public string? Status { get; init; }
@@ -84,7 +85,7 @@ public static class WcCsv
         "id", "name", "latitude", "longitude", "address", "ward", "landmarks", "content",
         "toilet_type", "gender", "is_free", "is_open_24h", "opening_hours",
         "opening_time", "closing_time", "wheelchair", "baby_changing",
-        "bidet", "shower", "source", "source_id", "status",
+        "bidet", "shower", "has_parking", "source", "source_id", "status",
         "verification_status", "rating", "cleanliness_score", "review_count",
     ];
 
@@ -404,6 +405,7 @@ public static class WcCsv
             var babyChanging = ParseBoolField("baby_changing");
             var bidet = ParseBoolField("bidet");
             var shower = ParseBoolField("shower");
+            var hasParking = ParseBoolField("has_parking");
 
             var openingHours = NullIfEmpty(GetClean("opening_hours"));
             if (openingHours is not null && openingHours.Length > DomainRules.MaxOpeningHoursLength)
@@ -544,6 +546,7 @@ public static class WcCsv
                 BabyChanging = babyChanging,
                 Bidet = bidet,
                 Shower = shower,
+                HasParking = hasParking,
                 Source = source,
                 SourceId = sourceIdValue,
                 Status = resolvedStatus,
@@ -601,6 +604,7 @@ public static class WcCsv
                 FormatBool(row.BabyChanging),
                 FormatBool(row.Bidet),
                 FormatBool(row.Shower),
+                FormatBool(row.HasParking),
                 EscapeFormula(row.Source),
                 EscapeFormula(row.SourceId),
                 EscapeFormula(row.Status),

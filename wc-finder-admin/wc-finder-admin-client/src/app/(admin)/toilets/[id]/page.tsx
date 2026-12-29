@@ -273,11 +273,12 @@ function ToiletOverview({ toilet }: { toilet: ToiletDetail }) {
           <h3 className="text-xs font-semibold tracking-[0.08em] text-muted uppercase">
             Tiện ích
           </h3>
-          <dl className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <dl className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             <FacilityItem label="Lối vào xe lăn" value={toilet.wheelchair} />
             <FacilityItem label="Bàn thay tã" value={toilet.babyChanging} />
             <FacilityItem label="Vòi xịt" value={toilet.bidet} />
             <FacilityItem label="Phòng tắm" value={toilet.shower} />
+            <FacilityItem label="Có thể gửi xe" value={toilet.hasParking} />
           </dl>
         </div>
 

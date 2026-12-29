@@ -28,6 +28,7 @@ export interface ToiletFormValues {
   babyChanging: BooleanFormValue;
   bidet: BooleanFormValue;
   shower: BooleanFormValue;
+  hasParking: BooleanFormValue;
   source: string;
   sourceId: string;
   status: ToiletStatus;
@@ -92,6 +93,7 @@ export function createEmptyToiletFormValues(): ToiletFormValues {
     babyChanging: "",
     bidet: "",
     shower: "",
+    hasParking: "",
     source: "COMMUNITY",
     sourceId: "",
     status: "ACTIVE",
@@ -136,6 +138,7 @@ export function toiletFormValuesFromDetail(detail: ToiletDetail): ToiletFormValu
     babyChanging: boolToForm(detail.babyChanging),
     bidet: boolToForm(detail.bidet),
     shower: boolToForm(detail.shower),
+    hasParking: boolToForm(detail.hasParking),
     source: detail.source ?? "",
     sourceId: detail.sourceId ?? "",
     status: detail.status,
@@ -331,6 +334,7 @@ export function toiletFormToPayload(values: ToiletFormValues): ToiletWritePayloa
     babyChanging: booleanValue(values.babyChanging),
     bidet: booleanValue(values.bidet),
     shower: booleanValue(values.shower),
+    hasParking: booleanValue(values.hasParking),
     source: optionalText(values.source),
     sourceId: optionalText(values.sourceId),
     status: values.status || null,

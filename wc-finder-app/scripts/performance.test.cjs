@@ -867,7 +867,8 @@ test('directions suggests nearby parking only for motorbike and car without brea
   assert.match(source, /enabled: destination != null && parkingMode != null/);
   assert.match(source, /fetchNearbyParking\(destination, parkingMode\)/);
   assert.match(source, /\{!nav\.started && parkingMode && <ParkingSuggestions[^>]*selectedId=\{selectedParkingId\}/);
-  assert.match(source, /\{!nav\.started && parkingMode && mapReady && parking\.map\(\(spot, index\) =>/);
+  assert.match(source, /\{parkingMode && mapReady && parking\.map\(\(spot, index\) =>/);
+  assert.equal(source.includes('!nav.started && parkingMode && mapReady'), false, 'parking markers stay visible during navigation');
   assert.match(source, /id=\{`directions-parking-\$\{index\}`\}/);
   assert.match(source, /onSelected=\{\(\) => selectParking\(spot\)\}/);
   assert.match(source, /setSelectedParkingId\(null\)/);
@@ -1103,7 +1104,7 @@ test('navigation bottom info maps real photos and secondary details without inve
   const detail = {
     id: 'wc1', name: 'WC Bến Thành', toilet_type: 'CONVENIENCE_STORE', address: '  12 Lê Lợi, Quận 1  ',
     content: null, gender: 'unisex', location: { latitude: 10.77, longitude: 106.7 },
-    rating: 4.5, review_count: 1234, is_free: false, open_now: true, opening_hours: '06:00-22:00',
+    rating: 4.5, review_count: 1234, is_free: false, has_parking: true, open_now: true, opening_hours: '06:00-22:00',
     features: { wheelchair: true, baby_changing: false, bidet: true, shower: null },
     verification: { status: 'COMMUNITY_VERIFIED', last_verified_at: null },
     photos: ['https://cdn.example/1.jpg', 'https://cdn.example/1.jpg', '  ', 'javascript:alert(1)', 'http://cdn.example/2.jpg'],
@@ -1114,11 +1115,15 @@ test('navigation bottom info maps real photos and secondary details without inve
   assert.equal(info.ratingText, '4.5 · 1.234 lượt đánh giá');
   assert.equal(info.hoursText, 'Đang mở · 06:00-22:00');
   assert.equal(info.feeLabel, 'Có phí');
+  assert.equal(info.hasParking, true);
+  assert.equal(info.parkingLabel, 'Có thể gửi xe');
   assert.equal(info.genderLabel, 'Unisex');
   assert.equal(info.categoryLabel, 'Cửa hàng tiện lợi');
   assert.equal(info.amenitiesText, 'Xe lăn · Vòi xịt');
   assert.equal(info.verificationText, 'Cộng đồng xác minh');
   assert.equal(info.openNow, true);
+  const directionsSource = fs.readFileSync(path.join(root, 'src/screens/DirectionsScreen.tsx'), 'utf8');
+  assert.ok(directionsSource.includes('{info.parkingLabel}'), 'navigation info card should show parking availability');
 });
 test('navigation bottom info handles missing rating, photos and optional details honestly', () => {
   const file = 'src/utils/navigationPlaceInfo.ts';
@@ -1127,7 +1132,7 @@ test('navigation bottom info handles missing rating, photos and optional details
   const info = getNavigationPlaceInfo({
     id: 'wc2', name: 'WC công cộng', toilet_type: 'PUBLIC', address: '   ',
     content: null, gender: null, location: { latitude: 10.77, longitude: 106.7 },
-    rating: null, review_count: 0, is_free: null, open_now: null, opening_hours: null,
+    rating: null, review_count: 0, is_free: null, has_parking: false, open_now: null, opening_hours: null,
     features: { wheelchair: false, baby_changing: null, bidet: false, shower: null },
     verification: { status: 'UNVERIFIED', last_verified_at: null }, photos: [],
   });
@@ -1136,11 +1141,22 @@ test('navigation bottom info handles missing rating, photos and optional details
   assert.equal(info.ratingText, 'Mới · chưa có đánh giá');
   assert.equal(info.hoursText, 'Chưa rõ giờ mở');
   assert.equal(info.feeLabel, 'Chưa rõ phí');
+  assert.equal(info.hasParking, false);
+  assert.equal(info.parkingLabel, 'Không thể gửi xe');
   assert.equal(info.genderLabel, null);
   assert.equal(info.categoryLabel, 'WC công cộng');
   assert.equal(info.amenitiesText, null);
   assert.equal(info.verificationText, 'Chưa xác minh');
   assert.equal(info.openNow, null);
+  const unknown = getNavigationPlaceInfo({
+    id: 'wc3', name: 'WC chưa rõ', toilet_type: 'PUBLIC', address: null,
+    content: null, gender: null, location: { latitude: 10.77, longitude: 106.7 },
+    rating: null, review_count: 0, is_free: null, has_parking: null, open_now: null,
+    opening_hours: null, features: { wheelchair: null, baby_changing: null, bidet: null, shower: null },
+    verification: { status: 'UNVERIFIED', last_verified_at: null }, photos: [],
+  });
+  assert.equal(unknown.hasParking, null);
+  assert.equal(unknown.parkingLabel, 'Chưa rõ gửi xe');
 });
 
 test('directions keeps the AdMob banner at the bottom in preview and live navigation', () => {

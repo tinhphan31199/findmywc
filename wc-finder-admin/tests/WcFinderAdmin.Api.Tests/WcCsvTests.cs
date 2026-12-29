@@ -6,19 +6,19 @@ namespace WcFinderAdmin.Api.Tests;
 public class WcCsvTests
 {
     private const string FullHeader =
-        "id,name,latitude,longitude,address,ward,landmarks,content,toilet_type,gender,is_free,is_open_24h,opening_hours,opening_time,closing_time,wheelchair,baby_changing,bidet,shower,source,source_id,status,verification_status,rating,cleanliness_score,review_count";
+        "id,name,latitude,longitude,address,ward,landmarks,content,toilet_type,gender,is_free,is_open_24h,opening_hours,opening_time,closing_time,wheelchair,baby_changing,bidet,shower,has_parking,source,source_id,status,verification_status,rating,cleanliness_score,review_count";
 
     [Fact]
-    public void Header_is_the_exact_twenty_six_column_contract()
+    public void Header_is_the_exact_twenty_seven_column_contract()
     {
         Assert.Equal(FullHeader, WcCsv.Header);
-        Assert.Equal(26, WcCsv.Columns.Length);
+        Assert.Equal(27, WcCsv.Columns.Length);
         Assert.Equal(
             [
                 "id", "name", "latitude", "longitude", "address", "ward", "landmarks", "content",
                 "toilet_type", "gender", "is_free", "is_open_24h", "opening_hours",
                 "opening_time", "closing_time", "wheelchair", "baby_changing",
-                "bidet", "shower", "source", "source_id", "status",
+                "bidet", "shower", "has_parking", "source", "source_id", "status",
                 "verification_status", "rating", "cleanliness_score", "review_count",
             ],
             WcCsv.Columns);
@@ -258,6 +258,7 @@ public class WcCsvTests
             ("toilet_type", "BAD"),
             ("gender", "X"),
             ("is_free", "maybe"),
+            ("has_parking", "maybe"),
             ("opening_time", "9:00"),
             ("status", "WRONG"),
             ("verification_status", "NOPE"),
@@ -277,6 +278,7 @@ public class WcCsvTests
         Assert.Contains("toilet_type", fields);
         Assert.Contains("gender", fields);
         Assert.Contains("is_free", fields);
+        Assert.Contains("has_parking", fields);
         Assert.Contains("opening_time", fields);
         Assert.Contains("status", fields);
         Assert.Contains("verification_status", fields);
@@ -284,6 +286,22 @@ public class WcCsvTests
         Assert.Contains("cleanliness_score", fields);
         Assert.Contains("review_count", fields);
         Assert.Contains("source", fields);
+    }
+
+    [Fact]
+    public void BuildPlan_parses_has_parking_tri_state()
+    {
+        var csv = Csv(
+            Row(("latitude", "10"), ("longitude", "106"), ("has_parking", "true")),
+            Row(("latitude", "11"), ("longitude", "107"), ("has_parking", "false")),
+            Row(("latitude", "12"), ("longitude", "108")));
+
+        var plan = WcCsv.BuildPlan(WcCsv.ParseFile(csv), []);
+
+        Assert.Empty(plan.Errors);
+        Assert.True(plan.Rows[0].Values.HasParking);
+        Assert.False(plan.Rows[1].Values.HasParking);
+        Assert.Null(plan.Rows[2].Values.HasParking);
     }
 
     [Fact]
@@ -311,6 +329,7 @@ public class WcCsvTests
             BabyChanging = false,
             Bidet = null,
             Shower = true,
+            HasParking = true,
             Source = "COMMUNITY",
             SourceId = "=id",
             Status = "ACTIVE",
@@ -348,6 +367,7 @@ public class WcCsvTests
         Assert.Equal("false", values["baby_changing"]);
         Assert.Equal("", values["bidet"]);
         Assert.Equal("true", values["shower"]);
+        Assert.Equal("true", values["has_parking"]);
         Assert.Equal("COMMUNITY", values["source"]);
         Assert.Equal("'=id", values["source_id"]);
         Assert.Equal("ACTIVE", values["status"]);

@@ -25,6 +25,7 @@ export const IMPORT_COLUMNS = [
   "baby_changing",
   "bidet",
   "shower",
+  "has_parking",
   "source",
   "source_id",
   "status",

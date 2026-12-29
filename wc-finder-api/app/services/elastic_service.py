@@ -52,6 +52,7 @@ MAPPING = {
             "baby_changing": {"type": "boolean"},
             "bidet": {"type": "boolean"},
             "shower": {"type": "boolean"},
+            "has_parking": {"type": "boolean"},
             "rating": {"type": "float"},
             "review_count": {"type": "integer"},
             "verification_status": {"type": "keyword"},
@@ -65,11 +66,12 @@ MAPPING = {
 CONTEXT_PROPERTIES = {
     "ward": {"type": "text", "analyzer": "vi_fold"},
     "landmarks": {"type": "text", "analyzer": "vi_fold"},
+    "has_parking": {"type": "boolean"},
 }
 
 SYNC_SQL = """
 SELECT id::text AS id, name, address, ward, landmarks, toilet_type, gender, is_free, wheelchair,
-  baby_changing, bidet, shower, rating, review_count, verification_status,
+  baby_changing, bidet, shower, has_parking, rating, review_count, verification_status,
   is_open_24h, opening_hours,
   ST_Y(location::geometry) AS latitude, ST_X(location::geometry) AS longitude
 FROM toilets

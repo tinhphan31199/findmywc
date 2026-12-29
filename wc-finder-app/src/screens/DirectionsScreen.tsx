@@ -98,6 +98,9 @@ const PlaceInfoCard = memo(function PlaceInfoCard({ info, onOpenPhoto }: {
       </View>
       <View style={styles.factPill}><Text style={styles.factText}>{info.categoryLabel}</Text></View>
       <View style={styles.factPill}><Text style={styles.factText}>{info.feeLabel}</Text></View>
+      <View style={[styles.factPill, info.hasParking === true && styles.factOpen, info.hasParking === false && styles.factClosed]}>
+        <Text style={[styles.factText, info.hasParking === true && styles.factOpenText, info.hasParking === false && styles.factClosedText]}>{info.parkingLabel}</Text>
+      </View>
       {info.genderLabel && <View style={styles.factPill}><Text style={styles.factText}>{info.genderLabel}</Text></View>}
       <View style={styles.factPill}><ArtIcon name="shield" size={13} /><Text style={styles.factText}>{info.verificationText}</Text></View>
     </View>
@@ -287,7 +290,7 @@ export function DirectionsScreen({ navigation, route }: Props) {
         <LineLayer id="directions-route-outline" style={{ lineColor: outline.white95, lineWidth: 11, lineCap: "round", lineJoin: "round", ...(outlineDash ? { lineDasharray: outlineDash } : {}) }} />
         <LineLayer id="directions-route-line" style={{ lineColor: offline ? colors.body : ROUTE_BLUE, lineWidth: 7, lineCap: "round", lineJoin: "round", ...(routeLineDash ? { lineDasharray: routeLineDash } : {}) }} />
       </ShapeSource>}
-      {!nav.started && parkingMode && mapReady && parking.map((spot, index) => {
+      {parkingMode && mapReady && parking.map((spot, index) => {
         const selected = selectedParkingId === spot.id;
         return <PointAnnotation key={`parking-${spot.id}`} id={`directions-parking-${index}`} coordinate={[spot.longitude, spot.latitude]} anchor={{ x: 0.5, y: 0.5 }} onSelected={() => selectParking(spot)}>
           <View collapsable={false} style={[styles.parkingMarker, selected && styles.parkingMarkerSelected]}>

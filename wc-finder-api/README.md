@@ -64,7 +64,7 @@ Trong container: `docker compose exec api alembic upgrade head` (nếu muốn ch
 
 ## Migrations (Alembic)
 
-- Thư mục `migrations/versions/`, head hiện tại **0022** (`0022_parkings.py`).
+- Thư mục `migrations/versions/`, head hiện tại **0025** (`0025_toilet_has_parking.py`).
 - Tạo revision mới: `alembic revision -m "mô tả ngắn"`.
 - Xem SQL offline: `alembic upgrade head --sql`.
 - Migration mới sẽ tự apply ở lần start API kế tiếp.
@@ -142,7 +142,7 @@ wc-finder-api/
 │   ├── assets/               # affiliate_art/*.webp (5 ảnh Góc tiện ích, tự đồng bộ lên S3 khi start)
 │   ├── seeds/                # JSON seed WC (wcway/Google Maps) + runner.py
 │   └── workers/              # wcway_import, google_maps_import, fuel_retail_import, province_sync, osm_import, province_bboxes
-├── migrations/               # Alembic 0001–0022
+├── migrations/               # Alembic 0001–0025
 ├── tests/                    # pytest + conftest.py
 ├── alembic.ini
 ├── docker-compose.yml

@@ -9,6 +9,8 @@ export interface NavigationPlaceInfo {
   hoursText: string;
   categoryLabel: string;
   feeLabel: string;
+  hasParking: boolean | null;
+  parkingLabel: string;
   genderLabel: string | null;
   amenitiesText: string | null;
   verificationText: string;
@@ -42,6 +44,12 @@ export function getNavigationPlaceInfo(detail: ToiletDetail): NavigationPlaceInf
     hoursText: `${openLabel(detail.open_now)}${order ? ` · ${order}` : ""}`,
     categoryLabel: placeCategoryLabel(detail.toilet_type),
     feeLabel: detail.is_free === true ? "Miễn phí" : detail.is_free === false ? "Có phí" : "Chưa rõ phí",
+    hasParking: detail.has_parking === true ? true : detail.has_parking === false ? false : null,
+    parkingLabel: detail.has_parking === true
+      ? "Có thể gửi xe"
+      : detail.has_parking === false
+        ? "Không thể gửi xe"
+        : "Chưa rõ gửi xe",
     genderLabel: (() => {
       const gender = (detail.gender ?? "").trim().toLowerCase();
       return gender === "male" ? "Nam" : gender === "female" ? "Nữ" : gender === "unisex" ? "Unisex" : null;

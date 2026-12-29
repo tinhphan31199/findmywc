@@ -36,7 +36,7 @@ def _disable_rate_limit():
 _TOILET_ATTRS = (
     "name", "address", "ward", "landmarks", "content", "toilet_type", "gender", "is_free", "is_open_24h",
     "opening_hours", "opening_time", "closing_time", "wheelchair", "baby_changing",
-    "bidet", "shower", "rating", "cleanliness_score", "review_count",
+    "bidet", "shower", "has_parking", "rating", "cleanliness_score", "review_count",
     "verification_status", "status", "source", "source_id", "created_by",
     "created_at", "updated_at", "last_verified_at", "location",
 )
@@ -148,7 +148,7 @@ def make_toilet(tid=None, **kw) -> Toilet:
         toilet_type="PUBLIC", gender="UNISEX", is_free=True,
         is_open_24h=False, opening_hours="07:00-22:00",
         opening_time="07:00", closing_time="22:00",
-        wheelchair=None, baby_changing=None, bidet=None, shower=None,
+        wheelchair=None, baby_changing=None, bidet=None, shower=None, has_parking=None,
         rating=None, cleanliness_score=None, review_count=0,
         verification_status="UNVERIFIED", status="ACTIVE",
         source="COMMUNITY", source_id=None, created_by="seed",
@@ -201,6 +201,7 @@ FULL_CREATE = {
     "type": "MALL",
     "gender": "UNISEX",
     "is_free": True,
+    "has_parking": True,
     "features": {"wheelchair": True, "baby_changing": True, "bidet": False, "shower": False},
     "opening_hours": "06:00-22:00",
     "is_open_24h": False,
@@ -242,6 +243,7 @@ def test_create_no_auth_full_payload(store, client):
     assert (t.opening_time, t.closing_time) == ("06:00", "22:00")
     assert t.wheelchair is True and t.baby_changing is True
     assert t.bidet is False and t.shower is False
+    assert t.has_parking is True and b["has_parking"] is True
     assert t.source == "GOOGLE_MAPS" and t.source_id == "place-123"
     assert t.created_by == "api"
     assert t.status == "ACTIVE" and t.verification_status == "UNVERIFIED"
@@ -522,6 +524,24 @@ def test_update_scalars_opening_hours_coords(store, client):
     assert (t.opening_time, t.closing_time) == ("08:30", "21:00")
     assert "POINT(106.8 10.5)" in loc_params(t)
     assert t.updated_at > datetime(2026, 1, 1)
+
+
+def test_update_has_parking_tri_state_partial(store, client):
+    t = seed(store, has_parking=None)
+    r = client.patch(f"/api/v1/toilets/{t.id}", json={"has_parking": True})
+    assert r.status_code == 200, r.text
+    assert t.has_parking is True and r.json()["has_parking"] is True
+    # Không gửi has_parking -> giữ nguyên
+    r = client.patch(f"/api/v1/toilets/{t.id}", json={"name": "Mới"})
+    assert r.status_code == 200, r.text
+    assert t.has_parking is True and r.json()["has_parking"] is True
+    r = client.put(f"/api/v1/toilets/{t.id}", json={"has_parking": False})
+    assert r.status_code == 200, r.text
+    assert t.has_parking is False and r.json()["has_parking"] is False
+    # Gửi null tường minh -> xoá về chưa rõ
+    r = client.patch(f"/api/v1/toilets/{t.id}", json={"has_parking": None})
+    assert r.status_code == 200, r.text
+    assert t.has_parking is None and r.json()["has_parking"] is None
 
 
 def test_update_only_name_keeps_everything_else(store, client):

@@ -65,6 +65,7 @@ export interface ToiletDetail {
   rating: number | null;
   review_count: number;
   is_free: boolean | null;
+  has_parking?: boolean | null;
   open_now: boolean | null;
   opening_hours: string | null;
   features: ToiletFeatures;

@@ -55,6 +55,35 @@ public class ToiletValidationTests
     }
 
     [Fact]
+    public void Normalize_carries_has_parking_tri_state()
+    {
+        var created = ToiletValidation.NormalizeCreate(new ToiletWriteRequest
+        {
+            Latitude = 10.5,
+            Longitude = 106.7,
+            HasParking = true,
+        });
+        Assert.True(created.HasParking);
+
+        var updated = ToiletValidation.NormalizeUpdate(
+            new ToiletWriteRequest
+            {
+                Latitude = 10.5,
+                Longitude = 106.7,
+                HasParking = false,
+            },
+            new ExistingToiletState("COMMUNITY", "ACTIVE", "UNVERIFIED"));
+        Assert.False(updated.HasParking);
+
+        var unknown = ToiletValidation.NormalizeCreate(new ToiletWriteRequest
+        {
+            Latitude = 10.5,
+            Longitude = 106.7,
+        });
+        Assert.Null(unknown.HasParking);
+    }
+
+    [Fact]
     public void NormalizeCreate_rejects_invalid_coordinates_and_enum_values()
     {
         AssertUnprocessable(() => ToiletValidation.NormalizeCreate(new ToiletWriteRequest

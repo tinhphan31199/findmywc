@@ -27,6 +27,7 @@ class Toilet(Base):
     baby_changing: Mapped[bool] = mapped_column(Boolean, nullable=True)
     bidet: Mapped[bool] = mapped_column(Boolean, nullable=True)
     shower: Mapped[bool] = mapped_column(Boolean, nullable=True)
+    has_parking: Mapped[bool] = mapped_column(Boolean, nullable=True)
     rating: Mapped[float] = mapped_column(Numeric(3, 2), nullable=True)
     cleanliness_score: Mapped[float] = mapped_column(Numeric(3, 2), nullable=True)
     review_count: Mapped[int] = mapped_column(Integer, default=0)

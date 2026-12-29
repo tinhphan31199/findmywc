@@ -79,6 +79,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
           "baby_changing": {"type": "boolean"},
           "bidet": {"type": "boolean"},
           "shower": {"type": "boolean"},
+          "has_parking": {"type": "boolean"},
           "rating": {"type": "float"},
           "review_count": {"type": "integer"},
           "verification_status": {"type": "keyword"},
@@ -94,7 +95,8 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
     {
       "properties": {
         "ward": {"type": "text", "analyzer": "vi_fold"},
-        "landmarks": {"type": "text", "analyzer": "vi_fold"}
+        "landmarks": {"type": "text", "analyzer": "vi_fold"},
+        "has_parking": {"type": "boolean"}
       }
     }
     """;
@@ -112,6 +114,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
                baby_changing AS BabyChanging,
                bidet AS Bidet,
                shower AS Shower,
+               has_parking AS HasParking,
                rating AS Rating,
                review_count AS ReviewCount,
                verification_status AS VerificationStatus,
@@ -391,6 +394,7 @@ public sealed class OpenSearchClient : IOpenSearchClient, IDisposable
             ["baby_changing"] = row.BabyChanging,
             ["bidet"] = row.Bidet,
             ["shower"] = row.Shower,
+            ["has_parking"] = row.HasParking,
             ["rating"] = row.Rating.HasValue ? (double?)Convert.ToDouble(row.Rating.Value) : null,
             ["review_count"] = row.ReviewCount,
             ["verification_status"] = row.VerificationStatus,
@@ -681,6 +685,7 @@ internal sealed class ToiletDocRow
     public bool? BabyChanging { get; set; }
     public bool? Bidet { get; set; }
     public bool? Shower { get; set; }
+    public bool? HasParking { get; set; }
     public decimal? Rating { get; set; }
     public int ReviewCount { get; set; }
     public string? VerificationStatus { get; set; }

@@ -65,6 +65,7 @@ public static class ToiletsEndpoints
                t.baby_changing AS BabyChanging,
                t.bidet AS Bidet,
                t.shower AS Shower,
+               t.has_parking AS HasParking,
                t.source AS Source,
                t.source_id AS SourceId,
                t.status AS Status,
@@ -100,6 +101,7 @@ public static class ToiletsEndpoints
                t.baby_changing AS BabyChanging,
                t.bidet AS Bidet,
                t.shower AS Shower,
+               t.has_parking AS HasParking,
                t.source AS Source,
                t.source_id AS SourceId,
                t.status AS Status,
@@ -114,7 +116,7 @@ public static class ToiletsEndpoints
         INSERT INTO toilets (
             id, name, location, address, ward, landmarks, content, toilet_type, gender,
             is_free, is_open_24h, opening_hours, opening_time, closing_time,
-            wheelchair, baby_changing, bidet, shower, source, source_id,
+            wheelchair, baby_changing, bidet, shower, has_parking, source, source_id,
             status, verification_status, rating, cleanliness_score, review_count,
             created_at, updated_at, created_by
         )
@@ -122,7 +124,7 @@ public static class ToiletsEndpoints
             @Id, @Name, ST_SetSRID(ST_MakePoint(@Longitude, @Latitude), 4326)::geography,
             @Address, @Ward, @Landmarks, @Content, @ToiletType, @Gender,
             @IsFree, @IsOpen24h, @OpeningHours, @OpeningTime, @ClosingTime,
-            @Wheelchair, @BabyChanging, @Bidet, @Shower, @Source, @SourceId,
+            @Wheelchair, @BabyChanging, @Bidet, @Shower, @HasParking, @Source, @SourceId,
             @Status, @VerificationStatus, @Rating, @CleanlinessScore, @ReviewCount,
             @Now, @Now, @CreatedBy
         )
@@ -147,6 +149,7 @@ public static class ToiletsEndpoints
             baby_changing = @BabyChanging,
             bidet = @Bidet,
             shower = @Shower,
+            has_parking = @HasParking,
             source = @Source,
             source_id = @SourceId,
             status = @Status,
@@ -257,6 +260,7 @@ public static class ToiletsEndpoints
             BabyChanging = row.BabyChanging,
             Bidet = row.Bidet,
             Shower = row.Shower,
+            HasParking = row.HasParking,
             Source = row.Source,
             SourceId = row.SourceId,
             Status = row.Status,
@@ -1013,6 +1017,7 @@ public static class ToiletsEndpoints
         parameters.Add("BabyChanging", input.BabyChanging);
         parameters.Add("Bidet", input.Bidet);
         parameters.Add("Shower", input.Shower);
+        parameters.Add("HasParking", input.HasParking);
         parameters.Add("Source", input.Source);
         parameters.Add("SourceId", input.SourceId);
         parameters.Add("Status", input.Status);
@@ -1137,6 +1142,7 @@ public static class ToiletsEndpoints
         public bool? BabyChanging { get; set; }
         public bool? Bidet { get; set; }
         public bool? Shower { get; set; }
+        public bool? HasParking { get; set; }
         public string? Source { get; set; }
         public string? SourceId { get; set; }
         public string? Status { get; set; }

@@ -49,6 +49,7 @@ Ghi chú:
 | `type` | enum \| null | Không | | `PUBLIC`, `MALL`, `RESTAURANT`, `CAFE`, `CONVENIENCE_STORE`, `GAS_STATION`, `TRANSPORT`, `PARK`, `HOSPITAL`, `OTHER` → lưu cột `toilet_type` |
 | `gender` | enum/string \| null | Không | ≤ 30 khi lưu | `MALE`, `FEMALE`, `UNISEX` (chấp nhận cả chuỗi khác) |
 | `is_free` | bool \| null | Không | | |
+| `has_parking` | bool \| null | Không | | Có thể gửi xe: `true` = có chỗ gửi/đỗ xe, `false` = không thể gửi xe, `null`/không gửi = chưa rõ. Cập nhật: không gửi → giữ nguyên; gửi `null` → xoá về chưa rõ |
 | `features` | object \| null | Không | | `{male?, female?, wheelchair?, baby_changing?, bidet?, shower?}`. **Chỉ lưu** `wheelchair`, `baby_changing`, `bidet`, `shower`; `male`/`female` nhận nhưng bỏ qua. Cờ không gửi → `null` |
 | `opening_hours` | string \| null | Không | ≤ 100 | Vd `"06:00-22:00"`, `"24/7"` |
 | `opening_time` | string \| null | Không | `HH:MM` | Nếu không gửi sẽ tự suy ra từ `opening_hours` |
@@ -317,6 +318,7 @@ curl -sS -X POST "$BASE/toilets" \
     "type": "MALL",
     "gender": "UNISEX",
     "is_free": true,
+    "has_parking": true,
     "features": {"wheelchair": true, "baby_changing": true, "bidet": false, "shower": false},
     "opening_hours": "06:00-22:00",
     "is_open_24h": false,
@@ -386,6 +388,12 @@ curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
 # Xoá phường/xã và địa danh (về null)
 curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
   -d '{"ward": null, "landmarks": ""}'
+
+# Đặt / xoá cờ có thể gửi xe
+curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
+  -d '{"has_parking": true}'
+curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \
+  -d '{"has_parking": null}'
 
 # Xoá hết ảnh địa điểm (soft delete)
 curl -sS -X PATCH "$BASE/toilets/$TID" -H "Content-Type: application/json" \

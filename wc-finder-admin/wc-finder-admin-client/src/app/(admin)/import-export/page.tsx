@@ -458,7 +458,7 @@ export default function ImportExportPage() {
                 <p className="page-kicker">Xuất dữ liệu</p>
                 <h2 className="panel-title mt-0.5">Xuất CSV WC</h2>
                 <p className="mt-1 max-w-3xl text-xs leading-relaxed text-muted">
-                  Tải danh sách WC theo bộ lọc hiện tại với đầy đủ 26 cột chuẩn
+                  Tải danh sách WC theo bộ lọc hiện tại với đầy đủ 27 cột chuẩn
                   để sao lưu hoặc chỉnh sửa hàng loạt.
                 </p>
               </div>
@@ -830,7 +830,7 @@ export default function ImportExportPage() {
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-3.5 py-2.5 text-xs font-semibold text-ink-soft [&::-webkit-details-marker]:hidden">
                   <span className="inline-flex items-center gap-2">
                     <IconInfo className="h-4 w-4 text-brand-700" />
-                    Cấu trúc tệp CSV (26 cột)
+                    Cấu trúc tệp CSV (27 cột)
                   </span>
                   <IconChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
                 </summary>

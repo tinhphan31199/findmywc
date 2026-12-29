@@ -22,6 +22,7 @@ public sealed record NormalizedToiletInput
     public bool? BabyChanging { get; init; }
     public bool? Bidet { get; init; }
     public bool? Shower { get; init; }
+    public bool? HasParking { get; init; }
     public string Source { get; init; } = DomainRules.DefaultSource;
     public string? SourceId { get; init; }
     public string Status { get; init; } = DomainRules.DefaultStatus;
@@ -177,6 +178,7 @@ public static class ToiletValidation
             BabyChanging = request.BabyChanging,
             Bidet = request.Bidet,
             Shower = request.Shower,
+            HasParking = request.HasParking,
             Source = source,
             SourceId = sourceId,
             Status = status,

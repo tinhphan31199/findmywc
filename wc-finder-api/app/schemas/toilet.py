@@ -130,6 +130,7 @@ class ToiletFields(BaseModel):
     type: ToiletType | None = None
     gender: ToiletGender | str | None = None
     is_free: bool | None = None
+    has_parking: bool | None = None
     features: ToiletFeatures | None = None
     opening_hours: str | None = Field(default=None, max_length=100)
     opening_time: str | None = Field(default=None, pattern=r"^([01]\d|2[0-3]):[0-5]\d$")

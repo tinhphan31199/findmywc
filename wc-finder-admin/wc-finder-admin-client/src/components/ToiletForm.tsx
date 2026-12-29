@@ -83,6 +83,7 @@ const FIELD_IDS: Record<ToiletFormField, string> = {
   babyChanging: "toilet-baby-changing",
   bidet: "toilet-bidet",
   shower: "toilet-shower",
+  hasParking: "toilet-has-parking",
   source: "toilet-source",
   sourceId: "toilet-source-id",
   status: "toilet-status",
@@ -111,6 +112,7 @@ const FIELD_ORDER: ToiletFormField[] = [
   "babyChanging",
   "bidet",
   "shower",
+  "hasParking",
   "source",
   "sourceId",
   "status",
@@ -121,7 +123,7 @@ const FIELD_ORDER: ToiletFormField[] = [
 ];
 
 const FACILITY_FIELDS: Array<{
-  field: "wheelchair" | "babyChanging" | "bidet" | "shower";
+  field: "wheelchair" | "babyChanging" | "bidet" | "shower" | "hasParking";
   label: string;
   hint: string;
 }> = [
@@ -144,6 +146,11 @@ const FACILITY_FIELDS: Array<{
     field: "shower",
     label: "Phòng tắm",
     hint: "Có khu vực tắm.",
+  },
+  {
+    field: "hasParking",
+    label: "Có thể gửi xe",
+    hint: "Có chỗ gửi/đỗ xe máy hoặc ô tô tại hoặc gần WC.",
   },
 ];
 
@@ -807,7 +814,7 @@ export default function ToiletForm({
 
             <div className="border-t border-line pt-4 sm:col-span-2 lg:col-span-3">
               <p className="label mb-3">Tiện ích</p>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
                 {FACILITY_FIELDS.map((item) => (
                   <TriStateSelect
                     key={item.field}

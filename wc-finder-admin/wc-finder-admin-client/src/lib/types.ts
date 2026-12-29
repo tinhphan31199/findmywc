@@ -143,6 +143,7 @@ export interface ToiletDetail extends ToiletListItem {
   babyChanging: boolean | null;
   bidet: boolean | null;
   shower: boolean | null;
+  hasParking: boolean | null;
   createdBy: string | null;
   photos: ToiletPhoto[];
   reviews: Review[];
@@ -168,6 +169,7 @@ export interface ToiletWritePayload {
   babyChanging?: boolean | null;
   bidet?: boolean | null;
   shower?: boolean | null;
+  hasParking?: boolean | null;
   source?: string | null;
   sourceId?: string | null;
   status?: ToiletStatus | null;

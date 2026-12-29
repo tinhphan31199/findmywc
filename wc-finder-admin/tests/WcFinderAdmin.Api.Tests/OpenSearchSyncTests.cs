@@ -26,6 +26,18 @@ public class OpenSearchSyncTests
     }
 
     [Fact]
+    public void MappingsIncludeHasParkingBoolean()
+    {
+        using var mapping = JsonDocument.Parse(OpenSearchClient.IndexMappingJson);
+        var properties = mapping.RootElement.GetProperty("mappings").GetProperty("properties");
+        Assert.Equal("boolean", properties.GetProperty("has_parking").GetProperty("type").GetString());
+
+        using var context = JsonDocument.Parse(OpenSearchClient.ContextMappingJson);
+        var contextProperties = context.RootElement.GetProperty("properties");
+        Assert.Equal("boolean", contextProperties.GetProperty("has_parking").GetProperty("type").GetString());
+    }
+
+    [Fact]
     public void ToDocumentIncludesNewContextFields()
     {
         var id = Guid.NewGuid();
@@ -36,6 +48,7 @@ public class OpenSearchSyncTests
             Address = "12 Lê Lợi",
             Ward = "Phường Bến Nghé",
             Landmarks = "Công viên Tao Đàn",
+            HasParking = true,
             Latitude = 10.7769,
             Longitude = 106.7009,
         });
@@ -43,6 +56,7 @@ public class OpenSearchSyncTests
         Assert.Equal(id, document.Id);
         Assert.Equal("Phường Bến Nghé", document.Body["ward"]);
         Assert.Equal("Công viên Tao Đàn", document.Body["landmarks"]);
+        Assert.Equal(true, document.Body["has_parking"]);
     }
 
     [Fact]
