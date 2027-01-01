@@ -5,6 +5,7 @@ import {
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import BottomSheet, {
@@ -16,7 +17,7 @@ import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ArtIcon } from "./ArtIcon";
 import { AiSparkIcon } from "./AiSparkIcon";
-import { MicGlyph, VoiceStopGlyph } from "./icons";
+import { CloseGlyph, MicGlyph, VoiceStopGlyph } from "./icons";
 import { PlaceRow } from "./PlaceRow";
 import type { RootStackParamList } from "../navigation/types";
 import { NOT_READY_MESSAGE } from "../services/DeviceAIService";
@@ -54,8 +55,12 @@ export const AiSearchSheet = forwardRef<
     onOpenAddress?: () => void;
   }
 >(function AiSearchSheet({ onClose, onOpenChange, onOpenAddress }, ref) {
-  const snapPoints = useMemo(() => ["85%"], []);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const maxDynamicContentSize = useMemo(
+    () => Math.round((windowHeight - insets.top) * 0.85),
+    [windowHeight, insets.top],
+  );
   const navigation = useNavigation<Nav>();
   const status = useDeviceAI((s) => s.status);
   const message = useDeviceAI((s) => s.message);
@@ -71,6 +76,10 @@ export const AiSearchSheet = forwardRef<
   const [outcome, setOutcome] = useState<AiSearchOutcome | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const inputRef = useRef<{ focus: () => void } | null>(null);
+  const setInputRef = useCallback((node: unknown) => {
+    inputRef.current = node as { focus: () => void } | null;
+  }, []);
   const voiceSeqRef = useRef(0);
   const voiceAvailable = useMemo(() => isVoiceSearchAvailable(), []);
 
@@ -165,6 +174,13 @@ export const AiSearchSheet = forwardRef<
     void ask(text);
   }, [ask, listening, ready, running, voiceAvailable]);
 
+  const startOver = useCallback(() => {
+    resetVoiceSession();
+    setOutcome(null);
+    setQuestion("");
+    inputRef.current?.focus();
+  }, [resetVoiceSession]);
+
   const openPlace = useCallback(
     (id: string) => {
       onClose();
@@ -174,19 +190,20 @@ export const AiSearchSheet = forwardRef<
   );
 
   let subtitle: string;
-  if (status === "CHECKING") subtitle = "Đang kiểm tra AI trên thiết bị...";
+  if (status === "CHECKING") subtitle = "Đang kiểm tra Gemini Nano…";
   else if (ready)
     subtitle = userLocation
       ? "Gemini Nano phân tích câu hỏi ngay trên máy bạn."
       : "Kết quả tính từ khu vực đang xem trên bản đồ.";
   else if (status === "ERROR") subtitle = "Chưa kiểm tra được AI trên thiết bị.";
-  else subtitle = "AI chưa khả dụng trên thiết bị lúc này.";
+  else subtitle = "Tìm WC bằng mô tả tự nhiên.";
 
   return (
     <BottomSheet
       ref={ref}
       index={-1}
-      snapPoints={snapPoints}
+      enableDynamicSizing
+      maxDynamicContentSize={maxDynamicContentSize}
       topInset={insets.top}
       enablePanDownToClose
       keyboardBehavior="interactive"
@@ -219,9 +236,16 @@ export const AiSearchSheet = forwardRef<
         ]}
       >
         <View style={styles.head}>
-          <View style={[styles.headBadge, !ready && styles.headBadgeLocked]}>
+          <View
+            style={[
+              styles.headBadge,
+              !ready && status !== "CHECKING" && styles.headBadgeLocked,
+            ]}
+          >
             {ready ? (
               <AiSparkIcon size={32} />
+            ) : status === "CHECKING" ? (
+              <ActivityIndicator size="small" color={colors.primaryDark} />
             ) : (
               <ArtIcon name="lock" size={26} />
             )}
@@ -240,7 +264,7 @@ export const AiSearchSheet = forwardRef<
             accessibilityRole="button"
             accessibilityLabel="Đóng tìm kiếm bằng AI"
           >
-            <ArtIcon name="close" size={20} />
+            <CloseGlyph size={20} color={colors.body} />
           </TouchableOpacity>
         </View>
 
@@ -269,11 +293,22 @@ export const AiSearchSheet = forwardRef<
               </Text>
             ) : null}
             <View style={styles.lockedActions}>
+              {onOpenAddress ? (
+                <TouchableOpacity
+                  onPress={onOpenAddress}
+                  style={[styles.primaryBtn, styles.lockedBtn]}
+                  activeOpacity={0.85}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tìm WC theo địa chỉ"
+                >
+                  <Text style={styles.primaryBtnText}>Tìm theo địa chỉ</Text>
+                </TouchableOpacity>
+              ) : null}
               <TouchableOpacity
                 onPress={() => void refresh(true)}
                 disabled={refreshing}
                 style={[
-                  styles.primaryBtn,
+                  onOpenAddress ? styles.ghostBtn : styles.primaryBtn,
                   styles.lockedBtn,
                   refreshing && styles.primaryBtnOff,
                 ]}
@@ -285,20 +320,13 @@ export const AiSearchSheet = forwardRef<
                 {refreshing ? (
                   <ActivityIndicator size="small" color={colors.primaryDark} />
                 ) : (
-                  <Text style={styles.primaryBtnText}>Kiểm tra lại</Text>
+                  <Text
+                    style={onOpenAddress ? styles.ghostBtnText : styles.primaryBtnText}
+                  >
+                    Kiểm tra lại
+                  </Text>
                 )}
               </TouchableOpacity>
-              {onOpenAddress ? (
-                <TouchableOpacity
-                  onPress={onOpenAddress}
-                  style={[styles.ghostBtn, styles.lockedBtn]}
-                  activeOpacity={0.8}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tìm WC theo địa chỉ"
-                >
-                  <Text style={styles.ghostBtnText}>Tìm theo địa chỉ</Text>
-                </TouchableOpacity>
-              ) : null}
             </View>
           </View>
         ) : (
@@ -314,13 +342,14 @@ export const AiSearchSheet = forwardRef<
               >
                 <ArtIcon name="search" size={22} />
                 <BottomSheetTextInput
+                  ref={setInputRef}
                   style={styles.input}
                   placeholder={
                     listening
                       ? "Đang nghe giọng nói..."
                       : "VD: WC sạch, miễn phí, đang mở"
                   }
-                  placeholderTextColor={colors.muted}
+                  placeholderTextColor={colors.body}
                   value={question}
                   onChangeText={(text) => {
                     setQuestion(text);
@@ -425,7 +454,7 @@ export const AiSearchSheet = forwardRef<
               </View>
             ) : null}
 
-            {!outcome && !running ? (
+            {!outcome && !running && !listening ? (
               <View style={styles.suggest}>
                 <Text style={styles.suggestTitle}>Gợi ý nhanh</Text>
                 <View style={styles.suggestGrid}>
@@ -452,13 +481,27 @@ export const AiSearchSheet = forwardRef<
               outcome.ok ? (
                 <>
                   <View style={styles.resultSummary}>
-                    <View
-                      style={styles.resultHead}
-                      accessibilityLiveRegion="polite"
-                    >
-                      <Text style={styles.count}>
-                        {outcome.result.items.length} WC khớp ý bạn
+                    <View style={styles.resultHead}>
+                      <Text
+                        style={styles.count}
+                        accessibilityLiveRegion="polite"
+                      >
+                        {outcome.result.items.length > 0
+                          ? `${outcome.result.items.length} WC khớp ý bạn`
+                          : "Không tìm thấy WC khớp"}
                       </Text>
+                      <TouchableOpacity
+                        onPress={startOver}
+                        style={styles.newQueryBtn}
+                        hitSlop={6}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel="Hỏi câu khác"
+                      >
+                        <Text style={styles.newQueryText}>Hỏi câu khác</Text>
+                      </TouchableOpacity>
+                    </View>
+                    <View style={styles.metaRow}>
                       <View style={styles.originPill}>
                         <View style={styles.originDot} />
                         <Text style={styles.originText}>
@@ -467,8 +510,6 @@ export const AiSearchSheet = forwardRef<
                             : "Khu vực đang xem"}
                         </Text>
                       </View>
-                    </View>
-                    <View style={styles.critRow}>
                       {describeCriteria(outcome.criteria).map((label) => (
                         <View key={label} style={styles.critChip}>
                           <Text style={styles.critText}>{label}</Text>
@@ -504,11 +545,9 @@ export const AiSearchSheet = forwardRef<
                         <ArtIcon name="search" size={28} />
                       </View>
                       <View style={styles.emptyCopy}>
-                        <Text style={styles.emptyTitle}>
-                          Không tìm thấy WC khớp
-                        </Text>
                         <Text style={styles.emptyBody}>
-                          Thử mô tả ngắn hơn hoặc bỏ bớt điều kiện nhé.
+                          Thử mô tả ngắn hơn, bỏ bớt điều kiện hoặc chọn một gợi ý
+                          mới nhé.
                         </Text>
                       </View>
                     </View>
@@ -614,7 +653,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     fontFamily: fonts.regular,
-    color: colors.muted,
+    color: colors.body,
   },
   closeBtn: {
     width: 44,
@@ -726,7 +765,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.bold,
     color: colors.surface,
   },
-  primaryBtnTextOff: { color: colors.muted },
+  primaryBtnTextOff: { color: colors.body },
   ghostBtn: {
     minHeight: 48,
     paddingHorizontal: spacing.lg,
@@ -767,7 +806,7 @@ const styles = StyleSheet.create({
   },
   inputRowVoice: { paddingRight: spacing.xs },
   inputRowFocused: {
-    borderColor: colors.primary,
+    borderColor: colors.primaryDark,
     backgroundColor: colors.surface,
   },
   input: {
@@ -947,7 +986,25 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semiBold,
     color: colors.primaryDeep,
   },
-  critRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
+  metaRow: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs },
+  newQueryBtn: {
+    minHeight: 36,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.pill,
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  newQueryText: {
+    includeFontPadding: false,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
+    color: colors.primaryDeep,
+  },
   critChip: {
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -1012,14 +1069,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.accentSoft,
     flexShrink: 0,
   },
-  emptyCopy: { flex: 1, minWidth: 0, gap: 2 },
-  emptyTitle: {
-    fontSize: 15,
-    lineHeight: 21,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
-  },
+  emptyCopy: { flex: 1, minWidth: 0 },
   emptyBody: {
     fontSize: 13,
     lineHeight: 19,

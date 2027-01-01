@@ -185,11 +185,37 @@ test('parseAiCriteria clamps radius, normalises facilities, coerces booleans', (
   assert.equal(parseAiCriteria('{"radius":5}').criteria.radius, RADIUS_MIN);
   assert.equal(parseAiCriteria('{"radius":"abc"}').criteria.radius, undefined);
   assert.equal(parseAiCriteria('{"isFree":"có"}').criteria.isFree, true);
-  assert.equal(parseAiCriteria('{"openNow":"0"}').criteria.openNow, false);
+  assert.equal(parseAiCriteria('{"openNow":"0"}').criteria.openNow, undefined);
   const fac = parseAiCriteria(
     '{"facilities":[" WiFi ","wifi","sạch",7,"x1","x2","x3","x4"]}',
   ).criteria.facilities;
   assert.deepEqual(fac, ['wifi', 'sạch', 'x1', 'x2', 'x3', 'x4']);
+});
+
+test('parseAiCriteria drops explicit false booleans so model defaults cannot hard-filter', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  const res = parseAiCriteria(
+    '{"isFree":false,"openNow":true,"wheelchair":false,"radius":5000}',
+  );
+  assert.equal(res.ok, true);
+  assert.equal(res.criteria.isFree, undefined);
+  assert.equal('isFree' in res.criteria, false);
+  assert.equal(res.criteria.openNow, true);
+  assert.equal(res.criteria.wheelchair, undefined);
+  assert.equal('wheelchair' in res.criteria, false);
+});
+
+test('parseAiCriteria maps cong cong/public facility tokens to PUBLIC type', () => {
+  const { parseAiCriteria } = loadTs('src/utils/aiQuery.ts');
+  const a = parseAiCriteria('{"facilities":["công cộng"],"openNow":true}').criteria;
+  assert.equal(a.toiletType, 'PUBLIC');
+  assert.deepEqual(a.facilities, []);
+  const b = parseAiCriteria('{"facilities":["cong cong","sạch"]}').criteria;
+  assert.equal(b.toiletType, 'PUBLIC');
+  assert.deepEqual(b.facilities, ['sạch']);
+  const c = parseAiCriteria('{"toiletType":"MALL","facilities":["Public"]}').criteria;
+  assert.equal(c.toiletType, 'MALL');
+  assert.deepEqual(c.facilities, []);
 });
 
 test('parseAiCriteria treats null/blank radius as unspecified and falls back to smart', () => {
@@ -388,6 +414,82 @@ test('map screen entry replaces the address sheet slot with AI search', () => {
   assert.match(screen, /accessibilityLabel="Tìm WC bằng AI"/);
   // Sheet địa chỉ vẫn tới được từ trạng thái AI chưa khả dụng.
   assert.match(screen, /onOpenAddress=\{\(\) => \{/);
+});
+
+test('address sheet syncs with the AI sheet: content-fit height and native CTA', () => {
+  const sheet = read('src/components/AddressSearchSheet.tsx');
+  assert.match(sheet, /enableDynamicSizing/);
+  assert.match(sheet, /maxDynamicContentSize=\{maxDynamicContentSize\}/);
+  assert.doesNotMatch(sheet, /snapPoints=\{snapPoints\}/);
+  // Nút ảnh addressFind đúc sẵn nhãn "Tìm WC bằng AI" -> thay bằng CTA native.
+  assert.doesNotMatch(sheet, /ArtButton/);
+  assert.doesNotMatch(sheet, /addressFind/);
+  assert.doesNotMatch(sheet, /addressRetry/);
+  assert.match(sheet, /Tìm địa chỉ/);
+  assert.match(sheet, /<CloseGlyph size=\{20\}/);
+  assert.match(sheet, /accessibilityLabel="Đóng tìm kiếm theo địa chỉ"/);
+});
+
+test('start point sheet uses the unified content-fit sheet format', () => {
+  const sheet = read('src/components/StartPointSheet.tsx');
+  assert.match(sheet, /enableDynamicSizing/);
+  assert.match(sheet, /maxDynamicContentSize=\{maxDynamicContentSize\}/);
+  assert.doesNotMatch(sheet, /snapPoints=/);
+  assert.doesNotMatch(sheet, /SNAP_POINTS/);
+  assert.doesNotMatch(sheet, /ArtButton/);
+  assert.match(sheet, /borderTopWidth: 3,/);
+  assert.match(sheet, /borderTopColor: colors\.aqua,/);
+  assert.match(sheet, /borderTopLeftRadius: radius\.sheet/);
+  assert.match(sheet, /<CloseGlyph size=\{20\} color=\{colors\.body\} \/>/);
+  assert.match(sheet, /accessibilityLabel="Đóng chọn điểm đi"/);
+  assert.match(sheet, /Chọn địa chỉ làm điểm xuất phát\./);
+  assert.match(sheet, /accessibilityLabel="Xóa điểm đi"/);
+  assert.match(sheet, /accessibilityLabel="Thử lại tìm địa chỉ điểm đi"/);
+  assert.match(sheet, /Chọn điểm này/);
+});
+
+test('filter sheet uses the unified content-fit sheet format and native buttons', () => {
+  const sheet = read('src/components/FilterSheet.tsx');
+  assert.match(sheet, /enableDynamicSizing/);
+  assert.match(sheet, /maxDynamicContentSize=\{maxDynamicContentSize\}/);
+  assert.doesNotMatch(sheet, /snapPoints=/);
+  assert.doesNotMatch(sheet, /BottomSheetBackdrop/);
+  assert.doesNotMatch(sheet, /ArtButton/);
+  assert.doesNotMatch(sheet, /filterApply/);
+  assert.doesNotMatch(sheet, /filterClear/);
+  assert.doesNotMatch(sheet, /filterApplyBusy/);
+  assert.match(sheet, /borderTopWidth: 3,/);
+  assert.match(sheet, /borderTopColor: colors\.aqua,/);
+  assert.match(sheet, /borderTopLeftRadius: radius\.sheet/);
+  assert.match(sheet, /<CloseGlyph size=\{20\} color=\{colors\.body\} \/>/);
+  assert.match(sheet, /accessibilityLabel="Đóng bộ lọc"/);
+  assert.match(sheet, /accessibilityLabel="Quay lại bộ lọc"/);
+  assert.match(sheet, /Áp dụng khu vực/);
+  assert.match(sheet, /accessibilityLabel="Xóa bộ lọc"/);
+  assert.match(sheet, /Chọn tỉnh \/ thành phố/);
+  assert.match(sheet, /Chọn phường \/ xã/);
+});
+
+test('WC list sheet uses the unified content-fit sheet format and native CTAs', () => {
+  const screen = read('src/screens/NearbyMapScreen.tsx');
+  assert.match(screen, /enableDynamicSizing/);
+  assert.match(screen, /maxDynamicContentSize=\{listMaxContentSize\}/);
+  assert.doesNotMatch(screen, /listSnaps/);
+  assert.doesNotMatch(screen, /snapToIndex\(2\)/);
+  assert.doesNotMatch(screen, /homeRetry/);
+  assert.doesNotMatch(screen, /homeWiden/);
+  assert.doesNotMatch(screen, /sheetHandleWrap/);
+  assert.doesNotMatch(screen, /stateGhost:/);
+  assert.match(screen, /borderTopWidth: 3,/);
+  assert.match(screen, /borderTopColor: colors\.aqua,/);
+  assert.match(screen, /borderTopLeftRadius: radius\.sheet/);
+  assert.match(screen, /onPress=\{\(\) => listRef\.current\?\.close\(\)\}/);
+  assert.match(screen, /<CloseGlyph size=\{20\} color=\{colors\.body\} \/>/);
+  assert.match(screen, /accessibilityLabel="Đóng danh sách WC"/);
+  assert.match(screen, /WC quanh đây/);
+  assert.match(screen, /accessibilityLabel="Thử lại"/);
+  assert.match(screen, /accessibilityLabel="Nới rộng 5km"/);
+  assert.match(screen, /accessibilityLabel="Xóa hết bộ lọc"/);
 });
 
 test('inference failures trigger an availability recheck, not a retry elsewhere', () => {

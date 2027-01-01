@@ -1,8 +1,17 @@
-import { forwardRef, useEffect, useMemo, useRef, useState } from "react";
 import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ActivityIndicator,
   StyleSheet,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import BottomSheet, {
@@ -12,10 +21,9 @@ import BottomSheet, {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { searchAddress, resolveHit, type GeocodeHit } from "../services/geocode";
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
-import { colors, fonts, outline, spacing } from "../theme";
-import { ArtButton } from "./ArtButton";
+import { colors, fonts, outline, radius, shadow, spacing } from "../theme";
 import { ArtIcon } from "./ArtIcon";
-import { GpsGlyph } from "./icons";
+import { CloseGlyph, GpsGlyph } from "./icons";
 
 export interface AddressPick {
   latitude: number;
@@ -24,8 +32,15 @@ export interface AddressPick {
   name?: string | null;
 }
 
-// Sheet tìm WC theo địa chỉ: Gorhom BottomSheet như FilterSheet —
-// nằm trong màn bản đồ, vuốt xuống để đóng.
+const ADDRESS_SUGGESTIONS = [
+  "Chợ Bến Thành",
+  "Phố Nguyễn Huệ",
+  "Bến xe Miền Đông",
+];
+
+// Sheet tìm WC theo địa chỉ: cùng ngôn ngữ UI với AiSearchSheet — sheet co
+// theo nội dung, header có nút đóng, CTA chính dựng native (không dùng ảnh
+// nút có chữ đúc sẵn để nhãn luôn khớp hành động).
 export const AddressSearchSheet = forwardRef<
   BottomSheet,
   {
@@ -40,8 +55,12 @@ export const AddressSearchSheet = forwardRef<
   { onClose, onPick, bias, onOpenChange },
   ref,
 ) {
-  const snapPoints = useMemo(() => ["85%"], []);
   const insets = useSafeAreaInsets();
+  const { height: windowHeight } = useWindowDimensions();
+  const maxDynamicContentSize = useMemo(
+    () => Math.round((windowHeight - insets.top) * 0.85),
+    [windowHeight, insets.top],
+  );
   const [address, setAddress] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,10 +72,28 @@ export const AddressSearchSheet = forwardRef<
   // resolve ngay lúc chạm. Giữ place_id đang resolve để hàng đó hiện trạng thái.
   const [resolving, setResolving] = useState<string | null>(null);
 
+  const emptyQuery = address.trim().length === 0;
+  const canSearch = !emptyQuery && !loading;
+
   useEffect(() => {
     return () => {
       requestSeq.current += 1;
     };
+  }, []);
+
+  const closeSheet = useCallback(() => {
+    requestSeq.current += 1;
+    onClose();
+  }, [onClose]);
+
+  const clearQuery = useCallback(() => {
+    requestSeq.current += 1;
+    setAddress("");
+    setError(null);
+    setResults([]);
+    setSearched(false);
+    setLoading(false);
+    setResolving(null);
   }, []);
 
   const pick = async (item: GeocodeHit) => {
@@ -115,7 +152,8 @@ export const AddressSearchSheet = forwardRef<
     <BottomSheet
       ref={ref}
       index={-1}
-      snapPoints={snapPoints}
+      enableDynamicSizing
+      maxDynamicContentSize={maxDynamicContentSize}
       // Chừa status bar khi bàn phím đẩy sheet lên: trước đây tiêu đề
       // trượt lên đè đồng hồ máy.
       topInset={insets.top}
@@ -138,6 +176,7 @@ export const AddressSearchSheet = forwardRef<
         data={results}
         keyExtractor={(h, i) => `${h.placeId || h.full}-${i}`}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.listPad,
@@ -149,107 +188,193 @@ export const AddressSearchSheet = forwardRef<
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.head}>
-              <ArtIcon name="toilet" size={30} />
-              <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
-                Tìm WC theo địa chỉ
-              </Text>
+              <View style={styles.headBadge}>
+                <ArtIcon name="toilet" size={28} />
+              </View>
+              <View style={styles.headCopy}>
+                <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+                  Tìm WC theo địa chỉ
+                </Text>
+                <Text style={styles.subtitle}>
+                  Xem WC quanh khu vực bạn chọn.
+                </Text>
+              </View>
+              <TouchableOpacity
+                onPress={closeSheet}
+                style={styles.closeBtn}
+                hitSlop={8}
+                activeOpacity={0.75}
+                accessibilityRole="button"
+                accessibilityLabel="Đóng tìm kiếm theo địa chỉ"
+              >
+                <CloseGlyph size={20} color={colors.body} />
+              </TouchableOpacity>
             </View>
 
-            <View style={[styles.inputRow, inputFocused && styles.inputRowFocused]}>
-              <ArtIcon name="search" size={22} />
-              <BottomSheetTextInput
-                style={styles.input}
-                placeholder="VD: Chợ Bến Thành, Quận 1"
-                placeholderTextColor={colors.muted}
-                value={address}
-                onChangeText={setAddress}
-                returnKeyType="search"
-                maxLength={ADDRESS_SEARCH_MAX}
-                onSubmitEditing={() => search()}
-                onFocus={() => setInputFocused(true)}
-                onBlur={() => setInputFocused(false)}
-              />
+            <View style={styles.inputBlock}>
+              <Text style={styles.inputLabel}>
+                Bạn muốn tìm WC quanh khu vực nào?
+              </Text>
+              <View
+                style={[
+                  styles.inputRow,
+                  !emptyQuery && !loading && styles.inputRowAction,
+                  inputFocused && styles.inputRowFocused,
+                ]}
+              >
+                <ArtIcon name="search" size={22} />
+                <BottomSheetTextInput
+                  style={styles.input}
+                  placeholder="VD: Chợ Bến Thành, Quận 1"
+                  placeholderTextColor={colors.body}
+                  value={address}
+                  onChangeText={(text) => {
+                    setAddress(text);
+                    if (error) setError(null);
+                  }}
+                  returnKeyType="search"
+                  maxLength={ADDRESS_SEARCH_MAX}
+                  onSubmitEditing={() => void search()}
+                  onFocus={() => setInputFocused(true)}
+                  onBlur={() => setInputFocused(false)}
+                  accessibilityLabel="Địa chỉ cần tìm"
+                />
+                {!emptyQuery && !loading ? (
+                  <TouchableOpacity
+                    style={styles.clearBtn}
+                    onPress={clearQuery}
+                    hitSlop={6}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa địa chỉ"
+                  >
+                    <CloseGlyph size={16} color={colors.body} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             </View>
+
+            <TouchableOpacity
+              onPress={() => void search()}
+              disabled={!canSearch}
+              activeOpacity={0.85}
+              style={[
+                styles.primaryBtn,
+                emptyQuery && !loading && styles.primaryBtnOff,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel="Tìm WC theo địa chỉ"
+              accessibilityState={{ disabled: !canSearch, busy: loading }}
+            >
+              {loading ? (
+                <View style={styles.primaryBtnRow}>
+                  <ActivityIndicator size="small" color={colors.surface} />
+                  <Text style={styles.primaryBtnText}>Đang tìm…</Text>
+                </View>
+              ) : (
+                <Text
+                  style={[
+                    styles.primaryBtnText,
+                    emptyQuery && styles.primaryBtnTextOff,
+                  ]}
+                >
+                  Tìm địa chỉ
+                </Text>
+              )}
+            </TouchableOpacity>
 
             {/* Chưa tìm: gợi ý chạm-nhanh thay vì ô trống. */}
-            {!searched && !loading && (
+            {!searched && !loading && !error ? (
               <View style={styles.suggest}>
-                <Text style={styles.suggestTitle}>Thử ngay</Text>
-                <View style={styles.suggestChips}>
-                  {["Chợ Bến Thành", "Phố Nguyễn Huệ", "Bến xe Miền Đông"].map((s) => (
+                <Text style={styles.suggestTitle}>Gợi ý nhanh</Text>
+                <View style={styles.suggestGrid}>
+                  {ADDRESS_SUGGESTIONS.map((s) => (
                     <TouchableOpacity
                       key={s}
                       style={styles.suggestChip}
-                      onPress={() => search(s)}
-                      activeOpacity={0.8}
+                      onPress={() => void search(s)}
+                      activeOpacity={0.75}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Tìm: ${s}`}
                     >
-                      <Text style={styles.suggestChipText} numberOfLines={1}>{s}</Text>
+                      <GpsGlyph size={16} color={colors.primaryDeep} />
+                      <Text style={styles.suggestChipText} numberOfLines={2}>
+                        {s}
+                      </Text>
                     </TouchableOpacity>
                   ))}
                 </View>
               </View>
-            )}
-
-            <ArtButton
-              art={loading ? "addressFindBusy" : "addressFind"}
-              onPress={() => search()}
-              disabled={loading}
-              accessibilityLabel="Tìm địa chỉ"
-              fluid
-            />
+            ) : null}
 
             {error ? (
-              <View style={styles.errorBox}>
+              <View style={styles.errorBox} accessibilityLiveRegion="polite">
+                <View style={styles.errorIcon}>
+                  <ArtIcon name="close" size={22} />
+                </View>
                 <Text style={styles.error}>{error}</Text>
-                <ArtButton
-                  art="addressRetry"
-                  onPress={() => search()}
-                  accessibilityLabel="Thử lại"
-                />
+                {searched && results.length === 0 ? (
+                  <TouchableOpacity
+                    onPress={() => void search()}
+                    style={styles.ghostBtn}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Thử lại tìm địa chỉ"
+                  >
+                    <Text style={styles.ghostBtnText}>Thử lại</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
 
-            {searched && !loading && !error && results.length > 0 && (
-              <Text style={styles.count}>
+            {searched && !loading && !error && results.length > 0 ? (
+              <Text style={styles.count} accessibilityLiveRegion="polite">
                 Tìm thấy {results.length} địa chỉ — chạm để xem trên bản đồ
               </Text>
-            )}
-
-            {loading && (
-              <Text style={styles.searching}>Đang tìm địa chỉ...</Text>
-            )}
+            ) : null}
           </View>
         }
-        renderItem={({ item, index }) => (
-          <TouchableOpacity
-            style={styles.item}
-            activeOpacity={0.7}
-            disabled={resolving !== null}
-            onPress={() => pick(item)}
-          >
-            <View style={styles.itemHead}>
-              <View style={styles.rank}>
-                <Text style={styles.rankText}>{index + 1}</Text>
+        renderItem={({ item, index }) => {
+          const resolvingThis = resolving === item.placeId;
+          return (
+            <TouchableOpacity
+              style={styles.item}
+              activeOpacity={0.75}
+              disabled={resolving !== null}
+              onPress={() => void pick(item)}
+              accessibilityRole="button"
+              accessibilityState={{
+                disabled: resolving !== null,
+                busy: resolvingThis,
+              }}
+            >
+              <View style={styles.itemHead}>
+                <View style={styles.rank}>
+                  <Text style={styles.rankText}>{index + 1}</Text>
+                </View>
+                <Text style={styles.name} numberOfLines={2}>
+                  {item.label || item.full}
+                </Text>
               </View>
-              <Text style={styles.name} numberOfLines={2}>
-                {item.label || item.full}
-              </Text>
-            </View>
-            <View style={styles.lineRow}>
-              <GpsGlyph size={14} color={colors.body} />
-              <Text style={styles.line} numberOfLines={3}>
-                {item.full}
-              </Text>
-            </View>
-            <View style={styles.goPill}>
-              <Text style={styles.go}>
-                {resolving === item.placeId
-                  ? "Đang xác định vị trí..."
-                  : "Xem trên bản đồ"}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )}
+              <View style={styles.lineRow}>
+                <GpsGlyph size={14} color={colors.body} />
+                <Text style={styles.line} numberOfLines={3}>
+                  {item.full}
+                </Text>
+              </View>
+              <View style={styles.goPill}>
+                {resolvingThis ? (
+                  <ActivityIndicator size="small" color={colors.primaryDark} />
+                ) : null}
+                <Text style={styles.go}>
+                  {resolvingThis
+                    ? "Đang xác định vị trí..."
+                    : "Xem trên bản đồ"}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        }}
       />
     </BottomSheet>
   );
@@ -260,8 +385,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderTopWidth: 3,
     borderTopColor: colors.aqua,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
   },
   sheetHandle: {
     backgroundColor: colors.aqua,
@@ -274,72 +399,220 @@ const styles = StyleSheet.create({
     gap: spacing.md,
   },
   header: { gap: spacing.md, paddingBottom: spacing.sm },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
-  title: { flex: 1, minWidth: 0, flexShrink: 1, fontSize: 18, lineHeight: 24, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minWidth: 0,
+  },
+  headBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+    flexShrink: 0,
+  },
+  headCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  title: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  subtitle: {
+    includeFontPadding: false,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    flexShrink: 0,
+  },
+  inputBlock: { gap: spacing.sm },
+  inputLabel: {
+    includeFontPadding: false,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
   inputRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: spacing.sm,
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surfaceTint,
-    borderRadius: 16,
-    paddingHorizontal: spacing.lg,
-    minHeight: 52,
+    borderRadius: radius.card,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+    minHeight: 56,
     minWidth: 0,
   },
-  // Focus ring: viền teal đậm + nền trắng để user biết đang gõ ô này.
+  inputRowAction: { paddingRight: spacing.xs },
   inputRowFocused: {
-    borderWidth: 2,
-    borderColor: colors.primary,
+    borderColor: colors.primaryDark,
     backgroundColor: colors.surface,
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
-    shadowOffset: { width: 0, height: 6 },
-    elevation: 3,
   },
   input: {
     includeFontPadding: false,
     textAlignVertical: "center",
     flex: 1,
     minWidth: 0,
-    fontSize: 14,
-    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.medium,
     color: colors.ink,
     paddingVertical: spacing.md,
   },
-  // Gợi ý chạm-nhanh: không để sheet trống khi mới mở.
-  suggest: { gap: 8 },
-  suggestTitle: { fontSize: 14, lineHeight: 20, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink },
-  suggestChips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  suggestChip: {
+  clearBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: outline.aqua30,
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    minHeight: 44,
-    justifyContent: "center",
-    maxWidth: "100%",
+    flexShrink: 0,
   },
-  suggestChipText: { fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, color: colors.primaryDeep },
+  primaryBtn: {
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadow.pop,
+  },
+  primaryBtnOff: {
+    backgroundColor: colors.surfaceTint,
+    borderColor: colors.line,
+    shadowOpacity: 0,
+    elevation: 0,
+  },
+  primaryBtnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  primaryBtnText: {
+    includeFontPadding: false,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  primaryBtnTextOff: { color: colors.body },
+  ghostBtn: {
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
+  ghostBtnText: {
+    includeFontPadding: false,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
+  },
+  suggest: { gap: spacing.sm },
+  suggestTitle: {
+    includeFontPadding: false,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  suggestGrid: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
+  suggestChip: {
+    width: "48%",
+    flexGrow: 1,
+    minHeight: 56,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    borderRadius: radius.input,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+  },
+  suggestChipText: {
+    flex: 1,
+    minWidth: 0,
+    includeFontPadding: false,
+    fontSize: 13,
+    lineHeight: 17,
+    fontFamily: fonts.semiBold,
+    color: colors.primaryDeep,
+  },
   errorBox: {
     backgroundColor: colors.roseBg,
     borderWidth: 1,
     borderColor: outline.danger45,
-    borderRadius: 16,
-    padding: 12,
-    gap: 8,
+    borderRadius: radius.input,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    alignItems: "center",
   },
-  error: { color: colors.errorText, fontSize: 14, lineHeight: 20, fontFamily: fonts.semiBold, textAlign: "center" },
-  count: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
-  searching: { color: colors.body, fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, textAlign: "center" },
+  errorIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: outline.danger40,
+  },
+  error: {
+    color: colors.errorText,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
+    textAlign: "center",
+  },
+  count: {
+    includeFontPadding: false,
+    color: colors.primaryDark,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
   item: {
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
-    borderRadius: 20,
+    borderRadius: radius.card,
     padding: spacing.lg,
     gap: 8,
     minWidth: 0,
@@ -362,19 +635,54 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     flexShrink: 0,
   },
-  rankText: {includeFontPadding: false, textAlignVertical: "center", fontSize: 14, lineHeight: 18, fontWeight: "800", fontFamily: fonts.extraBold, color: colors.amber },
-  name: {includeFontPadding: false, textAlignVertical: "center", fontWeight: "800", fontFamily: fonts.extraBold, color: colors.ink, fontSize: 15, lineHeight: 22, flexShrink: 1, flex: 1, minWidth: 0 },
-  line: {includeFontPadding: false, color: colors.body, fontSize: 14, flexShrink: 1, lineHeight: 20 },
+  rankText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 14,
+    lineHeight: 18,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.amber,
+  },
+  name: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+    fontSize: 15,
+    lineHeight: 22,
+    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
+  },
+  line: {
+    includeFontPadding: false,
+    color: colors.body,
+    fontSize: 14,
+    flexShrink: 1,
+    lineHeight: 20,
+  },
   lineRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   goPill: {
     marginTop: 4,
-    backgroundColor: colors.accentSoft,
-    borderWidth: 1,
-    borderColor: outline.aqua35,
-    borderRadius: 999,
-    minHeight: 44,
+    flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 6,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    borderRadius: radius.pill,
+    minHeight: 44,
   },
-  go: {includeFontPadding: false, textAlignVertical: "center", color: colors.primaryDark, fontSize: 14, lineHeight: 20, fontWeight: "700", fontFamily: fonts.bold },
+  go: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    color: colors.primaryDark,
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "700",
+    fontFamily: fonts.bold,
+  },
 });

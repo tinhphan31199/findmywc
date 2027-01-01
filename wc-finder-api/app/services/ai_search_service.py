@@ -39,6 +39,11 @@ _FILTER_KEYWORDS = {
 
 # Token -> toilet_type; chỉ áp dụng khi model chưa nêu toiletType rõ ràng.
 _TYPE_KEYWORDS = {
+    "cong cong": "PUBLIC",
+    "công cộng": "PUBLIC",
+    "public": "PUBLIC",
+    "nha ve sinh cong cong": "PUBLIC",
+    "nhà vệ sinh công cộng": "PUBLIC",
     "park": "PARK",
     "cong vien": "PARK",
     "công viên": "PARK",
@@ -130,10 +135,11 @@ def normalize_criteria(criteria: AiSearchCriteria) -> tuple[dict, list[str]]:
         params["sort"] = DEFAULT_SORT
         ignored.append("sortBy")
 
-    # Boolean: pydantic đã coerce, chỉ việc copy sang tên tham số của /nearby.
-    params["free_only"] = criteria.is_free
-    params["open_now"] = criteria.open_now
-    params["wheelchair"] = criteria.wheelchair
+    # Boolean: chỉ true mới là ràng buộc; false/NULL = không lọc. Nano hay
+    # điền false cho mọi key, giữ nguyên sẽ thành is_free = FALSE / wheelchair = FALSE.
+    params["free_only"] = True if criteria.is_free else None
+    params["open_now"] = True if criteria.open_now else None
+    params["wheelchair"] = True if criteria.wheelchair else None
 
     raw_type = _clean_token(criteria.toilet_type or "").upper().replace(" ", "_")
     if raw_type:
@@ -157,8 +163,11 @@ def normalize_criteria(criteria: AiSearchCriteria) -> tuple[dict, list[str]]:
             params[field] = True
             continue
         mapped = _TYPE_KEYWORDS.get(token)
-        if mapped and params["toilet_type"] is None:
-            params["toilet_type"] = mapped
+        if mapped:
+            if params["toilet_type"] is None:
+                params["toilet_type"] = mapped
+            elif params["toilet_type"] != mapped:
+                ignored.append(f"facilities:{token}")
             continue
         # Chưa có cột lọc cho từ này (vd "wifi", "sạch"): không đoán mò, báo về
         # để client nói rõ là tiêu chí đó chưa được áp dụng.

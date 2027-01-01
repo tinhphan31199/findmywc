@@ -5,20 +5,19 @@ import {
   Switch,
   Text,
   TouchableOpacity,
+  useWindowDimensions,
   View,
 } from "react-native";
 import BottomSheet, {
-  BottomSheetBackdrop,
   BottomSheetFlatList,
   BottomSheetScrollView,
   BottomSheetTextInput,
-  type BottomSheetBackdropProps,
 } from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { addressApi } from "../services/address";
-import { colors, fonts, spacing } from "../theme";
-import { ArtButton } from "./ArtButton";
-import { Chevron, XMark } from "./icons";
+import { colors, fonts, outline, radius, shadow, spacing } from "../theme";
+import { ArtIcon } from "./ArtIcon";
+import { Chevron, CloseGlyph, XMark } from "./icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
@@ -55,7 +54,12 @@ export const FilterSheet = forwardRef<
   BottomSheet,
   { onClose: () => void }
 >(function FilterSheet({ onClose }, ref) {
-    const snapPoints = useMemo(() => ["85%"], []);
+    const insets = useSafeAreaInsets();
+    const { height: windowHeight } = useWindowDimensions();
+    const maxDynamicContentSize = useMemo(
+      () => Math.round((windowHeight - insets.top) * 0.85),
+      [windowHeight, insets.top],
+    );
     const filters = useMapStore((s) => s.filters);
     const setFilters = useMapStore((s) => s.setFilters);
     const resetFilters = useMapStore((s) => s.resetFilters);
@@ -75,7 +79,7 @@ export const FilterSheet = forwardRef<
     const [loading, setLoading] = useState(false);
     const [applying, setApplying] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const insets = useSafeAreaInsets();
+    const [searchFocused, setSearchFocused] = useState(false);
 
     // Ref nội bộ để nút X / phím BACK đóng được sheet dù ref từ ngoài
     // (NearbyMapScreen) chỉ dùng để mở.
@@ -92,21 +96,6 @@ export const FilterSheet = forwardRef<
 
     // Phím BACK Android khi sheet đang mở: đóng sheet thay vì thoát app.
     useSheetBack(sheetOpen, () => innerRef.current?.close());
-
-    // Chạm vùng tối bên ngoài để đóng; không có backdrop thì sheet chỉ
-    // đóng được bằng cách kéo tay nắm.
-    const renderBackdrop = useCallback(
-      (props: BottomSheetBackdropProps) => (
-        <BottomSheetBackdrop
-          {...props}
-          appearsOnIndex={0}
-          disappearsOnIndex={-1}
-          pressBehavior="close"
-          opacity={0.45}
-        />
-      ),
-      [],
-    );
 
     // Sync local pickers with stored area (e.g. reopening the sheet).
     useEffect(() => {
@@ -276,22 +265,56 @@ export const FilterSheet = forwardRef<
     }, [filters, defaultRadius]);
 
     const activeCount = filterCount + (area ? 1 : 0);
+    const emptySearch = search.trim().length === 0;
+
+    const applyBtn = (label: string, a11yLabel: string) => (
+      <TouchableOpacity
+        onPress={() => void apply()}
+        disabled={applying}
+        activeOpacity={0.85}
+        style={styles.primaryBtn}
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}
+        accessibilityState={{ disabled: applying, busy: applying }}
+      >
+        {applying ? (
+          <View style={styles.primaryBtnRow}>
+            <ActivityIndicator size="small" color={colors.surface} />
+            <Text style={styles.primaryBtnText}>Đang lưu…</Text>
+          </View>
+        ) : (
+          <Text style={styles.primaryBtnText}>{label}</Text>
+        )}
+      </TouchableOpacity>
+    );
+
+    const errorNode = error ? (
+      <View style={styles.errorBox} accessibilityLiveRegion="polite">
+        <View style={styles.errorIcon}>
+          <ArtIcon name="close" size={22} />
+        </View>
+        <Text style={styles.error}>{error}</Text>
+      </View>
+    ) : null;
 
     return (
       <BottomSheet
         ref={setSheetRef}
         index={-1}
-        snapPoints={snapPoints}
+        enableDynamicSizing
+        maxDynamicContentSize={maxDynamicContentSize}
+        topInset={insets.top}
         enablePanDownToClose
         onChange={(idx) => {
           setSheetOpen(idx >= 0);
         }}
-        backdropComponent={renderBackdrop}
         // Manifest dùng adjustResize; nếu không khai báo ở đây, bottom-sheet
         // v4 tưởng adjustPan và tự dịch sheet theo bàn phím song song với OS
         // resize → sheet "bể" (toàn màn hình, list trắng) khi mở keyboard.
         keyboardBehavior="interactive"
         android_keyboardInputMode="adjustResize"
+        backgroundStyle={styles.sheetBg}
+        handleIndicatorStyle={styles.sheetHandle}
       >
         {picking ? (
           // BottomSheetFlatList phải là con trực tiếp của BottomSheet để
@@ -302,53 +325,124 @@ export const FilterSheet = forwardRef<
             data={results}
             keyExtractor={(item) => String(item.code)}
             keyboardShouldPersistTaps="handled"
-            style={styles.pickerList}
+            keyboardDismissMode="on-drag"
+            showsVerticalScrollIndicator={false}
             contentContainerStyle={[
-              styles.pickerListPad,
-              {
-                paddingHorizontal: spacing.xl,
-                paddingBottom:
-                  spacing.xl * 2 + Math.max(insets.bottom, 8),
-              },
+              styles.listPad,
+              { paddingBottom: spacing.xl + Math.max(insets.bottom, 8) },
             ]}
             initialNumToRender={20}
             maxToRenderPerBatch={24}
             windowSize={7}
             ListHeaderComponent={
-              <View style={styles.pickerHeadWrap}>
-                <View style={styles.pickerHead}>
+              <View style={styles.header}>
+                <View style={styles.head}>
                   <TouchableOpacity
                     onPress={() => setPicking(null)}
-                    style={styles.backRow}
+                    style={styles.backBtn}
+                    hitSlop={8}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Quay lại bộ lọc"
                   >
-                    <Chevron direction="left" size={13} color={colors.primaryDark} />
-                    <Text style={styles.back}>Quay lại</Text>
+                    <Chevron direction="left" size={14} color={colors.primaryDark} />
                   </TouchableOpacity>
-                  <Text style={styles.title}>
-                    {picking === "province" ? "Chọn tỉnh / thành phố" : "Chọn phường / xã"}
-                  </Text>
+                  <View style={styles.headCopy}>
+                    <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+                      {picking === "province"
+                        ? "Chọn tỉnh / thành phố"
+                        : "Chọn phường / xã"}
+                    </Text>
+                    <Text style={styles.subtitle}>
+                      {picking === "province"
+                        ? "Chọn tỉnh hoặc thành phố trực thuộc."
+                        : "Chọn phường / xã thuộc tỉnh đã chọn."}
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    onPress={() => innerRef.current?.close()}
+                    style={styles.closeBtn}
+                    hitSlop={8}
+                    activeOpacity={0.75}
+                    accessibilityRole="button"
+                    accessibilityLabel="Đóng bộ lọc"
+                  >
+                    <CloseGlyph size={20} color={colors.body} />
+                  </TouchableOpacity>
                 </View>
-                <BottomSheetTextInput
-                  style={styles.input}
-                  placeholder="Tìm kiếm..."
-                  placeholderTextColor={colors.muted}
-                  value={search}
-                  onChangeText={setSearch}
-                  maxLength={100}
-                />
-                {loading && <ActivityIndicator color={colors.primary} />}
+
+                <View style={styles.inputBlock}>
+                  <Text style={styles.inputLabel}>
+                    {picking === "province"
+                      ? "Tìm tỉnh / thành phố"
+                      : "Tìm phường / xã"}
+                  </Text>
+                  <View
+                    style={[
+                      styles.inputRow,
+                      !emptySearch && styles.inputRowAction,
+                      searchFocused && styles.inputRowFocused,
+                    ]}
+                  >
+                    <ArtIcon name="search" size={22} />
+                    <BottomSheetTextInput
+                      style={styles.input}
+                      placeholder={
+                        picking === "province"
+                          ? "VD: Hồ Chí Minh"
+                          : "VD: Bến Nghé"
+                      }
+                      placeholderTextColor={colors.body}
+                      value={search}
+                      onChangeText={setSearch}
+                      maxLength={100}
+                      onFocus={() => setSearchFocused(true)}
+                      onBlur={() => setSearchFocused(false)}
+                      accessibilityLabel={
+                        picking === "province"
+                          ? "Tìm tỉnh thành phố"
+                          : "Tìm phường xã"
+                      }
+                    />
+                    {!emptySearch ? (
+                      <TouchableOpacity
+                        style={styles.clearBtn}
+                        onPress={() => setSearch("")}
+                        hitSlop={6}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                        accessibilityLabel="Xóa từ khóa"
+                      >
+                        <CloseGlyph size={16} color={colors.body} />
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
+
+                {loading ? (
+                  <View style={styles.statusRow}>
+                    <ActivityIndicator size="small" color={colors.primaryDark} />
+                    <Text style={styles.statusText}>Đang tải danh sách…</Text>
+                  </View>
+                ) : null}
               </View>
             }
             ListEmptyComponent={
               !loading ? (
-                <Text style={styles.pickerEmpty}>
-                  Không tìm thấy. Thử từ khóa khác.
-                </Text>
+                <View style={styles.errorBox} accessibilityLiveRegion="polite">
+                  <View style={styles.errorIcon}>
+                    <ArtIcon name="close" size={22} />
+                  </View>
+                  <Text style={styles.error}>
+                    Không tìm thấy khu vực phù hợp. Thử từ khóa khác.
+                  </Text>
+                </View>
               ) : null
             }
             renderItem={({ item }) => (
               <TouchableOpacity
                 style={styles.row}
+                activeOpacity={0.75}
                 onPress={() => {
                   if (picking === "province") {
                     setProvince(item as Province);
@@ -358,67 +452,76 @@ export const FilterSheet = forwardRef<
                   }
                   setPicking(null);
                 }}
+                accessibilityRole="button"
+                accessibilityLabel={item.name}
               >
                 <Text style={styles.rowText}>{item.name}</Text>
+                <Chevron direction="right" size={13} color={colors.muted} />
               </TouchableOpacity>
             )}
           />
         ) : (
           <BottomSheetScrollView
-            style={styles.scroll}
             contentContainerStyle={[
-              styles.scrollContent,
-              {
-                paddingBottom:
-                  spacing.xl * 2 + Math.max(insets.bottom, 8),
-              },
+              styles.listPad,
+              { paddingBottom: spacing.xl + Math.max(insets.bottom, 8) },
             ]}
             keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
           >
-            <View style={styles.titleRow}>
-              <Text style={styles.title}>
-                Bộ lọc{activeCount > 0 ? ` (${activeCount})` : ""}
-              </Text>
-              <TouchableOpacity
-                onPress={() => innerRef.current?.close()}
-                hitSlop={10}
-                style={styles.closeBtn}
-                accessibilityLabel="Đóng bộ lọc"
-                accessibilityRole="button"
-              >
-                <XMark size={16} color={colors.primaryDark} />
-              </TouchableOpacity>
-            </View>
+            <View style={styles.header}>
+              <View style={styles.head}>
+                <View style={styles.headBadge}>
+                  <ArtIcon name="filter" size={26} />
+                </View>
+                <View style={styles.headCopy}>
+                  <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+                    Bộ lọc{activeCount > 0 ? ` (${activeCount})` : ""}
+                  </Text>
+                  <Text style={styles.subtitle}>Lọc và sắp xếp WC quanh bạn.</Text>
+                </View>
+                <TouchableOpacity
+                  onPress={() => innerRef.current?.close()}
+                  style={styles.closeBtn}
+                  hitSlop={8}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Đóng bộ lọc"
+                >
+                  <CloseGlyph size={20} color={colors.body} />
+                </TouchableOpacity>
+              </View>
 
-            <View style={styles.tabs} accessibilityRole="tablist">
-              <TouchableOpacity
-                onPress={() => setTab("filters")}
-                style={[styles.tabBtn, tab === "filters" && styles.tabBtnOn]}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: tab === "filters" }}
-              >
-                <Text
-                  style={[styles.tabText, tab === "filters" && styles.tabTextOn]}
-                  numberOfLines={1}
+              <View style={styles.tabs} accessibilityRole="tablist">
+                <TouchableOpacity
+                  onPress={() => setTab("filters")}
+                  style={[styles.tabBtn, tab === "filters" && styles.tabBtnOn]}
+                  activeOpacity={0.8}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === "filters" }}
                 >
-                  Lọc & Sắp xếp{filterCount > 0 ? ` (${filterCount})` : ""}
-                </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => setTab("area")}
-                style={[styles.tabBtn, tab === "area" && styles.tabBtnOn]}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: tab === "area" }}
-              >
-                <Text
-                  style={[styles.tabText, tab === "area" && styles.tabTextOn]}
-                  numberOfLines={1}
+                  <Text
+                    style={[styles.tabText, tab === "filters" && styles.tabTextOn]}
+                    numberOfLines={1}
+                  >
+                    Lọc & Sắp xếp{filterCount > 0 ? ` (${filterCount})` : ""}
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setTab("area")}
+                  style={[styles.tabBtn, tab === "area" && styles.tabBtnOn]}
+                  activeOpacity={0.8}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: tab === "area" }}
                 >
-                  Khu vực{area ? " •" : ""}
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={[styles.tabText, tab === "area" && styles.tabTextOn]}
+                    numberOfLines={1}
+                  >
+                    Khu vực{area ? " •" : ""}
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {tab === "filters" ? (
@@ -536,23 +639,19 @@ export const FilterSheet = forwardRef<
                   })}
                 </View>
 
-                {error && <Text style={styles.error}>{error}</Text>}
+                {errorNode}
 
-                <ArtButton
-                  art={applying ? "filterApplyBusy" : "filterApply"}
-                  onPress={apply}
-                  disabled={applying}
-                  accessibilityLabel="Áp dụng"
-                  style={styles.applyWrap}
-                  fluid
-                />
-                <ArtButton
-                  art="filterClear"
+                {applyBtn("Áp dụng", "Áp dụng")}
+
+                <TouchableOpacity
                   onPress={clearAll}
+                  style={styles.ghostBtn}
+                  activeOpacity={0.8}
+                  accessibilityRole="button"
                   accessibilityLabel="Xóa bộ lọc"
-                  style={styles.clearAllWrap}
-                  fluid
-                />
+                >
+                  <Text style={styles.ghostBtnText}>Xóa bộ lọc</Text>
+                </TouchableOpacity>
               </>
             ) : (
               <>
@@ -589,6 +688,7 @@ export const FilterSheet = forwardRef<
                     onPress={clearArea}
                     style={styles.clearRow}
                     hitSlop={8}
+                    accessibilityRole="button"
                     accessibilityLabel="Xóa khu vực đã chọn"
                   >
                     <XMark size={12} color={colors.error} />
@@ -598,18 +698,9 @@ export const FilterSheet = forwardRef<
                   </TouchableOpacity>
                 )}
 
-                {error && <Text style={styles.error}>{error}</Text>}
+                {errorNode}
 
-                {province && (
-                  <ArtButton
-                    art={applying ? "filterApplyBusy" : "filterApply"}
-                    onPress={apply}
-                    disabled={applying}
-                    accessibilityLabel="Áp dụng khu vực"
-                    style={styles.applyAreaWrap}
-                    fluid
-                  />
-                )}
+                {province && applyBtn("Áp dụng khu vực", "Áp dụng khu vực")}
               </>
             )}
           </BottomSheetScrollView>
@@ -619,13 +710,45 @@ export const FilterSheet = forwardRef<
 });
 
 const styles = StyleSheet.create({
-  pickerHeadWrap: { gap: spacing.sm, paddingBottom: spacing.sm },
-  scroll: { flex: 1 },
-  scrollContent: {
-    padding: spacing.xl,
-    gap: spacing.sm,
-    flexGrow: 1,
-    paddingBottom: spacing.xl * 2,
+  sheetBg: {
+    backgroundColor: colors.surface,
+    borderTopWidth: 3,
+    borderTopColor: colors.aqua,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
+  },
+  sheetHandle: {
+    backgroundColor: colors.aqua,
+    width: 48,
+    height: 5,
+  },
+  listPad: {
+    paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
+    gap: spacing.md,
+  },
+  header: { gap: spacing.md, paddingBottom: spacing.sm },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minWidth: 0,
+  },
+  headBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+    flexShrink: 0,
+  },
+  headCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
   },
   title: {
     fontSize: 18,
@@ -634,38 +757,109 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extraBold,
     color: colors.ink,
   },
-  titleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: spacing.sm,
+  subtitle: {
+    includeFontPadding: false,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.regular,
+    color: colors.body,
   },
   closeBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
     alignItems: "center",
     justifyContent: "center",
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
     flexShrink: 0,
+  },
+  backBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    flexShrink: 0,
+  },
+  inputBlock: { gap: spacing.sm },
+  inputLabel: {
+    includeFontPadding: false,
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: fonts.bold,
+    color: colors.ink,
+  },
+  inputRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.line,
+    backgroundColor: colors.surfaceTint,
+    borderRadius: radius.card,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+    minHeight: 56,
+    minWidth: 0,
+  },
+  inputRowAction: { paddingRight: spacing.xs },
+  inputRowFocused: {
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.surface,
+  },
+  input: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.medium,
+    color: colors.ink,
+    paddingVertical: spacing.md,
+  },
+  clearBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua30,
+    flexShrink: 0,
+  },
+  statusRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    paddingVertical: 4,
+  },
+  statusText: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.regular,
+    color: colors.body,
   },
   tabs: {
     flexDirection: "row",
     backgroundColor: colors.surfaceTint,
     borderWidth: 1,
     borderColor: colors.line,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     padding: 4,
     gap: 4,
-    marginTop: spacing.xs,
   },
   tabBtn: {
     flex: 1,
     minWidth: 0,
     minHeight: 44,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     alignItems: "center",
     justifyContent: "center",
     paddingHorizontal: spacing.sm,
@@ -685,9 +879,8 @@ const styles = StyleSheet.create({
     color: colors.surface,
     fontFamily: fonts.bold,
   },
-  applyAreaWrap: { marginTop: spacing.sm },
   group: {
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
     fontSize: 14,
     lineHeight: 20,
     fontWeight: "800",
@@ -695,7 +888,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
   },
   groupSub: {
-    marginTop: 4,
     fontSize: 12,
     lineHeight: 16,
     fontFamily: fonts.regular,
@@ -708,11 +900,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surfaceTint,
-    borderRadius: 16,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
+    borderRadius: radius.card,
+    paddingLeft: spacing.md,
+    paddingRight: spacing.md,
+    minHeight: 56,
     minWidth: 0,
-    gap: 8,
+    gap: spacing.sm,
   },
   disabled: { opacity: 0.5 },
   selectText: {
@@ -721,8 +914,8 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontWeight: "600",
     fontFamily: fonts.semiBold,
-    fontSize: 14,
-    lineHeight: 20,
+    fontSize: 15,
+    lineHeight: 21,
     flex: 1,
     minWidth: 0,
     flexShrink: 1,
@@ -730,9 +923,10 @@ const styles = StyleSheet.create({
   placeholder: {
     includeFontPadding: false,
     textAlignVertical: "center",
-    color: colors.muted,
-    fontSize: 14,
-    lineHeight: 20,
+    color: colors.body,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.medium,
     flex: 1,
     minWidth: 0,
     flexShrink: 1,
@@ -742,77 +936,103 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,
-    marginTop: spacing.xs,
     minHeight: 44,
     alignSelf: "flex-start",
     paddingRight: spacing.md,
   },
-  pickerHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.md,
-    minWidth: 0,
-  },
-  backRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: 44,
-    paddingRight: 8,
-    flexShrink: 0,
-  },
-  back: {
-    color: colors.primaryDark,
-    fontWeight: "700",
-    fontFamily: fonts.bold,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  input: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    borderWidth: 1,
-    borderColor: colors.line,
-    backgroundColor: colors.surfaceTint,
-    borderRadius: 16,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    fontSize: 14,
-    fontFamily: fonts.regular,
-    color: colors.ink,
-    minHeight: 52,
-  },
   row: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: spacing.sm,
     paddingVertical: spacing.md,
     borderBottomWidth: 1,
     borderBottomColor: colors.line,
-    minHeight: 48,
-    justifyContent: "center",
+    minHeight: 56,
   },
   rowText: {
+    flex: 1,
+    minWidth: 0,
     includeFontPadding: false,
     textAlignVertical: "center",
-    fontSize: 14,
-    lineHeight: 20,
-    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.medium,
     color: colors.ink,
   },
-  // Picker tỉnh/xã: list lấp đầy sheet; padding ngang + tai thỏ nằm trong
-  // contentContainerStyle (xem chỗ render) để header cuộn chung với list.
-  pickerList: { flex: 1 },
-  pickerListPad: { flexGrow: 1, paddingTop: spacing.xl },
-  pickerEmpty: {
-    color: colors.muted,
-    fontSize: 14,
+  errorBox: {
+    backgroundColor: colors.roseBg,
+    borderWidth: 1,
+    borderColor: outline.danger45,
+    borderRadius: radius.input,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    alignItems: "center",
+  },
+  errorIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: outline.danger40,
+  },
+  error: {
+    color: colors.errorText,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
     textAlign: "center",
-    marginTop: spacing.xl,
+  },
+  primaryBtn: {
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    ...shadow.pop,
+  },
+  primaryBtnRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
+  },
+  primaryBtnText: {
+    includeFontPadding: false,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  ghostBtn: {
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+  },
+  ghostBtnText: {
+    includeFontPadding: false,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
   },
   chips: { flexDirection: "row", gap: spacing.sm, flexWrap: "wrap" },
   chip: {
     borderWidth: 1,
     borderColor: colors.line,
     backgroundColor: colors.surface,
-    borderRadius: 999,
+    borderRadius: radius.pill,
     paddingHorizontal: spacing.lg,
     paddingVertical: spacing.sm,
     minHeight: 44,
@@ -838,7 +1058,4 @@ const styles = StyleSheet.create({
     minHeight: 48,
   },
   switchLabel: { fontSize: 14, lineHeight: 20, fontFamily: fonts.regular, color: colors.ink },
-  error: { color: colors.errorText, marginTop: spacing.sm },
-  applyWrap: { marginTop: spacing.lg },
-  clearAllWrap: { marginTop: spacing.sm },
 });

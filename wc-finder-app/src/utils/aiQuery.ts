@@ -52,7 +52,7 @@ export const AI_SEARCH_EXAMPLES = [
   "WC sạch miễn phí gần đây",
   "nhà vệ sinh công cộng đang mở",
   "WC có chỗ cho xe lăn",
-  "nhà vệ sinh trong công viên",
+  "nhà vệ sinh trong trung tâm thương mại",
 ];
 
 const DROP_KEYS = ["latitude", "longitude", "lat", "lng", "lon"];
@@ -73,6 +73,14 @@ const TOILET_TYPES = new Set([
 ]);
 const MAX_FACILITIES = 6;
 const MAX_QUERY = AI_QUERY_MAX;
+// Nano hay trả "công cộng"/"public" trong facilities; thực chất là toiletType PUBLIC.
+const PUBLIC_TYPE_TOKENS = new Set([
+  "public",
+  "cong cong",
+  "công cộng",
+  "nha ve sinh cong cong",
+  "nhà vệ sinh công cộng",
+]);
 const IGNORED_LABELS: Record<string, string> = {
   radius: "bán kính",
   sortBy: "cách sắp xếp",
@@ -85,8 +93,10 @@ const RULES = [
   "Chỉ trả về một object JSON hợp lệ, không giải thích, không markdown.",
   "Key được phép: isFree (boolean), openNow (boolean), wheelchair (boolean),",
   "radius (số mét, 100-10000), facilities (mảng từ khoá viết thường),",
-  "toiletType (VD PARK, GAS_STATION), query (tên địa danh hoặc phường xã),",
+  "toiletType (VD PUBLIC, MALL, GAS_STATION), query (tên địa danh hoặc phường xã),",
   "sortBy (distance | smart | rating), urgent (boolean), reply (chuỗi ngắn tiếng Việt).",
+  "Chỉ thêm isFree/openNow/wheelchair khi người dùng thực sự yêu cầu (giá trị true);",
+  "không cần thì bỏ hẳn key, không đặt false.",
   "KHÔNG tự tạo latitude hay longitude. Tìm quanh vị trí hiện tại của người dùng.",
   "Nếu người dùng gấp gáp, hoảng hoặc dùng câu cảm thán (gấp quá, cứu, trời ơi, nhanh lên...),",
   "đặt urgent=true, sortBy=distance và viết reply ngắn trấn an (tối đa 180 ký tự).",
@@ -213,7 +223,7 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
   const sortRaw = typeof source.sortBy === "string" ? source.sortBy.trim().toLowerCase() : "";
   const radius = readRadius(source.radius);
   const criteria: AiCriteria = {
-    facilities: readFacilities(source.facilities),
+    facilities: [],
     sortBy: urgent
       ? "distance"
       : (SORTS as string[]).includes(sortRaw)
@@ -222,12 +232,10 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
           ? "distance"
           : "smart",
   };
-  const isFree = readBool(source.isFree);
-  if (isFree !== undefined) criteria.isFree = isFree;
-  const openNow = readBool(source.openNow ?? source.open_now);
-  if (openNow !== undefined) criteria.openNow = openNow;
-  const wheelchair = readBool(source.wheelchair);
-  if (wheelchair !== undefined) criteria.wheelchair = wheelchair;
+  // Chỉ true mới là ràng buộc; false model tự điền không được gửi thành bộ lọc loại trừ.
+  if (readBool(source.isFree) === true) criteria.isFree = true;
+  if (readBool(source.openNow ?? source.open_now) === true) criteria.openNow = true;
+  if (readBool(source.wheelchair) === true) criteria.wheelchair = true;
   if (radius !== undefined) criteria.radius = radius;
 
   const type =
@@ -235,6 +243,14 @@ export function parseAiCriteria(raw: string | null | undefined): AiParseResult {
       ? source.toiletType.trim().toUpperCase().replace(/\s+/g, "_")
       : "";
   if (TOILET_TYPES.has(type)) criteria.toiletType = type;
+
+  for (const token of readFacilities(source.facilities)) {
+    if (PUBLIC_TYPE_TOKENS.has(token)) {
+      if (!criteria.toiletType) criteria.toiletType = "PUBLIC";
+      continue;
+    }
+    criteria.facilities.push(token);
+  }
 
   const queryRaw =
     typeof source.query === "string"

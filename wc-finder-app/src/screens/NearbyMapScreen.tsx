@@ -22,7 +22,10 @@ import {
   type MapViewRef,
 } from "@maplibre/maplibre-react-native";
 import * as Location from "expo-location";
-import BottomSheet, { BottomSheetFlatList } from "@gorhom/bottom-sheet";
+import BottomSheet, {
+  BottomSheetFlatList,
+  BottomSheetScrollView,
+} from "@gorhom/bottom-sheet";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -39,7 +42,7 @@ import { GoongMapFallback } from "../components/GoongMapFallback";
 import { MapLoadOverlay } from "../components/MapLoadOverlay";
 import { HomeMapLayers, HomeUserDot } from "../components/home/HomeMapLayers";
 import { MascotBubble } from "../components/home/MascotBubble";
-import { BackButton, GpsGlyph, XMark } from "../components/icons";
+import { BackButton, CloseGlyph, GpsGlyph, XMark } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { ArtTile } from "../components/ArtTile";
 import { ToiletArt } from "../components/markerArt";
@@ -77,7 +80,7 @@ import { useMapStore } from "../stores/mapStore";
 import { askPermission } from "../stores/permissionDialog";
 import { useToast } from "../stores/toast";
 import { openLocationSettings } from "../utils/permissions";
-import { colors, fonts, motion, outline, radius, scrim, spacing, type } from "../theme";
+import { colors, fonts, motion, outline, radius, scrim, shadow, spacing, type } from "../theme";
 import {
   displayPlaceName,
   distanceBubble,
@@ -335,7 +338,7 @@ export function NearbyMapScreen() {
   const [rootH, setRootH] = useState(windowH);
   const openList = useCallback(() => {
     setListOpen(true);
-    listRef.current?.snapToIndex(2);
+    listRef.current?.snapToIndex(0);
   }, []);
   // Banner GPS có thể đóng: user kéo map khám phá thì không bị che.
   const [bannerGone, setBannerGone] = useState(false);
@@ -408,8 +411,11 @@ export function NearbyMapScreen() {
       }
     }
   }, [locationState]);
-  // Sheet 3 nấc: thu gọn 12% (lộ handle + tiêu đề) / nửa 25% / đầy 80% màn hình.
-  const listSnaps = useMemo(() => ["12%", "25%", "80%"], []);
+  // Sheet danh sách co theo nội dung (tối đa 85% màn hình) như các sheet khác.
+  const listMaxContentSize = useMemo(
+    () => Math.round((windowH - insets.top) * 0.85),
+    [windowH, insets.top],
+  );
   const area = useMapStore((s) => s.area);
   const areaKey = area ? `${area.latitude},${area.longitude}` : null;
   const focus = useMapStore((s) => s.focus);
@@ -1195,6 +1201,135 @@ export function NearbyMapScreen() {
   const mascotLift = showRouteDock
     ? Math.max(0, routeDockH + spacing.md + spacing.sm - 130)
     : 0;
+  // Header sheet danh sách + thanh tóm tắt đường đi: nằm trong
+  // ListHeaderComponent/BottomSheetScrollView để sheet co theo nội dung đo
+  // được (dynamic sizing chỉ tính phần bên trong scrollable).
+  const listSheetHead = (
+    <View style={styles.header}>
+      <View style={styles.head}>
+        <View style={styles.headBadge}>
+          <ArtIcon name="toilet" size={28} />
+        </View>
+        <View style={styles.headCopy}>
+          <Text style={styles.title} numberOfLines={1} ellipsizeMode="tail">
+            WC quanh đây
+          </Text>
+          <Text style={styles.subtitle}>
+            {isLoading
+              ? "Đang tải danh sách WC quanh bạn…"
+              : total > 0
+                ? `${total} WC quanh khu vực đang xem`
+                : "WC quanh khu vực bạn đang xem"}
+          </Text>
+        </View>
+        <TouchableOpacity
+          onPress={() => listRef.current?.close()}
+          style={styles.closeBtn}
+          hitSlop={8}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityLabel="Đóng danh sách WC"
+        >
+          <CloseGlyph size={20} color={colors.body} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
+      {selected ? (
+        <Animated.View
+          style={[
+            styles.routeBar,
+            {
+              opacity: routePop,
+              transform: [
+                {
+                  translateY: routePop.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [10, 0],
+                  }),
+                },
+              ],
+            },
+          ]}
+        >
+          <View style={styles.routeRow}>
+            {!online ? (
+              <Text style={styles.routeText} numberOfLines={2}>
+                Cần kết nối mạng để mở chỉ đường tới {displayPlaceName(selected.name)}
+              </Text>
+            ) : route.isLoading ? (
+              <ActivityIndicator size="small" color={colors.primary} />
+            ) : route.data && !route.data.fallback ? (
+              <Text style={styles.routeText} numberOfLines={1}>
+                Đi bộ {formatWalking(route.data.durationSeconds / 60)} ·{" "}
+                {formatDistance(route.data.distanceMeters)} tới{" "}
+                {displayPlaceName(selected.name)}
+              </Text>
+            ) : route.data ? (
+              <Text style={styles.routeText} numberOfLines={1}>
+                Đường đi tới {displayPlaceName(selected.name)} (ngoại tuyến)
+              </Text>
+            ) : (
+              <Text style={styles.routeText} numberOfLines={1}>
+                {routeOrigin
+                  ? `Không tính được đường đi tới ${displayPlaceName(selected.name)}`
+                  : `Nhập điểm đi để xem đường đi tới ${displayPlaceName(selected.name)}`}
+              </Text>
+            )}
+            <TouchableOpacity
+              onPress={cancelRoute}
+              style={styles.routeDismiss}
+              accessibilityLabel="Xóa đường đi"
+            >
+              <XMark size={14} color={colors.primaryDark} />
+            </TouchableOpacity>
+          </View>
+          {selectedEta != null && (
+            <Text style={styles.routeEta} numberOfLines={1}>
+              Lái xe {formatWalking(selectedEta.etaSeconds / 60)} (ước tính)
+            </Text>
+          )}
+          {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
+          {!userLocation ? (
+            <TouchableOpacity
+              style={styles.startRow}
+              onPress={() => startRef.current?.snapToIndex(0)}
+              activeOpacity={0.8}
+              accessibilityLabel={
+                routeStart
+                  ? `Đổi điểm đi, đang đi từ ${routeStart.label}`
+                  : "Nhập điểm đi"
+              }
+            >
+              <GpsGlyph size={16} color={colors.primary} />
+              <Text style={styles.startText} numberOfLines={1}>
+                {routeStart ? routeStart.label : "GPS đang tắt — nhập điểm đi"}
+              </Text>
+              <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
+            </TouchableOpacity>
+          ) : null}
+          <StartDirectionsCta
+            onPress={startDirections}
+            disabled={!online}
+            active={focusedScreen && listOpen}
+          />
+        </Animated.View>
+      ) : null}
+
+      {offline ? (
+        <View style={styles.offlineListNote}>
+          <ArtIcon name="clock" size={16} />
+          <Text style={styles.offlineListNoteText}>
+            {online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} · hiển thị
+            dữ liệu đã lưu
+            {offlineCachedAt
+              ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
+              : ""}
+          </Text>
+        </View>
+      ) : null}
+    </View>
+  );
 
   return (
     <View style={styles.root} onLayout={(e) => setRootH(e.nativeEvent.layout.height)}>
@@ -1860,100 +1995,30 @@ export function NearbyMapScreen() {
       <BottomSheet
         ref={listRef}
         index={-1}
-        snapPoints={listSnaps}
+        enableDynamicSizing
+        maxDynamicContentSize={listMaxContentSize}
+        topInset={insets.top}
         enablePanDownToClose
         onAnimate={(_from, to) => {
           if (to >= 0) setListOpen(true);
         }}
         onChange={(idx) => setListOpen(idx >= 0)}
-        handleHeight={17}
-        handleStyle={styles.sheetHandleWrap}
         backgroundStyle={styles.sheetBg}
         handleIndicatorStyle={styles.sheetHandle}
       >
-        {/* Tóm tắt đường đi tới marker đang chọn + nút Bắt đầu + nút xóa. */}
-        {listOpen && selected && (
-          <Animated.View
-            style={[
-              styles.routeBar,
+        {isError ? (
+          <BottomSheetScrollView
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={[
+              styles.listPad,
               {
-                opacity: routePop,
-                transform: [
-                  {
-                    translateY: routePop.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: [10, 0],
-                    }),
-                  },
-                ],
+                paddingBottom: spacing.xl + safeBottom,
+                paddingLeft: spacing.lg + insets.left,
+                paddingRight: spacing.lg + insets.right,
               },
             ]}
           >
-            <View style={styles.routeRow}>
-              {!online ? (
-                <Text style={styles.routeText} numberOfLines={2}>
-                  Cần kết nối mạng để mở chỉ đường tới {displayPlaceName(selected.name)}
-                </Text>
-              ) : route.isLoading ? (
-                <ActivityIndicator size="small" color={colors.primary} />
-              ) : route.data && !route.data.fallback ? (
-                <Text style={styles.routeText} numberOfLines={1}>
-                  Đi bộ {formatWalking(route.data.durationSeconds / 60)} ·{" "}
-                  {formatDistance(route.data.distanceMeters)} tới{" "}
-                  {displayPlaceName(selected.name)}
-                </Text>
-              ) : route.data ? (
-                <Text style={styles.routeText} numberOfLines={1}>
-                  Đường đi tới {displayPlaceName(selected.name)} (ngoại tuyến)
-                </Text>
-              ) : (
-                <Text style={styles.routeText} numberOfLines={1}>
-                  {routeOrigin
-                    ? `Không tính được đường đi tới ${displayPlaceName(selected.name)}`
-                    : `Nhập điểm đi để xem đường đi tới ${displayPlaceName(selected.name)}`}
-                </Text>
-              )}
-              <TouchableOpacity
-                onPress={cancelRoute}
-                style={styles.routeDismiss}
-                accessibilityLabel="Xóa đường đi"
-              >
-                <XMark size={14} color={colors.primaryDark} />
-              </TouchableOpacity>
-            </View>
-            {selectedEta != null && (
-              <Text style={styles.routeEta} numberOfLines={1}>
-                Lái xe {formatWalking(selectedEta.etaSeconds / 60)} (ước tính)
-              </Text>
-            )}
-            {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
-            {!userLocation ? (
-              <TouchableOpacity
-                style={styles.startRow}
-                onPress={() => startRef.current?.snapToIndex(0)}
-                activeOpacity={0.8}
-                accessibilityLabel={
-                  routeStart
-                    ? `Đổi điểm đi, đang đi từ ${routeStart.label}`
-                    : "Nhập điểm đi"
-                }
-              >
-                <GpsGlyph size={16} color={colors.primary} />
-                <Text style={styles.startText} numberOfLines={1}>
-                  {routeStart ? routeStart.label : "GPS đang tắt — nhập điểm đi"}
-                </Text>
-                <Text style={styles.startEdit}>{routeStart ? "Đổi" : "Nhập"}</Text>
-              </TouchableOpacity>
-            ) : null}
-            <StartDirectionsCta
-              onPress={startDirections}
-              disabled={!online}
-              active={focusedScreen}
-            />
-          </Animated.View>
-        )}
-        {listOpen ? (
-          isError ? (
+            {listSheetHead}
             <View style={styles.stateBox}>
               <View style={styles.stateTile}>
                 <ArtIcon name={online ? "refresh" : "clock"} size={44} />
@@ -1969,91 +2034,90 @@ export function NearbyMapScreen() {
                   : "Bạn đang ngoại tuyến và khu vực này chưa được lưu trên máy. Kết nối mạng để tải thêm hoặc lưu khu vực khi có mạng."}
               </Text>
               {online ? (
-                <ArtButton
-                  art="homeRetry"
+                <TouchableOpacity
                   onPress={() => refetch()}
+                  activeOpacity={0.85}
+                  style={styles.primaryBtn}
+                  accessibilityRole="button"
                   accessibilityLabel="Thử lại"
-                />
+                >
+                  <Text style={styles.primaryBtnText}>Thử lại</Text>
+                </TouchableOpacity>
               ) : (
                 <TouchableOpacity
                   onPress={() => navigation.navigate("Settings")}
-                  hitSlop={8}
+                  activeOpacity={0.8}
+                  style={styles.ghostBtn}
                   accessibilityRole="button"
+                  accessibilityLabel="Quản lý dữ liệu ngoại tuyến"
                 >
-                  <Text style={styles.stateGhost}>Quản lý dữ liệu ngoại tuyến</Text>
+                  <Text style={styles.ghostBtnText}>Quản lý dữ liệu ngoại tuyến</Text>
                 </TouchableOpacity>
               )}
             </View>
-          ) : (
-            <BottomSheetFlatList
-              data={sortedToilets}
-              keyExtractor={toiletKey}
-              showsVerticalScrollIndicator={false}
-              removeClippedSubviews
-              maxToRenderPerBatch={10}
-              windowSize={7}
-              initialNumToRender={10}
-              onEndReached={() => {
-                if (hasNextPage && !isFetchingNextPage) fetchNextPage();
-              }}
-              onEndReachedThreshold={0.4}
-              ListHeaderComponent={
-                offline ? (
-                  <View style={styles.offlineListNote}>
-                    <ArtIcon name="clock" size={16} />
-                    <Text style={styles.offlineListNoteText}>
-                      {online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} · hiển thị
-                      dữ liệu đã lưu
-                      {offlineCachedAt
-                        ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
-                        : ""}
-                    </Text>
-                  </View>
-                ) : null
-              }
-              ListFooterComponent={
-                isFetchingNextPage ? (
-                  <ActivityIndicator color={colors.primary} style={styles.nextPage} />
-                ) : null
-              }
-              contentContainerStyle={[
-                styles.listPad,
-                {
-                  paddingBottom: spacing.xl + safeBottom,
-                  paddingLeft: spacing.lg + insets.left,
-                  paddingRight: spacing.lg + insets.right,
-                },
-              ]}
-              ListEmptyComponent={
-                !isLoading ? (
-                  <View style={styles.stateBox}>
-                    <ArtTile source={SEARCH_EMPTY_ART.source} size={90} radius={30} />
-                    <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
-                    <Text style={styles.stateDesc}>
-                      {offline
-                        ? "Không có WC đã lưu phù hợp trong khu vực này. Nới rộng phạm vi hoặc kết nối mạng để tải thêm."
-                        : "Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm."}
-                    </Text>
-                    <ArtButton
-                      art="homeWiden"
-                      onPress={widenSearch}
-                      accessibilityLabel="Nới rộng 5km"
-                    />
-                    <TouchableOpacity
-                      onPress={() => resetFilters(defaultRadius)}
-                      hitSlop={8}
-                    >
-                      <Text style={styles.stateGhost}>Xóa hết bộ lọc</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <SkeletonRows />
-                )
-              }
-              renderItem={renderPlaceRow}
-            />
-          )
-        ) : null}
+          </BottomSheetScrollView>
+        ) : (
+          <BottomSheetFlatList
+            data={sortedToilets}
+            keyExtractor={toiletKey}
+            showsVerticalScrollIndicator={false}
+            maxToRenderPerBatch={10}
+            windowSize={7}
+            initialNumToRender={10}
+            onEndReached={() => {
+              if (listOpen && hasNextPage && !isFetchingNextPage) fetchNextPage();
+            }}
+            onEndReachedThreshold={0.4}
+            ListHeaderComponent={listSheetHead}
+            ListFooterComponent={
+              isFetchingNextPage ? (
+                <ActivityIndicator color={colors.primary} style={styles.nextPage} />
+              ) : null
+            }
+            contentContainerStyle={[
+              styles.listPad,
+              {
+                paddingBottom: spacing.xl + safeBottom,
+                paddingLeft: spacing.lg + insets.left,
+                paddingRight: spacing.lg + insets.right,
+              },
+            ]}
+            ListEmptyComponent={
+              !isLoading ? (
+                <View style={styles.stateBox}>
+                  <ArtTile source={SEARCH_EMPTY_ART.source} size={90} radius={30} />
+                  <Text style={styles.stateTitle}>Chưa thấy WC quanh đây</Text>
+                  <Text style={styles.stateDesc}>
+                    {offline
+                      ? "Không có WC đã lưu phù hợp trong khu vực này. Nới rộng phạm vi hoặc kết nối mạng để tải thêm."
+                      : "Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm."}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={widenSearch}
+                    activeOpacity={0.85}
+                    style={styles.primaryBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Nới rộng 5km"
+                  >
+                    <Text style={styles.primaryBtnText}>Nới rộng 5km</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => resetFilters(defaultRadius)}
+                    activeOpacity={0.8}
+                    style={styles.ghostBtn}
+                    accessibilityRole="button"
+                    accessibilityLabel="Xóa hết bộ lọc"
+                  >
+                    <Text style={styles.ghostBtnText}>Xóa hết bộ lọc</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <SkeletonRows />
+              )
+            }
+            renderItem={renderPlaceRow}
+          />
+        )}
       </BottomSheet>
 
       <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
@@ -2606,27 +2670,71 @@ const styles = StyleSheet.create({
   },
   sheetBg: {
     backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-  },
-  // Vùng handle mặc định padding 10 -> nén lại để đỡ trắng đầu sheet.
-  sheetHandleWrap: {
-    paddingTop: 6,
-    paddingBottom: 6,
+    borderTopWidth: 3,
+    borderTopColor: colors.aqua,
+    borderTopLeftRadius: radius.sheet,
+    borderTopRightRadius: radius.sheet,
   },
   sheetHandle: {
     backgroundColor: colors.aqua,
     width: 48,
     height: 5,
   },
-  routeBar: {
-    gap: spacing.sm,
-    marginHorizontal: spacing.lg,
-    marginTop: spacing.sm,
+  // Header sheet: cùng format với AiSearchSheet / AddressSearchSheet.
+  header: { gap: spacing.md, paddingBottom: spacing.sm },
+  head: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    minWidth: 0,
+  },
+  headBadge: {
+    width: 44,
+    height: 44,
+    borderRadius: 16,
+    alignItems: "center",
+    justifyContent: "center",
     backgroundColor: colors.accentSoft,
     borderWidth: 1,
     borderColor: outline.aqua25,
-    borderRadius: 16,
+    flexShrink: 0,
+  },
+  headCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  title: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "800",
+    fontFamily: fonts.extraBold,
+    color: colors.ink,
+  },
+  subtitle: {
+    includeFontPadding: false,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.regular,
+    color: colors.body,
+  },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surfaceTint,
+    borderWidth: 1,
+    borderColor: colors.line,
+    flexShrink: 0,
+  },
+  routeBar: {
+    gap: spacing.sm,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua25,
+    borderRadius: radius.input,
     paddingVertical: spacing.md,
     paddingHorizontal: spacing.md,
   },
@@ -2746,6 +2854,7 @@ const styles = StyleSheet.create({
   listPad: {
     paddingBottom: spacing.xl,
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.sm,
     gap: spacing.md,
   },
   // Trạng thái trong sheet: illustration tile + CTA (empty/error).
@@ -2816,14 +2925,42 @@ const styles = StyleSheet.create({
     color: colors.body,
     textAlign: "center",
   },
-  stateGhost: {
+  primaryBtn: {
+    minHeight: 52,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "stretch",
+    ...shadow.pop,
+  },
+  primaryBtnText: {
+    includeFontPadding: false,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  ghostBtn: {
+    minHeight: 48,
+    paddingHorizontal: spacing.lg,
+    borderRadius: radius.pill,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.surface,
+    alignSelf: "stretch",
+  },
+  ghostBtnText: {
+    includeFontPadding: false,
+    fontSize: 15,
+    lineHeight: 21,
+    fontFamily: fonts.bold,
     color: colors.primaryDark,
-    fontSize: type.body,
-    lineHeight: 20,
-    fontFamily: fonts.semiBold,
-    paddingVertical: 12,
-    minHeight: 44,
-    textAlignVertical: "center",
   },
   nextPage: { paddingVertical: spacing.md },
 });

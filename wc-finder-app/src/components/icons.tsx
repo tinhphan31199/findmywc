@@ -1168,6 +1168,25 @@ export function VoiceStopGlyph({
   );
 }
 
+export function CloseGlyph({
+  size = 20,
+  color = colors.body,
+}: {
+  size?: number;
+  color?: string;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M6.5 6.5L17.5 17.5M17.5 6.5L6.5 17.5"
+        stroke={color}
+        strokeWidth="2.4"
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
 // Nút back chuẩn toàn app: vòng tròn trắng 44 + mũi tên 3D kawaii + bóng mềm.
 export function BackButton({
   onPress,

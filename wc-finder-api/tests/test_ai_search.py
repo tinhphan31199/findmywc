@@ -87,8 +87,14 @@ def test_invalid_sort_falls_back_and_is_reported():
 
 
 def test_booleans_only_accept_truthy_values():
-    assert _normalize(isFree=False, openNow=True)[0]["free_only"] is False
-    assert _normalize(isFree=False, openNow=True)[0]["open_now"] is True
+    # Nano hay điền false cho mọi boolean; false nghĩa là không yêu cầu,
+    # không được biến thành bộ lọc loại trừ (is_free = FALSE).
+    params, ignored = _normalize(isFree=False, openNow=True, wheelchair=False)
+    assert params["free_only"] is None
+    assert params["open_now"] is True
+    assert params["wheelchair"] is None
+    assert ignored == []
+    assert _normalize(isFree=True)[0]["free_only"] is True
 
 
 def test_unknown_toilet_type_is_dropped():
@@ -114,6 +120,15 @@ def test_facility_tokens_can_supply_toilet_type():
     params, ignored = _normalize(toiletType="HOSPITAL", facilities=["công viên"])
     assert params["toilet_type"] == "HOSPITAL"
     assert ignored == ["facilities:công viên"]
+
+
+def test_cong_cong_facility_maps_to_public_type():
+    params, ignored = _normalize(facilities=["công cộng"])
+    assert params["toilet_type"] == "PUBLIC"
+    assert ignored == []
+    params, ignored = _normalize(toiletType="PUBLIC", facilities=["cong cong"])
+    assert params["toilet_type"] == "PUBLIC"
+    assert ignored == []
 
 
 def test_unmappable_facility_is_reported_not_guessed():

@@ -13,3 +13,5 @@ cd /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app
 cd /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app
 set -a && . ./.env && set +a
 ./android/gradlew -p android assembleRelease --console=plains
+
+./android/gradlew -p android assembleRelease --console=plain
