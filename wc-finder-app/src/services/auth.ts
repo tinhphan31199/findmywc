@@ -77,7 +77,7 @@ async function persist(res: AuthResponse, remember = true): Promise<AuthUser> {
   const name = res.user.name || res.user.email.split("@")[0];
   // signIn đồng thời chuyển kho yêu thích / lịch sử sang tài khoản này,
   // mọi API có auth sau đó đều dùng JWT của tài khoản.
-  useSession.getState().signIn(name, res.user.email, res.user.id, remember);
+  await useSession.getState().signIn(name, res.user.email, res.user.id, remember);
   return res.user;
 }
 

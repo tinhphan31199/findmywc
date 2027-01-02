@@ -51,19 +51,39 @@ export const StartPointSheet = forwardRef<
   // lúc chạm, báo lỗi rõ nếu không phân giải được.
   const [resolving, setResolving] = useState<string | null>(null);
   const [pickError, setPickError] = useState<string | null>(null);
+  const [failedPick, setFailedPick] = useState<GeocodeHit | null>(null);
   const [inputFocused, setInputFocused] = useState(false);
   const seqRef = useRef(0);
 
   const emptyQuery = query.trim().length === 0;
 
+  const resetSheet = useCallback(() => {
+    seqRef.current += 1;
+    setQuery("");
+    setHits([]);
+    setLoading(false);
+    setSearched(false);
+    setResolving(null);
+    setPickError(null);
+    setFailedPick(null);
+  }, []);
+
   const runSearch = useCallback(async (q: string, seq: number) => {
     const st = useMapStore.getState();
     const bias = st.userLocation ?? st.center;
-    const list = await searchAddress(q, bias);
-    if (seqRef.current !== seq) return;
-    setHits(list);
-    setLoading(false);
-    setSearched(true);
+    try {
+      const list = await searchAddress(q, bias);
+      if (seqRef.current !== seq) return;
+      setHits(list);
+      setSearched(true);
+    } catch {
+      if (seqRef.current !== seq) return;
+      setHits([]);
+      setSearched(true);
+      setPickError("Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.");
+    } finally {
+      if (seqRef.current === seq) setLoading(false);
+    }
   }, []);
 
   // Gõ địa chỉ -> gợi ý địa chỉ qua BE/Goong (debounce 500ms, bỏ kết quả cũ).
@@ -75,12 +95,14 @@ export const StartPointSheet = forwardRef<
       setLoading(false);
       setSearched(false);
       setPickError(null);
+      setFailedPick(null);
       return;
     }
     const seq = ++seqRef.current;
     setLoading(true);
     setSearched(false);
     setPickError(null);
+    setFailedPick(null);
     const timer = setTimeout(() => {
       void runSearch(q, seq);
     }, 500);
@@ -94,13 +116,16 @@ export const StartPointSheet = forwardRef<
     setLoading(false);
     setSearched(false);
     setPickError(null);
+    setFailedPick(null);
   }, []);
 
   const retrySearch = () => {
     const q = query.trim();
     if (q.length < 2) return;
     const seq = ++seqRef.current;
+    setResolving(null);
     setPickError(null);
+    setFailedPick(null);
     setSearched(false);
     setLoading(true);
     void runSearch(q, seq);
@@ -108,11 +133,20 @@ export const StartPointSheet = forwardRef<
 
   const pick = async (h: GeocodeHit) => {
     if (resolving) return;
+    const seq = ++seqRef.current;
     setResolving(h.placeId);
     setPickError(null);
-    const coords = await resolveHit(h);
+    setFailedPick(null);
+    let coords: Awaited<ReturnType<typeof resolveHit>> = null;
+    try {
+      coords = await resolveHit(h);
+    } catch {
+      coords = null;
+    }
+    if (seq !== seqRef.current) return;
     setResolving(null);
     if (!coords) {
+      setFailedPick(h);
       setPickError(
         "Không xác định được vị trí địa chỉ này — thử gợi ý khác hoặc nhập số nhà, đường, quận.",
       );
@@ -127,6 +161,9 @@ export const StartPointSheet = forwardRef<
     setQuery("");
     setHits([]);
     setSearched(false);
+    setPickError(null);
+    setFailedPick(null);
+    setLoading(false);
     onDone();
   };
 
@@ -143,7 +180,14 @@ export const StartPointSheet = forwardRef<
       maxDynamicContentSize={maxDynamicContentSize}
       topInset={insets.top}
       enablePanDownToClose
-      onChange={(idx) => onOpenChange?.(idx >= 0)}
+      onClose={() => {
+        resetSheet();
+        onOpenChange?.(false);
+      }}
+      onChange={(idx) => {
+        if (idx < 0) resetSheet();
+        onOpenChange?.(idx >= 0);
+      }}
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
       backgroundStyle={styles.sheetBg}
@@ -272,6 +316,21 @@ export const StartPointSheet = forwardRef<
                   <ArtIcon name="close" size={22} />
                 </View>
                 <Text style={styles.error}>{pickError}</Text>
+                {!loading && (failedPick || searched) ? (
+                  <TouchableOpacity
+                    onPress={() => {
+                      if (failedPick) void pick(failedPick);
+                      else retrySearch();
+                    }}
+                    style={styles.ghostBtn}
+                    activeOpacity={0.8}
+                    disabled={resolving !== null}
+                    accessibilityRole="button"
+                    accessibilityLabel="Thử lại tìm địa chỉ điểm đi"
+                  >
+                    <Text style={styles.ghostBtnText}>Thử lại</Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
 

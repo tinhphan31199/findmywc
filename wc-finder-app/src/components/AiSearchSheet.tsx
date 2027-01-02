@@ -29,7 +29,7 @@ import {
   stopVoiceSearch,
 } from "../services/voiceSearch";
 import { useDeviceAI } from "../stores/deviceAi";
-import { useHistory } from "../stores/history";
+import { logSearch } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
 import {
   AI_QUERY_MAX,
@@ -76,11 +76,14 @@ export const AiSearchSheet = forwardRef<
   const [outcome, setOutcome] = useState<AiSearchOutcome | null>(null);
   const [listening, setListening] = useState(false);
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [originSource, setOriginSource] = useState<"device" | "map">("map");
   const inputRef = useRef<{ focus: () => void } | null>(null);
   const setInputRef = useCallback((node: unknown) => {
     inputRef.current = node as { focus: () => void } | null;
   }, []);
   const voiceSeqRef = useRef(0);
+  const askSeqRef = useRef(0);
+  const runningRef = useRef(false);
   const voiceAvailable = useMemo(() => isVoiceSearchAvailable(), []);
 
   // Tọa độ tìm kiếm là vị trí thật người dùng cấp quyền (spec §3.4); chưa có fix
@@ -105,6 +108,8 @@ export const AiSearchSheet = forwardRef<
   useEffect(() => {
     return () => {
       voiceSeqRef.current += 1;
+      askSeqRef.current += 1;
+      runningRef.current = false;
       cancelVoiceSearch();
     };
   }, []);
@@ -117,7 +122,20 @@ export const AiSearchSheet = forwardRef<
     setVoiceError(null);
   }, [ready]);
 
+  const resetSession = useCallback(() => {
+    askSeqRef.current += 1;
+    runningRef.current = false;
+    resetVoiceSession();
+    setRunning(false);
+    setOutcome(null);
+    setQuestion("");
+    setOriginSource("map");
+    setFocused(false);
+  }, [resetVoiceSession]);
+
   const closeSheet = useCallback(() => {
+    askSeqRef.current += 1;
+    runningRef.current = false;
     resetVoiceSession();
     onClose();
   }, [onClose, resetVoiceSession]);
@@ -125,22 +143,50 @@ export const AiSearchSheet = forwardRef<
   const ask = useCallback(
     async (preset?: string) => {
       const text = (preset ?? question).trim();
-      if (!text || running) return;
+      if (!text || running || runningRef.current) return;
+      const seq = ++askSeqRef.current;
+      const originSourceSnapshot = userLocation ? "device" : "map";
+      runningRef.current = true;
       resetVoiceSession();
       if (preset != null) setQuestion(preset);
       Keyboard.dismiss();
       setRunning(true);
-      const result = await runAiWcSearch(text, origin, userLocation);
+      let result: AiSearchOutcome;
+      try {
+        result = await runAiWcSearch(text, origin, userLocation);
+      } catch (error) {
+        if (seq !== askSeqRef.current) return;
+        runningRef.current = false;
+        setRunning(false);
+        setOriginSource(originSourceSnapshot);
+        setOutcome({
+          ok: false,
+          stage: "network",
+          message:
+            error instanceof Error && error.message
+              ? error.message
+              : "Không tải được kết quả tìm kiếm, thử lại nhé.",
+          modelIssue: false,
+        });
+        return;
+      }
+      if (seq !== askSeqRef.current) return;
+      runningRef.current = false;
       setRunning(false);
+      setOriginSource(originSourceSnapshot);
       setOutcome(result);
       if (result.ok) {
-        useHistory.getState().log("search", `Tìm kiếm "${text}"`);
+        logSearch("ai", { query: text });
         return;
       }
       if (result.modelIssue) {
         // Lỗi inference => model có thể không còn AVAILABLE: kiểm tra lại SDK để
         // UI tự khoá (spec §6) thay vì âm thầm thử lại bằng cloud.
-        await reportInferenceFailure(result.message);
+        try {
+          await reportInferenceFailure(result.message);
+        } catch {
+          // Lỗi kiểm tra lại model không được ghi đè kết quả lỗi hiện tại.
+        }
       }
     },
     [origin, question, reportInferenceFailure, resetVoiceSession, running, userLocation],
@@ -175,18 +221,21 @@ export const AiSearchSheet = forwardRef<
   }, [ask, listening, ready, running, voiceAvailable]);
 
   const startOver = useCallback(() => {
+    askSeqRef.current += 1;
+    runningRef.current = false;
     resetVoiceSession();
     setOutcome(null);
     setQuestion("");
+    setOriginSource("map");
     inputRef.current?.focus();
   }, [resetVoiceSession]);
 
   const openPlace = useCallback(
     (id: string) => {
-      onClose();
+      closeSheet();
       navigation.navigate("Detail", { id });
     },
-    [navigation, onClose],
+    [closeSheet, navigation],
   );
 
   let subtitle: string;
@@ -211,7 +260,7 @@ export const AiSearchSheet = forwardRef<
       backgroundStyle={styles.sheetBg}
       handleIndicatorStyle={styles.sheetHandle}
       onClose={() => {
-        resetVoiceSession();
+        resetSession();
         onOpenChange?.(false);
         onClose();
       }}
@@ -222,7 +271,7 @@ export const AiSearchSheet = forwardRef<
           setVoiceError(null);
           void refresh(true);
         } else {
-          resetVoiceSession();
+          resetSession();
         }
       }}
     >
@@ -442,6 +491,18 @@ export const AiSearchSheet = forwardRef<
               )}
             </TouchableOpacity>
 
+            {onOpenAddress ? (
+              <TouchableOpacity
+                onPress={onOpenAddress}
+                style={styles.ghostBtn}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Tìm theo địa chỉ"
+              >
+                <Text style={styles.ghostBtnText}>Tìm theo địa chỉ</Text>
+              </TouchableOpacity>
+            ) : null}
+
             {outcome && !running && outcome.reply ? (
               <View style={styles.replyBox} accessibilityLiveRegion="polite">
                 <View style={styles.replyIcon}>
@@ -505,7 +566,7 @@ export const AiSearchSheet = forwardRef<
                       <View style={styles.originPill}>
                         <View style={styles.originDot} />
                         <Text style={styles.originText}>
-                          {userLocation
+                          {originSource === "device"
                             ? "Gần vị trí của bạn"
                             : "Khu vực đang xem"}
                         </Text>

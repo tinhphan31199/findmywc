@@ -15,6 +15,11 @@ import type { RootStackParamList } from "../navigation/types";
 import { authErrorMessage, register } from "../services/auth";
 import { useSession } from "../stores/session";
 import {
+  leaveAuthFlow,
+  schedulePendingAuthAction,
+  takePendingAuthAction,
+} from "../utils/authFlow";
+import {
   EMAIL_MAX,
   PASSWORD_MAX,
   validateEmail,
@@ -58,8 +63,10 @@ export function RegisterScreen({ navigation }: Props) {
     setBusy(true);
     try {
       await register(mail, password);
+      const pending = takePendingAuthAction();
       completeOnboarding();
-      navigation.reset({ index: 0, routes: [{ name: "Main" }] });
+      leaveAuthFlow(navigation);
+      schedulePendingAuthAction(pending);
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
@@ -201,6 +208,7 @@ export function RegisterScreen({ navigation }: Props) {
               style={styles.link}
               onPress={() => navigation.navigate("Legal", { doc: "terms" })}
               suppressHighlighting
+              accessibilityRole="link"
             >
               Điều khoản sử dụng
             </Text>{" "}
@@ -209,6 +217,7 @@ export function RegisterScreen({ navigation }: Props) {
               style={styles.link}
               onPress={() => navigation.navigate("Legal", { doc: "privacy" })}
               suppressHighlighting
+              accessibilityRole="link"
             >
               Chính sách bảo mật
             </Text>{" "}

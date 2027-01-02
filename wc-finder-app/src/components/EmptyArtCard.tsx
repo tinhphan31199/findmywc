@@ -1,4 +1,5 @@
 import { Image, StyleSheet, Text, View, type ImageSourcePropType } from "react-native";
+import type { ButtonArtName } from "../assets/buttonArtSource";
 import { ArtButton } from "./ArtButton";
 import { colors, fonts, radius, shadow, spacing } from "../theme";
 
@@ -12,12 +13,16 @@ export function EmptyArtCard({
   desc,
   onPressCta,
   tip,
+  ctaArt = "emptyExplore",
+  ctaLabel = "Khám phá ngay",
 }: {
   source: ImageSourcePropType;
   title: string;
   desc: string;
   onPressCta: () => void;
   tip?: string;
+  ctaArt?: ButtonArtName;
+  ctaLabel?: string;
 }) {
 
   return (
@@ -33,9 +38,9 @@ export function EmptyArtCard({
           <Text style={styles.emptyTitle}>{title}</Text>
           <Text style={styles.emptyDesc}>{desc}</Text>
           <ArtButton
-            art="emptyExplore"
+            art={ctaArt}
             onPress={onPressCta}
-            accessibilityLabel="Khám phá ngay"
+            accessibilityLabel={ctaLabel}
             style={styles.ctaWrap}
           />
           {tip ? <Text style={styles.tip}>{tip}</Text> : null}

@@ -1,5 +1,9 @@
 import { useNotiDialog, type DialogIcon } from "../stores/dialog";
 import { useSession } from "../stores/session";
+import {
+  clearPendingAuthAction,
+  setPendingAuthAction,
+} from "./authFlow";
 
 // Chặn các chức năng cần tài khoản (yêu thích / đánh giá / check-in...).
 // - Đã login -> trả về true, caller cứ tiếp tục.
@@ -54,6 +58,7 @@ function featureMeta(feature: string): { body: string; icon: DialogIcon } {
 export function requireLogin(
   goLogin: () => void,
   feature = "sử dụng tính năng này",
+  onAuthorized?: () => void,
 ): boolean {
   if (useSession.getState().signedIn) return true;
   const meta = featureMeta(feature);
@@ -62,8 +67,15 @@ export function requireLogin(
     body: meta.body,
     icon: meta.icon,
     actions: [
-      { label: "Để sau", style: "cancel" },
-      { label: "Đăng nhập", onPress: goLogin },
+      { label: "Để sau", style: "cancel", onPress: clearPendingAuthAction },
+      {
+        label: "Đăng nhập",
+        onPress: () => {
+          if (onAuthorized) setPendingAuthAction(onAuthorized);
+          else clearPendingAuthAction();
+          goLogin();
+        },
+      },
     ],
   });
   return false;

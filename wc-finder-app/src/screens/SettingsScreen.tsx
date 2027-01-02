@@ -15,23 +15,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useQueryClient } from "@tanstack/react-query";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
-import {
-  authErrorMessage,
-  requestPasswordReset,
-  resetPassword,
-} from "../services/auth";
+import { authErrorMessage } from "../services/auth";
 import { ApiError } from "../services/api";
 import { syncFavorites } from "../services/favoriteSync";
 import { downloadOfflineArea } from "../services/offlineSync";
 import { userApi } from "../services/user";
 import {
   DISPLAY_NAME_MAX,
-  PASSWORD_MAX,
-  sanitizeDigits,
   sanitizeText,
   validateDisplayName,
-  validateOtp,
-  validatePassword,
 } from "../utils/validation";
 import { useConnectivity } from "../stores/connectivity";
 import { useFavorites } from "../stores/favorites";
@@ -43,12 +35,21 @@ import { timeAgo } from "../utils/format";
 import { clearLocalData } from "../utils/localData";
 import { colors, fonts, spacing } from "../theme";
 import { ArtButton } from "../components/ArtButton";
+import {
+  PasswordResetFlow,
+  PasswordResetSteps,
+  usePasswordResetFlow,
+} from "../components/PasswordResetFlow";
 import { BackButton, Chevron } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
 import { HeroBanner } from "../components/HeroBanner";
 import { SETTINGS_HERO } from "../assets/heroArtSource";
 import { noti } from "../utils/noti";
 import { useNotiDialog } from "../stores/dialog";
+import {
+  clearPendingAuthAction,
+  setPendingAuthAction,
+} from "../utils/authFlow";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Settings">;
 
@@ -103,13 +104,30 @@ export function SettingsScreen({ navigation }: Props) {
   const hasCenter = Boolean(center ?? userLocation);
 
   const [draftName, setDraftName] = useState(name);
-  const [codeSent, setCodeSent] = useState(false);
-  const [code, setCode] = useState("");
-  const [newPass, setNewPass] = useState("");
-  const [passBusy, setPassBusy] = useState(false);
   const [delBusy, setDelBusy] = useState(false);
 
-  const toggle = (key: string) => setOpen(open === key ? null : key);
+  const passwordFlow = usePasswordResetFlow({
+    initialEmail: email,
+    beforeSend: () =>
+      useSession.getState().signedIn
+        ? null
+        : "Cần đăng nhập để đổi mật khẩu tài khoản.",
+    resetOnSuccess: true,
+    onSuccess: () => {
+      setOpen(null);
+      useNotiDialog.getState().show({
+        title: "Đổi mật khẩu thành công",
+        body: "Mật khẩu mới đã được lưu. Dùng mật khẩu này cho lần đăng nhập sau nhé!",
+        icon: "shield",
+        actions: [{ label: "Đã hiểu" }],
+      });
+    },
+  });
+
+  const toggle = (key: string) => {
+    if (key === "password" && open === "password") passwordFlow.reset();
+    setOpen(open === key ? null : key);
+  };
 
   const saveName = async () => {
     const v = sanitizeText(draftName, DISPLAY_NAME_MAX);
@@ -129,48 +147,6 @@ export function SettingsScreen({ navigation }: Props) {
     }
     setName(v);
     noti("Đã lưu", "Tên hiển thị của bạn đã được cập nhật.");
-  };
-
-  const sendCode = async () => {
-    if (!signedIn) {
-      noti("Cần đăng nhập", "Đăng nhập để đổi mật khẩu tài khoản.");
-      return;
-    }
-    setPassBusy(true);
-    try {
-      await requestPasswordReset(email);
-      setCodeSent(true);
-      noti("Đã gửi mã", `Mã xác nhận đã gửi tới ${email} (hiệu lực 10 phút).`);
-    } catch (e) {
-      noti("Lỗi", authErrorMessage(e));
-    } finally {
-      setPassBusy(false);
-    }
-  };
-
-  const submitNewPass = async () => {
-    const otpError = validateOtp(code);
-    const passError = validatePassword(newPass);
-    if (otpError || passError) {
-      noti(
-        "Chưa hợp lệ",
-        otpError ?? passError ?? "Thông tin chưa hợp lệ.",
-      );
-      return;
-    }
-    setPassBusy(true);
-    try {
-      await resetPassword(email, code, newPass);
-      setCode("");
-      setNewPass("");
-      setCodeSent(false);
-      setOpen(null);
-      noti("Xong", "Mật khẩu của bạn đã được đổi.");
-    } catch (e) {
-      noti("Lỗi", authErrorMessage(e, "Mã xác nhận chưa đúng hoặc đã hết hạn."));
-    } finally {
-      setPassBusy(false);
-    }
   };
 
   const downloadCurrentArea = async () => {
@@ -213,10 +189,20 @@ export function SettingsScreen({ navigation }: Props) {
     }
   };
 
+  const openLogin = () => {
+    clearPendingAuthAction();
+    navigation.navigate("Login");
+  };
+
   const syncFavoritesNow = async () => {
     if (favBusy || useFavorites.getState().syncState === "syncing") return;
-    if (!signedIn || !userId) {
+    const session = useSession.getState();
+    const activeUserId = session.userId;
+    if (!session.signedIn || !activeUserId) {
       noti("Cần đăng nhập", "Đăng nhập để đồng bộ yêu thích giữa các thiết bị.");
+      setPendingAuthAction(() => {
+        void syncFavoritesNow();
+      });
       navigation.navigate("Login");
       return;
     }
@@ -230,7 +216,10 @@ export function SettingsScreen({ navigation }: Props) {
     setFavBusy(true);
     try {
       const map = useMapStore.getState();
-      const res = await syncFavorites(userId, map.userLocation ?? map.center);
+      const res = await syncFavorites(
+        activeUserId,
+        map.userLocation ?? map.center,
+      );
       if (res.skipped && res.ok) return;
       if (res.ok) {
         noti(
@@ -309,7 +298,7 @@ export function SettingsScreen({ navigation }: Props) {
   const clearCache = () => {
     useNotiDialog.getState().show({
       title: "Xóa bộ nhớ đệm",
-      body: "Tải lại toàn bộ dữ liệu từ máy chủ?",
+      body: "Xóa bộ nhớ đệm dữ liệu đã lưu trên máy? Dữ liệu sẽ được tải mới khi bạn mở lại các màn hình.",
       actions: [
         { label: "Hủy", style: "cancel" },
         {
@@ -421,7 +410,7 @@ export function SettingsScreen({ navigation }: Props) {
 
           {!signedIn ? (
             <TouchableOpacity
-              onPress={() => navigation.navigate("Login")}
+              onPress={openLogin}
               activeOpacity={0.7}
               style={styles.row}
               accessibilityRole="button"
@@ -473,48 +462,24 @@ export function SettingsScreen({ navigation }: Props) {
               </TouchableOpacity>
               {open === "password" ? (
                 <View style={styles.panel}>
-                  {!codeSent ? (
-                    <>
-                      <Text style={styles.hint}>
-                        {`Mã xác nhận sẽ gửi tới ${email}.`}
-                      </Text>
-                      <ArtButton
-                        art={passBusy ? "setSendCodeBusy" : "setSendCode"}
-                        onPress={sendCode}
-                        disabled={passBusy}
-                        accessibilityLabel="Gửi mã xác nhận"
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <Text style={styles.fieldLabel}>Mã 6 số trong email</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={code}
-                        onChangeText={(v) => setCode(sanitizeDigits(v))}
-                        keyboardType="number-pad"
-                        maxLength={6}
-                        placeholder="123456"
-                        placeholderTextColor={colors.muted}
-                      />
-                      <Text style={styles.fieldLabel}>Mật khẩu mới (từ 8 ký tự)</Text>
-                      <TextInput
-                        style={styles.input}
-                        value={newPass}
-                        onChangeText={setNewPass}
-                        secureTextEntry
-                        maxLength={PASSWORD_MAX}
-                        placeholder="••••••"
-                        placeholderTextColor={colors.muted}
-                      />
-                      <ArtButton
-                        art={passBusy ? "setChangePassBusy" : "setChangePass"}
-                        onPress={submitNewPass}
-                        disabled={passBusy}
-                        accessibilityLabel="Đổi mật khẩu"
-                      />
-                    </>
-                  )}
+                  <PasswordResetSteps step={passwordFlow.step} />
+                  <PasswordResetFlow
+                    flow={passwordFlow}
+                    showEmailField={false}
+                    emailHint={
+                      passwordFlow.step === "email"
+                        ? `Mã xác nhận sẽ gửi tới ${email}.`
+                        : `Mã đã gửi tới ${email} — nhập mã rồi tạo mật khẩu mới nhé.`
+                    }
+                    art={{
+                      send: "setSendCode",
+                      sendBusy: "setSendCodeBusy",
+                      reset: "setChangePass",
+                      resetBusy: "setChangePassBusy",
+                    }}
+                    sendLabel="Gửi mã xác nhận"
+                    resetLabel="Đổi mật khẩu"
+                  />
                 </View>
               ) : null}
 

@@ -36,6 +36,7 @@ import { describeFollowingManeuver, describeManeuver } from "../utils/navigation
 import { distanceMeters } from "../utils/distance";
 import { displayPlaceName, formatDistance, formatWalking } from "../utils/format";
 import { noti } from "../utils/noti";
+import { openLocationSettings } from "../utils/permissions";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Directions">;
 const ROUTE_BLUE = "#2675EF";
@@ -222,18 +223,34 @@ export function DirectionsScreen({ navigation, route }: Props) {
     if (position) easeMapCamera(cameraRef.current, { centerCoordinate: [position.coords.longitude, position.coords.latitude], zoomLevel: 16, heading: 0, pitch: 0, animationDuration: 500 });
     else nav.requestLocationAccess();
   };
+  const openLocationPermissionSettings = () => {
+    if (nav.locationState === "DISABLED") openLocationSettings();
+    else void Linking.openSettings().catch(() => {});
+  };
   const openExternalMaps = async () => {
-    if (lat == null || lng == null) return;
+    if (lat == null || lng == null || offline || nav.route?.fallback) return;
     const gMode = mode === "foot" ? "walking" : "driving";
-    const googleWeb = `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=${gMode}`;
+    const start = manualOrigin
+      ?? (position ? { latitude: position.coords.latitude, longitude: position.coords.longitude } : nav.route?.coords[0] ?? null);
+    const destPair = `${lat},${lng}`;
+    const startPair = start ? `${start.latitude},${start.longitude}` : null;
+    const originParam = startPair ? `&origin=${startPair}` : "";
+    const googleWeb = `https://www.google.com/maps/dir/?api=1${originParam}&destination=${destPair}&travelmode=${gMode}`;
     try {
       if (Platform.OS === "ios") {
-        const googleApp = `comgooglemaps://?daddr=${lat},${lng}&directionsmode=${gMode}`;
+        const saddr = startPair ? `saddr=${startPair}&` : "";
+        const googleApp = `comgooglemaps://?${saddr}daddr=${destPair}&directionsmode=${gMode}`;
         if (await Linking.canOpenURL(googleApp)) { await Linking.openURL(googleApp); return; }
         const appleFlag = mode === "foot" ? "w" : "d";
-        await Linking.openURL(`http://maps.apple.com/?daddr=${lat},${lng}&dirflg=${appleFlag}`);
+        await Linking.openURL(`http://maps.apple.com/?${saddr}daddr=${destPair}&dirflg=${appleFlag}`);
         return;
       }
+      const nativeNav = startPair
+        ? `https://www.google.com/maps/dir/?api=1&origin=${startPair}&destination=${destPair}&travelmode=${gMode}`
+        : `google.navigation:q=${destPair}&mode=${mode === "foot" ? "w" : "d"}`;
+      if (await Linking.canOpenURL(nativeNav)) { await Linking.openURL(nativeNav); return; }
+      const geo = startPair ? `geo:${startPair}?q=${destPair}` : `geo:0,0?q=${destPair}`;
+      if (await Linking.canOpenURL(geo)) { await Linking.openURL(geo); return; }
       await Linking.openURL(googleWeb);
     } catch { noti("Không mở được bản đồ", "Không tìm thấy ứng dụng bản đồ trên thiết bị."); }
   };
@@ -349,7 +366,11 @@ export function DirectionsScreen({ navigation, route }: Props) {
       {!nav.started && !nav.gpsReady && <View style={styles.locationNotice}>
         <ArtIcon name="locate" size={22} />
         <Text style={styles.noticeText}>{gpsMessage}. Cần vị trí chính xác để bắt đầu.</Text>
-        <TouchableOpacity style={styles.textButton} onPress={nav.requestLocationAccess}><Text style={styles.linkText}>Bật GPS</Text></TouchableOpacity>
+        {nav.permanentlyDenied ? (
+          <TouchableOpacity style={styles.textButton} onPress={openLocationPermissionSettings} accessibilityRole="button" accessibilityLabel="Mở Cài đặt vị trí"><Text style={styles.linkText}>Mở Cài đặt</Text></TouchableOpacity>
+        ) : (
+          <TouchableOpacity style={styles.textButton} onPress={nav.requestLocationAccess} accessibilityRole="button" accessibilityLabel="Bật GPS"><Text style={styles.linkText}>Bật GPS</Text></TouchableOpacity>
+        )}
       </View>}
       <View style={styles.summaryRow}>
         {nav.started && <TouchableOpacity style={styles.endButton} onPress={nav.stop} accessibilityRole="button" accessibilityLabel="Kết thúc điều hướng"><ArtIcon name="close" size={21} /></TouchableOpacity>}
@@ -367,9 +388,11 @@ export function DirectionsScreen({ navigation, route }: Props) {
           <Text style={styles.activeInfoToggleText}>{activeInfoOpen ? "Thu gọn" : "Ảnh & thông tin"}</Text>
           <ArtIcon name={activeInfoOpen ? "minus" : "plus"} size={14} />
         </TouchableOpacity>}
-        {(!nav.position || offline) && <TouchableOpacity style={styles.textButton} onPress={() => startRef.current?.snapToIndex(0)}><ArtIcon name="pin" size={17} /><Text style={styles.linkText}>{manualOrigin ? "Đổi điểm đi" : "Nhập điểm đi"}</Text></TouchableOpacity>}
-        {(offline || nav.route?.fallback) && <TouchableOpacity style={styles.textButton} onPress={nav.retry}><Text style={styles.linkText}>Thử lại lộ trình</Text></TouchableOpacity>}
-        <TouchableOpacity style={styles.textButton} onPress={openExternalMaps} accessibilityRole="button" accessibilityLabel="Mở chỉ đường bằng Google Maps"><Text style={styles.secondaryLink}>Mở Google Maps</Text></TouchableOpacity>
+        {(!nav.position || offline) && <TouchableOpacity style={styles.textButton} onPress={() => startRef.current?.snapToIndex(0)} accessibilityRole="button" accessibilityLabel={manualOrigin ? "Đổi điểm đi" : "Nhập điểm đi"}><ArtIcon name="pin" size={17} /><Text style={styles.linkText}>{manualOrigin ? "Đổi điểm đi" : "Nhập điểm đi"}</Text></TouchableOpacity>}
+        {(offline || nav.route?.fallback) && <TouchableOpacity style={styles.textButton} onPress={nav.retry} accessibilityRole="button" accessibilityLabel="Thử lại lộ trình"><Text style={styles.linkText}>Thử lại lộ trình</Text></TouchableOpacity>}
+        {!offline && !nav.route?.fallback && (
+          <TouchableOpacity style={styles.textButton} onPress={openExternalMaps} accessibilityRole="button" accessibilityLabel="Mở chỉ đường bằng Google Maps"><Text style={styles.secondaryLink}>Mở Google Maps</Text></TouchableOpacity>
+        )}
       </View>}
       {placeInfo && activeInfoOpen && <PlaceInfoCard info={placeInfo} onOpenPhoto={openPhoto} />}
       {AD_BANNER_UNIT && adsReady && <BannerAd unitId={AD_BANNER_UNIT} size={BannerAdSize.ANCHORED_ADAPTIVE_BANNER} />}

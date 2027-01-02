@@ -57,7 +57,7 @@ import {
 } from "../components/icons";
 import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
-import { useNotiDialog } from "../stores/dialog";
+import { useNotiDialog, type NotiAction } from "../stores/dialog";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import { noti } from "../utils/noti";
 import { colors, fonts, outline, shadow, spacing } from "../theme";
@@ -248,6 +248,8 @@ export function CheckinScreen() {
   const [resolving, setResolving] = useState(false);
   const pickedTextRef = useRef<string | null>(null);
   const searchSeq = useRef(0);
+  const resolveSeq = useRef(0);
+  const activeRef = useRef(true);
   const [type, setType] = useState<(typeof TYPES)[number]>(TYPES[0]);
   const [gender, setGender] = useState<GenderValue | null>(null);
   const [content, setContent] = useState("");
@@ -272,6 +274,7 @@ export function CheckinScreen() {
   const [celebrate, setCelebrate] = useState<{
     id: string;
     photoFailed: boolean;
+    photoError?: string | null;
     pointsAwarded?: number;
     totalPoints?: number;
     levelName?: string;
@@ -283,6 +286,15 @@ export function CheckinScreen() {
   // Chuyển bước: fade + trượt nhẹ lên (tắt khi hệ thống giảm chuyển động).
   const stepAnim = useRef(new Animated.Value(1)).current;
   const prevStep = useRef<StepIndex>(0);
+
+  useEffect(() => {
+    activeRef.current = true;
+    return () => {
+      activeRef.current = false;
+      searchSeq.current += 1;
+      resolveSeq.current += 1;
+    };
+  }, []);
 
   useEffect(() => {
     if (prevStep.current === step) return;
@@ -323,11 +335,16 @@ export function CheckinScreen() {
     const timer = setTimeout(async () => {
       const st = useMapStore.getState();
       const bias = st.userLocation ?? st.center;
-      const list = await searchAddress(q, bias);
-      if (searchSeq.current !== seq) return;
+      let list: GeocodeHit[] = [];
+      try {
+        list = await searchAddress(q, bias);
+      } catch {
+        list = [];
+      }
+      if (!activeRef.current || searchSeq.current !== seq) return;
       setSuggestions(list.slice(0, 5));
       setSuggLoading(false);
-      if (list.length === 0) setSuggError(true);
+      setSuggError(list.length === 0);
     }, 500);
     return () => clearTimeout(timer);
   }, [address]);
@@ -378,12 +395,18 @@ export function CheckinScreen() {
     if (t !== pickedTextRef.current) {
       pickedTextRef.current = null;
       if (picked) setPicked(null);
+      if (resolving) {
+        resolveSeq.current += 1;
+        setResolving(false);
+      }
     }
     setAddress(t);
   };
 
   const pickSuggestion = async (h: GeocodeHit) => {
-    searchSeq.current++;
+    const seq = ++searchSeq.current;
+    const resolveId = ++resolveSeq.current;
+    setResolving(false);
     setAddressError(null);
     const text = h.full.slice(0, 255);
     pickedTextRef.current = text;
@@ -400,8 +423,15 @@ export function CheckinScreen() {
     }
     // Goong chỉ trả toạ độ ở place detail -> phải resolve lúc chạm gợi ý.
     setResolving(true);
-    const coords = await resolveHit(h);
-    setResolving(false);
+    let coords: { latitude: number; longitude: number } | null = null;
+    try {
+      coords = await resolveHit(h);
+    } catch {
+      coords = null;
+    }
+    if (!activeRef.current) return;
+    if (resolveSeq.current === resolveId) setResolving(false);
+    if (searchSeq.current !== seq || resolveSeq.current !== resolveId) return;
     if (!coords) {
       noti(
         "Không xác định được vị trí",
@@ -415,6 +445,8 @@ export function CheckinScreen() {
   const useCurrentLocation = async () => {
     if (locating) return;
     setLocating(true);
+    resolveSeq.current += 1;
+    setResolving(false);
     try {
       let coords = useMapStore.getState().userLocation;
       if (!coords) {
@@ -450,8 +482,9 @@ export function CheckinScreen() {
         useMapStore.getState().setUserLocation(coords);
       }
 
-      searchSeq.current++;
+      const seq = ++searchSeq.current;
       const hit = await reverseGeocode(coords.latitude, coords.longitude);
+      if (!activeRef.current || searchSeq.current !== seq) return;
       const resolved = (hit?.full ?? "Vị trí hiện tại").slice(0, 255);
       pickedTextRef.current = resolved;
       setAddressError(null);
@@ -473,31 +506,32 @@ export function CheckinScreen() {
   // Camera xin quyền bằng popup của app trước khi gọi hộp thoại hệ thống;
   // thư viện dùng Photo Picker của hệ thống nên không cần quyền.
   const pickPhoto = async (source: "camera" | "library") => {
-    const asset = await (async () => {
-      if (source === "camera") {
-        if (!(await ensureCameraPermission())) return null;
-        // Mở camera thiết bị.
-        const shot = await ImagePicker.launchCameraAsync({
+    if (compressing) return;
+    setCompressing(true);
+    try {
+      const asset = await (async () => {
+        if (source === "camera") {
+          if (!(await ensureCameraPermission())) return null;
+          // Mở camera thiết bị.
+          const shot = await ImagePicker.launchCameraAsync({
+            mediaTypes: ImagePicker.MediaTypeOptions.Images,
+            quality: 0.8,
+            allowsEditing: false,
+          });
+          if (shot.canceled || !shot.assets[0]) return null;
+          return shot.assets[0];
+        }
+        const picked = await ImagePicker.launchImageLibraryAsync({
           mediaTypes: ImagePicker.MediaTypeOptions.Images,
           quality: 0.8,
           allowsEditing: false,
         });
-        if (shot.canceled || !shot.assets[0]) return null;
-        return shot.assets[0];
-      }
-      const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        quality: 0.8,
-        allowsEditing: false,
-      });
-      if (picked.canceled || !picked.assets[0]) return null;
-      return picked.assets[0];
-    })();
-    if (!asset) return;
-    // Nén + resize về JPEG trước khi preview/gửi: ảnh camera gốc 3-8MB
-    // xuống còn vài trăm KB, đồng thời convert HEIC iPhone sang JPEG.
-    setCompressing(true);
-    try {
+        if (picked.canceled || !picked.assets[0]) return null;
+        return picked.assets[0];
+      })();
+      if (!asset) return;
+      // Nén + resize về JPEG trước khi preview/gửi: ảnh camera gốc 3-8MB
+      // xuống còn vài trăm KB, đồng thời convert HEIC iPhone sang JPEG.
       const out = await compressImageAsync(
         asset.uri,
         asset.width,
@@ -509,8 +543,14 @@ export function CheckinScreen() {
         noti("Ảnh quá lớn", "Ảnh sau khi nén vẫn trên 5MB. Chọn ảnh khác nhé.");
         return;
       }
+      if (!activeRef.current) return;
       setPhotoUri(out.uri);
       setPhotoType(out.mimeType);
+    } catch {
+      noti(
+        "Không chọn được ảnh",
+        "Không mở được camera/thư viện hoặc xử lý ảnh thất bại. Thử lại nhé.",
+      );
     } finally {
       setCompressing(false);
     }
@@ -550,28 +590,33 @@ export function CheckinScreen() {
         opening_hours: openingHours,
         is_open_24h: isOpen24h || undefined,
       });
+      let photoFailed = false;
+      let photoError: string | null = null;
       if (photoUri) {
-        // Ảnh tải nền sau khi tạo WC: không bắt user ngồi chờ upload
-        // xong mới thấy màn ăn mừng; lỗi ảnh báo riêng, WC vẫn đã lưu.
         const uri = photoUri;
         const mime = photoType;
-        void toiletApi
-          .uploadPhoto(created.id, uri, mime)
-          .then(() => {
-            qc.invalidateQueries({ queryKey: ["photos", created.id] });
-            qc.invalidateQueries({ queryKey: ["me-stats"] });
-          })
-          .catch(() => {
-            noti(
-              "Ảnh chưa tải lên",
-              "WC đã được lưu. Bạn có thể thêm lại ảnh ở màn chi tiết.",
-            );
-          });
+        try {
+          await toiletApi.uploadPhoto(created.id, uri, mime);
+          qc.invalidateQueries({ queryKey: ["photos", created.id] });
+          qc.invalidateQueries({ queryKey: ["me-stats"] });
+        } catch (error) {
+          photoFailed = true;
+          photoError =
+            error instanceof ApiError && error.status === 413
+              ? "Ảnh vượt quá dung lượng cho phép."
+              : error instanceof ApiError && error.status === 415
+                ? "Định dạng ảnh chưa được hỗ trợ."
+                : error instanceof ApiError && error.status >= 500
+                  ? "Máy chủ đang bận. Bạn có thể thử thêm lại ảnh sau."
+                  : "Có thể do kết nối mạng. Bạn có thể thử thêm lại ảnh sau.";
+        }
       }
       return {
         status: "saved",
         id: created.id,
         gamification: created.gamification,
+        photoFailed,
+        photoError,
       } as const;
     },
     onSuccess: (r) => {
@@ -590,7 +635,8 @@ export function CheckinScreen() {
       // (ending có nudge quay lại), thay vì toast khô rồi đóng.
       setCelebrate({
         id: r.id,
-        photoFailed: r.status !== "saved",
+        photoFailed: r.photoFailed,
+        photoError: r.photoError,
         pointsAwarded: r.gamification?.points_awarded,
         totalPoints: r.gamification?.points,
         levelName: r.gamification?.level.name,
@@ -617,10 +663,53 @@ export function CheckinScreen() {
         scrollTop();
         setTimeout(() => addressRef.current?.focus(), 150);
       } else if (e instanceof ApiError && e.status === 409) {
-        noti(
-          "Gần đây đã có toilet",
-          "Trong vòng 30m đã có toilet được ghi nhận. Bạn có thể qua đó check-in / thêm ảnh thay vì tạo mới.",
-        );
+        const body =
+          e.body && typeof e.body === "object"
+            ? (e.body as {
+                existing_id?: unknown;
+                name?: unknown;
+                suggestions?: unknown;
+              })
+            : null;
+        const suggestions = Array.isArray(body?.suggestions)
+          ? body.suggestions
+          : [];
+        const first =
+          suggestions[0] && typeof suggestions[0] === "object"
+            ? (suggestions[0] as { id?: unknown; name?: unknown })
+            : null;
+        const rawId = body?.existing_id ?? first?.id ?? null;
+        const existingId =
+          typeof rawId === "string" || typeof rawId === "number"
+            ? String(rawId).trim() || null
+            : null;
+        const rawName = first?.name ?? body?.name ?? null;
+        const existingName =
+          typeof rawName === "string" && rawName.trim()
+            ? rawName.trim()
+            : null;
+        const existing = existingId
+          ? { id: existingId, name: existingName }
+          : null;
+        const actions: NotiAction[] = existing
+          ? [
+              {
+                label: "Xem WC đã có",
+                onPress: () => {
+                  navigation.replace("Detail", { id: existing.id });
+                },
+              },
+              { label: "Ở lại", style: "cancel" },
+            ]
+          : [{ label: "Đã hiểu", style: "cancel" }];
+        useNotiDialog.getState().show({
+          title: "Gần đây đã có toilet",
+          body: existingName
+            ? `Trong vòng 30m đã có "${existingName}". Bạn có thể xem WC đó để check-in hoặc thêm ảnh thay vì tạo mới.`
+            : "Trong vòng 30m đã có toilet được ghi nhận. Bạn có thể mở WC đó để check-in hoặc thêm ảnh thay vì tạo mới.",
+          icon: "plus",
+          actions,
+        });
       } else if (
         e instanceof ApiError &&
         (e.status === 422 || e.status === 400)
@@ -717,10 +806,38 @@ export function CheckinScreen() {
           <Text style={styles.celebDesc}>
             +1 địa điểm mới cho cộng đồng{"\n"}
             {name.trim() || "WC mới"} đã lên bản đồ.
-            {celebrate.photoFailed
-              ? "\n(Ảnh tải lên thất bại — bạn có thể thêm lại ở màn chi tiết.)"
-              : ""}
           </Text>
+          {celebrate.photoFailed ? (
+            <View
+              style={styles.celebPhotoError}
+              accessibilityLiveRegion="polite"
+            >
+              <View style={styles.celebPhotoErrorRow}>
+                <View style={styles.celebPhotoErrorIcon}>
+                  <ArtIcon name="camera" size={20} />
+                </View>
+                <View style={styles.flex}>
+                  <Text style={styles.celebPhotoErrorTitle}>
+                    Ảnh chưa tải lên được
+                  </Text>
+                  <Text style={styles.celebPhotoErrorText}>
+                    WC vẫn đã được lưu.{" "}
+                    {celebrate.photoError ??
+                      "Bạn có thể thêm lại ảnh ở màn chi tiết."}
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                onPress={() => navigation.replace("Detail", { id: celebrate.id })}
+                activeOpacity={0.85}
+                style={styles.celebPhotoRetry}
+                accessibilityRole="button"
+                accessibilityLabel="Thêm lại ảnh"
+              >
+                <Text style={styles.celebPhotoRetryText}>Thêm lại ảnh</Text>
+              </TouchableOpacity>
+            </View>
+          ) : null}
           {celebrate.pointsAwarded != null && celebrate.pointsAwarded > 0 ? (
             <View style={styles.celebReward}>
               <View style={styles.celebRewardIcon}>
@@ -1497,7 +1614,7 @@ export function CheckinScreen() {
                               )
                             }
                             accessibilityRole="button"
-                            accessibilityLabel={`Giờ mở cửa, ${openTime || "chưa chọn"}`}
+                            accessibilityLabel={`Giờ mở cửa, ${openTime || "chưa đặt"}`}
                           >
                             <Text
                               style={[
@@ -1506,7 +1623,7 @@ export function CheckinScreen() {
                               ]}
                               numberOfLines={1}
                             >
-                              {openTime || "07:00"}
+                              {openTime || "Chưa đặt"}
                             </Text>
                           </TouchableOpacity>
                           {openTime ? (
@@ -1543,7 +1660,7 @@ export function CheckinScreen() {
                               )
                             }
                             accessibilityRole="button"
-                            accessibilityLabel={`Giờ đóng cửa, ${closeTime || "chưa chọn"}`}
+                            accessibilityLabel={`Giờ đóng cửa, ${closeTime || "chưa đặt"}`}
                           >
                             <Text
                               style={[
@@ -1552,7 +1669,7 @@ export function CheckinScreen() {
                               ]}
                               numberOfLines={1}
                             >
-                              {closeTime || "22:00"}
+                              {closeTime || "Chưa đặt"}
                             </Text>
                           </TouchableOpacity>
                           {closeTime ? (
@@ -1972,6 +2089,61 @@ const styles = StyleSheet.create({
     maxWidth: 340,
     gap: spacing.sm,
     marginTop: spacing.xs,
+  },
+  celebPhotoError: {
+    width: "100%",
+    maxWidth: 340,
+    gap: spacing.sm,
+    padding: spacing.md,
+    borderRadius: 20,
+    backgroundColor: colors.roseBg,
+    borderWidth: 1,
+    borderColor: outline.danger40,
+  },
+  celebPhotoErrorRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+  },
+  celebPhotoErrorIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  celebPhotoErrorTitle: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontFamily: fonts.bold,
+    fontWeight: "700",
+    color: colors.errorText,
+  },
+  celebPhotoErrorText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.medium,
+    fontWeight: "500",
+    color: colors.body,
+  },
+  celebPhotoRetry: {
+    minHeight: 44,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colors.primaryDark,
+    backgroundColor: colors.surface,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: spacing.md,
+  },
+  celebPhotoRetryText: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontFamily: fonts.bold,
+    fontWeight: "700",
+    color: colors.primaryDark,
   },
   celebReward: {
     flexDirection: "row",

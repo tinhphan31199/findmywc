@@ -25,6 +25,7 @@ import { useSession } from "../stores/session";
 import type { NearbyToilet } from "../types";
 import { timeAgo } from "../utils/format";
 import { noti } from "../utils/noti";
+import { setPendingAuthAction } from "../utils/authFlow";
 import { colors, fonts, outline, spacing } from "../theme";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
@@ -43,7 +44,6 @@ export function FavoritesScreen() {
   const online = useConnectivity((s) => s.online);
   const signedIn = useSession((s) => s.signedIn);
   const userId = useSession((s) => s.userId);
-  const setTab = useSession((s) => s.setTab);
   const [manualBusy, setManualBusy] = useState(false);
 
   const pendingCount = Object.keys(pending).length;
@@ -60,7 +60,9 @@ export function FavoritesScreen() {
 
   const handleSync = useCallback(async () => {
     if (manualBusy || useFavorites.getState().syncState === "syncing") return;
-    if (!signedIn || !userId) {
+    const session = useSession.getState();
+    const activeUserId = session.userId;
+    if (!session.signedIn || !activeUserId) {
       noti("Cần đăng nhập", "Đăng nhập để đồng bộ yêu thích giữa các thiết bị.");
       return;
     }
@@ -75,7 +77,7 @@ export function FavoritesScreen() {
     try {
       const map = useMapStore.getState();
       const res = await syncFavorites(
-        userId,
+        activeUserId,
         map.userLocation ?? map.center,
       );
       if (res.skipped && res.ok) return;
@@ -95,7 +97,14 @@ export function FavoritesScreen() {
     } finally {
       setManualBusy(false);
     }
-  }, [manualBusy, signedIn, userId]);
+  }, [manualBusy]);
+
+  const loginForSync = useCallback(() => {
+    setPendingAuthAction(() => {
+      void handleSync();
+    });
+    navigation.navigate("Login");
+  }, [handleSync, navigation]);
 
   const status: {
     icon: ArtIconName;
@@ -245,7 +254,7 @@ export function FavoritesScreen() {
             </TouchableOpacity>
           ) : (
             <TouchableOpacity
-              onPress={() => navigation.navigate("Login")}
+              onPress={loginForSync}
               activeOpacity={0.8}
               style={styles.syncBtn}
               accessibilityRole="button"
@@ -265,9 +274,10 @@ export function FavoritesScreen() {
         <View style={[styles.emptyWrap, { paddingBottom: navClear }]}>
           <EmptyArtCard
             source={FAVORITES_EMPTY_BG.source}
-            title="Chưa có WC ruột nào 💗"
+            title="Chưa có WC yêu thích nào"
             desc="Lưu những WC sạch, tiện để tìm lại trong tích tắc."
-            onPressCta={() => setTab("home")}
+            onPressCta={() => navigation.navigate("NearbyMap")}
+            ctaLabel="Tìm WC gần đây"
             tip="Mẹo: chạm trái tim ở bất kỳ WC nào để lưu vào đây"
           />
         </View>

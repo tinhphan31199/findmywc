@@ -55,7 +55,9 @@ async function localFallback(
 export function useNearbyToilets(
   q?: string,
   selectedPlace?: ResolvedPlace | null,
+  options?: { forceOffline?: boolean },
 ) {
+  const forceOffline = options?.forceOffline ?? false;
   const center = useMapStore((s) => s.center);
   const filters = useMapStore((s) => s.filters);
   const debounced = useDebounced(center, 400);
@@ -75,14 +77,17 @@ export function useNearbyToilets(
       q ?? null,
       selectedPlace?.latitude ?? null,
       selectedPlace?.longitude ?? null,
+      forceOffline,
     ],
     queryFn: async ({ pageParam }): Promise<NearbyPage> => {
       if (!debounced) throw new Error("missing map center");
-      if (!useConnectivity.getState().online) {
+      if (forceOffline || !useConnectivity.getState().online) {
         const cached = await localFallback(debounced, filters, q);
         if (cached) return cached;
         throw new Error(
-          "Không có kết nối mạng và chưa lưu WC quanh khu vực này.",
+          forceOffline
+            ? "Chưa lưu WC nào quanh khu vực này trên máy."
+            : "Không có kết nối mạng và chưa lưu WC quanh khu vực này.",
         );
       }
       try {

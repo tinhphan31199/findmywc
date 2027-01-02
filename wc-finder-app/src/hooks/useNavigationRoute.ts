@@ -113,6 +113,7 @@ export function useNavigationRoute(destination: LatLng | null, mode: RouteMode, 
     started, following, setFollowing, start, stop,
     gpsReady, position, progress, route, trip, retry,
     locationState: location.state,
+    permanentlyDenied: location.permanentlyDenied ?? false,
     requestLocationAccess: location.requestAccess,
     rerouting: started && trip.isFetching,
   };

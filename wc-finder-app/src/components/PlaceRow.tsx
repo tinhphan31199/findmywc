@@ -27,7 +27,13 @@ export const PlaceRow = memo(function PlaceRow({
   const isFavorite = useFavorites((s) => s.ids.has(toilet.id));
   const toggleFav = useFavorites((s) => s.toggle);
   const guardFav = useCallback(() => {
-    if (!requireLogin(() => navigation.navigate("Login"), "lưu địa điểm yêu thích"))
+    if (
+      !requireLogin(
+        () => navigation.navigate("Login"),
+        "lưu địa điểm yêu thích",
+        () => toggleFav(toilet),
+      )
+    )
       return;
     toggleFav(toilet);
   }, [navigation, toggleFav, toilet]);

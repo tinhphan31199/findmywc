@@ -154,7 +154,7 @@ export function PhotoLightbox({
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View style={styles.bg}>
+      <View style={styles.bg} accessibilityViewIsModal>
         <View style={[styles.top, { paddingTop: insets.top + spacing.xl }]}>
           <View style={styles.counter}>
             <Text style={styles.counterText}>
@@ -165,6 +165,7 @@ export function PhotoLightbox({
             onPress={onClose}
             style={styles.closeBtn}
             hitSlop={8}
+            accessibilityRole="button"
             accessibilityLabel="Đóng xem ảnh"
           >
             <XMark size={14} color={colors.surface} />
@@ -201,7 +202,9 @@ export function PhotoLightbox({
               onPress={() => go(-1)}
               disabled={page <= 0}
               style={[styles.arrow, styles.arrowLeft, page <= 0 && styles.arrowOff]}
+              accessibilityRole="button"
               accessibilityLabel="Ảnh trước"
+              accessibilityState={{ disabled: page <= 0 }}
             >
               <Chevron direction="left" size={15} color={colors.surface} />
             </TouchableOpacity>
@@ -209,7 +212,9 @@ export function PhotoLightbox({
               onPress={() => go(1)}
               disabled={page >= urls.length - 1}
               style={[styles.arrow, styles.arrowRight, page >= urls.length - 1 && styles.arrowOff]}
+              accessibilityRole="button"
               accessibilityLabel="Ảnh tiếp"
+              accessibilityState={{ disabled: page >= urls.length - 1 }}
             >
               <Chevron direction="right" size={15} color={colors.surface} />
             </TouchableOpacity>

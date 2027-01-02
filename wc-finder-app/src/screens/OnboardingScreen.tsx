@@ -128,7 +128,7 @@ export function OnboardingScreen({ navigation }: Props) {
               <TouchableOpacity
                 key={i}
                 onPress={() => goTo(i)}
-                hitSlop={8}
+                style={styles.dotHit}
                 activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityLabel={`Bước ${i + 1} trên ${SLIDES.length}`}
@@ -228,9 +228,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 12,
-    minHeight: 24,
+    minHeight: 44,
   },
-  dots: { flexDirection: "row", gap: 8, alignItems: "center" },
+  dots: { flexDirection: "row", alignItems: "center" },
+  dotHit: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   step: {
     fontSize: 12,
     lineHeight: 16,

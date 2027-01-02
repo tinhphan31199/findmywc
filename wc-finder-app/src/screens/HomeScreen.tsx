@@ -19,6 +19,7 @@ import { useOffline } from "../stores/offline";
 import { useSession } from "../stores/session";
 import { favoritePostcards, formatCitySticker } from "../utils/cityOverview";
 import { requireLogin } from "../utils/requireAuth";
+import { clearPendingAuthAction } from "../utils/authFlow";
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -113,6 +114,7 @@ export function HomeScreen() {
       requireLogin(
         () => navigation.navigate("Login"),
         "xem địa điểm yêu thích",
+        () => useSession.getState().setTab("favorites"),
       )
     ) {
       useSession.getState().setTab("favorites");
@@ -127,15 +129,16 @@ export function HomeScreen() {
       requireLogin(
         () => navigation.navigate("Login"),
         "xem lịch sử hoạt động",
+        () => navigation.navigate("History"),
       )
     ) {
       navigation.navigate("History");
     }
   }, [navigation]);
-  const signIn = useCallback(
-    () => navigation.navigate("Login"),
-    [navigation],
-  );
+  const signIn = useCallback(() => {
+    clearPendingAuthAction();
+    navigation.navigate("Login");
+  }, [navigation]);
 
   return (
     <CityOverviewView

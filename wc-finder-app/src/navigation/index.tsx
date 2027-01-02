@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { NavigationContainer } from "@react-navigation/native";
 import { createNativeStackNavigator } from "@react-navigation/native-stack";
 import { enableFreeze } from "react-native-screens";
@@ -31,8 +32,22 @@ enableFreeze(true);
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function Navigation() {
+  const [routeName, setRouteName] = useState<string | undefined>();
+  const syncRoute = () => {
+    const name = navigationRef.isReady()
+      ? navigationRef.getCurrentRoute()?.name
+      : undefined;
+    setRouteName((prev) => (prev === name ? prev : name));
+  };
   return (
-    <NavigationContainer ref={navigationRef} onReady={flushPendingLoginKick}>
+    <NavigationContainer
+      ref={navigationRef}
+      onReady={() => {
+        flushPendingLoginKick();
+        syncRoute();
+      }}
+      onStateChange={syncRoute}
+    >
       <Stack.Navigator initialRouteName="Splash" screenOptions={{ headerShown: false, freezeOnBlur: true }}>
         <Stack.Screen name="Splash" component={SplashScreen} />
         <Stack.Screen name="Onboarding" component={OnboardingScreen} />
@@ -105,7 +120,7 @@ export function Navigation() {
         />
       </Stack.Navigator>
       {/* Toast + popup xác nhận hiện trên mọi màn hình. */}
-      <Toast />
+      <Toast routeName={routeName} />
       <NotiDialog />
       <PermissionDialog />
     </NavigationContainer>

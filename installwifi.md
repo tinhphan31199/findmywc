@@ -138,4 +138,4 @@ APK nằm tại
 /Users/phantrongtinh/Documents/DEV/findmywc/wc-finder-app/android/app/build/outputs/apk/release/app-release.apk
 ```
 
- ~/Library/Android/sdk/platform-tools/adb -s 'adb-5PTOEEVSZXONCYQK-6XDfKP (2)._adb-tls-connect._tcp' install -r android/app/build/outputs/apk/release/app-release.apk
+ ~/Library/Android/sdk/platform-tools/adb -s 'adb-5PTOEEVSZXONCYQK-6XDfKP._adb-tls-connect._tcp' install -r android/app/build/outputs/apk/release/app-release.apk

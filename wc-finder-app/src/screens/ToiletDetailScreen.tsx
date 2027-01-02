@@ -76,11 +76,11 @@ type Props = NativeStackScreenProps<RootStackParamList, "Detail">;
 // Nhãn cảm xúc theo sao: feedback tức thì, user thấy được "giọng" đánh giá.
 const RATING_LABELS = [
   "Chạm vào sao để chấm điểm",
-  "Tệ quá, cần cải thiện 😞",
-  "Chưa ổn lắm 😐",
-  "Tạm được 🙂",
-  "Sạch sẽ, ưng ý 😊",
-  "Tuyệt vời, rất đáng ghé! 🤩",
+  "Tệ quá, cần cải thiện",
+  "Chưa ổn lắm",
+  "Tạm được",
+  "Sạch sẽ, ưng ý",
+  "Tuyệt vời, rất đáng ghé!",
 ];
 
 // Nút gửi đánh giá đổi ảnh theo số sao đang chọn (0 = chưa chọn).
@@ -308,13 +308,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
     },
   });
 
-  const pickPhotoSource = () => {
-    if (upload.isPending) return;
-    if (!useConnectivity.getState().online) {
-      noti("Đang ngoại tuyến", "Cần kết nối mạng để thêm ảnh.");
-      return;
-    }
-    if (!requireLogin(() => navigation.navigate("Login"), "thêm ảnh")) return;
+  const showPhotoSourceDialog = () => {
     useNotiDialog.getState().show({
       title: "Thêm ảnh",
       body: "Chọn nguồn ảnh",
@@ -324,6 +318,23 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
         { label: "Hủy", style: "cancel" },
       ],
     });
+  };
+
+  const pickPhotoSource = () => {
+    if (upload.isPending) return;
+    if (!useConnectivity.getState().online) {
+      noti("Đang ngoại tuyến", "Cần kết nối mạng để thêm ảnh.");
+      return;
+    }
+    if (
+      !requireLogin(
+        () => navigation.navigate("Login"),
+        "thêm ảnh",
+        showPhotoSourceDialog,
+      )
+    )
+      return;
+    showPhotoSourceDialog();
   };
 
   const attachReviewPhoto = async (source: "camera" | "library") => {
@@ -492,7 +503,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
       noti("Đang ngoại tuyến", "Cần kết nối mạng để xác minh địa điểm.");
       return;
     }
-    if (!requireLogin(() => navigation.navigate("Login"), "xác minh địa điểm")) {
+    if (
+      !requireLogin(
+        () => navigation.navigate("Login"),
+        "xác minh địa điểm",
+        () => submitVerify.mutate(),
+      )
+    ) {
       return;
     }
     submitVerify.mutate();
@@ -573,6 +590,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
               onPress={() => navigation.goBack()}
               hitSlop={12}
               style={styles.retryBox}
+              accessibilityRole="button"
+              accessibilityLabel="Quay lại danh sách WC đã lưu"
             >
               <Text style={styles.retry}>Quay lại danh sách WC đã lưu</Text>
             </TouchableOpacity>
@@ -733,31 +752,34 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <View style={styles.headerSpacer} />
           <TouchableOpacity
             onPress={() => {
+              const onFav = () =>
+                toggleFav({
+                  id,
+                  name: t.name,
+                  toilet_type: t.toilet_type ?? null,
+                  address: t.address,
+                  ward: t.ward ?? null,
+                  landmarks: t.landmarks ?? null,
+                  latitude: t.location.latitude ?? 0,
+                  longitude: t.location.longitude ?? 0,
+                  distance_meters: 0,
+                  walking_minutes: 0,
+                  is_free: t.is_free,
+                  open_now: t.open_now,
+                  rating: t.rating,
+                  review_count: t.review_count,
+                  verification_status: t.verification.status,
+                  last_verified_at: t.verification.last_verified_at,
+                });
               if (
                 !requireLogin(
                   () => navigation.navigate("Login"),
                   "lưu địa điểm yêu thích",
+                  onFav,
                 )
               )
                 return;
-              toggleFav({
-                id,
-                name: t.name,
-                toilet_type: t.toilet_type ?? null,
-                address: t.address,
-                ward: t.ward ?? null,
-                landmarks: t.landmarks ?? null,
-                latitude: t.location.latitude ?? 0,
-                longitude: t.location.longitude ?? 0,
-                distance_meters: 0,
-                walking_minutes: 0,
-                is_free: t.is_free,
-                open_now: t.open_now,
-                rating: t.rating,
-                review_count: t.review_count,
-                verification_status: t.verification.status,
-                last_verified_at: t.verification.last_verified_at,
-              });
+              onFav();
             }}
             hitSlop={12}
             style={styles.mapBtn}
@@ -935,6 +957,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                       index: i,
                     })
                   }
+                  accessibilityRole="imagebutton"
                   accessibilityLabel="Phóng to ảnh"
                 >
                   <CachedImage
@@ -956,6 +979,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             onPress={pickPhotoSource}
             activeOpacity={0.85}
             style={styles.photoEmpty}
+            accessibilityRole="button"
             accessibilityLabel="Thêm ảnh đầu tiên"
           >
             <View style={styles.photoEmptyTile}>
@@ -1009,6 +1033,93 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           <Text style={styles.featLegend}>✓ Có · — Không · ? Chưa rõ</Text>
         </View>
 
+        {/* Báo cáo vấn đề: gửi BE để cộng đồng/quản trị viên kiểm tra. */}
+        <Text style={styles.sectionTitle}>Báo cáo vấn đề</Text>
+        <View style={styles.formCard}>
+          <Text style={styles.formLabel}>Thấy thông tin chưa đúng?</Text>
+          <Text style={styles.reportHint}>
+            Chọn vấn đề bạn gặp phải để quản trị viên kiểm tra.
+          </Text>
+          <View style={styles.choiceRow}>
+            {REPORT_OPTIONS.map((o) => {
+              const active = reportType === o.type;
+              return (
+                <TouchableOpacity
+                  key={o.type}
+                  onPress={() => setReportType(active ? null : o.type)}
+                  style={[styles.choiceChip, active && styles.choiceChipOn]}
+                  accessibilityRole="button"
+                  accessibilityLabel={o.label}
+                  accessibilityState={{ selected: active }}
+                >
+                  <Text
+                    style={[
+                      styles.choiceChipText,
+                      active && styles.choiceChipTextOn,
+                    ]}
+                  >
+                    {o.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+          <TextInput
+            style={styles.commentInput}
+            placeholder="Mô tả thêm (không bắt buộc)..."
+            placeholderTextColor={colors.muted}
+            multiline
+            value={reportComment}
+            onChangeText={setReportComment}
+            onFocus={() => {
+              requireLogin(() => navigation.navigate("Login"), "báo cáo vấn đề");
+            }}
+            maxLength={2000}
+          />
+          <TouchableOpacity
+            onPress={() => {
+              if (submitReport.isPending) return;
+              if (!reportType) {
+                noti(
+                  "Chưa chọn vấn đề",
+                  "Chọn loại vấn đề bạn gặp phải trước khi gửi báo cáo nhé.",
+                );
+                return;
+              }
+              if (!useConnectivity.getState().online) {
+                noti(
+                  "Đang ngoại tuyến",
+                  "Cần kết nối mạng để gửi báo cáo.",
+                );
+                return;
+              }
+              if (
+                !requireLogin(
+                  () => navigation.navigate("Login"),
+                  "báo cáo vấn đề",
+                  () => submitReport.mutate(reportType),
+                )
+              ) {
+                return;
+              }
+              submitReport.mutate(reportType);
+            }}
+            disabled={submitReport.isPending}
+            style={[
+              styles.reportBtn,
+              submitReport.isPending && styles.reportBtnBusy,
+            ]}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel={
+              submitReport.isPending ? "Đang gửi báo cáo" : "Gửi báo cáo"
+            }
+          >
+            <Text style={styles.reportBtnText}>
+              {submitReport.isPending ? "Đang gửi..." : "Gửi báo cáo"}
+            </Text>
+          </TouchableOpacity>
+        </View>
         {/* Reviews */}
         <Text style={styles.sectionTitle}>
           Đánh giá từ cộng đồng{reviews.data ? ` (${reviewTotal})` : ""}
@@ -1022,7 +1133,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 key={s}
                 onPress={() => setStars(s)}
                 hitSlop={10}
+                accessibilityRole="button"
                 accessibilityLabel={`Chấm ${s} sao`}
+                accessibilityState={{ selected: s <= stars }}
               >
                 <ArtIcon
                   name="star"
@@ -1042,6 +1155,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                   key={n}
                   onPress={() => setCleanliness(active ? null : n)}
                   style={[styles.choiceChip, active && styles.choiceChipOn]}
+                  accessibilityRole="button"
                   accessibilityLabel={`Sạch sẽ ${n} trên 5`}
                   accessibilityState={{ selected: active }}
                 >
@@ -1062,7 +1176,9 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             <TouchableOpacity
               style={styles.dateField}
               onPress={() => setShowVisitedPicker((v) => !v)}
+              accessibilityRole="button"
               accessibilityLabel="Chọn ngày ghé"
+              accessibilityState={{ expanded: showVisitedPicker }}
             >
               <Text style={visitedAt ? styles.dateValue : styles.datePlaceholder}>
                 {visitedAt ? formatDay(visitedAt) : "Chọn ngày"}
@@ -1076,6 +1192,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 }}
                 hitSlop={10}
                 style={styles.dateClear}
+                accessibilityRole="button"
                 accessibilityLabel="Xóa ngày ghé"
               >
                 <Text style={styles.dateClearText}>×</Text>
@@ -1100,6 +1217,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 <TouchableOpacity
                   onPress={() => setShowVisitedPicker(false)}
                   style={styles.dateDone}
+                  accessibilityRole="button"
                   accessibilityLabel="Xong"
                 >
                   <Text style={styles.dateDoneText}>Xong</Text>
@@ -1133,6 +1251,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                         index: i,
                       })
                     }
+                    accessibilityRole="imagebutton"
                     accessibilityLabel="Phóng to ảnh"
                   >
                     <CachedImage source={{ uri: ph.uri }} style={styles.attachThumb} />
@@ -1141,6 +1260,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                     onPress={() => setReviewPhotos((p) => p.filter((_, j) => j !== i))}
                     hitSlop={12}
                     style={styles.attachX}
+                    accessibilityRole="button"
                     accessibilityLabel="Xóa ảnh này"
                   >
                     <XMark size={12} color={colors.surface} />
@@ -1183,7 +1303,13 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 );
                 return;
               }
-              if (!requireLogin(() => navigation.navigate("Login"), "gửi đánh giá"))
+              if (
+                !requireLogin(
+                  () => navigation.navigate("Login"),
+                  "gửi đánh giá",
+                  () => submitReview.mutate(),
+                )
+              )
                 return;
               submitReview.mutate();
             }}
@@ -1210,6 +1336,8 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
             onPress={() => reviews.refetch()}
             hitSlop={12}
             style={styles.retryBox}
+            accessibilityRole="button"
+            accessibilityLabel="Không tải được đánh giá. Thử lại"
           >
             <Text style={styles.retry}>Không tải được đánh giá. Thử lại</Text>
           </TouchableOpacity>
@@ -1275,6 +1403,7 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                             index: i,
                           })
                         }
+                        accessibilityRole="imagebutton"
                         accessibilityLabel="Phóng to ảnh"
                       >
                         <CachedImage
@@ -1294,6 +1423,15 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
                 onPress={() => reviews.fetchNextPage()}
                 disabled={reviews.isFetchingNextPage}
                 accessibilityRole="button"
+                accessibilityLabel={
+                  reviews.isFetchingNextPage
+                    ? "Đang tải thêm đánh giá"
+                    : `Tải thêm ${Math.max(reviewTotal - reviewItems.length, 0)} đánh giá`
+                }
+                accessibilityState={{
+                  disabled: reviews.isFetchingNextPage,
+                  busy: reviews.isFetchingNextPage,
+                }}
                 style={styles.loadMore}
               >
                 <Text style={styles.loadMoreText}>
@@ -1306,91 +1444,6 @@ export function ToiletDetailScreen({ navigation, route }: Props) {
           </>
         )}
 
-        {/* Báo cáo vấn đề: gửi BE để cộng đồng/quản trị viên kiểm tra. */}
-        <Text style={styles.sectionTitle}>Báo cáo vấn đề</Text>
-        <View style={styles.formCard}>
-          <Text style={styles.formLabel}>Thấy thông tin chưa đúng?</Text>
-          <Text style={styles.reportHint}>
-            Chọn vấn đề bạn gặp phải để quản trị viên kiểm tra.
-          </Text>
-          <View style={styles.choiceRow}>
-            {REPORT_OPTIONS.map((o) => {
-              const active = reportType === o.type;
-              return (
-                <TouchableOpacity
-                  key={o.type}
-                  onPress={() => setReportType(active ? null : o.type)}
-                  style={[styles.choiceChip, active && styles.choiceChipOn]}
-                  accessibilityLabel={o.label}
-                  accessibilityState={{ selected: active }}
-                >
-                  <Text
-                    style={[
-                      styles.choiceChipText,
-                      active && styles.choiceChipTextOn,
-                    ]}
-                  >
-                    {o.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-          <TextInput
-            style={styles.commentInput}
-            placeholder="Mô tả thêm (không bắt buộc)..."
-            placeholderTextColor={colors.muted}
-            multiline
-            value={reportComment}
-            onChangeText={setReportComment}
-            onFocus={() => {
-              requireLogin(() => navigation.navigate("Login"), "báo cáo vấn đề");
-            }}
-            maxLength={2000}
-          />
-          <TouchableOpacity
-            onPress={() => {
-              if (submitReport.isPending) return;
-              if (!reportType) {
-                noti(
-                  "Chưa chọn vấn đề",
-                  "Chọn loại vấn đề bạn gặp phải trước khi gửi báo cáo nhé.",
-                );
-                return;
-              }
-              if (!useConnectivity.getState().online) {
-                noti(
-                  "Đang ngoại tuyến",
-                  "Cần kết nối mạng để gửi báo cáo.",
-                );
-                return;
-              }
-              if (
-                !requireLogin(
-                  () => navigation.navigate("Login"),
-                  "báo cáo vấn đề",
-                )
-              ) {
-                return;
-              }
-              submitReport.mutate(reportType);
-            }}
-            disabled={submitReport.isPending}
-            style={[
-              styles.reportBtn,
-              submitReport.isPending && styles.reportBtnBusy,
-            ]}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel={
-              submitReport.isPending ? "Đang gửi báo cáo" : "Gửi báo cáo"
-            }
-          >
-            <Text style={styles.reportBtnText}>
-              {submitReport.isPending ? "Đang gửi..." : "Gửi báo cáo"}
-            </Text>
-          </TouchableOpacity>
-        </View>
       </ScrollView>
 
       {/* Lightbox phóng to ảnh: full-res + pinch-zoom + chuyển ảnh. */}

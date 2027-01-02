@@ -1,30 +1,53 @@
-import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { useEffect, useState } from "react";
+import { Keyboard, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useToast } from "../stores/toast";
 import { colors, fonts, outline, spacing } from "../theme";
 import { BOTTOM_NAV_HEIGHT } from "./BottomNav";
 
-// Toast nổi ngay trên tab bar (không che map/nội dung giữa màn hình),
-// có action phụ (vd. Hoàn tác) thì bubble bấm được.
-export function Toast() {
+// Toast nổi theo đúng chrome hiện tại: trên tab bar khi đang ở Main,
+// sát đáy ở màn stack và né bàn phím khi đang nhập liệu.
+export function Toast({ routeName }: { routeName?: string }) {
   const insets = useSafeAreaInsets();
   const message = useToast((s) => s.message);
   const action = useToast((s) => s.action);
   const hide = useToast((s) => s.hide);
+  const [keyboard, setKeyboard] = useState({ up: false, height: 0 });
+  useEffect(() => {
+    const show = Keyboard.addListener("keyboardDidShow", (e) => {
+      setKeyboard({ up: true, height: e.endCoordinates.height });
+    });
+    const hideSub = Keyboard.addListener("keyboardDidHide", () => {
+      setKeyboard({ up: false, height: 0 });
+    });
+    return () => {
+      show.remove();
+      hideSub.remove();
+    };
+  }, []);
   if (!message) return null;
+  const hasBottomNav = routeName === "Main" && !keyboard.up;
+  const keyboardSpace = Platform.OS === "ios" ? keyboard.height : 0;
   return (
     <View
       style={[
         styles.overlay,
         {
           paddingBottom:
-            BOTTOM_NAV_HEIGHT + Math.max(insets.bottom, 8) + spacing.sm,
+            Math.max(insets.bottom, 8) +
+            spacing.sm +
+            (hasBottomNav ? BOTTOM_NAV_HEIGHT : 0) +
+            keyboardSpace,
         },
       ]}
       pointerEvents="box-none"
     >
       <View style={styles.bubble}>
-        <Text style={styles.text} numberOfLines={2}>
+        <Text
+          style={styles.text}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+        >
           {message}
         </Text>
         {action && (
@@ -58,7 +81,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     maxWidth: "100%",
     backgroundColor: colors.primaryDeep,
-    borderRadius: 999,
+    borderRadius: 24,
     paddingLeft: spacing.lg,
     paddingRight: spacing.sm,
     paddingVertical: spacing.sm,

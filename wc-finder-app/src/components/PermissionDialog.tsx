@@ -1,19 +1,13 @@
 import { useEffect, useRef } from "react";
-import {
-  Animated,
-  Modal,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
+import { Animated, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { useReducedMotion } from "../hooks/useReducedMotion";
 import {
   usePermissionDialog,
   type PermissionDialogKind,
 } from "../stores/permissionDialog";
 import type { ButtonArtName } from "../assets/buttonArtSource";
-import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
+import { colors, fonts, outline, radius, spacing } from "../theme";
+import { AppDialog } from "./AppDialog";
 import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
 import { MicGlyph } from "./icons";
@@ -89,121 +83,87 @@ export function PermissionDialog() {
   const cancelArt = CANCEL_ART[cancelLabel.trim().toLowerCase()];
 
   return (
-    <Modal
+    <AppDialog
       visible
-      transparent
-      animationType="fade"
-      onRequestClose={() => answer(false)}
-    >
-      <TouchableOpacity
-        style={styles.backdrop}
-        activeOpacity={1}
-        onPress={() => answer(false)}
-        accessibilityLabel={cancelLabel}
-      >
-        <Animated.View style={[styles.cardWrap, { transform: [{ scale: pop }] }]}>
-          <TouchableOpacity
-            activeOpacity={1}
-            style={styles.card}
-            onPress={() => {}}
-            accessibilityViewIsModal
+      onDismiss={() => answer(false)}
+      dismissLabel={cancelLabel}
+      accessibilityRole="alert"
+      scale={pop}
+      icon={
+        <View style={styles.headerStack}>
+          <View
+            style={[styles.iconTile, { backgroundColor: TILE_BG[options.kind] }]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
           >
-            <View
-              style={[styles.iconTile, { backgroundColor: TILE_BG[options.kind] }]}
-              accessibilityElementsHidden
-              importantForAccessibility="no-hide-descendants"
+            <KindGlyph kind={options.kind} />
+          </View>
+          {options.kicker ? (
+            <View style={styles.kickerPill}>
+              <Text style={styles.kickerText}>{options.kicker}</Text>
+            </View>
+          ) : null}
+        </View>
+      }
+      title={options.title}
+      body={options.body}
+      actions={
+        <>
+          {confirmArt ? (
+            <ArtButton
+              art={confirmArt}
+              onPress={() => answer(true)}
+              accessibilityLabel={options.confirmLabel}
+              fluid
+            />
+          ) : (
+            <TouchableOpacity
+              onPress={() => answer(true)}
+              activeOpacity={0.85}
+              style={[styles.btn, styles.btnPrimary]}
+              accessibilityRole="button"
+              accessibilityLabel={options.confirmLabel}
             >
-              <KindGlyph kind={options.kind} />
+              <Text style={styles.btnPrimaryText}>{options.confirmLabel}</Text>
+            </TouchableOpacity>
+          )}
+          {cancelArt ? (
+            <ArtButton
+              art={cancelArt}
+              onPress={() => answer(false)}
+              accessibilityLabel={cancelLabel}
+              fluid
+            />
+          ) : (
+            <TouchableOpacity
+              onPress={() => answer(false)}
+              activeOpacity={0.85}
+              style={[styles.btn, styles.btnCancel]}
+              accessibilityRole="button"
+              accessibilityLabel={cancelLabel}
+            >
+              <Text style={styles.btnCancelText}>{cancelLabel}</Text>
+            </TouchableOpacity>
+          )}
+        </>
+      }
+    >
+      {options.reasons?.length ? (
+        <View style={styles.reasons}>
+          {options.reasons.map((reason) => (
+            <View key={reason} style={styles.reasonRow}>
+              <View style={styles.reasonDot} />
+              <Text style={styles.reasonText}>{reason}</Text>
             </View>
-            {options.kicker ? (
-              <View style={styles.kickerPill}>
-                <Text style={styles.kickerText}>{options.kicker}</Text>
-              </View>
-            ) : null}
-            <Text style={styles.title}>{options.title}</Text>
-            <Text style={styles.body}>{options.body}</Text>
-            {options.reasons?.length ? (
-              <View style={styles.reasons}>
-                {options.reasons.map((reason) => (
-                  <View key={reason} style={styles.reasonRow}>
-                    <View style={styles.reasonDot} />
-                    <Text style={styles.reasonText}>{reason}</Text>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-            <View style={styles.actions}>
-              {confirmArt ? (
-                <ArtButton
-                  art={confirmArt}
-                  onPress={() => answer(true)}
-                  accessibilityLabel={options.confirmLabel}
-                  fluid
-                />
-              ) : (
-                <TouchableOpacity
-                  onPress={() => answer(true)}
-                  activeOpacity={0.85}
-                  style={[styles.btn, styles.btnPrimary]}
-                  accessibilityRole="button"
-                  accessibilityLabel={options.confirmLabel}
-                >
-                  <Text style={styles.btnPrimaryText}>
-                    {options.confirmLabel}
-                  </Text>
-                </TouchableOpacity>
-              )}
-              {cancelArt ? (
-                <ArtButton
-                  art={cancelArt}
-                  onPress={() => answer(false)}
-                  accessibilityLabel={cancelLabel}
-                  fluid
-                />
-              ) : (
-                <TouchableOpacity
-                  onPress={() => answer(false)}
-                  activeOpacity={0.85}
-                  style={[styles.btn, styles.btnCancel]}
-                  accessibilityRole="button"
-                  accessibilityLabel={cancelLabel}
-                >
-                  <Text style={styles.btnCancelText}>{cancelLabel}</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-          </TouchableOpacity>
-        </Animated.View>
-      </TouchableOpacity>
-    </Modal>
+          ))}
+        </View>
+      ) : null}
+    </AppDialog>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: scrim.ink45,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xl,
-  },
-  cardWrap: { width: "100%", maxWidth: 360 },
-  // Thẻ trắng bo mềm cùng họ NotiDialog/ExitConfirmModal.
-  card: {
-    width: "100%",
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.sheet,
-    padding: spacing.xl,
-    gap: spacing.md,
-    alignItems: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
-  },
+  headerStack: { alignItems: "center", gap: spacing.md },
   // Tile "đồ chơi": bo mềm, viền trắng, bóng teal như mascot Splash.
   iconTile: {
     width: 76,
@@ -237,21 +197,6 @@ const styles = StyleSheet.create({
     color: colors.primaryDeep,
     letterSpacing: 0.7,
   },
-  title: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
-    textAlign: "center",
-  },
-  body: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.body,
-    fontFamily: fonts.regular,
-    textAlign: "center",
-  },
   // Khối lý do ngắn gọn: nền tint nhạt + chấm teal, dễ quét mắt.
   reasons: {
     alignSelf: "stretch",
@@ -280,7 +225,6 @@ const styles = StyleSheet.create({
     color: colors.ink,
     fontFamily: fonts.medium,
   },
-  actions: { alignSelf: "stretch", gap: spacing.sm, marginTop: spacing.xs },
   btn: {
     borderRadius: radius.pill,
     minHeight: 52,

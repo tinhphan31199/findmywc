@@ -24,7 +24,7 @@ import { SEARCH_EMPTY_ART } from "../assets/slideArtSource";
 import { useNearbyToilets } from "../hooks/useNearbyToilets";
 import type { RootStackParamList } from "../navigation/types";
 import { useConnectivity } from "../stores/connectivity";
-import { useHistory } from "../stores/history";
+import { historySearchQuery, logSearch, useHistory } from "../stores/history";
 import { useMapStore } from "../stores/mapStore";
 import { useSettings } from "../stores/settings";
 import type { NearbyToilet, ResolvedPlace } from "../types";
@@ -227,7 +227,7 @@ export function SearchScreen() {
           onSubmitEditing={() => {
             const keyword = sanitizeText(q, SEARCH_MAX);
             if (keyword) {
-              useHistory.getState().log("search", `Tìm kiếm "${keyword}"`);
+              logSearch("text", { query: keyword });
             }
           }}
         />
@@ -449,26 +449,22 @@ export function SearchScreen() {
                   <View style={styles.suggestGroup}>
                     <Text style={styles.suggestTitle}>Tìm gần đây</Text>
                     <View style={styles.suggestChips}>
-                      {recentSearches.map((h) => (
-                        <TouchableOpacity
-                          key={h.id}
-                          style={styles.suggestChip}
-                          onPress={() =>
-                            setQ(
-                              h.title
-                                .replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "")
-                                .replace(/"$/g, ""),
-                            )
-                          }
-                        >
-                          <Text style={styles.suggestChipText} numberOfLines={1}>
-                            {h.title
-                              .replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "")
-                              .replace(/"$/g, "")
-                              .slice(0, 24)}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
+                      {recentSearches.map((h) => {
+                        const query = historySearchQuery(h);
+                        return (
+                          <TouchableOpacity
+                            key={h.id}
+                            style={styles.suggestChip}
+                            onPress={() => setQ(query)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Tìm lại ${query}`}
+                          >
+                            <Text style={styles.suggestChipText} numberOfLines={1}>
+                              {query.slice(0, 24)}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
                     </View>
                   </View>
                 )}

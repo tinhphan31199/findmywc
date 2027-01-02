@@ -23,6 +23,7 @@ import { searchAddress, resolveHit, type GeocodeHit } from "../services/geocode"
 import { ADDRESS_SEARCH_MAX } from "../utils/validation";
 import { colors, fonts, outline, radius, shadow, spacing } from "../theme";
 import { ArtIcon } from "./ArtIcon";
+import { AiSparkIcon } from "./AiSparkIcon";
 import { CloseGlyph, GpsGlyph } from "./icons";
 
 export interface AddressPick {
@@ -50,9 +51,10 @@ export const AddressSearchSheet = forwardRef<
     bias?: { latitude: number; longitude: number } | null;
     // Báo Home ẩn thanh tìm kiếm phía trên khi sheet mở (tránh 2 ô search).
     onOpenChange?: (open: boolean) => void;
+    onOpenAi?: () => void;
   }
 >(function AddressSearchSheet(
-  { onClose, onPick, bias, onOpenChange },
+  { onClose, onPick, bias, onOpenChange, onOpenAi },
   ref,
 ) {
   const insets = useSafeAreaInsets();
@@ -71,9 +73,21 @@ export const AddressSearchSheet = forwardRef<
   // Goong chỉ trả toạ độ ở place detail, không có trong autocomplete -> phải
   // resolve ngay lúc chạm. Giữ place_id đang resolve để hàng đó hiện trạng thái.
   const [resolving, setResolving] = useState<string | null>(null);
+  const [failedPick, setFailedPick] = useState<GeocodeHit | null>(null);
 
   const emptyQuery = address.trim().length === 0;
-  const canSearch = !emptyQuery && !loading;
+  const canSearch = !emptyQuery && !loading && resolving === null;
+
+  const resetSheet = useCallback(() => {
+    requestSeq.current += 1;
+    setAddress("");
+    setError(null);
+    setResults([]);
+    setSearched(false);
+    setLoading(false);
+    setResolving(null);
+    setFailedPick(null);
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -86,22 +100,24 @@ export const AddressSearchSheet = forwardRef<
     onClose();
   }, [onClose]);
 
-  const clearQuery = useCallback(() => {
-    requestSeq.current += 1;
-    setAddress("");
-    setError(null);
-    setResults([]);
-    setSearched(false);
-    setLoading(false);
-    setResolving(null);
-  }, []);
+  const clearQuery = resetSheet;
 
   const pick = async (item: GeocodeHit) => {
     if (resolving) return;
+    const seq = ++requestSeq.current;
     setResolving(item.placeId);
-    const coords = await resolveHit(item);
+    setError(null);
+    setFailedPick(null);
+    let coords: Awaited<ReturnType<typeof resolveHit>> = null;
+    try {
+      coords = await resolveHit(item);
+    } catch {
+      coords = null;
+    }
+    if (seq !== requestSeq.current) return;
     setResolving(null);
     if (!coords) {
+      setFailedPick(item);
       setError(
         "Không xác định được vị trí địa chỉ này. Thử gợi ý khác hoặc nhập chi tiết hơn.",
       );
@@ -127,6 +143,7 @@ export const AddressSearchSheet = forwardRef<
     const seq = ++requestSeq.current;
     setError(null);
     setResolving(null);
+    setFailedPick(null);
     setResults([]);
     setSearched(false);
     setLoading(true);
@@ -161,12 +178,12 @@ export const AddressSearchSheet = forwardRef<
       keyboardBehavior="interactive"
       android_keyboardInputMode="adjustResize"
       onClose={() => {
-        requestSeq.current += 1;
+        resetSheet();
         onOpenChange?.(false);
         onClose();
       }}
       onChange={(idx) => {
-        if (idx < 0) requestSeq.current += 1;
+        if (idx < 0) resetSheet();
         onOpenChange?.(idx >= 0);
       }}
       backgroundStyle={styles.sheetBg}
@@ -229,7 +246,12 @@ export const AddressSearchSheet = forwardRef<
                   placeholderTextColor={colors.body}
                   value={address}
                   onChangeText={(text) => {
+                    if (resolving) {
+                      requestSeq.current += 1;
+                      setResolving(null);
+                    }
                     setAddress(text);
+                    setFailedPick(null);
                     if (error) setError(null);
                   }}
                   returnKeyType="search"
@@ -283,6 +305,19 @@ export const AddressSearchSheet = forwardRef<
               )}
             </TouchableOpacity>
 
+            {onOpenAi ? (
+              <TouchableOpacity
+                onPress={onOpenAi}
+                style={[styles.ghostBtn, styles.aiBtn]}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Tìm WC bằng AI"
+              >
+                <AiSparkIcon size={16} />
+                <Text style={styles.ghostBtnText}>Tìm bằng AI</Text>
+              </TouchableOpacity>
+            ) : null}
+
             {/* Chưa tìm: gợi ý chạm-nhanh thay vì ô trống. */}
             {!searched && !loading && !error ? (
               <View style={styles.suggest}>
@@ -313,11 +348,15 @@ export const AddressSearchSheet = forwardRef<
                   <ArtIcon name="close" size={22} />
                 </View>
                 <Text style={styles.error}>{error}</Text>
-                {searched && results.length === 0 ? (
+                {!loading && !emptyQuery && (failedPick || searched) ? (
                   <TouchableOpacity
-                    onPress={() => void search()}
+                    onPress={() => {
+                      if (failedPick) void pick(failedPick);
+                      else void search();
+                    }}
                     style={styles.ghostBtn}
                     activeOpacity={0.8}
+                    disabled={resolving !== null}
                     accessibilityRole="button"
                     accessibilityLabel="Thử lại tìm địa chỉ"
                   >
@@ -541,6 +580,10 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: fonts.bold,
     color: colors.primaryDark,
+  },
+  aiBtn: {
+    flexDirection: "row",
+    gap: spacing.sm,
   },
   suggest: { gap: spacing.sm },
   suggestTitle: {

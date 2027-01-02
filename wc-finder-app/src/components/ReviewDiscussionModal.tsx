@@ -1,18 +1,9 @@
 import { useEffect, useState } from "react";
-import {
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { AppSheet } from "./AppSheet";
 import { ArtIcon } from "./ArtIcon";
 import { CachedImage } from "./CachedImage";
 import { PhotoLightbox } from "./PhotoLightbox";
-import { XMark } from "./icons";
 import type { ReviewItem } from "../types";
 import { avatarTile } from "../utils/avatar";
 import { thumbUrl } from "../utils/image";
@@ -45,7 +36,6 @@ export function ReviewDiscussionModal({
   placeName?: string;
   onClose: () => void;
 }) {
-  const insets = useSafeAreaInsets();
   const [lbIndex, setLbIndex] = useState<number | null>(null);
 
   useEffect(() => {
@@ -60,173 +50,94 @@ export function ReviewDiscussionModal({
   const photos = review.photos ?? [];
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
-    >
-      <View style={styles.bg}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityLabel="Đóng thảo luận"
-        />
-        <View style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}>
-          <View style={styles.handle} />
-          <View style={styles.headRow}>
-            <View style={styles.headTexts}>
-              <Text style={styles.title}>Thảo luận</Text>
-              {placeName ? (
-                <Text style={styles.subtitle} numberOfLines={1}>
-                  {placeName}
-                </Text>
-              ) : null}
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              hitSlop={8}
-              accessibilityLabel="Đóng thảo luận"
-            >
-              <XMark size={12} color={colors.ink} />
-            </TouchableOpacity>
+    <>
+      <AppSheet
+        visible={visible}
+        onClose={onClose}
+        accessibilityLabel="Đóng thảo luận"
+        title="Thảo luận"
+        subtitle={placeName}
+        badge={<ArtIcon name="star" size={24} />}
+        maxHeight="85%"
+        contentContainerStyle={styles.body}
+      >
+        <View style={styles.whoRow}>
+          <View style={[styles.avatar, { backgroundColor: avatarTile(name) }]}>
+            <Text style={styles.avatarText}>
+              {name.charAt(0).toUpperCase()}
+            </Text>
           </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.body}
-          >
-            <View style={styles.whoRow}>
-              <View style={[styles.avatar, { backgroundColor: avatarTile(name) }]}>
-                <Text style={styles.avatarText}>
-                  {name.charAt(0).toUpperCase()}
-                </Text>
-              </View>
-              <View style={styles.whoTexts}>
-                <Text style={styles.name} numberOfLines={1}>
-                  {name}
-                </Text>
-                <Text style={styles.date}>
-                  {absolute ? `${absolute} · ${when}` : when}
-                </Text>
-              </View>
-              <View style={styles.ratingPill}>
-                <ArtIcon name="star" size={15} />
-                <Text style={styles.ratingStars}>
-                  {Math.max(1, Math.min(5, review.rating))}
-                </Text>
-              </View>
-            </View>
-
-            {(review.cleanliness != null || fromGoogle) && (
-              <View style={styles.badges}>
-                {review.cleanliness != null && (
-                  <Text style={styles.cleanPill}>
-                    🧼 Sạch sẽ {review.cleanliness}/5
-                  </Text>
-                )}
-                {fromGoogle && (
-                  <Text style={styles.sourcePill}>G · Google Maps</Text>
-                )}
-              </View>
-            )}
-
-            {review.comment ? (
-              <Text style={styles.comment} selectable>
-                {review.comment}
-              </Text>
-            ) : (
-              <Text style={styles.emptyComment}>
-                Người dùng chỉ chấm điểm, không để lại nội dung.
-              </Text>
-            )}
-
-            {photos.length > 0 ? (
-              <View style={styles.photoGrid}>
-                {photos.map((p, i) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    activeOpacity={0.85}
-                    onPress={() => setLbIndex(i)}
-                    accessibilityLabel="Phóng to ảnh"
-                  >
-                    <CachedImage
-                      source={{ uri: thumbUrl(p.url) }}
-                      style={styles.photo}
-                    />
-                  </TouchableOpacity>
-                ))}
-              </View>
-            ) : null}
-          </ScrollView>
+          <View style={styles.whoTexts}>
+            <Text style={styles.name} numberOfLines={1}>
+              {name}
+            </Text>
+            <Text style={styles.date}>
+              {absolute ? `${absolute} · ${when}` : when}
+            </Text>
+          </View>
+          <View style={styles.ratingPill}>
+            <ArtIcon name="star" size={15} />
+            <Text style={styles.ratingStars}>
+              {Math.max(1, Math.min(5, review.rating))}
+            </Text>
+          </View>
         </View>
 
-        {/* Lightbox lồng trong modal: đóng lightbox trước, modal giữ nguyên. */}
-        <PhotoLightbox
-          visible={lbIndex != null}
-          urls={photos.map((p) => p.url)}
-          index={lbIndex ?? 0}
-          onClose={() => setLbIndex(null)}
-        />
-      </View>
-    </Modal>
+        {(review.cleanliness != null || fromGoogle) && (
+          <View style={styles.badges}>
+            {review.cleanliness != null && (
+              <Text style={styles.cleanPill}>
+                Sạch sẽ {review.cleanliness}/5
+              </Text>
+            )}
+            {fromGoogle && (
+              <Text style={styles.sourcePill}>G · Google Maps</Text>
+            )}
+          </View>
+        )}
+
+        {review.comment ? (
+          <Text style={styles.comment} selectable>
+            {review.comment}
+          </Text>
+        ) : (
+          <Text style={styles.emptyComment}>
+            Người dùng chỉ chấm điểm, không để lại nội dung.
+          </Text>
+        )}
+
+        {photos.length > 0 ? (
+          <View style={styles.photoGrid}>
+            {photos.map((p, i) => (
+              <TouchableOpacity
+                key={p.id}
+                activeOpacity={0.85}
+                onPress={() => setLbIndex(i)}
+                accessibilityRole="button"
+                accessibilityLabel="Phóng to ảnh"
+              >
+                <CachedImage
+                  source={{ uri: thumbUrl(p.url) }}
+                  style={styles.photo}
+                />
+              </TouchableOpacity>
+            ))}
+          </View>
+        ) : null}
+      </AppSheet>
+
+      {/* Lightbox lồng trong modal: đóng lightbox trước, modal giữ nguyên. */}
+      <PhotoLightbox
+        visible={lbIndex != null}
+        urls={photos.map((p) => p.url)}
+        index={lbIndex ?? 0}
+        onClose={() => setLbIndex(null)}
+      />
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: {
-    flex: 1,
-    backgroundColor: "rgba(6,40,42,0.45)",
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    maxHeight: "85%",
-  },
-  handle: {
-    width: 48,
-    height: 5,
-    borderRadius: 99,
-    backgroundColor: colors.aqua,
-    alignSelf: "center",
-    marginBottom: spacing.sm,
-  },
-  headRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginBottom: spacing.sm,
-  },
-  headTexts: { flex: 1, minWidth: 0, gap: 2 },
-  title: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
-  },
-  subtitle: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontFamily: fonts.regular,
-    color: colors.muted,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
   body: { paddingBottom: spacing.sm },
   whoRow: {
     flexDirection: "row",
@@ -290,6 +201,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.sm,
   },
   cleanPill: {
+    alignSelf: "flex-start",
     backgroundColor: colors.skySoft,
     borderRadius: 999,
     paddingHorizontal: 12,

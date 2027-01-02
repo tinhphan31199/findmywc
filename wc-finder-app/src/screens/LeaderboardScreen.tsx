@@ -28,6 +28,7 @@ import { useSession } from "../stores/session";
 import { colors, fonts, outline, spacing } from "../theme";
 import type { RootStackParamList } from "../navigation/types";
 import { gamificationIcon } from "../utils/gamification";
+import { requireLogin } from "../utils/requireAuth";
 
 type Props = NativeStackScreenProps<RootStackParamList, "Leaderboard">;
 
@@ -173,6 +174,18 @@ export function LeaderboardScreen({ navigation }: Props) {
     setQuery("");
     setProvinceCode(code);
   }
+
+  const openAddToilet = () => {
+    if (
+      !requireLogin(
+        () => navigation.navigate("Login"),
+        "đóng góp WC mới",
+        () => navigation.navigate("Checkin"),
+      )
+    )
+      return;
+    navigation.navigate("Checkin");
+  };
 
   const header = (
     <View style={styles.headerBlock}>
@@ -386,7 +399,7 @@ export function LeaderboardScreen({ navigation }: Props) {
               : "Điểm và huy hiệu được lưu theo tài khoản của bạn."}
           </Text>
           <TouchableOpacity
-            onPress={() => navigation.navigate(signedIn ? "Checkin" : "Login")}
+            onPress={openAddToilet}
             activeOpacity={0.85}
             style={styles.calloutBtn}
             accessibilityRole="button"
@@ -474,9 +487,7 @@ export function LeaderboardScreen({ navigation }: Props) {
                     : "Hãy là người đầu tiên thêm WC hoặc xác minh địa điểm tại đây để mở bảng xếp hạng."}
                 </Text>
                 <TouchableOpacity
-                  onPress={() =>
-                    navigation.navigate(signedIn ? "Checkin" : "Login")
-                  }
+                  onPress={openAddToilet}
                   activeOpacity={0.85}
                   style={styles.emptyBtn}
                   accessibilityRole="button"

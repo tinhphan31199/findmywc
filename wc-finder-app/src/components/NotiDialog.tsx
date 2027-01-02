@@ -1,7 +1,8 @@
-import { Modal, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import type { ButtonArtName } from "../assets/buttonArtSource";
 import { useNotiDialog, type DialogIcon } from "../stores/dialog";
-import { colors, fonts, outline, radius, scrim, spacing } from "../theme";
+import { colors, fonts, outline, radius, spacing } from "../theme";
+import { AppDialog } from "./AppDialog";
 import { ArtButton } from "./ArtButton";
 import { ArtIcon } from "./ArtIcon";
 
@@ -50,100 +51,64 @@ export function NotiDialog() {
   const hide = useNotiDialog((s) => s.hide);
 
   return (
-    <Modal
+    <AppDialog
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={hide}
-    >
-      <TouchableOpacity
-        style={styles.backdrop}
-        activeOpacity={1}
-        onPress={hide}
-        accessibilityLabel="Đóng thông báo"
-      >
-        <TouchableOpacity
-          activeOpacity={1}
-          style={styles.card}
-          accessibilityViewIsModal
-        >
-          <View style={styles.icon}>
-            <DialogGlyph icon={icon} />
-          </View>
-          <Text style={styles.title} numberOfLines={2}>
-            {title}
-          </Text>
-          {body ? <Text style={styles.body}>{body}</Text> : null}
-          <View style={styles.actions}>
-            {actions.map((a, i) => {
-              const art = ACTION_ART[a.label.trim().toLowerCase()];
-              if (art) {
-                return (
-                  <ArtButton
-                    key={`${a.label}-${i}`}
-                    art={art}
-                    onPress={() => press(i)}
-                    accessibilityLabel={a.label}
-                    fluid
-                  />
-                );
-              }
+      onDismiss={hide}
+      dismissLabel="Đóng thông báo"
+      accessibilityRole="alert"
+      icon={
+        <View style={styles.icon}>
+          <DialogGlyph icon={icon} />
+        </View>
+      }
+      title={title}
+      body={body}
+      actions={
+        <>
+          {actions.map((a, i) => {
+            const art = ACTION_ART[a.label.trim().toLowerCase()];
+            if (art) {
               return (
-                <TouchableOpacity
+                <ArtButton
                   key={`${a.label}-${i}`}
+                  art={art}
                   onPress={() => press(i)}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
                   accessibilityLabel={a.label}
+                  fluid
+                />
+              );
+            }
+            return (
+              <TouchableOpacity
+                key={`${a.label}-${i}`}
+                onPress={() => press(i)}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel={a.label}
+                style={[
+                  styles.btn,
+                  a.style === "cancel" && styles.btnCancel,
+                  a.style === "danger" && styles.btnDanger,
+                ]}
+              >
+                <Text
                   style={[
-                    styles.btn,
-                    a.style === "cancel" && styles.btnCancel,
-                    a.style === "danger" && styles.btnDanger,
+                    styles.btnText,
+                    a.style === "cancel" && styles.btnCancelText,
                   ]}
                 >
-                  <Text
-                    style={[
-                      styles.btnText,
-                      a.style === "cancel" && styles.btnCancelText,
-                    ]}
-                  >
-                    {a.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </TouchableOpacity>
-      </TouchableOpacity>
-    </Modal>
+                  {a.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </>
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: scrim.ink45,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.xl,
-  },
-  // Thẻ trắng bo góc card, cùng họ thẻ Noti (viền aqua + bóng teal).
-  card: {
-    width: "100%",
-    maxWidth: 360,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.card,
-    padding: spacing.xl,
-    gap: spacing.md,
-    alignItems: "center",
-    shadowColor: colors.primaryDark,
-    shadowOpacity: 0.25,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 8,
-  },
   icon: {
     width: 60,
     height: 60,
@@ -154,22 +119,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  title: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
-    textAlign: "center",
-  },
-  body: {
-    fontSize: 14,
-    lineHeight: 20,
-    color: colors.body,
-    fontFamily: fonts.regular,
-    textAlign: "center",
-  },
-  actions: { gap: spacing.sm, alignSelf: "stretch", marginTop: spacing.xs },
   // Nút pill full-width: primary teal đậm, cancel nền nhạt, danger đỏ.
   btn: {
     backgroundColor: colors.primaryDark,

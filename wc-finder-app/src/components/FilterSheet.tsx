@@ -22,7 +22,7 @@ import { useMapStore } from "../stores/mapStore";
 import { useHistory } from "../stores/history";
 import { useSettings } from "../stores/settings";
 import { useSheetBack } from "../hooks/useSheetBack";
-import type { NearbyFilters, Province, Ward } from "../types";
+import type { AreaSelection, NearbyFilters, Province, Ward } from "../types";
 
 const RADII = [500, 1000, 2000, 5000];
 
@@ -52,23 +52,24 @@ type SheetTab = "filters" | "area";
 // Spec section 19 filter sheet + area picker (provinces/wards lookup).
 export const FilterSheet = forwardRef<
   BottomSheet,
-  { onClose: () => void }
->(function FilterSheet({ onClose }, ref) {
+  { onClose: () => void; onOpenChange?: (open: boolean) => void }
+>(function FilterSheet({ onClose, onOpenChange }, ref) {
     const insets = useSafeAreaInsets();
     const { height: windowHeight } = useWindowDimensions();
     const maxDynamicContentSize = useMemo(
       () => Math.round((windowHeight - insets.top) * 0.85),
       [windowHeight, insets.top],
     );
-    const filters = useMapStore((s) => s.filters);
     const setFilters = useMapStore((s) => s.setFilters);
-    const resetFilters = useMapStore((s) => s.resetFilters);
     const defaultRadius = useSettings((s) => s.defaultRadius);
     const area = useMapStore((s) => s.area);
     const setArea = useMapStore((s) => s.setArea);
     const setCenter = useMapStore((s) => s.setCenter);
     const focusOn = useMapStore((s) => s.focusOn);
 
+    const [draftFilters, setDraftFilters] = useState<NearbyFilters>(() => ({
+      ...useMapStore.getState().filters,
+    }));
     const [province, setProvince] = useState<Province | null>(null);
     const [ward, setWard] = useState<Ward | null>(null);
     const [picking, setPicking] = useState<Picking>(null);
@@ -97,39 +98,55 @@ export const FilterSheet = forwardRef<
     // Phím BACK Android khi sheet đang mở: đóng sheet thay vì thoát app.
     useSheetBack(sheetOpen, () => innerRef.current?.close());
 
-    // Sync local pickers with stored area (e.g. reopening the sheet).
-    useEffect(() => {
-      if (!area) return;
-      setProvince((p) =>
-        p?.code === area.provinceCode
-          ? p
+    const applySeqRef = useRef(0);
+
+    const resetTransient = useCallback(() => {
+      applySeqRef.current += 1;
+      setApplying(false);
+      setPicking(null);
+      setTab("filters");
+      setSearch("");
+      setDebounced("");
+      setResults([]);
+      setLoading(false);
+      setError(null);
+      setSearchFocused(false);
+    }, []);
+
+    // Mở sheet: chép bản nháp từ store đang áp dụng; đóng là bỏ mọi thay đổi
+    // chưa bấm Áp dụng.
+    const syncDraftFromStore = useCallback(() => {
+      const st = useMapStore.getState();
+      setDraftFilters({ ...st.filters });
+      const a = st.area;
+      if (!a) {
+        setProvince(null);
+        setWard(null);
+        return;
+      }
+      setProvince({
+        code: a.provinceCode,
+        name: a.provinceName,
+        codename: null,
+        division_type: null,
+        phone_code: null,
+        latitude: a.wardCode == null ? a.latitude : null,
+        longitude: a.wardCode == null ? a.longitude : null,
+      });
+      setWard(
+        a.wardCode == null
+          ? null
           : {
-              code: area.provinceCode,
-              name: area.provinceName,
+              code: a.wardCode,
+              name: a.wardName ?? "",
               codename: null,
               division_type: null,
-              phone_code: null,
-              // Giữ tọa độ area để Apply lại không lỗi khi province gốc thiếu coords.
-              latitude: area.wardCode == null ? area.latitude : (p?.latitude ?? null),
-              longitude: area.wardCode == null ? area.longitude : (p?.longitude ?? null),
+              province_code: a.provinceCode,
+              latitude: a.latitude,
+              longitude: a.longitude,
             },
       );
-      setWard((w) =>
-        area.wardCode == null
-          ? null
-          : w?.code === area.wardCode
-            ? w
-            : {
-                code: area.wardCode,
-                name: area.wardName ?? "",
-                codename: null,
-                division_type: null,
-                province_code: area.provinceCode,
-                latitude: area.latitude,
-                longitude: area.longitude,
-              },
-      );
-    }, [area]);
+    }, []);
 
     useEffect(() => {
       const t = setTimeout(() => setDebounced(search), 300);
@@ -171,80 +188,139 @@ export const FilterSheet = forwardRef<
       setPicking(which);
     };
 
+    const updateDraft = useCallback((patch: Partial<NearbyFilters>) => {
+      setDraftFilters((prev) => ({ ...prev, ...patch }));
+    }, []);
+
     const toggle = (key: "free_only" | "wheelchair" | "open_now") =>
-      setFilters({
-        [key]: filters[key] ? undefined : true,
-      } as Partial<NearbyFilters>);
+      setDraftFilters((prev) => ({
+        ...prev,
+        [key]: prev[key] ? undefined : true,
+      }));
 
     const apply = async () => {
+      if (applying) return;
       setError(null);
-      if (!province && !ward) {
-        onClose();
+      // Phòng thủ: ward không bao giờ tồn tại thiếu province qua UI.
+      if (ward && !province) {
+        setError("Chọn tỉnh / thành phố trước khi chọn phường / xã.");
         return;
       }
-      // Phòng thủ: ward không bao giờ tồn tại thiếu province qua UI,
-      // nhưng guard để không crash `province!` bên dưới.
-      if (!province) {
-        onClose();
-        return;
-      }
-      setApplying(true);
-      try {
-        let lat: number | null = ward?.latitude ?? province?.latitude ?? null;
-        let lng: number | null = ward?.longitude ?? province?.longitude ?? null;
-        // Ward from search list may lack coords: resolve via detail (lazy geocode).
-        if (ward && (lat == null || lng == null)) {
-          const d = await addressApi.wardDetail(ward.code);
-          lat = d.latitude;
-          lng = d.longitude;
-          if (lat != null) {
-            setWard({ ...ward, latitude: lat, longitude: lng });
+      const seq = ++applySeqRef.current;
+      const current = useMapStore.getState();
+      const existingArea = current.area;
+      const hasAreaDraft = province != null;
+      const areaChanged = hasAreaDraft
+        ? !existingArea ||
+          existingArea.provinceCode !== province!.code ||
+          (existingArea.wardCode ?? null) !== (ward?.code ?? null)
+        : existingArea != null;
+
+      let nextArea: AreaSelection | null = null;
+      if (hasAreaDraft) {
+        if (!areaChanged && existingArea) {
+          nextArea = existingArea;
+        } else {
+          setApplying(true);
+          try {
+            let lat: number | null = ward?.latitude ?? province?.latitude ?? null;
+            let lng: number | null = ward?.longitude ?? province?.longitude ?? null;
+            // Ward from search list may lack coords: resolve via detail (lazy geocode).
+            if (ward && (lat == null || lng == null)) {
+              const d = await addressApi.wardDetail(ward.code);
+              if (seq !== applySeqRef.current) return;
+              lat = d.latitude;
+              lng = d.longitude;
+              if (lat != null) {
+                setWard({ ...ward, latitude: lat, longitude: lng });
+              }
+            }
+            if (seq !== applySeqRef.current) return;
+            if (lat == null || lng == null) {
+              setError("Không xác định được vị trí của khu vực này.");
+              return;
+            }
+            nextArea = {
+              provinceCode: province!.code,
+              provinceName: province!.name,
+              wardCode: ward?.code ?? null,
+              wardName: ward?.name ?? null,
+              latitude: lat,
+              longitude: lng,
+            };
+          } catch {
+            if (seq !== applySeqRef.current) return;
+            setError("Không tải được tọa độ khu vực. Thử lại.");
+            return;
+          } finally {
+            if (seq === applySeqRef.current) setApplying(false);
           }
         }
-        if (lat == null || lng == null) {
-          setError("Không xác định được vị trí của khu vực này.");
-          return;
-        }
-        setArea({
-          provinceCode: province!.code,
-          provinceName: province!.name,
-          wardCode: ward?.code ?? null,
-          wardName: ward?.name ?? null,
-          latitude: lat,
-          longitude: lng,
-        });
-        setCenter({ latitude: lat, longitude: lng });
-        // Focus map đúng tọa độ phường/xã vừa chọn: camera bay tới
-        // (zoom 16) + ghim điểm xanh kèm tên khu vực.
-        focusOn({
-          latitude: lat,
-          longitude: lng,
-          name: ward ? `${ward.name}, ${province!.name}` : province!.name,
-        });
-        useHistory
-          .getState()
-          .log(
-            "filter",
-            `Lọc theo khu vực ${ward ? `${ward.name}, ${province!.name}` : province!.name}`,
-          );
-        onClose();
-      } catch {
-        setError("Không tải được tọa độ khu vực. Thử lại.");
-      } finally {
-        setApplying(false);
       }
+      if (seq !== applySeqRef.current) return;
+
+      const draft = draftFilters;
+      const filtersChanged =
+        draft.radius !== current.filters.radius ||
+        draft.sort !== current.filters.sort ||
+        !!draft.free_only !== !!current.filters.free_only ||
+        !!draft.open_now !== !!current.filters.open_now ||
+        !!draft.wheelchair !== !!current.filters.wheelchair ||
+        (draft.gender ?? "") !== (current.filters.gender ?? "") ||
+        (draft.toilet_type ?? "") !== (current.filters.toilet_type ?? "");
+      if (filtersChanged) {
+        setFilters({
+          radius: draft.radius,
+          sort: draft.sort,
+          free_only: draft.free_only,
+          wheelchair: draft.wheelchair,
+          gender: draft.gender,
+          open_now: draft.open_now,
+          toilet_type: draft.toilet_type,
+        });
+      }
+      if (areaChanged) {
+        if (nextArea) {
+          setArea(nextArea);
+          setCenter({
+            latitude: nextArea.latitude,
+            longitude: nextArea.longitude,
+          });
+          // Focus map đúng tọa độ phường/xã vừa chọn: camera bay tới
+          // (zoom 16) + ghim điểm xanh kèm tên khu vực.
+          focusOn({
+            latitude: nextArea.latitude,
+            longitude: nextArea.longitude,
+            name: nextArea.wardName
+              ? `${nextArea.wardName}, ${nextArea.provinceName}`
+              : nextArea.provinceName,
+          });
+          useHistory
+            .getState()
+            .log(
+              "filter",
+              `Lọc theo khu vực ${
+                nextArea.wardName
+                  ? `${nextArea.wardName}, ${nextArea.provinceName}`
+                  : nextArea.provinceName
+              }`,
+            );
+        } else {
+          setArea(null);
+        }
+      }
+      onClose();
     };
 
     const clearArea = () => {
-      setArea(null);
       setProvince(null);
       setWard(null);
       setError(null);
     };
 
-    // Xóa toàn bộ bộ lọc: store về mặc định + dọn state chọn trong sheet.
+    // Xóa toàn bộ bộ lọc ở bản nháp; chỉ ghi vào store khi bấm Áp dụng.
     const clearAll = () => {
-      resetFilters(defaultRadius);
+      setDraftFilters({ radius: defaultRadius, sort: "smart" });
       clearArea();
       setSearch("");
       setDebounced("");
@@ -254,17 +330,18 @@ export const FilterSheet = forwardRef<
 
     const filterCount = useMemo(() => {
       let n = 0;
-      if (filters.free_only) n += 1;
-      if (filters.open_now) n += 1;
-      if (filters.wheelchair) n += 1;
-      if (filters.gender) n += 1;
-      if (filters.toilet_type) n += 1;
-      if (filters.sort !== "smart") n += 1;
-      if (filters.radius !== defaultRadius) n += 1;
+      if (draftFilters.free_only) n += 1;
+      if (draftFilters.open_now) n += 1;
+      if (draftFilters.wheelchair) n += 1;
+      if (draftFilters.gender) n += 1;
+      if (draftFilters.toilet_type) n += 1;
+      if (draftFilters.sort !== "smart") n += 1;
+      if (draftFilters.radius !== defaultRadius) n += 1;
       return n;
-    }, [filters, defaultRadius]);
+    }, [draftFilters, defaultRadius]);
 
-    const activeCount = filterCount + (area ? 1 : 0);
+    const hasDraftArea = province != null || ward != null;
+    const activeCount = filterCount + (hasDraftArea ? 1 : 0);
     const emptySearch = search.trim().length === 0;
 
     const applyBtn = (label: string, a11yLabel: string) => (
@@ -305,8 +382,21 @@ export const FilterSheet = forwardRef<
         maxDynamicContentSize={maxDynamicContentSize}
         topInset={insets.top}
         enablePanDownToClose
+        onClose={() => {
+          resetTransient();
+          setSheetOpen(false);
+          onOpenChange?.(false);
+        }}
         onChange={(idx) => {
-          setSheetOpen(idx >= 0);
+          const open = idx >= 0;
+          setSheetOpen(open);
+          onOpenChange?.(open);
+          if (open) {
+            resetTransient();
+            syncDraftFromStore();
+          } else {
+            resetTransient();
+          }
         }}
         // Manifest dùng adjustResize; nếu không khai báo ở đây, bottom-sheet
         // v4 tưởng adjustPan và tự dịch sheet theo bàn phím song song với OS
@@ -518,7 +608,7 @@ export const FilterSheet = forwardRef<
                     style={[styles.tabText, tab === "area" && styles.tabTextOn]}
                     numberOfLines={1}
                   >
-                    Khu vực{area ? " •" : ""}
+                    Khu vực{hasDraftArea ? " •" : ""}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -537,11 +627,17 @@ export const FilterSheet = forwardRef<
                   ).map(([v, label]) => (
                     <TouchableOpacity
                       key={v}
-                      onPress={() => setFilters({ sort: v })}
-                      style={[styles.chip, filters.sort === v && styles.chipOn]}
+                      onPress={() => updateDraft({ sort: v })}
+                      style={[styles.chip, draftFilters.sort === v && styles.chipOn]}
+                      accessibilityRole="button"
+                      accessibilityLabel={label}
+                      accessibilityState={{ selected: draftFilters.sort === v }}
                     >
                       <Text
-                        style={[styles.chipText, filters.sort === v && styles.chipTextOn]}
+                        style={[
+                          styles.chipText,
+                          draftFilters.sort === v && styles.chipTextOn,
+                        ]}
                       >
                         {label}
                       </Text>
@@ -552,17 +648,23 @@ export const FilterSheet = forwardRef<
                 <Text style={styles.group}>Khoảng cách</Text>
                 <Text style={styles.groupSub}>
                   Tính từ {area ? (area.wardName ?? area.provinceName) : "vị trí của bạn"}
-                  {filters.radius === defaultRadius ? " • đang dùng mặc định" : ""}
+                  {draftFilters.radius === defaultRadius ? " • đang dùng mặc định" : ""}
                 </Text>
                 <View style={styles.chips}>
                   {RADII.map((r) => (
                     <TouchableOpacity
                       key={r}
-                      onPress={() => setFilters({ radius: r })}
-                      style={[styles.chip, filters.radius === r && styles.chipOn]}
+                      onPress={() => updateDraft({ radius: r })}
+                      style={[styles.chip, draftFilters.radius === r && styles.chipOn]}
+                      accessibilityRole="button"
+                      accessibilityLabel={r >= 1000 ? `${r / 1000}km` : `${r}m`}
+                      accessibilityState={{ selected: draftFilters.radius === r }}
                     >
                       <Text
-                        style={[styles.chipText, filters.radius === r && styles.chipTextOn]}
+                        style={[
+                          styles.chipText,
+                          draftFilters.radius === r && styles.chipTextOn,
+                        ]}
                       >
                         {r >= 1000 ? `${r / 1000}km` : `${r}m`}
                       </Text>
@@ -581,7 +683,7 @@ export const FilterSheet = forwardRef<
                   <View style={styles.switchRow} key={key}>
                     <Text style={styles.switchLabel}>{label}</Text>
                     <Switch
-                      value={!!filters[key]}
+                      value={!!draftFilters[key]}
                       onValueChange={() => toggle(key)}
                       trackColor={{ true: colors.accent }}
                       accessibilityLabel={label}
@@ -593,15 +695,17 @@ export const FilterSheet = forwardRef<
                 <View style={styles.chips}>
                   {TOILET_TYPES.map(([v, label]) => {
                     const active =
-                      (filters.toilet_type ?? "").trim().toUpperCase() === v;
+                      (draftFilters.toilet_type ?? "").trim().toUpperCase() === v;
                     return (
                       <TouchableOpacity
                         key={v}
                         onPress={() =>
-                          setFilters({ toilet_type: active ? undefined : v })
+                          updateDraft({ toilet_type: active ? undefined : v })
                         }
                         style={[styles.chip, active && styles.chipOn]}
+                        accessibilityRole="button"
                         accessibilityLabel={label}
+                        accessibilityState={{ selected: active }}
                       >
                         <Text
                           style={[
@@ -620,14 +724,17 @@ export const FilterSheet = forwardRef<
                 <View style={styles.chips}>
                   {GENDERS.map(([g, label]) => {
                     const active =
-                      (filters.gender ?? "").trim().toUpperCase() === g;
+                      (draftFilters.gender ?? "").trim().toUpperCase() === g;
                     return (
                       <TouchableOpacity
                         key={g}
                         onPress={() =>
-                          setFilters({ gender: active ? undefined : g })
+                          updateDraft({ gender: active ? undefined : g })
                         }
                         style={[styles.chip, active && styles.chipOn]}
+                        accessibilityRole="button"
+                        accessibilityLabel={label}
+                        accessibilityState={{ selected: active }}
                       >
                         <Text
                           style={[styles.chipText, active && styles.chipTextOn]}
@@ -659,6 +766,12 @@ export const FilterSheet = forwardRef<
                 <TouchableOpacity
                   style={styles.select}
                   onPress={() => openPicker("province")}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    province
+                      ? `Tỉnh / thành phố: ${province.name}`
+                      : "Chọn tỉnh / thành phố"
+                  }
                 >
                   <Text
                     style={province ? styles.selectText : styles.placeholder}
@@ -673,6 +786,11 @@ export const FilterSheet = forwardRef<
                   style={[styles.select, !province && styles.disabled]}
                   onPress={() => province && openPicker("ward")}
                   disabled={!province}
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    ward ? `Phường / xã: ${ward.name}` : "Chọn phường / xã"
+                  }
+                  accessibilityState={{ disabled: !province }}
                 >
                   <Text
                     style={ward ? styles.selectText : styles.placeholder}
@@ -683,7 +801,7 @@ export const FilterSheet = forwardRef<
                   </Text>
                   <Chevron direction="right" size={13} color={colors.muted} />
                 </TouchableOpacity>
-                {area && (
+                {hasDraftArea && (
                   <TouchableOpacity
                     onPress={clearArea}
                     style={styles.clearRow}
@@ -693,14 +811,15 @@ export const FilterSheet = forwardRef<
                   >
                     <XMark size={12} color={colors.error} />
                     <Text style={styles.clear}>
-                      Xóa khu vực ({area.wardName ?? area.provinceName})
+                      Xóa khu vực ({ward?.name ?? province?.name})
                     </Text>
                   </TouchableOpacity>
                 )}
 
                 {errorNode}
 
-                {province && applyBtn("Áp dụng khu vực", "Áp dụng khu vực")}
+                {(province || area) &&
+                  applyBtn("Áp dụng khu vực", "Áp dụng khu vực")}
               </>
             )}
           </BottomSheetScrollView>

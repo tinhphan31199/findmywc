@@ -15,7 +15,11 @@ import type { ArtIconName } from "../assets/iconArtSource";
 import { HISTORY_EMPTY_BG } from "../assets/emptyBgSource";
 import type { NativeStackScreenProps } from "@react-navigation/native-stack";
 import type { RootStackParamList } from "../navigation/types";
-import { useHistory, type HistoryEntry } from "../stores/history";
+import {
+  historySearchQuery,
+  useHistory,
+  type HistoryEntry,
+} from "../stores/history";
 import { useNotiDialog } from "../stores/dialog";
 import { colors, fonts, spacing } from "../theme";
 import { timeAgo } from "../utils/format";
@@ -58,22 +62,23 @@ export function HistoryScreen({ navigation }: Props) {
   }, [load]);
 
   // Tap entry để chạy lại: có toiletId -> mở Detail; search -> mở
-  // Search với từ khóa cũ; loại khác giữ tĩnh.
+  // Search với từ khóa cũ; filter -> mở bản đồ để lọc lại khu vực.
   const rerun = (item: HistoryEntry) => {
     if (item.toiletId) {
       navigation.navigate("Detail", { id: item.toiletId });
       return;
     }
     if (item.type === "search") {
-      const q = item.title
-        .replace(/^Tìm kiếm "|"$|^Tìm theo địa chỉ "/g, "")
-        .replace(/"$/g, "")
-        .trim();
+      const q = historySearchQuery(item);
       navigation.navigate("Search", q ? { q } : undefined);
+      return;
+    }
+    if (item.type === "filter") {
+      navigation.navigate("NearbyMap");
     }
   };
   const tappable = (item: HistoryEntry) =>
-    !!item.toiletId || item.type === "search";
+    !!item.toiletId || item.type === "search" || item.type === "filter";
 
   const confirmClear = () => {
     if (items.length === 0) return;
@@ -102,7 +107,14 @@ export function HistoryScreen({ navigation }: Props) {
       <View style={styles.header}>
         <BackButton onPress={() => navigation.goBack()} />
         <Text style={styles.title}>Lịch sử hoạt động</Text>
-        <TouchableOpacity onPress={confirmClear} hitSlop={12}>
+        <TouchableOpacity
+          onPress={confirmClear}
+          hitSlop={12}
+          disabled={items.length === 0}
+          accessibilityRole="button"
+          accessibilityLabel="Xóa toàn bộ lịch sử"
+          accessibilityState={{ disabled: items.length === 0 }}
+        >
           <Text style={[styles.clear, items.length === 0 && styles.clearDisabled]}>
             Xóa
           </Text>
@@ -119,6 +131,7 @@ export function HistoryScreen({ navigation }: Props) {
           title="Chưa có hoạt động nào."
           desc="Tìm kiếm, lọc, yêu thích, đánh giá và check-in sẽ hiện ở đây."
           onPressCta={() => navigation.navigate("Search", undefined)}
+          ctaLabel="Tìm kiếm WC"
           tip="Mẹo: chạm vào một hoạt động để mở lại tìm kiếm hoặc WC đó"
         />
       ) : (
@@ -129,8 +142,16 @@ export function HistoryScreen({ navigation }: Props) {
           renderItem={({ item }) => {
             // Dữ liệu cũ có thể chứa type lạ (bản app trước) — đừng crash.
             const meta = TYPE_META[item.type] ?? { label: "Hoạt động" };
-            const body = (
-              <View style={styles.row}>
+            const canOpen = tappable(item);
+            const hint = item.toiletId
+              ? "Mở chi tiết WC"
+              : item.type === "search"
+                ? "Tìm lại từ khóa này"
+                : item.type === "filter"
+                  ? "Mở bản đồ để lọc khu vực"
+                  : undefined;
+            const main = (
+              <>
                 <View style={styles.icon}>
                   <TypeIcon type={item.type} />
                 </View>
@@ -144,29 +165,37 @@ export function HistoryScreen({ navigation }: Props) {
                     {timeAgo(new Date(item.createdAt).toISOString())}
                   </Text>
                 </View>
-                {tappable(item) ? (
+                {canOpen ? (
                   <Chevron direction="right" size={13} color={colors.primary} />
                 ) : null}
+              </>
+            );
+            return (
+              <View style={styles.row}>
+                {canOpen ? (
+                  <TouchableOpacity
+                    onPress={() => rerun(item)}
+                    activeOpacity={0.7}
+                    style={styles.rowMain}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${item.title}, ${meta.label}`}
+                    accessibilityHint={hint}
+                  >
+                    {main}
+                  </TouchableOpacity>
+                ) : (
+                  <View style={styles.rowMain}>{main}</View>
+                )}
                 <TouchableOpacity
                   onPress={() => removeOne(item.id)}
                   hitSlop={8}
                   style={styles.rowX}
+                  accessibilityRole="button"
                   accessibilityLabel="Xóa dòng lịch sử này"
                 >
                   <XMark size={12} color={colors.muted} />
                 </TouchableOpacity>
               </View>
-            );
-            return tappable(item) ? (
-              <TouchableOpacity
-                onPress={() => rerun(item)}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-              >
-                {body}
-              </TouchableOpacity>
-            ) : (
-              body
             );
           }}
         />
@@ -208,12 +237,18 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: spacing.md,
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
     borderRadius: 20,
     padding: spacing.md,
+  },
+  rowMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
   },
   icon: {
     width: 44,

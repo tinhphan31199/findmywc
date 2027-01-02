@@ -6,7 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useNavigation } from "@react-navigation/native";
 import type { NativeStackNavigationProp } from "@react-navigation/native-stack";
@@ -19,6 +19,10 @@ import { useSession } from "../stores/session";
 import { useAvatar } from "../stores/avatar";
 import { useNotiDialog } from "../stores/dialog";
 import { requireLogin } from "../utils/requireAuth";
+import {
+  clearPendingAuthAction,
+  setPendingAuthAction,
+} from "../utils/authFlow";
 import { avatarById, frameById } from "../utils/avatar";
 import { Chevron } from "../components/icons";
 import { ArtIcon } from "../components/ArtIcon";
@@ -88,6 +92,7 @@ export function ProfileScreen() {
     queryKey: ["me-stats", userId],
     queryFn: () => userApi.stats(),
     staleTime: 60_000,
+    enabled: signedIn && !!userId,
   });
   const historyItems = useHistory((s) => s.items);
   const loadHistory = useHistory((s) => s.load);
@@ -97,6 +102,9 @@ export function ProfileScreen() {
 
   const streak = useMemo(() => dayStreak(historyItems), [historyItems]);
   const gam = stats.data?.gamification;
+  const statsLoading =
+    signedIn && !stats.data && (stats.isPending || stats.isFetching);
+  const statsError = signedIn && !stats.data && stats.isError;
   const points = gam?.points ?? 0;
   const level = gam?.level ?? FALLBACK_LEVEL;
   const next = gam?.next_level ?? null;
@@ -114,12 +122,28 @@ export function ProfileScreen() {
     }
   }, [avatarLoaded, avatarAccountId, userId, gam?.points]);
 
-  const goLogin = () => navigation.navigate("Login");
+  const pendingProfileAction = useRef<(() => void) | null>(null);
+  const goLogin = () => {
+    const pending = pendingProfileAction.current;
+    pendingProfileAction.current = null;
+    if (pending) setPendingAuthAction(pending);
+    else clearPendingAuthAction();
+    navigation.navigate("Login");
+  };
+  const openLogin = () => {
+    pendingProfileAction.current = null;
+    clearPendingAuthAction();
+    navigation.navigate("Login");
+  };
 
   // Khách chỉ xem được tổng quan + trợ giúp. Các mục cần tài khoản
   // (lịch sử / đóng góp / cài đặt) thì bật modal bắt đăng nhập.
   const openHistory = () => {
-    if (!requireLogin(goLogin, "xem lịch sử hoạt động")) return;
+    if (!requireLogin(goLogin, "xem lịch sử hoạt động")) {
+      pendingProfileAction.current = () => navigation.navigate("History");
+      return;
+    }
+    pendingProfileAction.current = null;
     navigation.navigate("History");
   };
   const openSettings = () => {
@@ -127,12 +151,20 @@ export function ProfileScreen() {
   };
   const openAddToilet = () => {
     setPointsGuideOpen(false);
-    if (!requireLogin(goLogin, "đóng góp WC mới")) return;
+    if (!requireLogin(goLogin, "đóng góp WC mới")) {
+      pendingProfileAction.current = () => navigation.navigate("Checkin");
+      return;
+    }
+    pendingProfileAction.current = null;
     navigation.navigate("Checkin");
   };
   const openVerify = () => {
     setPointsGuideOpen(false);
-    if (!requireLogin(goLogin, "xác minh địa điểm")) return;
+    if (!requireLogin(goLogin, "xác minh địa điểm")) {
+      pendingProfileAction.current = () => navigation.navigate("NearbyMap");
+      return;
+    }
+    pendingProfileAction.current = null;
     navigation.navigate("NearbyMap");
   };
 
@@ -172,6 +204,7 @@ export function ProfileScreen() {
           onPress={openSettings}
           hitSlop={12}
           style={styles.gearBtn}
+          accessibilityRole="button"
           accessibilityLabel="Mở cài đặt"
         >
           <ArtIcon name="gear" size={26} />
@@ -212,51 +245,167 @@ export function ProfileScreen() {
         </View>
         {/* Thẻ level gamification: cấp độ + streak + thanh tiến trình. */}
         <View style={styles.levelCard}>
-          <View style={styles.levelRow}>
-            <View style={styles.levelBadge}>
-              <ArtIcon
-                name={gamificationIcon(level.icon, "sprout")}
-                size={38}
-              />
-            </View>
-            <View style={styles.levelInfo}>
-              <Text style={styles.levelName}>{level.name}</Text>
-              <Text style={styles.levelXp}>{points} điểm đóng góp</Text>
-            </View>
-            {streak > 0 && (
-              <View style={styles.streak}>
-                <Text style={styles.streakText}>🔥 {streak}</Text>
+          {!signedIn ? (
+            <>
+              <View style={styles.levelRow}>
+                <View style={styles.levelBadge}>
+                  <ArtIcon name="user" size={38} />
+                </View>
+                <View style={styles.levelInfo}>
+                  <Text style={styles.levelName}>Khách ghé thăm</Text>
+                  <Text style={styles.levelXp}>
+                    Đăng nhập để tích điểm đóng góp
+                  </Text>
+                </View>
               </View>
-            )}
-          </View>
-          <View style={styles.track}>
-            <View style={[styles.fill, { flex: progress }]} />
-            <View style={{ flex: Math.max(1 - progress, 0.001) }} />
-          </View>
-          <Text style={styles.levelHint}>
-            {next
-              ? `Còn ${gam?.points_to_next ?? 0} điểm nữa để lên ${next.name}!`
-              : "Bạn đã đạt cấp Guardian — cộng đồng cảm ơn bạn! 🎉"}
-          </Text>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            onPress={() => setPointsGuideOpen(true)}
-            style={styles.pointsCta}
-            accessibilityRole="button"
-            accessibilityLabel="Gợi ý cách tăng điểm đóng góp"
-            accessibilityHint="Mở các cách kiếm thêm điểm"
-          >
-            <View style={styles.pointsCtaIcon}>
-              <ArtIcon name="star" size={18} />
-            </View>
-            <Text style={styles.pointsCtaText}>Gợi ý cách tăng điểm</Text>
-            <Chevron direction="right" size={11} color={colors.primaryDeep} />
-          </TouchableOpacity>
+              <Text style={styles.levelHint}>
+                Điểm, cấp độ và huy hiệu được lưu theo tài khoản của bạn.
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={openLogin}
+                style={styles.pointsCta}
+                accessibilityRole="button"
+                accessibilityLabel="Đăng nhập để tích điểm"
+              >
+                <View style={styles.pointsCtaIcon}>
+                  <ArtIcon name="user" size={18} />
+                </View>
+                <Text style={styles.pointsCtaText}>Đăng nhập để bắt đầu</Text>
+                <Chevron
+                  direction="right"
+                  size={11}
+                  color={colors.primaryDeep}
+                />
+              </TouchableOpacity>
+            </>
+          ) : statsLoading ? (
+            <>
+              <View style={styles.levelRow}>
+                <View style={styles.levelBadge}>
+                  <ArtIcon name="sprout" size={38} />
+                </View>
+                <View style={styles.levelInfo}>
+                  <Text style={styles.levelName}>Đang tải thành tích</Text>
+                  <Text style={styles.levelXp}>
+                    Đang đồng bộ điểm đóng góp...
+                  </Text>
+                </View>
+                <ActivityIndicator size="small" color={colors.primary} />
+              </View>
+              <View style={styles.track}>
+                <View style={[styles.fill, { flex: 0.001 }]} />
+                <View style={{ flex: 0.999 }} />
+              </View>
+              <Text style={styles.levelHint}>
+                Đang tải cấp độ và điểm đóng góp của bạn.
+              </Text>
+            </>
+          ) : statsError ? (
+            <>
+              <View style={styles.levelRow}>
+                <View style={styles.levelBadge}>
+                  <ArtIcon name="sprout" size={38} />
+                </View>
+                <View style={styles.levelInfo}>
+                  <Text style={styles.levelName}>
+                    Chưa tải được thành tích
+                  </Text>
+                  <Text style={styles.levelXp}>
+                    Kiểm tra kết nối và thử lại nhé.
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => void stats.refetch()}
+                style={styles.retryBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Tải lại thành tích"
+              >
+                <Text style={styles.retryText}>Thử lại</Text>
+              </TouchableOpacity>
+            </>
+          ) : gam ? (
+            <>
+              <View style={styles.levelRow}>
+                <View style={styles.levelBadge}>
+                  <ArtIcon
+                    name={gamificationIcon(level.icon, "sprout")}
+                    size={38}
+                  />
+                </View>
+                <View style={styles.levelInfo}>
+                  <Text style={styles.levelName}>{level.name}</Text>
+                  <Text style={styles.levelXp}>{points} điểm đóng góp</Text>
+                </View>
+                {streak > 0 && (
+                  <View
+                    style={styles.streak}
+                    accessibilityLabel={`Chuỗi ${streak} ngày`}
+                  >
+                    <ArtIcon name="checkin" size={16} />
+                    <Text style={styles.streakText}>{streak} ngày</Text>
+                  </View>
+                )}
+              </View>
+              <View style={styles.track}>
+                <View style={[styles.fill, { flex: progress }]} />
+                <View style={{ flex: Math.max(1 - progress, 0.001) }} />
+              </View>
+              <Text style={styles.levelHint}>
+                {next
+                  ? `Còn ${gam.points_to_next ?? 0} điểm nữa để lên ${next.name}!`
+                  : `Bạn đã đạt cấp ${level.name} — cộng đồng cảm ơn bạn!`}
+              </Text>
+              <TouchableOpacity
+                activeOpacity={0.8}
+                onPress={() => setPointsGuideOpen(true)}
+                style={styles.pointsCta}
+                accessibilityRole="button"
+                accessibilityLabel="Gợi ý cách tăng điểm đóng góp"
+                accessibilityHint="Mở các cách kiếm thêm điểm"
+              >
+                <View style={styles.pointsCtaIcon}>
+                  <ArtIcon name="star" size={18} />
+                </View>
+                <Text style={styles.pointsCtaText}>Gợi ý cách tăng điểm</Text>
+                <Chevron
+                  direction="right"
+                  size={11}
+                  color={colors.primaryDeep}
+                />
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <View style={styles.levelRow}>
+                <View style={styles.levelBadge}>
+                  <ArtIcon name="sprout" size={38} />
+                </View>
+                <View style={styles.levelInfo}>
+                  <Text style={styles.levelName}>Chưa có thành tích</Text>
+                  <Text style={styles.levelXp}>
+                    Thử tải lại để xem cấp độ của bạn.
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                activeOpacity={0.85}
+                onPress={() => void stats.refetch()}
+                style={styles.retryBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Tải lại thành tích"
+              >
+                <Text style={styles.retryText}>Thử lại</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
         <View style={styles.stats}>
           <View style={styles.stat}>
             <ArtIcon name="star" size={28} />
-            {stats.isPending ? (
+            {statsLoading ? (
               <ActivityIndicator
                 size="small"
                 color={colors.primary}
@@ -264,14 +413,16 @@ export function ProfileScreen() {
               />
             ) : (
               <Text style={styles.statValue}>
-                {String(stats.data?.reviews ?? 0)}
+                {signedIn && !statsError && stats.data
+                  ? String(stats.data.reviews ?? 0)
+                  : "–"}
               </Text>
             )}
             <Text style={styles.statLabel}>Đánh giá</Text>
           </View>
           <View style={styles.stat}>
             <ArtIcon name="plus" size={28} />
-            {stats.isPending ? (
+            {statsLoading ? (
               <ActivityIndicator
                 size="small"
                 color={colors.primary}
@@ -279,7 +430,9 @@ export function ProfileScreen() {
               />
             ) : (
               <Text style={styles.statValue}>
-                {String(stats.data?.contributions ?? 0)}
+                {signedIn && !statsError && stats.data
+                  ? String(stats.data.contributions ?? 0)
+                  : "–"}
               </Text>
             )}
             <Text style={styles.statLabel}>Đóng góp</Text>
@@ -377,7 +530,7 @@ export function ProfileScreen() {
           {signedIn ? (
             <MenuItem icon="logout" label="Đăng xuất" danger onPress={logout} />
           ) : (
-            <MenuItem icon="user" label="Đăng nhập" onPress={goLogin} />
+            <MenuItem icon="user" label="Đăng nhập" onPress={openLogin} />
           )}
         </View>
       </ScrollView>
@@ -411,7 +564,13 @@ function MenuItem({
   onPress: () => void;
 }) {
   return (
-    <TouchableOpacity onPress={onPress} activeOpacity={0.7} style={styles.item}>
+    <TouchableOpacity
+      onPress={onPress}
+      activeOpacity={0.7}
+      style={styles.item}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+    >
       <View style={[styles.itemIcon, danger && styles.itemIconDanger]}>
         <ArtIcon name={icon} size={26} />
       </View>
@@ -541,6 +700,9 @@ const styles = StyleSheet.create({
   },
   levelXp: { fontSize: 12, lineHeight: 16, fontFamily: fonts.semiBold, color: colors.primaryDeep },
   streak: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
     backgroundColor: colors.sunny,
     borderRadius: 999,
     paddingHorizontal: 12,
@@ -586,6 +748,20 @@ const styles = StyleSheet.create({
     lineHeight: 18,
     fontFamily: fonts.bold,
     color: colors.primaryDeep,
+  },
+  retryBtn: {
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: 14,
+    backgroundColor: colors.primary,
+    paddingHorizontal: spacing.lg,
+  },
+  retryText: {
+    color: colors.surface,
+    fontSize: 13,
+    lineHeight: 18,
+    fontFamily: fonts.bold,
   },
   stats: {
     flexDirection: "row",

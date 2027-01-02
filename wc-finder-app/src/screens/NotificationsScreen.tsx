@@ -9,7 +9,6 @@ import { EmptyArtCard } from "../components/EmptyArtCard";
 import { ArtIcon } from "../components/ArtIcon";
 import { NOTIFICATIONS_EMPTY_BG } from "../assets/emptyBgSource";
 import { useNotifications } from "../stores/notifications";
-import { useSession } from "../stores/session";
 import type { RootStackParamList } from "../navigation/types";
 import { colors, fonts, outline, spacing } from "../theme";
 
@@ -23,7 +22,6 @@ export function NotificationsScreen() {
   const items = useNotifications((s) => s.items);
   const markRead = useNotifications((s) => s.markRead);
   const markAllRead = useNotifications((s) => s.markAllRead);
-  const setTabMain = useSession((s) => s.setTab);
   const unread = items.reduce((n, i) => n + (i.unread ? 1 : 0), 0);
   // Segment Tất cả/Chưa đọc + chưa đọc lên trước.
   const [tab, setTab] = useState<"all" | "unread">("all");
@@ -63,6 +61,7 @@ export function NotificationsScreen() {
           onPress={openSettings}
           hitSlop={8}
           style={styles.gearBtn}
+          accessibilityRole="button"
           accessibilityLabel="Mở cài đặt"
         >
           <ArtIcon name="gear" size={26} />
@@ -74,12 +73,13 @@ export function NotificationsScreen() {
         <View style={styles.summary}>
           <View style={styles.summaryDot} />
           <Text style={styles.summaryText}>
-            {unread} thông báo mới ✨
+            {unread} thông báo mới
           </Text>
           <TouchableOpacity
             onPress={markAllRead}
             activeOpacity={0.7}
             style={styles.readAll}
+            accessibilityRole="button"
             accessibilityLabel="Đánh dấu tất cả đã đọc"
           >
             <Text style={styles.readAllText}>Đọc hết</Text>
@@ -87,7 +87,8 @@ export function NotificationsScreen() {
         </View>
       ) : items.length > 0 ? (
         <View style={styles.summaryCalm}>
-          <Text style={styles.summaryCalmText}>🎉 Mọi thứ đã đọc xong!</Text>
+          <ArtIcon name="check" size={18} />
+          <Text style={styles.summaryCalmText}>Mọi thông báo đã được đọc</Text>
         </View>
       ) : null}
       {items.length > 0 && (
@@ -114,7 +115,8 @@ export function NotificationsScreen() {
             source={NOTIFICATIONS_EMPTY_BG.source}
             title="Chưa có thông báo nào"
             desc="WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!"
-            onPressCta={() => setTabMain("home")}
+            onPressCta={() => navigation.navigate("NearbyMap")}
+            ctaLabel="Khám phá WC quanh bạn"
           />
         </View>
       ) : (
@@ -122,7 +124,7 @@ export function NotificationsScreen() {
           data={visible}
           onPress={handlePress}
           navClear={navClear}
-          emptyText={tab === "unread" ? "Không còn thông báo chưa đọc. 🎉" : undefined}
+          emptyText={tab === "unread" ? "Không còn thông báo chưa đọc." : undefined}
         />
       )}
     </View>
@@ -186,6 +188,10 @@ const styles = StyleSheet.create({
     color: colors.primaryDark,
   },
   summaryCalm: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: spacing.sm,
     marginHorizontal: spacing.lg,
     marginTop: spacing.xs,
     backgroundColor: colors.surfaceTint,
@@ -194,7 +200,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     paddingHorizontal: spacing.lg,
     minHeight: 48,
-    justifyContent: "center",
   },
   summaryCalmText: {
     fontSize: 13,

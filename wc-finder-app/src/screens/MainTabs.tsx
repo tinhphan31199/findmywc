@@ -133,10 +133,16 @@ export function MainTabs(_props: Props) {
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+        // Tab phụ (Yêu thích / Thông báo / Cá nhân): Back đưa về Trang chủ
+        // thay vì hỏi thoát app.
+        if (activeTab !== "home") {
+          setTab("home");
+          return true;
+        }
         // Sheet đang mở trên tab Trang chủ (danh sách / tìm địa chỉ / điểm
         // đi / bộ lọc): Back đóng sheet trên cùng trước, chưa có sheet nào
         // mới hỏi thoát app.
-        if (activeTab === "home" && closeTopSheetOnBack()) return true;
+        if (closeTopSheetOnBack()) return true;
         setAskExit(true);
         return true;
       });
@@ -144,13 +150,19 @@ export function MainTabs(_props: Props) {
         sub.remove();
         setAskExit(false);
       };
-    }, [activeTab]),
+    }, [activeTab, setTab]),
   );
 
   // Check-in cần tài khoản: khách bấm -> modal bắt đăng nhập,
   // OK thì mở màn check-in trong stack.
   const openCheckin = useCallback(() => {
-    if (!requireLogin(() => navigation.navigate("Login"), "check-in địa điểm"))
+    if (
+      !requireLogin(
+        () => navigation.navigate("Login"),
+        "check-in địa điểm",
+        () => navigation.navigate("Checkin"),
+      )
+    )
       return;
     navigation.navigate("Checkin");
   }, [navigation]);
@@ -159,10 +171,22 @@ export function MainTabs(_props: Props) {
   // bắt đăng nhập, OK thì nhảy sang Login, ở lại tab hiện tại.
   const changeTab = useCallback((tab: TabKey) => {
     if (tab === "favorites") {
-      if (!requireLogin(() => navigation.navigate("Login"), "xem địa điểm yêu thích"))
+      if (
+        !requireLogin(
+          () => navigation.navigate("Login"),
+          "xem địa điểm yêu thích",
+          () => setTab("favorites"),
+        )
+      )
         return;
     } else if (tab === "notifications") {
-      if (!requireLogin(() => navigation.navigate("Login"), "xem thông báo"))
+      if (
+        !requireLogin(
+          () => navigation.navigate("Login"),
+          "xem thông báo",
+          () => setTab("notifications"),
+        )
+      )
         return;
     }
     setTab(tab);

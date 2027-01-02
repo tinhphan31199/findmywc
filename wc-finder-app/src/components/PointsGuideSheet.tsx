@@ -1,19 +1,16 @@
 import {
-  Modal,
-  Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import type { ArtIconName } from "../assets/iconArtSource";
 import type { GamificationSummary, PointsRule } from "../services/user";
 import { gamificationIcon } from "../utils/gamification";
-import { colors, fonts, outline, scrim, spacing } from "../theme";
+import { colors, fonts, outline, spacing } from "../theme";
+import { AppSheet } from "./AppSheet";
 import { ArtIcon } from "./ArtIcon";
-import { Chevron, XMark } from "./icons";
+import { Chevron } from "./icons";
 
 const DEFAULT_RULES: PointsRule[] = [
   { action: "TOILET_ADDED", label: "Thêm WC mới", points: 20 },
@@ -47,8 +44,6 @@ export function PointsGuideSheet({
   onVerify: () => void;
   onClose: () => void;
 }) {
-  const insets = useSafeAreaInsets();
-
   const known = summary?.points_rules?.filter(
     (r) => r.action === "TOILET_ADDED" || r.action === "TOILET_VERIFIED",
   );
@@ -101,206 +96,113 @@ export function PointsGuideSheet({
   }
 
   return (
-    <Modal
+    <AppSheet
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={onClose}
+      accessibilityLabel="Đóng gợi ý tăng điểm"
+      title="Gợi ý tăng điểm"
+      subtitle="Chọn một việc làm ngay để cộng điểm cho cộng đồng."
+      badge={<ArtIcon name="trophy" size={24} />}
+      maxHeight="88%"
+      scrollBounces={false}
+      contentContainerStyle={styles.list}
     >
-      <View style={styles.bg}>
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={onClose}
-          accessibilityRole="button"
-          accessibilityLabel="Đóng gợi ý tăng điểm"
-        />
-        <View
-          style={[styles.sheet, { paddingBottom: insets.bottom + spacing.lg }]}
-          accessibilityViewIsModal
-        >
-          <View style={styles.handle} />
-          <View style={styles.headRow}>
-            <View style={styles.headTexts}>
-              <Text style={styles.title} accessibilityRole="header">
-                Gợi ý tăng điểm
-              </Text>
-              <Text style={styles.subtitle}>
-                Chọn một việc làm ngay để cộng điểm cho cộng đồng.
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={onClose}
-              style={styles.closeBtn}
-              hitSlop={8}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Đóng gợi ý tăng điểm"
-            >
-              <XMark size={12} color={colors.ink} />
-            </TouchableOpacity>
+      <View style={styles.summary}>
+        <View style={styles.summaryTop}>
+          <View style={styles.summaryIcon}>
+            <ArtIcon name={summaryIcon} size={22} />
           </View>
-
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            bounces={false}
-            contentContainerStyle={styles.list}
-          >
-            <View style={styles.summary}>
-              <View style={styles.summaryTop}>
-                <View style={styles.summaryIcon}>
-                  <ArtIcon name={summaryIcon} size={22} />
-                </View>
-                <View style={styles.summaryTexts}>
-                  <Text style={styles.summaryTitle}>{summaryTitle}</Text>
-                  <Text style={styles.summarySub}>{summarySub}</Text>
-                </View>
-                {personal ? (
-                  <View style={styles.pctPill}>
-                    <Text style={styles.pctText}>{pct}%</Text>
-                  </View>
-                ) : null}
-              </View>
-              {personal ? (
-                <View
-                  style={styles.track}
-                  accessibilityRole="progressbar"
-                  accessibilityLabel="Tiến độ cấp độ"
-                  accessibilityValue={{ min: 0, max: 100, now: pct }}
-                >
-                  <View
-                    style={[
-                      styles.fill,
-                      { flex: Math.max(progress, 0.001) },
-                    ]}
-                  />
-                  <View style={{ flex: Math.max(1 - progress, 0.001) }} />
-                </View>
-              ) : null}
+          <View style={styles.summaryTexts}>
+            <Text style={styles.summaryTitle}>{summaryTitle}</Text>
+            <Text style={styles.summarySub}>{summarySub}</Text>
+          </View>
+          {personal ? (
+            <View style={styles.pctPill}>
+              <Text style={styles.pctText}>{pct}%</Text>
             </View>
-
-            {suggestions.map((item) => (
-              <View
-                key={item.action}
-                style={[styles.card, item.primary && styles.cardPrimary]}
-              >
-                <View style={styles.cardTop}>
-                  <View
-                    style={[styles.cardIcon, { backgroundColor: item.tileBg }]}
-                  >
-                    <ArtIcon name={item.icon} size={28} />
-                  </View>
-                  <View style={styles.cardBody}>
-                    <View style={styles.cardTitleRow}>
-                      <Text style={styles.cardTitle}>{item.label}</Text>
-                      <View style={styles.pointsPill}>
-                        <Text style={styles.pointsPillText}>
-                          +{item.points} điểm
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.cardDesc}>{item.desc}</Text>
-                  </View>
-                </View>
-                <TouchableOpacity
-                  onPress={item.onPress}
-                  activeOpacity={0.85}
-                  style={[
-                    styles.cardBtn,
-                    item.primary && styles.cardBtnPrimary,
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`${item.cta}, nhận ${item.points} điểm`}
-                  accessibilityHint={item.hint}
-                >
-                  <Text
-                    style={[
-                      styles.cardBtnText,
-                      item.primary && styles.cardBtnTextPrimary,
-                    ]}
-                  >
-                    {item.cta}
-                  </Text>
-                  <Chevron
-                    direction="right"
-                    size={11}
-                    color={item.primary ? colors.surface : colors.primaryDeep}
-                  />
-                </TouchableOpacity>
-              </View>
-            ))}
-
-            <View style={styles.tipBox}>
-              <View style={styles.tipHead}>
-                <ArtIcon name="sprout" size={18} />
-                <Text style={styles.tipTitle}>Mẹo nhỏ</Text>
-              </View>
-              <Text style={styles.tipText}>
-                Không tự xác minh WC do mình thêm; mỗi WC chỉ tính điểm xác
-                minh một lần cho mỗi người.
-              </Text>
-            </View>
-          </ScrollView>
+          ) : null}
         </View>
+        {personal ? (
+          <View
+            style={styles.track}
+            accessibilityRole="progressbar"
+            accessibilityLabel="Tiến độ cấp độ"
+            accessibilityValue={{ min: 0, max: 100, now: pct }}
+          >
+            <View
+              style={[styles.fill, { flex: Math.max(progress, 0.001) }]}
+            />
+            <View style={{ flex: Math.max(1 - progress, 0.001) }} />
+          </View>
+        ) : null}
       </View>
-    </Modal>
+
+      {suggestions.map((item) => (
+        <View
+          key={item.action}
+          style={[styles.card, item.primary && styles.cardPrimary]}
+        >
+          <View style={styles.cardTop}>
+            <View
+              style={[styles.cardIcon, { backgroundColor: item.tileBg }]}
+            >
+              <ArtIcon name={item.icon} size={28} />
+            </View>
+            <View style={styles.cardBody}>
+              <View style={styles.cardTitleRow}>
+                <Text style={styles.cardTitle}>{item.label}</Text>
+                <View style={styles.pointsPill}>
+                  <Text style={styles.pointsPillText}>
+                    +{item.points} điểm
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.cardDesc}>{item.desc}</Text>
+            </View>
+          </View>
+          <TouchableOpacity
+            onPress={item.onPress}
+            activeOpacity={0.85}
+            style={[
+              styles.cardBtn,
+              item.primary && styles.cardBtnPrimary,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={`${item.cta}, nhận ${item.points} điểm`}
+            accessibilityHint={item.hint}
+          >
+            <Text
+              style={[
+                styles.cardBtnText,
+                item.primary && styles.cardBtnTextPrimary,
+              ]}
+            >
+              {item.cta}
+            </Text>
+            <Chevron
+              direction="right"
+              size={11}
+              color={item.primary ? colors.surface : colors.primaryDeep}
+            />
+          </TouchableOpacity>
+        </View>
+      ))}
+
+      <View style={styles.tipBox}>
+        <View style={styles.tipHead}>
+          <ArtIcon name="sprout" size={18} />
+          <Text style={styles.tipTitle}>Mẹo nhỏ</Text>
+        </View>
+        <Text style={styles.tipText}>
+          Không tự xác minh WC do mình thêm; mỗi WC chỉ tính điểm xác minh một
+          lần cho mỗi người.
+        </Text>
+      </View>
+    </AppSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  bg: {
-    flex: 1,
-    backgroundColor: scrim.ink45,
-    justifyContent: "flex-end",
-  },
-  sheet: {
-    backgroundColor: colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.sm,
-    maxHeight: "88%",
-  },
-  handle: {
-    width: 44,
-    height: 5,
-    borderRadius: 99,
-    backgroundColor: colors.aqua,
-    alignSelf: "center",
-    marginBottom: spacing.sm,
-  },
-  headRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    marginBottom: spacing.md,
-  },
-  headTexts: { flex: 1, minWidth: 0, gap: 2 },
-  title: {
-    fontSize: 18,
-    lineHeight: 24,
-    fontWeight: "800",
-    fontFamily: fonts.extraBold,
-    color: colors.ink,
-  },
-  subtitle: {
-    includeFontPadding: false,
-    textAlignVertical: "center",
-    fontSize: 12,
-    lineHeight: 17,
-    fontFamily: fonts.regular,
-    color: colors.muted,
-  },
-  closeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: colors.canvas,
-    borderWidth: 1,
-    borderColor: colors.line,
-    alignItems: "center",
-    justifyContent: "center",
-    flexShrink: 0,
-  },
   list: { gap: spacing.md, paddingBottom: spacing.sm },
   summary: {
     backgroundColor: colors.surfaceTint,

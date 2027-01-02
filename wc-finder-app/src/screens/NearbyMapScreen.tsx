@@ -35,6 +35,7 @@ import { AiSparkIcon } from "../components/AiSparkIcon";
 import { StartPointSheet } from "../components/StartPointSheet";
 import { ArtButton } from "../components/ArtButton";
 import { StartDirectionsCta } from "../components/StartDirectionsCta";
+import { RouteSummary } from "../components/RouteSummary";
 import { FilterSheet } from "../components/FilterSheet";
 import { closeTopSheetOnBack, useSheetBack } from "../hooks/useSheetBack";
 import { PlaceRow } from "../components/PlaceRow";
@@ -73,7 +74,7 @@ import { useReducedMotion } from "../hooks/useReducedMotion";
 import type { RootStackParamList } from "../navigation/types";
 import { downloadOfflineArea } from "../services/offlineSync";
 import { useConnectivity } from "../stores/connectivity";
-import { useHistory } from "../stores/history";
+import { logSearch } from "../stores/history";
 import { useOffline } from "../stores/offline";
 import { useSettings } from "../stores/settings";
 import { useMapStore } from "../stores/mapStore";
@@ -163,6 +164,12 @@ const RAIL_HEIGHT = 6 * 46 + 5 * 10;
 // banner và rail đều đọc hai số này nên không thể lệch nhau nữa.
 const OFFLINE_BANNER_SPACE = 64; // 4 + 44 + 4 + 12
 const LOCATION_BANNER_SPACE = 68; // 8 + 44 + 8 hộp + 8 dự phòng
+const MAX_SEARCH_RADIUS = 5000;
+
+function formatRadiusKm(meters: number): string {
+  const km = meters / 1000;
+  return `${Number.isInteger(km) ? km : km.toFixed(1)}km`;
+}
 // Pin focus (điểm được chọn từ địa chỉ/kết quả không có trong list nearby). PointAnnotation trên
 // Android raster child view thành bitmap lúc mount; HomeScreen đổi key + id
 // `focus-${focusSeq}-${focusTapEpoch}` để remount khi đổi điểm focus hoặc
@@ -211,6 +218,9 @@ export function NearbyMapScreen() {
   const focusedScreen = useIsFocused();
   const { state: locationState, requestAccess: requestLocationAccess } =
     useLocation(focusedScreen);
+  // Chế độ chỉ xem WC đã lưu (screen-scoped): không đổi cờ connectivity
+  // toàn cục, chỉ đổi nguồn dữ liệu của query nearby trên màn này.
+  const [savedOnly, setSavedOnly] = useState(false);
   const {
     items: toilets,
     total,
@@ -224,7 +234,7 @@ export function NearbyMapScreen() {
     offline,
     offlineCachedAt,
     offlineTotalSaved,
-  } = useNearbyToilets();
+  } = useNearbyToilets(undefined, undefined, { forceOffline: savedOnly });
   const online = useConnectivity((s) => s.online);
   const downloading = useOffline((s) => s.downloading);
   const downloadProgress = useOffline((s) => s.downloadProgress);
@@ -252,6 +262,7 @@ export function NearbyMapScreen() {
   const [addrOpen, setAddrOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [startOpen, setStartOpen] = useState(false);
   // Cao dock nổi chứa CTA "Bắt đầu chỉ đường": đo để đẩy bong bóng Flushy
   // lên trên, không đè nhau khi đã chọn WC mà danh sách chưa mở.
@@ -437,10 +448,19 @@ export function NearbyMapScreen() {
     return n;
   }, [filters, area, defaultRadius]);
 
-  // Empty-state CTA: nới rộng bán kính tối đa thay vì bắt user mò Filter.
+  // Empty-state CTA: nới rộng theo bán kính hiện tại (x2, tối đa 5km) thay
+  // vì luôn nhảy thẳng 5km; ẩn khi offline hoặc đã kịch trần.
+  const currentRadius = filters.radius || defaultRadius || 2000;
+  const nextWidenRadius = Math.min(currentRadius * 2, MAX_SEARCH_RADIUS);
+  const canWidenSearch = online && nextWidenRadius > currentRadius;
+  const widenRadiusLabel = formatRadiusKm(nextWidenRadius);
   const widenSearch = useCallback(() => {
-    setFilters({ radius: 5000 });
-  }, [setFilters]);
+    if (!online) return;
+    const current = useMapStore.getState().filters.radius || defaultRadius || 2000;
+    const next = Math.min(current * 2, MAX_SEARCH_RADIUS);
+    if (next <= current) return;
+    setFilters({ radius: next });
+  }, [online, defaultRadius, setFilters]);
 
   const downloadCurrentArea = useCallback(async () => {
     if (useOffline.getState().downloading) return;
@@ -545,6 +565,13 @@ export function NearbyMapScreen() {
       route.data && route.data.coords.length >= 2 ? lineFeature(route.data.coords) : null,
     [route.data],
   );
+  const routeSummaryData = route.data
+    ? {
+        durationSeconds: route.data.durationSeconds,
+        distanceMeters: route.data.distanceMeters,
+        fallback: route.data.fallback,
+      }
+    : null;
 
   const visiblePins = useMemo(() => toilets.slice(0, 500), [toilets]);
 
@@ -1089,14 +1116,21 @@ export function NearbyMapScreen() {
       keepCenter: true,
     });
     addrRef.current?.close();
-    useHistory
-      .getState()
-      .log("search", `Tìm theo địa chỉ "${pick.name ?? "vị trí đã chọn"}"`);
+    logSearch("address", {
+      query: pick.name ?? "vị trí đã chọn",
+      place: pick,
+    });
   };
 
+  // Chạm marker = chọn WC để xem tóm tắt tuyến + CTA chỉ đường (giống
+  // chọn trong list), không nhảy thẳng vào màn chi tiết.
   const handleMarkerPress = useCallback(
-    (t: NearbyToilet) => navigation.navigate("Detail", { id: t.id }),
-    [navigation],
+    (t: NearbyToilet) => {
+      tipSeq.current += 1;
+      setTip(null);
+      select(t);
+    },
+    [select],
   );
 
   const zoomBy = async (delta: number) => {
@@ -1176,9 +1210,14 @@ export function NearbyMapScreen() {
     );
   }
 
-  const showOfflineBanner = !online && !addrOpen && !aiOpen;
+  const anySheetOpen =
+    listOpen || filterOpen || addrOpen || aiOpen || startOpen;
+  const showOfflineBanner = !online && !anySheetOpen;
   const showLocationBanner =
-    locationState !== "GRANTED" && locationState !== "LOADING" && !bannerGone;
+    locationState !== "GRANTED" &&
+    locationState !== "LOADING" &&
+    !bannerGone &&
+    !anySheetOpen;
   const bannerSpace =
     (showOfflineBanner ? OFFLINE_BANNER_SPACE : 0) +
     (showLocationBanner ? LOCATION_BANNER_SPACE : 0);
@@ -1196,8 +1235,7 @@ export function NearbyMapScreen() {
   // Chọn WC (auto-focus / tự động tìm) mà sheet danh sách còn đóng thì dock
   // nổi cuối màn hình luôn lộ CTA "Bắt đầu chỉ đường". Ẩn khi sheet khác mở
   // để không chồng lên bottom sheet; khi list mở thì routeBar trong sheet lo.
-  const showRouteDock =
-    !!selected && !listOpen && !addrOpen && !aiOpen && !startOpen;
+  const showRouteDock = !!selected && !anySheetOpen;
   const mascotLift = showRouteDock
     ? Math.max(0, routeDockH + spacing.md + spacing.sm - 130)
     : 0;
@@ -1252,43 +1290,15 @@ export function NearbyMapScreen() {
             },
           ]}
         >
-          <View style={styles.routeRow}>
-            {!online ? (
-              <Text style={styles.routeText} numberOfLines={2}>
-                Cần kết nối mạng để mở chỉ đường tới {displayPlaceName(selected.name)}
-              </Text>
-            ) : route.isLoading ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : route.data && !route.data.fallback ? (
-              <Text style={styles.routeText} numberOfLines={1}>
-                Đi bộ {formatWalking(route.data.durationSeconds / 60)} ·{" "}
-                {formatDistance(route.data.distanceMeters)} tới{" "}
-                {displayPlaceName(selected.name)}
-              </Text>
-            ) : route.data ? (
-              <Text style={styles.routeText} numberOfLines={1}>
-                Đường đi tới {displayPlaceName(selected.name)} (ngoại tuyến)
-              </Text>
-            ) : (
-              <Text style={styles.routeText} numberOfLines={1}>
-                {routeOrigin
-                  ? `Không tính được đường đi tới ${displayPlaceName(selected.name)}`
-                  : `Nhập điểm đi để xem đường đi tới ${displayPlaceName(selected.name)}`}
-              </Text>
-            )}
-            <TouchableOpacity
-              onPress={cancelRoute}
-              style={styles.routeDismiss}
-              accessibilityLabel="Xóa đường đi"
-            >
-              <XMark size={14} color={colors.primaryDark} />
-            </TouchableOpacity>
-          </View>
-          {selectedEta != null && (
-            <Text style={styles.routeEta} numberOfLines={1}>
-              Lái xe {formatWalking(selectedEta.etaSeconds / 60)} (ước tính)
-            </Text>
-          )}
+          <RouteSummary
+            name={selected.name}
+            online={online}
+            loading={route.isLoading}
+            route={routeSummaryData}
+            hasOrigin={!!routeOrigin}
+            etaSeconds={selectedEta?.etaSeconds ?? null}
+            onCancel={cancelRoute}
+          />
           {/* GPS tắt: điểm đi nhập tay thay cho tâm bản đồ (đã bỏ). */}
           {!userLocation ? (
             <TouchableOpacity
@@ -1320,12 +1330,24 @@ export function NearbyMapScreen() {
         <View style={styles.offlineListNote}>
           <ArtIcon name="clock" size={16} />
           <Text style={styles.offlineListNoteText}>
-            {online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} · hiển thị
-            dữ liệu đã lưu
+            {savedOnly
+              ? "Đang chỉ xem WC đã lưu trên máy"
+              : `${online ? "Máy chủ chưa phản hồi" : "Đang ngoại tuyến"} · hiển thị dữ liệu đã lưu`}
             {offlineCachedAt
               ? ` · cập nhật ${timeAgo(new Date(offlineCachedAt).toISOString())}`
               : ""}
           </Text>
+          {savedOnly ? (
+            <TouchableOpacity
+              onPress={() => setSavedOnly(false)}
+              activeOpacity={0.8}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Thoát chế độ chỉ xem WC đã lưu"
+            >
+              <Text style={styles.offlineListNoteAction}>Thoát</Text>
+            </TouchableOpacity>
+          ) : null}
         </View>
       ) : null}
     </View>
@@ -1505,7 +1527,7 @@ export function NearbyMapScreen() {
         </View>
       )}
 
-      {!addrOpen && !aiOpen && (
+      {!anySheetOpen && (
         <View
           style={[
             styles.topbar,
@@ -1740,7 +1762,7 @@ export function NearbyMapScreen() {
       {/* Rail điều khiển bản đồ: nút "Cài đặt" gear neo dưới hàng bộ lọc,
           bấm để sổ ra 5 nút điều khiển (tự động tìm, zoom, định vị, la bàn)
           cho gọn map. Chấm teal báo đang có điều khiển bật khi đã thu lại. */}
-      {!addrOpen && !aiOpen && (
+      {!anySheetOpen && (
         <View style={[styles.rail, { right: spacing.lg + insets.right, top: railTop }]}>
           <TouchableOpacity
             style={styles.railBtn}
@@ -1878,7 +1900,7 @@ export function NearbyMapScreen() {
         </View>
       )}
 
-      {!listOpen ? (
+      {!anySheetOpen ? (
         <MascotBubble
           width={windowW}
           height={rootH}
@@ -1919,53 +1941,16 @@ export function NearbyMapScreen() {
             },
           ]}
         >
-          <View style={styles.routeDockHead}>
-            <View style={styles.routeDockBadge}>
-              <ArtIcon name="toilet" size={22} />
-            </View>
-            <View style={styles.routeDockInfo}>
-              <Text style={styles.routeDockTitle} numberOfLines={1}>
-                {displayPlaceName(selected.name)}
-              </Text>
-              {!online ? (
-                <Text style={styles.routeDockMeta} numberOfLines={1}>
-                  Cần kết nối mạng để mở chỉ đường
-                </Text>
-              ) : route.isLoading ? (
-                <View style={styles.routeDockLoading}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={styles.routeDockMeta} numberOfLines={1}>
-                    Đang tính đường đi…
-                  </Text>
-                </View>
-              ) : route.data && !route.data.fallback ? (
-                <Text style={styles.routeDockMeta} numberOfLines={1}>
-                  Đi bộ {formatWalking(route.data.durationSeconds / 60)} ·{" "}
-                  {formatDistance(route.data.distanceMeters)}
-                  {selectedEta != null
-                    ? ` · Lái xe ${formatWalking(selectedEta.etaSeconds / 60)} (ước tính)`
-                    : ""}
-                </Text>
-              ) : route.data ? (
-                <Text style={styles.routeDockMeta} numberOfLines={1}>
-                  Đường đi ngoại tuyến
-                </Text>
-              ) : (
-                <Text style={styles.routeDockMeta} numberOfLines={1}>
-                  {routeOrigin
-                    ? "Không tính được đường đi"
-                    : "Nhập điểm đi để xem đường đi"}
-                </Text>
-              )}
-            </View>
-            <TouchableOpacity
-              onPress={cancelRoute}
-              style={styles.routeDismiss}
-              accessibilityLabel="Xóa đường đi"
-            >
-              <XMark size={14} color={colors.primaryDark} />
-            </TouchableOpacity>
-          </View>
+          <RouteSummary
+            name={selected.name}
+            online={online}
+            loading={route.isLoading}
+            route={routeSummaryData}
+            hasOrigin={!!routeOrigin}
+            etaSeconds={selectedEta?.etaSeconds ?? null}
+            onCancel={cancelRoute}
+            showBadge
+          />
           {!userLocation ? (
             <TouchableOpacity
               style={styles.startRow}
@@ -2021,19 +2006,23 @@ export function NearbyMapScreen() {
             {listSheetHead}
             <View style={styles.stateBox}>
               <View style={styles.stateTile}>
-                <ArtIcon name={online ? "refresh" : "clock"} size={44} />
+                <ArtIcon name={online && !savedOnly ? "refresh" : "clock"} size={44} />
               </View>
               <Text style={styles.stateTitle}>
-                {online ? "Không tải được danh sách" : "Chưa có WC đã lưu quanh đây"}
+                {online && !savedOnly
+                  ? "Không tải được danh sách"
+                  : "Chưa có WC đã lưu quanh đây"}
               </Text>
               <Text style={styles.stateDesc}>
-                {online
-                  ? `Kiểm tra kết nối mạng rồi thử lại.${
-                      savedCount > 0 ? "\nCác WC đã lưu trên máy vẫn xem được." : ""
-                    }`
-                  : "Bạn đang ngoại tuyến và khu vực này chưa được lưu trên máy. Kết nối mạng để tải thêm hoặc lưu khu vực khi có mạng."}
+                {savedOnly
+                  ? "Chưa lưu WC nào quanh khu vực này. Kết nối mạng để tải danh sách hoặc lưu khu vực khi có mạng."
+                  : online
+                    ? `Kiểm tra kết nối mạng rồi thử lại.${
+                        savedCount > 0 ? "\nCác WC đã lưu trên máy vẫn xem được." : ""
+                      }`
+                    : "Bạn đang ngoại tuyến và khu vực này chưa được lưu trên máy. Kết nối mạng để tải thêm hoặc lưu khu vực khi có mạng."}
               </Text>
-              {online ? (
+              {online && !savedOnly ? (
                 <TouchableOpacity
                   onPress={() => refetch()}
                   activeOpacity={0.85}
@@ -2043,7 +2032,29 @@ export function NearbyMapScreen() {
                 >
                   <Text style={styles.primaryBtnText}>Thử lại</Text>
                 </TouchableOpacity>
-              ) : (
+              ) : savedOnly ? (
+                <TouchableOpacity
+                  onPress={() => setSavedOnly(false)}
+                  activeOpacity={0.85}
+                  style={styles.primaryBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Thử lại"
+                >
+                  <Text style={styles.primaryBtnText}>Thử lại</Text>
+                </TouchableOpacity>
+              ) : null}
+              {online && !savedOnly && savedCount > 0 ? (
+                <TouchableOpacity
+                  onPress={() => setSavedOnly(true)}
+                  activeOpacity={0.8}
+                  style={styles.ghostBtn}
+                  accessibilityRole="button"
+                  accessibilityLabel="Xem WC đã lưu"
+                >
+                  <Text style={styles.ghostBtnText}>Xem WC đã lưu</Text>
+                </TouchableOpacity>
+              ) : null}
+              {!online || savedOnly ? (
                 <TouchableOpacity
                   onPress={() => navigation.navigate("Settings")}
                   activeOpacity={0.8}
@@ -2053,7 +2064,7 @@ export function NearbyMapScreen() {
                 >
                   <Text style={styles.ghostBtnText}>Quản lý dữ liệu ngoại tuyến</Text>
                 </TouchableOpacity>
-              )}
+              ) : null}
             </View>
           </BottomSheetScrollView>
         ) : (
@@ -2092,24 +2103,42 @@ export function NearbyMapScreen() {
                       ? "Không có WC đã lưu phù hợp trong khu vực này. Nới rộng phạm vi hoặc kết nối mạng để tải thêm."
                       : "Kéo bản đồ đi xa hơn, hoặc nới rộng phạm vi tìm kiếm."}
                   </Text>
-                  <TouchableOpacity
-                    onPress={widenSearch}
-                    activeOpacity={0.85}
-                    style={styles.primaryBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Nới rộng 5km"
-                  >
-                    <Text style={styles.primaryBtnText}>Nới rộng 5km</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    onPress={() => resetFilters(defaultRadius)}
-                    activeOpacity={0.8}
-                    style={styles.ghostBtn}
-                    accessibilityRole="button"
-                    accessibilityLabel="Xóa hết bộ lọc"
-                  >
-                    <Text style={styles.ghostBtnText}>Xóa hết bộ lọc</Text>
-                  </TouchableOpacity>
+                  {canWidenSearch ? (
+                    nextWidenRadius >= MAX_SEARCH_RADIUS ? (
+                      <TouchableOpacity
+                        onPress={widenSearch}
+                        activeOpacity={0.85}
+                        style={styles.primaryBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel="Nới rộng 5km"
+                      >
+                        <Text style={styles.primaryBtnText}>Nới rộng 5km</Text>
+                      </TouchableOpacity>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={widenSearch}
+                        activeOpacity={0.85}
+                        style={styles.primaryBtn}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Nới rộng ${widenRadiusLabel}`}
+                      >
+                        <Text style={styles.primaryBtnText}>
+                          Nới rộng {widenRadiusLabel}
+                        </Text>
+                      </TouchableOpacity>
+                    )
+                  ) : null}
+                  {activeFilterCount > 0 ? (
+                    <TouchableOpacity
+                      onPress={() => resetFilters(defaultRadius)}
+                      activeOpacity={0.8}
+                      style={styles.ghostBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel="Xóa hết bộ lọc"
+                    >
+                      <Text style={styles.ghostBtnText}>Xóa hết bộ lọc</Text>
+                    </TouchableOpacity>
+                  ) : null}
                 </View>
               ) : (
                 <SkeletonRows />
@@ -2120,7 +2149,11 @@ export function NearbyMapScreen() {
         )}
       </BottomSheet>
 
-      <FilterSheet ref={filterRef} onClose={() => filterRef.current?.close()} />
+      <FilterSheet
+        ref={filterRef}
+        onOpenChange={setFilterOpen}
+        onClose={() => filterRef.current?.close()}
+      />
 
       {/* Sheet địa chỉ: mount sau sheet list để nổi lên trên. */}
       <AddressSearchSheet
@@ -2129,6 +2162,10 @@ export function NearbyMapScreen() {
         onOpenChange={setAddrOpen}
         onClose={() => addrRef.current?.close()}
         onPick={pickAddress}
+        onOpenAi={() => {
+          addrRef.current?.close();
+          aiRef.current?.snapToIndex(0);
+        }}
       />
 
       {/* Sheet AI Search: vào từ nút search ở cụm topbar (thay chỗ sheet địa
@@ -2598,6 +2635,13 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     fontFamily: fonts.medium,
     color: colors.amber,
+  },
+  offlineListNoteAction: {
+    includeFontPadding: false,
+    fontSize: 12,
+    lineHeight: 16,
+    fontFamily: fonts.bold,
+    color: colors.primaryDark,
   },
   // Rail điều khiển bản đồ: các nút tròn tách rời (zoom + GPS).
   // Đặt trên sheet (thumb-zone 1/3 dưới) thay vì giữa màn hình.

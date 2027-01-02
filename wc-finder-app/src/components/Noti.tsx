@@ -71,14 +71,26 @@ export const Noti = memo(function Noti({
         >
           {item.body}
         </Text>
-        <Text style={styles.msgTime} numberOfLines={1}>
-          {noticeTime(item)}
-        </Text>
+        <View style={styles.timeRow}>
+          <Text style={styles.msgTime} numberOfLines={1}>
+            {noticeTime(item)}
+          </Text>
+          {item.unread ? (
+            <View style={styles.unreadPill}>
+              <Text style={styles.unreadPillText}>Chưa đọc</Text>
+            </View>
+          ) : null}
+        </View>
       </View>
-      {/* Gợi ý chạm được khi noti deep-link tới Detail. */}
+      {/* Gợi ý chạm được: deep-link Detail hoặc đánh dấu đã đọc. */}
       {item.toiletId && onPress && (
         <View style={styles.go}>
           <Chevron direction="right" size={13} color={colors.primaryDark} />
+        </View>
+      )}
+      {!item.toiletId && onPress && item.unread && (
+        <View style={styles.markRead} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <ArtIcon name="check" size={14} />
         </View>
       )}
     </View>
@@ -89,7 +101,10 @@ export const Noti = memo(function Noti({
     <TouchableOpacity
       onPress={() => onPress(item)}
       activeOpacity={0.85}
-      accessibilityLabel={item.title}
+      accessibilityRole="button"
+      accessibilityLabel={`${item.title}${item.unread ? ", chưa đọc" : ""}`}
+      accessibilityHint={item.toiletId ? "Mở chi tiết WC" : "Đánh dấu thông báo đã đọc"}
+      accessibilityState={{ selected: !!item.unread }}
     >
       {body}
     </TouchableOpacity>
@@ -119,7 +134,7 @@ export function NotiList({
           </View>
           <Text style={styles.emptyTitle}>{emptyText}</Text>
           <Text style={styles.emptyDesc}>
-            WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé! 🔔
+            WC mới, đánh giá và cập nhật sẽ hiện ở đây. Quay lại sau nhé!
           </Text>
         </View>
       }
@@ -163,6 +178,35 @@ const styles = StyleSheet.create({
   iconRead: { backgroundColor: colors.canvas },
   msg: { flex: 1, minWidth: 0, flexShrink: 1, gap: 4, justifyContent: "center" },
   go: { justifyContent: "center", flexShrink: 0, paddingLeft: 4 },
+  markRead: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "center",
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua30,
+    flexShrink: 0,
+  },
+  timeRow: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap" },
+  unreadPill: {
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 1,
+    backgroundColor: colors.accentSoft,
+    borderWidth: 1,
+    borderColor: outline.aqua30,
+  },
+  unreadPillText: {
+    includeFontPadding: false,
+    textAlignVertical: "center",
+    fontSize: 10,
+    lineHeight: 14,
+    fontFamily: fonts.bold,
+    color: colors.primaryDeep,
+  },
   titleRow: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   msgTitle: {
     includeFontPadding: false,

@@ -37,6 +37,12 @@ import { LOGIN_HERO } from "../assets/heroArtSource";
 import { ArtButton } from "../components/ArtButton";
 import { ArtTile } from "../components/ArtTile";
 import { BackButton } from "../components/icons";
+import {
+  clearPendingAuthAction,
+  leaveAuthFlow,
+  schedulePendingAuthAction,
+  takePendingAuthAction,
+} from "../utils/authFlow";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -67,10 +73,25 @@ export function LoginScreen({ navigation, route }: Props) {
   const showGoogle = googleConfigured || __DEV__;
   const [error, setError] = useState<string | null>(null);
 
-  const enterMain = () => {
+  const finishAuth = () => {
+    const pending = takePendingAuthAction();
+    completeOnboarding();
+    leaveAuthFlow(navigation);
+    schedulePendingAuthAction(pending);
+  };
+
+  const enterAsGuest = () => {
+    clearPendingAuthAction();
     completeOnboarding();
     navigation.reset({ index: 0, routes: [{ name: "Main" }] });
   };
+
+  useEffect(
+    () => () => {
+      if (!useSession.getState().signedIn) clearPendingAuthAction();
+    },
+    [],
+  );
 
   const needFields = () => {
     const mailError = validateEmail(email);
@@ -91,7 +112,7 @@ export function LoginScreen({ navigation, route }: Props) {
     setBusy("login");
     try {
       await login(email, password, remember);
-      enterMain();
+      finishAuth();
     } catch (e) {
       setError(authErrorMessage(e));
     } finally {
@@ -116,7 +137,7 @@ export function LoginScreen({ navigation, route }: Props) {
     } catch {
       // Offline: vẫn vào Home được.
     }
-    enterMain();
+    enterAsGuest();
   };
 
   const canGoBack = navigation.canGoBack();
@@ -274,7 +295,7 @@ export function LoginScreen({ navigation, route }: Props) {
                   remember={remember}
                   onBusyChange={(b) => setBusy(b ? "google" : null)}
                   onError={setError}
-                  onSuccess={enterMain}
+                  onSuccess={finishAuth}
                 />
               ) : (
                 <>

@@ -56,6 +56,8 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T | null> {
 export type LocationAccess = {
   state: LocationState;
   position: Location.LocationObject | null;
+  // Quyền đã bị từ chối vĩnh viễn (canAskAgain = false): chỉ còn cách mở Cài đặt.
+  permanentlyDenied: boolean;
   // User bấm "Bật vị trí" (banner) khi quyền chưa được cấp: popup của app
   // hỏi trước, đồng ý mới gọi hộp thoại hệ thống / mở Cài đặt.
   requestAccess: () => void;
@@ -70,6 +72,7 @@ export function useLocation(
   const timeInterval = options.timeInterval;
   const [state, setState] = useState<LocationState>("LOADING");
   const [position, setPosition] = useState<Location.LocationObject | null>(null);
+  const [permanentlyDenied, setPermanentlyDenied] = useState(false);
   const setUserLocation = useMapStore((s) => s.setUserLocation);
   const setCenter = useMapStore((s) => s.setCenter);
   const setGpsOrigin = useMapStore((s) => s.setGpsOrigin);
@@ -91,6 +94,7 @@ export function useLocation(
       if (disposed) return;
       stateRef.current = s;
       setState(s);
+      if (s === "GRANTED") setPermanentlyDenied(false);
     };
     const stopWatch = () => {
       watchRef.current?.remove();
@@ -249,14 +253,17 @@ export function useLocation(
         if (disposed) return;
         if (perm.status === "granted") {
           // User vừa bật quyền trong Cài đặt: lấy vị trí ngay.
+          setPermanentlyDenied(false);
           lastErrorRetryRef.current = 0;
           await resumeAfterGrant();
           return;
         }
         if (!perm.canAskAgain) {
+          setPermanentlyDenied(true);
           await showDeniedSettings();
           return;
         }
+        setPermanentlyDenied(false);
         // Chưa từng hỏi hoặc còn hỏi lại được: popup app trước, đồng ý mới
         // bật hộp thoại quyền của hệ thống.
         const agreed = await askPermission(LOCATION_PRIMER);
@@ -264,6 +271,7 @@ export function useLocation(
         const asked = await Location.requestForegroundPermissionsAsync();
         if (disposed) return;
         if (asked.status !== "granted") {
+          setPermanentlyDenied(asked.canAskAgain === false);
           if (!asked.canAskAgain) await showDeniedSettings();
           return;
         }
@@ -304,6 +312,7 @@ export function useLocation(
             const asked = await Location.requestForegroundPermissionsAsync();
             if (disposed) return;
             if (asked.status !== "granted") {
+              setPermanentlyDenied(asked.canAskAgain === false);
               setCenter(HCMC);
               switchState("DENIED");
               if (!asked.canAskAgain) void showDeniedSettings();
@@ -311,6 +320,7 @@ export function useLocation(
             }
           } else {
             // Đã từ chối từ trước: vào map ngay kèm banner, không tự hỏi lại.
+            setPermanentlyDenied(perm.canAskAgain === false);
             finishBoot("DENIED");
             return;
           }
@@ -363,6 +373,7 @@ export function useLocation(
         const perm = await Location.getForegroundPermissionsAsync();
         if (disposed) return;
         if (perm.status !== "granted") {
+          setPermanentlyDenied(perm.canAskAgain === false);
           if (cur !== "DENIED") switchState("DENIED");
           return;
         }
@@ -403,5 +414,5 @@ export function useLocation(
     requestAccessRef.current();
   }, []);
 
-  return { state, position, requestAccess };
+  return { state, position, permanentlyDenied, requestAccess };
 }

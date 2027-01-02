@@ -38,7 +38,7 @@ interface SessionState {
     email: string,
     userId?: string | null,
     remember?: boolean,
-  ) => void;
+  ) => Promise<void>;
   setName: (name: string) => void;
   signOut: (notifyServer?: boolean) => void;
   setTab: (tab: TabKey) => void;
@@ -139,9 +139,13 @@ export const useSession = create<SessionState>((set) => ({
     }
     set({ signedIn: !!email, name, email, userId });
     // Đổi tài khoản -> đổi sang kho yêu thích / lịch sử của tài khoản đó.
-    useFavorites.getState().switchAccount(userId);
-    useHistory.getState().switchAccount(userId);
-    useAvatar.getState().switchAccount(userId);
+    // Trả Promise để auth chờ chuyển kho xong mới phát lại hành động đang chờ.
+    const switching = Promise.all([
+      useFavorites.getState().switchAccount(userId),
+      useHistory.getState().switchAccount(userId),
+      useAvatar.getState().switchAccount(userId),
+    ]);
+    return switching.then(() => undefined);
   },
   setName: (name) => {
     const { email, userId } = useSession.getState();
